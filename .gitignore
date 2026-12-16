@@ -1,0 +1,16 @@
+.build/
+*.ipa
+*.zip
+*.p12
+*.mobileprovision
+*.cer
+*.key
+*.pfx
+*.pem
+*.provisionprofile
+*.entitlements.local
+.env
+.env.*
+node_modules/
+*.log
+.DS_Store

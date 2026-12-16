@@ -1,0 +1,104 @@
+// Offline checks for this project's small, locally generated ZIP and unsigned IPA.
+// Checks build artifacts only. Never reads user files outside the requested archive.
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const zlib=require('node:zlib');
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const ipaFiles=new Set(['Info.plist','Kadr','AppIcon60x60@2x.png','AppIcon60x60@3x.png','hosts.json','ads.js','AdAway.txt',
+ 'ru.lproj/InfoPlist.strings','en.lproj/InfoPlist.strings','Panel.html','sensor.js','rules.json','PrivacyInfo.xcprivacy']);
+const paths=[process.cwd(),os.homedir(),process.env.USERPROFILE,process.env.TEMP,process.env.TMPDIR]
+  .filter(v=>v&&v.length>4).flatMap(v=>[v,v.replaceAll('\\','/')]);
+const account=[os.hostname(),os.userInfo().username].filter(v=>v&&v.length>=4);
+const flags=[
+  [/([A-Z]:[\\/]+(?:Users|Documents and Settings)[\\/]|\/Users\/|\/home\/[^/]+\/|\/private\/var\/folders\/)/i,'local home path'],
+  [/-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/,'private key'],
+  [/\b(?:github_pat_|gh[pousr]_|sk-proj-)[\w-]{20,}/,'access token pattern'],
+  [/https?:\/\/[^\s/@"'<>]+:[^\s/@"'<>]+@/i,'URL containing credentials'],
+  [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,'unrecognized email address']
+];
+function inspect(buf){
+  for(const encoding of ['utf8','utf16le']){
+    for(const offset of encoding==='utf16le'?[0,1]:[0]){
+      const text=buf.subarray(offset).toString(encoding).replace(/AppIcon60x60@[23]x\.png/g,'').replaceAll('noreply@openai.com','')
+        .replaceAll('evil.org@rezka.fi','').replaceAll('name:pass@example.org','');
+      const lower=text.toLowerCase();
+      for(const v of paths)assert(!lower.includes(v.toLowerCase()),'local build path');
+      for(const a of account){
+        const pattern=a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+        assert(!new RegExp('(^|[^a-z0-9])'+pattern+'([^a-z0-9]|$)','i').test(text),'local identifier');
+      }
+      for(const [pattern,reason] of flags)assert(!pattern.test(text),reason);
+    }
+  }
+}
+function checkImage(data){
+  assert.equal(data.toString('hex',0,8),'89504e470d0a1a0a');
+  let i=8;
+  while(i<data.length){
+    const kind=data.toString('ascii',i+4,i+8);
+    assert(!['eXIf','tEXt','zTXt','iTXt','tIME'].includes(kind),'PNG has descriptive metadata');
+    i+=data.readUInt32BE(i)+12;
+  }
+  assert.equal(i,data.length);
+}
+function check(file){
+  const ipa=file.endsWith('.ipa');
+  assert(ipa||file.endsWith('.zip'),'Expected a release archive');
+  const data=fs.readFileSync(file);
+  const u=i=>data.readUInt32LE(i), short=i=>data.readUInt16LE(i);
+  const end=data.lastIndexOf(Buffer.from('504b0506','hex'));
+  assert(end>=0 && end+22===data.length,'Unexpected ZIP trailer');
+  const count=short(end+10);
+  assert(count>0 && count<300);
+  let cursor=u(end+16),bytes=0;
+  const names=new Set();
+  inspect(data);
+  for(let j=0;j<count;j++){
+    assert.equal(u(cursor),0x02014b50);
+    const method=short(cursor+10),size=u(cursor+20),length=u(cursor+24),start=u(cursor+42);
+    const name=data.toString('utf8',cursor+46,cursor+46+short(cursor+28));
+    assert.equal(u(start),0x04034b50);
+    assert.equal(name,data.toString('utf8',start+30,start+30+short(start+26)));
+    assert(!names.has(name) && !name.includes('..') && !name.includes('\\') && !name.startsWith('/'));
+    names.add(name);
+    assert((short(cursor+8)&1)===0 && [0,8].includes(method));
+    assert(((u(cursor+38)>>>16)&0xf000)!==0xa000,'symlink');
+    assert(!/(^|\/)(\.git|\.build|node_modules|\.env[^/]*)(\/|$)|\.(mobileprovision|p12|pfx|cer|pem|key|log|ipa|zip|dSYM|pdb|map)$/i.test(name),'forbidden release entry');
+    assert(!/(^|\/)(PUBLISH(?:\.ru)?\.md|initial-commit\.txt)$/i.test(name),'private publishing material');
+    if(ipa){
+      assert(name.startsWith('Payload/Kadr.app/') && ipaFiles.has(name.slice(17)),'unexpected IPA file');
+    }else{
+      assert(/^(?:App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name),'unexpected source file');
+    }
+    const at=start+30+short(start+26)+short(start+28);
+    bytes+=length;assert(bytes<16*1024*1024,'unexpected archive size');
+    let raw=data.subarray(at,at+size);
+    if(method===8)raw=zlib.inflateRawSync(raw,{maxOutputLength:16*1024*1024});
+    assert.equal(raw.length,length);assert.equal(zlib.crc32(raw),u(cursor+16));
+    inspect(raw);
+    if(name.endsWith('.png'))checkImage(raw);
+    if(name==='Payload/Kadr.app/Kadr'){
+      assert.equal(raw.readUInt32LE(0),0xfeedfacf);
+      assert.equal(raw.readUInt32LE(4),0x100000c);
+      assert(!raw.includes('__DWARF'));
+      for(let i=32;i<32+raw.readUInt32LE(20);i+=raw.readUInt32LE(i+4)){
+        assert(raw.readUInt32LE(i+4)>=8);
+        assert.notEqual(raw.readUInt32LE(i),0x1d,'IPA must be unsigned');
+      }
+    }
+    if(name.endsWith('/Panel.html')){
+      const html=raw.toString(),script=html.match(/<script>([\s\S]+?)<\/script>/)[1];
+      const hash=crypto.createHash('sha256').update(script).digest('base64');
+      assert(html.includes("script-src 'sha256-"+hash+"'"));
+    }
+    cursor+=46+short(cursor+28)+short(cursor+30)+short(cursor+32);
+  }
+  if(ipa)assert.equal(names.size,ipaFiles.size);
+  else for(const required of ['README.md','README.ru.md','App/main.m','App/PrivacyInfo.xcprivacy','docs/PRIVACY.md','docs/PRIVACY.ru.md'])assert(names.has(required));
+  console.log('PASS',path.basename(file),count,'entries. SHA256',crypto.createHash('sha256').update(data).digest('hex'));
+}
+assert(process.argv.length>2,'Supply an unsigned IPA or source ZIP');
+for(const file of process.argv.slice(2))check(file);

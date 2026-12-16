@@ -1,0 +1,348 @@
+// Minimal declarations used only by the cross-build. Apple builds use the SDK.
+typedef _Bool BOOL;
+typedef long NSInteger;
+typedef unsigned long NSUInteger;
+typedef struct CGPoint { double x,y; } CGPoint;
+typedef struct CGSize { double width,height; } CGSize;
+typedef struct CGRect { CGPoint origin; CGSize size; } CGRect;
+typedef struct UIEdgeInsets { double top,left,bottom,right; } UIEdgeInsets;
+#define nil ((id)0)
+#define YES ((_Bool)1)
+#define NO ((_Bool)0)
+#define NSUTF8StringEncoding 4
+#define WKNavigationActionPolicyAllow 1
+#define WKNavigationActionPolicyCancel 0
+#define WKNavigationResponsePolicyAllow 1
+#define WKUserScriptInjectionTimeAtDocumentStart 0
+typedef long WKNavigationActionPolicy,WKNavigationResponsePolicy;
+@class NSString, NSData, NSURL, NSError, NSDictionary, NSArray, WKWebView;
+__attribute__((objc_root_class)) @interface NSObject
++ (instancetype)alloc;
++ (instancetype)new;
+- (instancetype)init;
++ (Class)class;
+- (BOOL)isKindOfClass:(Class)c;
+@end
+@interface NSString:NSObject
++ (instancetype)stringWithFormat:(NSString*)s,...;
++ (instancetype)stringWithContentsOfFile:(NSString*)f encoding:(NSUInteger)e error:(NSError**)error;
+- (instancetype)initWithData:(NSData*)d encoding:(NSUInteger)e;
+- (BOOL)isEqualToString:(NSString*)s;
+@property(readonly) NSString *lowercaseString;
+@property(readonly) NSUInteger length;
+@end
+@interface NSNumber:NSObject
++ (instancetype)numberWithInt:(int)i;
++ (instancetype)numberWithBool:(BOOL)b;
++ (instancetype)numberWithInteger:(NSInteger)i;
++ (instancetype)numberWithLong:(long)i;
++ (instancetype)numberWithDouble:(double)d;
+- (BOOL)boolValue;
+- (NSInteger)integerValue;
+@end
+@interface NSDictionary:NSObject
++ (instancetype)dictionaryWithObjects:(const id[])v forKeys:(const id[])k count:(NSUInteger)n;
+- (id)objectForKeyedSubscript:(id)key;
+@end
+@interface NSBundle:NSObject
++ (instancetype)mainBundle;
+- (NSString*)pathForResource:(NSString*)name ofType:(NSString*)ext;
+@end
+@interface NSJSONSerialization:NSObject
++ (NSData*)dataWithJSONObject:(id)o options:(NSUInteger)opt error:(NSError**)e;
+@end
+@interface NSUserDefaults:NSObject
++ (instancetype)standardUserDefaults;
+- (NSString*)stringForKey:(NSString*)key;
+- (void)setObject:(id)value forKey:(NSString*)key;
+@end
+@interface NSURL:NSObject
++ (instancetype)URLWithString:(NSString*)s;
+@property(readonly) NSString *scheme,*host,*user,*password,*absoluteString;
+@property(readonly) NSNumber *port;
+@end
+@interface NSURLRequest:NSObject
++ (instancetype)requestWithURL:(NSURL*)url;
+@property(readonly) NSURL *URL;
+@end
+@interface NSURLResponse:NSObject @end
+@interface NSHTTPURLResponse:NSURLResponse
+@property(readonly) NSInteger statusCode;
+@end
+@interface NSError:NSObject
+@property(readonly) NSInteger code;
+@property(readonly) NSString *localizedDescription;
+@end
+@interface UIColor:NSObject
++ (instancetype)colorWithRed:(double)r green:(double)g blue:(double)b alpha:(double)a;
+@end
+@interface UIScreen:NSObject
++ (instancetype)mainScreen;
+@property(readonly) CGRect bounds;
+@end
+@interface UIView:NSObject
+- (instancetype)initWithFrame:(CGRect)frame;
+@property CGRect frame;
+@property(readonly) CGRect bounds;
+@property(readonly) UIEdgeInsets safeAreaInsets;
+@property(strong) UIColor *backgroundColor;
+@property BOOL opaque;
+- (void)addSubview:(UIView*)v;
+- (void)insertSubview:(UIView*)v belowSubview:(UIView*)other;
+- (void)removeFromSuperview;
+- (void)setNeedsLayout;
+@end
+@interface UIViewController:NSObject
+@property(strong) UIView *view;
+- (void)viewDidLoad;
+- (void)viewDidLayoutSubviews;
+@end
+@interface UIWindow:UIView
+@property(strong) UIViewController *rootViewController;
+- (void)makeKeyAndVisible;
+@end
+@interface UIResponder:NSObject @end
+@interface UIApplication:UIResponder @end
+@protocol UIApplicationDelegate @end
+extern int UIApplicationMain(int,char**,NSString*,NSString*);
+@protocol WKNavigationDelegate @end
+@protocol WKScriptMessageHandler @end
+@protocol WKScriptMessageHandlerWithReply @end
+@interface WKContentWorld:NSObject
++ (instancetype)defaultClientWorld;
+@end
+@interface WKUserScript:NSObject
+- (instancetype)initWithSource:(NSString*)s injectionTime:(NSInteger)t forMainFrameOnly:(BOOL)m inContentWorld:(WKContentWorld*)w;
+@end
+@interface WKContentRuleList:NSObject @end
+@interface WKContentRuleListStore:NSObject
++ (instancetype)defaultStore;
+- (void)compileContentRuleListForIdentifier:(NSString*)i encodedContentRuleList:(NSString*)rules completionHandler:(void(^)(WKContentRuleList*,NSError*))cb;
+@end
+@interface WKUserContentController:NSObject
+- (void)addScriptMessageHandler:(id)h name:(NSString*)n;
+- (void)addScriptMessageHandlerWithReply:(id)h contentWorld:(WKContentWorld*)w name:(NSString*)n;
+- (void)addUserScript:(WKUserScript*)script;
+- (void)addContentRuleList:(WKContentRuleList*)rules;
+@end
+@interface WKWebViewConfiguration:NSObject
+@property BOOL allowsInlineMediaPlayback;
+@property(strong) WKUserContentController *userContentController;
+@end
+@interface WKWebView:UIView
+- (instancetype)initWithFrame:(CGRect)f configuration:(WKWebViewConfiguration*)c;
+@property(weak) id navigationDelegate;
+@property BOOL allowsBackForwardNavigationGestures;
+@property(readonly) NSURL *URL;
+@property(readonly) BOOL canGoBack;
+- (id)loadRequest:(NSURLRequest*)r;
+- (id)loadHTMLString:(NSString*)html baseURL:(NSURL*)url;
+- (id)goBack;
+- (id)reload;
+- (void)stopLoading;
+- (void)pauseAllMediaPlaybackWithCompletionHandler:(void(^)(void))cb;
+- (void)evaluateJavaScript:(NSString*)s completionHandler:(void(^)(id,NSError*))cb;
+@end
+@interface WKFrameInfo:NSObject
+@property(readonly,getter=isMainFrame) BOOL mainFrame;
+@end
+@interface WKScriptMessage:NSObject
+@property(readonly) WKWebView *webView;
+@property(readonly) WKFrameInfo *frameInfo;
+@property(readonly) id body;
+@end
+@interface WKNavigation:NSObject @end
+@interface WKNavigationAction:NSObject
+@property(readonly) WKFrameInfo *targetFrame;
+@property(readonly) NSURLRequest *request;
+@property(readonly) NSInteger navigationType;
+@end
+@interface WKNavigationResponse:NSObject
+@property(readonly,getter=isForMainFrame) BOOL forMainFrame;
+@property(readonly) NSURLResponse *response;
+@end
+typedef id nw_path_monitor_t,nw_path_t;
+#define nw_path_status_satisfied 1
+#define nw_interface_type_wifi 1
+#define nw_interface_type_cellular 2
+extern char _dispatch_main_q;
+#define dispatch_get_main_queue() (&_dispatch_main_q)
+extern nw_path_monitor_t nw_path_monitor_create(void) __attribute__((ns_returns_retained));
+extern void nw_path_monitor_set_queue(nw_path_monitor_t,void*);
+extern void nw_path_monitor_set_update_handler(nw_path_monitor_t,void(^)(nw_path_t));
+extern void nw_path_monitor_start(nw_path_monitor_t);
+extern int nw_path_get_status(nw_path_t);
+extern BOOL nw_path_uses_interface_type(nw_path_t,int);
+extern BOOL nw_path_is_expensive(nw_path_t);
+extern BOOL nw_path_is_constrained(nw_path_t);
+#define AF_LINK 18
+struct sockaddr { unsigned char sa_len,sa_family; };
+struct ifaddrs {
+    struct ifaddrs *ifa_next;
+    char *ifa_name;
+    unsigned int ifa_flags;
+    struct sockaddr *ifa_addr, *ifa_netmask, *ifa_dstaddr;
+    void *ifa_data;
+};
+struct if_data {
+    unsigned char info[8];
+    unsigned int mtu,metric,rate,ifi_ipackets,ifi_ierrors,ifi_opackets,ifi_oerrors,
+        collisions,ifi_ibytes,ifi_obytes,imcasts,omcasts,ifi_iqdrops;
+};
+extern int getifaddrs(struct ifaddrs **);
+extern void freeifaddrs(struct ifaddrs *);
+extern int strcmp(const char*, const char*);
+extern int strncmp(const char*, const char*, unsigned long);
+@interface NSNumber (PacketCounters)
++ (instancetype)numberWithUnsignedInt:(unsigned int)value;
+- (double)doubleValue;
+@end
+typedef struct { long long value; int timescale; unsigned int flags; long long epoch; } CMTime;
+typedef struct { CMTime start, duration; } CMTimeRange;
+extern double CMTimeGetSeconds(CMTime);
+extern CMTime CMTimeMakeWithSeconds(double,int);
+@interface NSValue:NSObject
+@property(readonly) CMTimeRange CMTimeRangeValue;
+@end
+@interface NSArray:NSObject
+@property(readonly) NSUInteger count;
+- (id)objectAtIndexedSubscript:(NSUInteger)index;
+@end
+@interface UIViewController (Containment)
+- (void)addChildViewController:(UIViewController*)child;
+- (void)didMoveToParentViewController:(UIViewController*)parent;
+- (void)willMoveToParentViewController:(UIViewController*)parent;
+- (void)removeFromParentViewController;
+@end
+extern NSString *const AVURLAssetAllowsCellularAccessKey;
+extern NSString *const AVURLAssetAllowsExpensiveNetworkAccessKey;
+@interface AVURLAsset:NSObject
++ (instancetype)URLAssetWithURL:(NSURL*)url options:(NSDictionary*)options;
+@end
+@interface AVPlayerItemAccessLogEvent:NSObject
+@property(readonly) long long numberOfBytesTransferred;
+@property(readonly) double observedBitrate,indicatedBitrate;
+@property(readonly) NSInteger numberOfStalls;
+@end
+@interface AVPlayerItemAccessLog:NSObject
+@property(readonly) NSArray *events;
+@end
+@interface AVPlayerItem:NSObject
++ (instancetype)playerItemWithAsset:(AVURLAsset*)asset;
+@property double preferredForwardBufferDuration, preferredPeakBitRate;
+@property(readonly) NSInteger status;
+@property(readonly) NSError *error;
+@property(readonly) CMTime duration;
+@property(readonly) CGSize presentationSize;
+@property(readonly) NSArray *loadedTimeRanges;
+- (AVPlayerItemAccessLog*)accessLog;
+@end
+@interface AVPlayer:NSObject
++ (instancetype)playerWithPlayerItem:(AVPlayerItem*)item;
+@property(readonly) AVPlayerItem *currentItem;
+@property(readonly) NSInteger timeControlStatus;
+@property(readonly) CMTime currentTime;
+- (void)play;
+- (void)pause;
+- (void)seekToTime:(CMTime)time;
+- (void)replaceCurrentItemWithPlayerItem:(AVPlayerItem*)item;
+@end
+@interface AVPlayerViewController:UIViewController
+@property(strong) AVPlayer *player;
+@property BOOL allowsPictureInPicturePlayback;
+@property BOOL canStartPictureInPictureAutomaticallyFromInline;
+@property(weak) id delegate;
+@end
+@protocol AVPlayerViewControllerDelegate @end
+@interface AVPictureInPictureController:NSObject
++ (BOOL)isPictureInPictureSupported;
+@end
+extern NSString *const AVAudioSessionCategoryPlayback;
+extern NSString *const AVAudioSessionModeMoviePlayback;
+@interface AVAudioSession:NSObject
++ (instancetype)sharedInstance;
+- (BOOL)setCategory:(NSString*)c mode:(NSString*)mode options:(NSUInteger)options error:(NSError**)err;
+- (BOOL)setActive:(BOOL)active withOptions:(NSUInteger)options error:(NSError**)err;
+@end
+@interface AVPlayerItem (Video)
+@property CGSize preferredMaximumResolution, preferredMaximumResolutionForExpensiveNetworks;
+@end
+@interface AVAssetVariantVideoAttributes:NSObject
+@property(readonly) CGSize presentationSize;
+@end
+@interface AVAssetVariant:NSObject
+@property(readonly) AVAssetVariantVideoAttributes *videoAttributes;
+@end
+@interface AVURLAsset (Variants)
+@property(readonly) NSArray *variants;
+- (void)loadValuesAsynchronouslyForKeys:(NSArray*)keys completionHandler:(void(^)(void))handler;
+- (NSInteger)statusOfValueForKey:(NSString*)key error:(NSError**)err;
+@end
+extern void dispatch_async(void*,void(^)(void));
+@interface NSArray (Literals)
++ (instancetype)arrayWithObjects:(const id[])objects count:(NSUInteger)count;
+@end
+@interface NSMutableArray:NSArray
+- (void)addObject:(id)object;
+@end
+typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
+@interface UIView (Layout)
+@property CGAffineTransform transform;
+@property CGPoint center;
+@property BOOL hidden;
+@property(copy) NSString *accessibilityLabel;
+- (void)setBounds:(CGRect)r;
+- (void)bringSubviewToFront:(UIView*)v;
+@end
+@interface UIViewController (Appearance)
+- (void)setNeedsStatusBarAppearanceUpdate;
+- (void)setNeedsUpdateOfHomeIndicatorAutoHidden;
+@end
+@interface UIButton:UIView
++ (instancetype)buttonWithType:(NSInteger)type;
+- (void)setTitle:(NSString*)title forState:(NSUInteger)s;
+- (void)setTitleColor:(UIColor*)c forState:(NSUInteger)s;
+- (void)addTarget:(id)target action:(SEL)action forControlEvents:(NSUInteger)events;
+@end
+@interface WKWebsiteDataStore:NSObject
++ (instancetype)defaultDataStore;
++ (instancetype)nonPersistentDataStore;
++ (id)allWebsiteDataTypes;
+- (void)removeDataOfTypes:(id)types modifiedSince:(id)date completionHandler:(void(^)(void))cb;
+@end
+@interface WKWebViewConfiguration (Playback)
+@property BOOL allowsPictureInPictureMediaPlayback;
+@property(strong) WKWebsiteDataStore *websiteDataStore;
+@end
+@interface NSDate:NSObject
++ (instancetype)distantPast;
+@end
+@interface NSUserDefaults (Migration)
+- (void)removeObjectForKey:(NSString*)key;
+@end
+@interface NSFileManager:NSObject
++ (instancetype)defaultManager;
+- (NSURL*)URLForDirectory:(NSUInteger)dir inDomain:(NSUInteger)domain appropriateForURL:(NSURL*)url create:(BOOL)create error:(NSError**)err;
+- (BOOL)createDirectoryAtURL:(NSURL*)url withIntermediateDirectories:(BOOL)intermediates attributes:(NSDictionary*)attrs error:(NSError**)err;
+- (BOOL)removeItemAtURL:(NSURL*)url error:(NSError**)err;
+- (BOOL)fileExistsAtPath:(NSString*)path;
+@end
+extern NSString *const NSURLIsExcludedFromBackupKey;
+@interface NSURL (Files)
+@property(readonly) NSString *path;
+- (NSURL*)URLByAppendingPathComponent:(NSString*)component;
+- (BOOL)setResourceValue:(id)v forKey:(NSString*)key error:(NSError**)err;
+@end
+@interface NSString (Files)
++ (instancetype)stringWithContentsOfURL:(NSURL*)url encoding:(NSUInteger)enc error:(NSError**)err;
+- (NSData*)dataUsingEncoding:(NSUInteger)enc;
+@end
+@interface NSData:NSObject
+- (BOOL)writeToURL:(NSURL*)url options:(NSUInteger)opts error:(NSError**)err;
+@end
+#define NSApplicationSupportDirectory 14
+#define NSUserDomainMask 1
+#define NSDataWritingAtomic 1
+#define NSDataWritingFileProtectionComplete 0x10000000
+#define UIControlEventTouchUpInside (1UL<<6)
+#define AVKeyValueStatusLoaded 2

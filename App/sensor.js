@@ -1,0 +1,142 @@
+// Runs in WKContentWorld.defaultClientWorld, once per frame. Never requests media.
+(() => {
+  const send = window.webkit.messageHandlers.sensor;
+  const frame = Math.random().toString(36).slice(2);
+  let player, serial=0, id=frame, bytes=0, hiddenSizes=0, resources=0;
+  let stalls=0, lost=0, waiting=0, active=false, bufferJob=null, note='', next=0;
+  const finite = n => Number.isFinite(n) ? Math.round(n*10)/10 : 0;
+  // Only the selected media element. No network interception or cookie transfer.
+  function directSource(v){
+    if(!v || v.mediaKeys || v.webkitKeys || v.srcObject || !v.currentSrc || v.error || !v.readyState)return '';
+    try{
+      const u=new URL(v.currentSrc);
+      if(u.protocol==='https:' && !u.username && !u.password && !u.port && u.href.length<=8192){
+        u.hash='';
+        return u.href;
+      }
+    }catch{}
+    return '';
+  }
+  // Use only explicitly labeled sources published for this same video and host.
+  function alternatives(v,current){
+    if(!current)return [];
+    const origin=new URL(current).origin, choices=new Map();
+    const sources=v.getElementsByTagName('source');
+    for(let index=0;index<Math.min(12,sources.length);index++){
+      const source=sources[index];
+      if(!source.hasAttribute('src'))continue;
+      const label=source.getAttribute('data-quality')||source.getAttribute('size')||
+        source.getAttribute('label')||source.getAttribute('res')||'';
+      const m=/^(\d{3,4})p?$/i.exec(label.trim());
+      if(!m || +m[1]<144 || +m[1]>4320)continue;
+      try{
+        const url=new URL(source.src);
+        if(url.protocol!=='https:' || url.origin!==origin || url.username || url.password || url.href.length>2048)continue;
+        url.hash='';
+        choices.set(+m[1],url.href);
+      }catch{}
+    }
+    if(![...choices.values()].includes(current)||choices.size<2)return [];
+    return Array.from(choices,([height,url])=>({height,url}));
+  }
+  try {
+    new PerformanceObserver(list=>{
+      for (const entry of list.getEntries()) {
+        resources++;
+        if (entry.transferSize>0) bytes+=entry.transferSize;
+        else hiddenSizes++;
+      }
+    }).observe({type:'resource',buffered:true});
+  } catch {}
+  function pick() {
+    let best=null, score=-1;
+    const videos=document.getElementsByTagName('video');
+    for(let i=0;i<Math.min(videos.length,32);i++){
+      const v=videos[i];
+      const r=v.getBoundingClientRect();
+      const rank=(!v.paused && !v.ended ? 1e8 : 0) + (v.duration>300?1e7:0) + Math.min(9999999,r.width*r.height);
+      if(rank>score){score=rank;best=v}
+    }
+    return best;
+  }
+  function reset(v){
+    player=v; id=frame+'-'+(++serial); active=false; stalls=lost=waiting=0; bufferJob=null; note='';
+  }
+  function endWait(){
+    if(waiting) lost+=performance.now()-waiting;
+    waiting=0;
+  }
+  for (const name of ['playing','waiting','pause','ended','seeking','emptied','error']) {
+    document.addEventListener(name,e=>{
+      const v=e.target;
+      if(!(v instanceof HTMLVideoElement))return;
+      if(v!==player) {if(name==='playing' && v===pick())reset(v);else return}
+      if(name==='emptied'){reset(v);return}
+      if(name==='waiting'){
+        if(active && !waiting && !v.paused && !v.seeking && !v.ended){waiting=performance.now();stalls++}
+      } else {
+        endWait();
+        if(name==='playing'){active=true;bufferJob=null;note=''}
+        if(['seeking','pause','ended','error'].includes(name))active=false;
+        if(name==='seeking'||name==='ended'||name==='error')bufferJob=null;
+      }
+    },true);
+  }
+  function ahead(v){
+    const b=v.buffered,t=v.currentTime;
+    for(let i=0;i<b.length;i++) if(b.start(i)<=t+0.05 && b.end(i)>t)return finite(b.end(i)-t);
+    return 0;
+  }
+  function episode(){
+    const season=document.querySelector('.b-simple_season__item.active')?.getAttribute('data-tab_id');
+    const part=document.querySelector('.b-simple_episode__item.active');
+    const s=part?.getAttribute('data-season_id') || season;
+    const e=part?.getAttribute('data-episode_id');
+    return /^\d{1,4}$/.test(s) && /^\d{1,4}$/.test(e) ? 'S'+s+'E'+e : '';
+  }
+  function timing(){
+    const n=performance.getEntriesByType('navigation')[0];
+    if(!n?.responseStart) return null;
+    return [n.domainLookupEnd-n.domainLookupStart, n.connectEnd-n.connectStart,
+      n.responseStart-n.requestStart,n.loadEventEnd].map(x=>Math.max(0,finite(x)));
+  }
+  async function sample(){
+    if(document.hidden || next>Date.now())return;
+    next=Date.now()+850;
+    const v=pick();
+    if(player!==v)reset(v);
+    const topFrame=window===window.top;
+    const ads=globalThis.kadrHiddenAds?.()||0;
+    if(!topFrame && !v && !resources && !ads)return;
+    const message={id,frame,bytes,hiddenSizes,resources,ads};
+    bytes=hiddenSizes=resources=0;
+    if(topFrame)Object.assign(message,{episode:episode(),timing:timing()});
+    if(v){
+      const buffer=ahead(v);
+      if(bufferJob){
+        if(!v.paused){note='';bufferJob=null}
+        else if(buffer>=bufferJob.target || (isFinite(v.duration)&&v.duration-v.currentTime<=buffer+0.2)){
+          note='bufferReady';bufferJob=null;
+        }else if(Date.now()-bufferJob.start>45000){
+          note='bufferTimeout';bufferJob=null;
+        }else note='filling';
+      }
+      const direct=directSource(v);
+      Object.assign(message,{video:true,direct,choices:alternatives(v,direct),buffer,stalls,wait:finite((lost+(waiting?performance.now()-waiting:0))/1000),
+        stalled:!!waiting,paused:v.paused,pos:finite(v.currentTime),duration:finite(v.duration),
+        height:v.videoHeight,mediaError:v.error?.code||0,note,target:bufferJob?.target||0});
+    }
+    const cmd=await send.postMessage(message);
+    if(!v || player!==v || cmd?.id!==id)return;
+    if(cmd.action==='fill'){
+      const target=cmd.target===10?10:25;
+      if(ahead(v)>=target){note='enough';return}
+      v.pause(); bufferJob={start:Date.now(),target};note='filling';
+    }else if(cmd.action==='seek' && isFinite(v.duration) && cmd.time>0 && cmd.time<v.duration){
+      try{v.currentTime=cmd.time;note='seekDone'}
+      catch{note='seekFailed'}
+    }
+  }
+  setInterval(()=>sample().catch(()=>{}),1000);
+  document.addEventListener('visibilitychange',()=>sample().catch(()=>{}));
+})();

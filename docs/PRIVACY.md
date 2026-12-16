@@ -1,0 +1,19 @@
+# Privacy in Kadr
+
+[Русский](PRIVACY.ru.md) · [Overview](../README.md)
+
+## App protections
+
+The local control panel has a dedicated command bridge, a script-hash content security policy and a temporary data store. Websites use a separate WebKit view. A sensor in an isolated content world reports video information. The app shows the host and checks the selected video again before handoff. Source URLs require HTTPS. These checks cannot establish that every website or media server is trustworthy.
+
+Preferences and bookmarks use a directory marked for backup exclusion and [iOS Complete File Protection](https://developer.apple.com/documentation/foundation/fileprotectiontype/complete?language=objc). The old UserDefaults record is removed after successful migration. Someone using the unlocked app may still see local information. Kadr covers its window when leaving the foreground. Active PiP, system playback UI and deliberate screenshots may still reveal video.
+
+WebKit stores website cookies and caches separately. **Settings → Clear app data** removes local preferences and website data. It cannot erase remote server records, historical backups or Safari data. Websites, embedded resources and media hosts still receive network requests and can see the client IP address. Filtering does not make browsing anonymous.
+
+## Device checklist
+
+UI tests simulate native events. Separately verify manual and automatic PiP, restoring the player, landscape with rotation locked, exiting with ✕, HLS quality, changing networks and relaunching on an iPhone using content you can access. Only test clearing with disposable data. Confirming the action removes local history and website sign-ins.
+
+## Reporting an issue
+
+Redact private URLs, account names, tokens and device IDs from reports. Provide the build number, iOS version, source type and steps to reproduce.

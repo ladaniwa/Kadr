@@ -1,0 +1,694 @@
+'use strict';
+const systemLanguage=()=>navigator.language?.toLowerCase().startsWith('ru')?'ru':'en';
+let language=systemLanguage();
+function t(key,params={}){
+  const pair=strings[key];
+  if(!pair)throw new Error('Unknown string: '+key);
+  return pair[language==='ru'?0:1].replace(/\{(\w+)\}/g,(_,name)=>params[name]??'');
+}
+const episodeID=value=>{
+  const id=String(value||'').replace(/^Сезон (\d+) · Серия (\d+)$/,'S$1E$2');
+  return /^S\d{1,4}E\d{1,4}$/.test(id)?id:'';
+};
+const episodeLabel=value=>{
+  const match=/^S(\d+)E(\d+)$/.exec(episodeID(value));
+  return match?t('episode',{season:match[1],episode:match[2]}):'';
+};
+const $=id=>document.getElementById(id);
+const post=(op,values={})=>window.webkit.messageHandlers.controls.postMessage({op,...values});
+const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const paths={
+ wide:'M3 9V5h5m8 0h5v4m0 6v4h-5m-8 0H3v-4M9 12h6',
+ pip:'M20 11V5H3v14h6m3-6h9v7h-9ZM7 8l3 3m0-3v3H7',
+ quality:'M3 17h4v3H3zm7-6h4v9h-4zm7-7h4v16h-4z',
+ logo:'M8 3H5a2 2 0 0 0-2 2v4m18 0V5a2 2 0 0 0-2-2h-3M3 15v4a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-4M9 7l8 5-8 5Z',
+ back:'m15 5-7 7 7 7',next:'m9 5 7 7-7 7',close:'m6 6 12 12M18 6 6 18',
+ home:'m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2Z',
+ wifi:'M2 8a16 16 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01',
+ cell:'M4 19v-3m5 3v-7m5 7V8m5 11V4',other:'M3 12h4l3-8 4 16 3-8h4',
+ off:'M3 3l18 18M2 8l2-1m4-2a17 17 0 0 1 14 3M6 12l2-1m6-1 4 2m-9 4 3-1m0 4h.01',
+ reload:'M20 10a8 8 0 1 0 0 5M20 4v6h-6',
+ menu:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5v4h4V5ZM13 15v4h4v-4Z',
+ shield:'M12 3 4 6v5q0 7 8 10 8-3 8-10V6ZM9 12l2 2 4-5',
+ globe:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0Zm0 0h18M12 3q-8 9 0 18 8-9 0-18',
+ check:'m4 12 5 5L20 6',trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+ play:'M6 4v16l13-8Z',pause:'M8 5v14m8-14v14',clock:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0Zm9-5v5l4 2',
+ plus:'M5 12h14M12 5v14'
+};
+function icon(k,size=22){return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]||paths.other}"/></svg>`}
+const button=(act,label,style='secondary',ico='')=>`<button class="${style}" data-do="${act}">${ico?icon(ico,19):''}${label}</button>`;
+const row=(label,value)=>`<div class="row"><span>${label}</span><b>${safe(value)}</b></div>`;
+const item=(act,ico,title,detail='',right=icon('next',18))=>button(act,icon(ico)+`<span>${safe(title)}${detail?'<small>'+safe(detail)+'</small>':''}</span>`+right,'row');
+const networkName=kind=>({wait:t('searchNetwork'),cell:t('cellular'),wifi:'Wi-Fi',off:t('offline'),other:t('other')})[kind];
+function parseSite(raw){
+  if(typeof raw!=='string')return '';
+  const text=raw.trim().toLowerCase().replace(/^https:\/\//,'').replace(/\/$/,'');
+  if(text.length>150 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(text))return '';
+  if(/\.(local|internal|localhost|lan|home|home\.arpa|onion)$/.test(text))return '';
+  return text;
+}
+function pageURL(text){
+  const u=httpsURL(text);
+  if(u?.origin===origin())return u;
+}
+const origin=()=> 'https://'+prefs.host;
+const catalog=[
+  {name:'Rezka',host:'rezka.fi'},
+  {name:'KinoGo',host:'kinogo.luxury'},
+  {get name(){return t('mosfilm')},host:'www.mosfilm.ru',path:'/cinema/'}
+];
+const home=()=>prefs.host?origin()+(catalog.find(s=>s.host===prefs.host)?.path||'/'):'';
+function httpsURL(text){
+  try{
+    if(typeof text!=='string'||text.length>8192||!/^https:\/\/[^/]/i.test(text)||/[\s\\\x00-\x1f\x7f]/.test(text))return;
+    const u=new URL(text);
+    if(!u.port && !u.username && !u.password && u.href.length<=8192 && parseSite(u.hostname)===u.hostname)return u;
+  }catch{}
+}
+const sourceHost=()=>direct?.host||prefs.host;
+const bitrate=n=>n>0?(n/1e6).toFixed(2)+t('mbps'):'—';
+function clock(sec){
+  const t=Math.floor(sec), h=Math.floor(t/3600);
+  return (h?h+':':'')+String(Math.floor(t/60)%60).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+}
+const size=n=>n>0?(n>=1e6?(n/1e6).toFixed(2)+t('mb'):Math.ceil(n/1000)+t('kb')):t('noData');
+const ms=n=>n?Math.round(n)+t('ms'):'—';
+let baseline,packetTotals,rate;
+const zeroTraffic=n=>n?size(n):t('zero');
+function counters({kind,stats}){
+  if(kind!==net.kind || !net.allowed)return;
+  const now=performance.now(), dt=now-(baseline?.now??now);
+  if(baseline && dt>500 && dt<6500 && baseline.found===stats.found){
+    const diff={};
+    for(const key of ['rx','tx','in','out','errors','drops']){
+      diff[key]=(stats[key]-baseline[key])>>>0;
+    }
+    // Ignore counter resets and implausible deltas. Unsigned subtraction also handles wraparound.
+    if(diff.rx<2e9 && diff.tx<2e9 && Math.max(diff.in,diff.out,diff.errors,diff.drops)<1e7){
+      packetTotals??={rx:0,tx:0,in:0,out:0,errors:0,drops:0};
+      for(const key in diff)packetTotals[key]+=diff[key];
+      rate=(diff.rx*8/(dt*1000)).toFixed(2);
+      if(diff.errors || diff.drops)record(()=>t('errorsLabel')+diff.errors+t('dropsLabel')+diff.drops);
+    }
+  }
+  baseline={...stats,now};
+}
+const stamp=()=>new Date().toTimeString().slice(0,8);
+const defaults=()=>({host:'',hosts:[],block:true,last:{},remember:true,limit:0,auto:true,language:systemLanguage(),wifi:'fast',pipAuto:false});
+let prefs=defaults(), net={kind:'wait'},
+    mode='wait', openURL='', committed=false, loading=false, opened=false, filter=null, status=0, failure='', warning='',
+    samples=[], media=null, historyLog=[], timing=null, episode='', previous=null, updated=0, tracked='', bytes=0, cellBytes=0, count=0, missing=0;
+const fillTarget=()=>prefs.wifi==='adsl'&&!net.limited?25:10;
+const nativeTarget=()=>net.costly||net.limited?t('eight'):
+    net.kind==='wifi'&&prefs.wifi==='adsl'?t('thirtyFive'):t('auto');
+const save=()=>post('save',{data:JSON.stringify(prefs)});
+const last=()=>prefs.last[prefs.host];
+const resume=()=>pageURL(last()?.url)?.href || home();
+let direct=null,streamID=0,inputMode='site',startedAt=0,lastTick=0,waitSeconds=0;
+let heights=null,requestedHeight=0,pipSupport=null,storageError=false,clearing=false;
+let popups=0;
+const hiddenByFrame=new Map();
+const filterStatus=()=>!prefs.block?t('off'):filter===null?t('sitesOn'):
+  filter.core&&filter.hosts?t('rulesOn'):filter.core||filter.hosts?t('partialRules'):t('rulesFailed');
+const seconds=x=>Number.isFinite(x)&&x>=0&&x<31536000?x:0;
+function bookmarkURL(u){
+  if(!u||u.pathname.length>900||u.pathname==='/'||/^\/(login|register|account|user|reset|password|auth|oauth|session|token|callback)(\/|\.|$)/i.test(u.pathname))return '';
+  const hash=u.hash.length<=100 && /^#t:\d+(?:-[a-z]:\d+)*$/i.test(u.hash)?u.hash:'';
+  return u.origin+u.pathname+hash;
+}
+function readPreferences(raw){
+  const out=defaults();
+  if(typeof raw!=='string'||raw.length>64000)return out;
+  let p;
+  try{p=JSON.parse(raw)}catch{return out}
+  if(!p || !Array.isArray(p.hosts) || p.hosts.length>15)return out;
+  out.hosts=[...new Set(p.hosts.filter(h=>h && parseSite(h)===h))];
+  if(out.hosts.includes(p.host))out.host=p.host;
+  for(const k of ['remember','auto','block','pipAuto'])if(typeof p[k]==='boolean')out[k]=p[k];
+  out.language=p.language==='en'?'en':'ru';
+  out.wifi=p.wifi==='fast'?'fast':'adsl';
+  if([1000000,1500000,2000000,3000000].includes(p.limit))out.limit=p.limit;
+  if(out.remember){
+    for(const host of out.hosts){
+      const entry=p.last?.[host], u=httpsURL(entry?.url);
+      if(u?.hostname!==host || !bookmarkURL(u))continue;
+      out.last[host]={url:bookmarkURL(u),episode:episodeID(entry.episode),pos:seconds(entry.pos),duration:seconds(entry.duration)};
+    }
+    const url=stableURL(p.pinned?.url);
+    if(url)out.pinned={url,time:seconds(p.pinned.time),fromPage:p.pinned.fromPage===true};
+  }
+  return out;
+}
+function sameVideoOptions(v,u){
+  if(!Array.isArray(v?.choices))return [];
+  const valid=v.choices.slice(0,12).filter(opt=>Number.isInteger(opt?.height)&&opt.height>=144&&opt.height<=4320&&
+    httpsURL(opt.url)?.origin===u.origin && opt.url.length<=2048);
+  return valid.length>1 && valid.some(opt=>opt.url===u.href)?valid:[];
+}
+function stableURL(text){
+  const u=httpsURL(text);
+  return u && u.href.length<=1200 && !u.href.includes('?') && !u.hash &&
+    /\.(m3u8|mp4|m4v|mov)$/i.test(u.pathname) ? u.href : '';
+}
+function forgetStream(){
+  if(prefs.pinned){delete prefs.pinned;save()}
+}
+const candidate=()=>!direct && media && Date.now()-updated<4200 && httpsURL(media.direct);
+let selectedVideo=null;
+function switchPlayer(url,fromPage){
+  const u=httpsURL(url);
+  if(!u)return;
+  u.hash='';
+  if(prefs.pinned?.url!==u.href)forgetStream();
+  const choices=fromPage?sameVideoOptions(media,u):[];
+  direct={url:u.href,host:u.hostname,time:fromPage?seconds(media.pos):0,fromPage,episode,failed:false,choices};
+  requestedHeight=0;
+  startStream();
+}
+function startStream(){
+  const stream=direct;
+  if(!stream)return;
+  reset();opened=false;loading=false;
+  if(!net.allowed){post('stop');show('gate');return}
+  stream.failed=false;opened=loading=true;
+  heights=null;pipSupport=null;
+  waitSeconds=lastTick=0;startedAt=Date.now();
+  post('pip',{auto:prefs.pipAuto});
+  post('stream',{url:stream.url,host:stream.host,id:++streamID,time:stream.time,limit:prefs.limit,wifi:prefs.wifi});
+  record(()=>t('playerOpened'));show('watch');refresh();
+}
+function streamFailure(){
+  if(!direct)return;
+  direct.failed=true;loading=false;opened=false;
+  failure=()=>t('streamFailure');
+  record(()=>t('streamUnavailable'));show('error');
+}
+function streamSample(v){
+  if(!direct || v.id!==streamID || !opened)return;
+  loading=false;
+  const now=Date.now();
+  if(lastTick && media?.stalled)waitSeconds+=Math.min(2,(now-lastTick)/1000);
+  if(media && !media.stalled && v.stalled)record(()=>t('waiting'));
+  lastTick=updated=now;
+  media={...v,wait:Math.round(waitSeconds*10)/10};
+  samples.push(v.buffer);if(samples.length>60)samples.shift();
+  if(v.pos>0)direct.time=v.pos;
+  if(prefs.pinned && prefs.pinned.url===direct.url && v.duration>0 && v.pos>0){
+    const position=v.duration-v.pos>10?Math.floor(v.pos):0;
+    if(Math.abs(prefs.pinned.time-position)>=5){prefs.pinned.time=position;save()}
+  }
+  if(direct.fromPage && prefs.remember && last() && pageURL(openURL)?.pathname===pageURL(last().url)?.pathname &&
+     (!last().episode||last().episode===direct.episode) && v.duration>300 && v.pos>=10){
+    const pos=v.duration-v.pos>15?Math.floor(v.pos):0;
+    if(Math.abs(last().pos-pos)>=5){last().pos=pos;last().duration=v.duration;save()}
+  }
+  refresh();
+}
+function returnToSite(){
+  forgetStream();
+  if(direct?.fromPage){openPage(openURL||resume());return}
+  post('stop');direct=null;opened=loading=false;reset();show('sites');refresh();
+}
+function reopen(){
+  if(direct)startStream();
+  else if(prefs.host)openPage(openURL||resume());
+  else show('sites');
+}
+function record(s){historyLog.unshift([stamp(),s]);historyLog.length=Math.min(historyLog.length,12)}
+function reset(){
+  popups=0;hiddenByFrame.clear();
+  committed=false;media=null;timing=null;status=0;failure=warning=episode=tracked='';
+  previous=null;samples=[];updated=0;
+}
+function openPage(url){
+  if(!prefs.host){show('sites');return}
+  forgetStream();
+  direct=null;
+  openURL=pageURL(url)?.href||home();
+  if(!net.allowed){post('stop');opened=loading=false;reset();show('gate');return}
+  reset();loading=true;opened=true;filter=null;
+  post('open',{url:openURL,host:prefs.host,block:prefs.block});
+  show('watch');
+  refresh();
+}
+function remember(raw){
+  const u=pageURL(raw);
+  if(!u || !prefs.remember || status>=400 || !committed)return;
+  // Discard search, credentials and arbitrary tokens. Preserve only recognised episode fragments.
+  if(!/\/[^/]+\.html$/i.test(u.pathname) && !(media?.duration>300))return;
+  const url=bookmarkURL(u);
+  if(!url)return;
+  const old=last();
+  if(old?.episode && episode && old.episode!==episode && new URL(old.url).pathname===u.pathname &&
+     (!media || media.paused || media.pos<10)){
+    previous=null;
+    return;
+  }
+  if(old?.url!==url || (episode && episode!==old?.episode)){
+    const same=old && new URL(old.url).pathname===u.pathname && (!episode||!old.episode||episode===old.episode);
+    prefs.last[prefs.host]={url,episode:episode|| (same?old.episode:''),pos:same?old.pos:0,duration:same?old.duration:0};
+    save();
+  }
+  if(!tracked || tracked!==url+'|'+episode){
+    tracked=url+'|'+episode;
+    previous=last().pos>10?{...last()}:null;
+  }
+  if(media && media.duration>300 && media.pos>=10 && Math.abs(media.pos-(last().pos||0))>=5){
+    if(previous && media.pos>=previous.pos-3)previous=null;
+    // Preserve a bookmark while the site is still starting a video at 00:00.
+    if(previous && media.pos<45 && previous.pos>60)return;
+    last().pos=media.duration-media.pos>15?Math.floor(media.pos):0;
+    last().duration=media.duration;save();
+  }
+}
+function onSample({frame:v,top,url}){
+  if(direct || !opened || !committed || !v || typeof v.id!=='string'||v.id.length>48)return;
+  for(const key of ['bytes','hiddenSizes','resources','height','wait','buffer','duration','pos','stalls','mediaError']){
+    if(v[key]!==undefined && (!Number.isFinite(v[key]) || v[key]<0))return;
+  }
+  if(v.video && !['pos','buffer','duration','stalls','wait'].every(k=>Number.isFinite(v[k])))return;
+  if(prefs.block && Number.isSafeInteger(v.ads) && v.ads>0 && typeof v.frame==='string' && v.frame.length<=48 &&
+    (hiddenByFrame.has(v.frame)||hiddenByFrame.size<128))hiddenByFrame.set(v.frame,v.ads);
+  bytes+=v.bytes; if(net.costly)cellBytes+=v.bytes;
+  count+=v.resources;missing+=v.hiddenSizes;
+  if(top){
+    timing=v.timing||timing;
+    if(episode && episodeID(v.episode)!==episode){media=null;samples=[]}
+    episode=episodeID(v.episode);
+    if(pageURL(url))openURL=url;
+  }
+  if(v.video && (!media || media.id===v.id || Date.now()-updated>3200 ||
+     (!v.paused && (media.paused || v.duration>media.duration)))){
+    if(media?.id!==v.id){samples=[];record(()=>t('found'))}
+    if(v.stalled && !media?.stalled)record(()=>t('stalled')+v.buffer+t('sec'));
+    if(!v.stalled && media?.stalled)record(()=>t('resumed'));
+    if(v.mediaError && !media?.mediaError)record(()=>t('videoError')+v.mediaError);
+    media=v;updated=Date.now();samples.push(v.buffer);if(samples.length>60)samples.shift();
+  }
+  if(top || media?.id===v.id)remember(openURL);
+  refresh();
+}
+function onPath(v){
+  const old=net;
+  net=v;
+  if(old.kind!==v.kind || old.allowed!==v.allowed){
+    baseline=packetTotals=rate=null;
+    record(()=>networkName(v.kind));
+  }
+  if(v.kind==='wait')return;
+  if(!direct && !prefs.host){if(mode==='wait')show('sites');return}
+  if(mode==='wait' && !prefs.auto){show('sites');return}
+  if(v.costly && !v.allowed){
+    if(opened){if(!direct)openURL=resume();opened=loading=false;reset()}
+    if(mode!=='sites')show('gate');
+    else refresh();
+  }else if(!v.allowed){
+    if(!opened && mode!=='sites'&&mode!=='settings')show('gate');
+    else refresh();
+  }else if(!opened && ['wait','stay','gate'].includes(mode)){
+    reopen();
+  }else refresh();
+}
+window.receive=({type,value:v})=>{
+  if(clearing && !['cleared','path','init'].includes(type))return;
+  if(direct && ['start','page','finish','http','blocked','error','sample','filter'].includes(type))return;
+  switch(type){
+    case 'init':
+      prefs=readPreferences(v);
+      language=prefs.language;
+      renderChrome();
+      openURL=resume();
+      if(prefs.remember && prefs.pinned && stableURL(prefs.pinned.url)){
+        const saved=prefs.pinned;
+        direct={url:saved.url,host:new URL(saved.url).hostname,time:saved.time||0,
+          fromPage:!!(saved.fromPage && prefs.host && last()),episode:last()?.episode||'',failed:false};
+      }
+      if((!prefs.host&&!direct)||!prefs.auto)show('sites');return;
+    case 'variants':
+      if(!opened || !direct || v.id!==streamID || !Array.isArray(v.sizes))return;
+      heights=[...new Set(v.sizes.map(size=>size.height).filter(h=>Number.isInteger(h)&&h>=144&&h<=4320))].sort((a,b)=>a-b);
+      if(requestedHeight && heights.includes(requestedHeight))post('quality',{id:streamID,height:requestedHeight});
+      else requestedHeight=0;
+      if(mode==='quality')render();
+      refresh();return;
+    case 'pipSupport':pipSupport=!!v;return;
+    case 'restore':if(direct&&v===streamID&&opened)show('watch');return;
+    case 'storageError':storageError=true;if(mode==='settings')render();return;
+    case 'cleared':
+      if(!clearing)return;
+      clearing=false;storageError=!v;
+      prefs=defaults();language=prefs.language;inputMode='site';
+      direct=null;opened=loading=false;openURL='';historyLog=[];filter=null;
+      baseline=packetTotals=rate=null;bytes=cellBytes=count=missing=0;requestedHeight=0;heights=null;pipSupport=null;
+      reset();renderChrome();show('sites');return;
+    case 'streamSample':streamSample(v);return;
+    case 'streamError':if(v===streamID)streamFailure();return;
+    case 'path':if(clearing){net=v;return}onPath(v);return;
+    case 'counters':counters(v);break;
+    case 'filter':filter=typeof v==='object'&&v?v:{core:!!v,hosts:!!v};if(mode==='settings')render();break;
+    case 'popup':if(!direct && prefs.block)popups++;break;
+    case 'start':reset();loading=true;break;
+    case 'page':
+      committed=true;
+      if(pageURL(v))openURL=v;
+      remember(v);break;
+    case 'finish':
+      loading=false;remember(v);break;
+    case 'http':
+      status=v;record(()=>t('http')+v);
+      if(v>=400){failure=()=>'HTTP '+v+' · '+(v===403?t('denied'):v===404?t('missing'):v>=500?t('serverError'):t('pageFailure'));show('error')}
+      break;
+    case 'blocked':
+      warning=()=>t('blocked')+(v?' · '+v:'');
+      record(warning);if(!committed){failure=warning;show('error')}break;
+    case 'error':
+      loading=false;
+      failure=()=>({0:t('tabClosed'),[-1001]:t('timeout'),[-1003]:t('dnsError'),[-1009]:t('noInternet'),[-1200]:t('tlsError')})[v.code]||t('pageFailure')+' ('+v.code+')';
+      record(()=>t('error')+v.code);
+      if(mode==='watch')show('error');break;
+    case 'sample':onSample(v);return;
+  }
+  refresh();
+};
+function show(where){
+  mode=where;
+  $('nav').hidden=where!=='watch';
+  if(mode!=='player')selectedVideo=null;
+  $('sheet').hidden=where==='watch';
+  $('sheet').scrollTop=0;
+  post('panel',{full:where!=='watch'});
+  render();
+}
+function updateCandidate(){
+  const u=candidate();
+  $('playButton').hidden=!u;
+  const node=$('detected');
+  if(node && mode==='settings'){
+    const host=u?.hostname||'';
+    if(node.dataset.host!==host){
+      node.dataset.host=host;
+      node.innerHTML=u?item('player','play',t('openNative'),host):'';
+    }
+  }
+}
+function refresh(){
+  if(media && Date.now()-updated>4200){media=null;samples=[]}
+  updateCandidate();
+  for(const id of ['home','reload'])$('nav').querySelector('[data-do="'+id+'"]').hidden=!!direct;
+  for(const id of ['wide','quality'])$('nav').querySelector('[data-do="'+id+'"]').hidden=!direct;
+  $('qualityLabel').textContent=qualityLabel();
+  const el=$('signal');
+  const danger=!net.allowed || media?.stalled || (media && media.buffer<3 && !media.paused);
+  el.className=danger?'amber':'';
+  const summary=net.kind==='off'?t('offline'):media?Math.round(media.buffer)+t('sec'):loading?t('loading'):net.kind==='wifi'?'Wi-Fi':net.kind==='cell'?t('cellShort'):t('network');
+  el.innerHTML=icon(net.kind,18)+safe(summary);
+  if(mode==='stats'||mode==='gate'||mode==='error')render();
+  else if(mode==='quality' && $('actual'))$('actual').textContent=actualQuality();
+}
+function actualQuality(){return media?.height?Math.round(media.height)+'p':'—'}
+function qualityLabel(){
+  if(!direct)return t('auto');
+  const exact=direct.choices?.find(opt=>opt.url===direct.url);
+  if(heights?.length>1)return requestedHeight?requestedHeight+'p':t('auto');
+  return exact?exact.height+'p':media?.height?actualQuality():t('auto');
+}
+function qualityPanel(){
+  const choices=direct?.choices||[];
+  const now=`<div class="card hero"><div class="spread"><span>${t('actual')}</span><strong id="actual" class="big a">${actualQuality()}</strong></div><p class="break">${safe(sourceHost())}</p></div>`;
+  let list='',hint=t('oneQuality');
+  if(heights?.length>1){
+    hint=t('adaptiveHint');
+    list=[0,...heights].map(h=>item('height-'+h,requestedHeight===h?'check':'quality',h?h+'p':t('auto'),h?t('maxQuality'):t('autoQuality'),'')).join('');
+  }else if(choices.length>1){
+    hint=t('sourceHint');
+    list=choices.map((opt,i)=>item('source-'+i,direct.url===opt.url?'check':'quality',opt.height+'p',direct.host,'')).join('');
+  }else if(!heights && loading)hint=t('readingQuality');
+  return `<h1>${t('quality')}</h1>${now}${list?'<div class="card list">'+list+'</div>':''}<p class="hint">${hint}</p>
+    ${net.costly&&prefs.limit?'<p class="warning">'+t('meteredLimit')+bitrate(prefs.limit)+'</p>':''}
+    ${button('close',t('goBack'),'secondary','back')}`;
+}
+function chart(){
+  if(samples.length<2)return '<p>'+t('chartPending')+'</p>';
+  const peak=Math.max(25,...samples),x=i=>300-(samples.length-i-1)*300/59;
+  const d=samples.map((s,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+(74-70*s/peak).toFixed(1)).join(' ');
+  return `<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#70e6c1" stop-opacity=".35"/><stop offset="1" stop-color="#70e6c1" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${d}L300 78H${x(0)}Z" fill="url(#fill)"/><path d="${d}" stroke="#70e6c1" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;
+}
+function diagnosis(){
+  if(net.kind==='off')return t('disconnected');
+  if(failure)return failure();
+  if(direct&&!media)return loading?t('connecting'):t('waitNative');
+  if(media?.mediaError)return ['',t('interrupted'),t('mediaNetwork'),t('decode'),t('unsupported')][media.mediaError];
+  if(!media)return loading?t('waitPage'):t('noVideo');
+  if(media.note && Object.hasOwn(strings,media.note))return t(media.note,{buffer:media.buffer,target:media.target});
+  if(media.stalled)return media.buffer<2?t('lowStall'):t('fullStall');
+  if(media.paused)return t('paused');
+  if(samples.length>=6 && samples.at(-6)-media.buffer>=3 && media.buffer<10)return t('shrinking');
+  if(media.buffer<3)return t('lowBuffer');
+  return t('playing');
+}
+function stats(){
+  const m=media,times=timing||[];
+  const p=baseline&&performance.now()-baseline.now<6500?packetTotals:null;
+  const metric=(value,title)=>`<div><span class="num">${value}</span><small>${title}</small></div>`;
+  const canSeek=previous && m && Math.abs(m.duration-previous.duration)<4 && m.pos<previous.pos-3;
+  return `<h1>${t('stats')}</h1>
+  <div class="spread"><b class="pill">${icon(net.kind,18)}${networkName(net.kind)}${net.limited?t('lowData'):''}</b><span class="small break">${safe(sourceHost())}</span></div>
+  <div class="card hero"><div class="spread"><span>${t('buffer')}</span><span class="small">${t('duration')}</span></div>
+  <div class="big a">${m?m.buffer.toFixed(1)+t('sec'):'—'}</div>${chart()}
+  <div class="stats">${metric(m?.height?m.height+'p':'—',t('height'))}${metric(m?m.stalls:'—',t('stalls'))}${metric(m?m.wait+t('sec'):'—',t('waitingTime'))}</div></div>
+  <p class="hint">${safe(diagnosis())}</p>
+  ${!direct&&m&&net.kind==='wifi'&&!net.costly&&net.allowed?button('fill',t('fill',{target:fillTarget()}),'secondary','pause'):''}
+  ${candidate()?button('player',t('openNative'),'primary','play'):''}
+  ${canSeek?button('seek',t('resumeAt')+clock(previous.pos),'primary','clock'):''}
+  ${direct?'':`<div class="kicker">${t('ads')}</div><div class="card list">
+    ${row(t('netRules'),filterStatus())}${row(t('hiddenAds'),[...hiddenByFrame.values()].reduce((a,b)=>a+b,0))}
+    ${row(t('popupCount'),popups)}</div><p class="hint">${t('adStatsHint')}</p>`}
+  ${direct?`<div class="kicker">${t('native')}</div><div class="card list">
+  ${row(t('playerBytes'),size(m?.bytes))}${row(t('variant'),bitrate(m?.peak))}${row(t('speed'),bitrate(m?.rate))}${row(t('target'),nativeTarget())}</div>
+  <p class="hint">${t('playerLog')}</p>`:`<div class="kicker">${t('pageTiming')}</div><div class="card list">
+  ${row(t('response'),status?'HTTP '+status:'—')}${row('DNS',ms(times[0]))}${row(t('tls'),ms(times[1]))}${row(t('ttfb'),ms(times[2]))}${row(t('fullLoad'),ms(times[3]))}</div>
+  <p class="hint">${t('pageHint')}</p>`}
+  <div class="kicker">${t('interface')} · ${networkName(net.kind)}</div>
+  <div class="card list">${row(t('rx'),p?rate+t('mbps'):'—')}${row(t('traffic'),p?zeroTraffic(p.rx)+' / '+zeroTraffic(p.tx):'—')}${row(t('packets'),p?p.in+' / '+p.out:'—')}${row(t('errors'),p?p.errors+' / '+p.drops:'—')}</div>
+  <p class="hint">${t('deviceHint')}</p>
+  ${direct?'':`<div class="kicker">${t('pages')}</div><div class="card list">${row(t('visible'),size(bytes))}${row(t('meteredBytes'),size(cellBytes))}${row(t('unknownSize'),missing+t('of')+count)}</div>
+  <p class="hint">${t('webHint')}</p>`}
+  <div class="kicker">${t('events')}</div><div class="card list" id="changes">${historyLog.map(([time,s])=>row(safe(s()),time)).join('')}</div>
+  ${button('settings',t('settings'),'secondary','menu')}`;
+}
+function sources(){
+  const video=inputMode==='video';
+  const saved=prefs.hosts.map((h,i)=>`<div class="row"><button class="grow" data-do="site-${i}" style="justify-content:flex-start">${icon(h===prefs.host?'check':'globe',18)}${safe(h)}</button><button aria-label="${t('remove')} ${safe(h)}" class="muted" data-do="del-${i}">${icon('trash',19)}</button></div>`).join('');
+  const examples=catalog.map(({host,name},i)=>prefs.hosts.includes(host)?'':button('pick-'+i,
+    `<span class="badge b${i}">${name[0]}</span><span>${name}<small>${host}</small></span>${icon('next',18)}`,'row')).join('');
+  return `<h1>${t('sources')}</h1>
+  ${storageError?'<div class="warning">'+t('storageError')+'</div>':''}
+  ${prefs.pinned && direct?`<div class="card list">${item('pinned','play',t('resumeStream'),direct.host+' · '+clock(direct.time))}</div>`:''}
+  <div class="card source"><div class="segmented">
+  ${button('webTab',t('site'),video?'':'active','globe')}${button('videoTab',t('link'),video?'active':'','play')}</div>
+  <input id="domain" maxlength="8192" aria-label="${video?t('videoLink'):t('siteLink')}" type="url" placeholder="${video?'https://…/video.m3u8':t('address')}" autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false">
+  <p id="invalid" role="alert" class="danger"></p>
+  ${button('add',video?t('openNative'):t('openSite'),'primary',video?'play':'next')}
+  <p>${video?t('formats'):t('enterSite')}</p></div>
+  ${saved?`<div class="kicker">${t('saved')}</div><div class="card list">${saved}</div>`:''}
+  ${examples&&!video?`<div class="kicker">${saved?t('moreSites'):t('pickSite')}</div><div class="card list">${examples}</div>`:''}
+  <p class="hint">${video?t('useSite'):t('sitesHint')}</p>
+  ${button('settings',t('settings'),'secondary','menu')}`;
+}
+function render(){
+  const back=clearing||mode==='gate'||mode==='wait'||(mode==='sites'&&!opened&&!direct);
+  $('close').style.visibility=back?'hidden':'visible';
+  if(mode==='watch')return;
+  const message=(ico,title,body,actions)=>`<div class="focus"><div class="emblem">${icon(ico,34)}</div><h1>${safe(title)}</h1><p>${safe(body)}</p>${actions}</div>`;
+  const sites=button('sites',t('pick'),'secondary','globe');
+  let html='';
+  if(mode==='stats')html=stats();
+  else if(mode==='quality')html=qualityPanel();
+  else if(mode==='erase')html=message('shield',t('erase'),t('confirmErase'),clearing?'<p>'+t('erasing')+'</p>':
+    button('confirmErase',t('eraseNow'),'secondary danger','trash')+button('settings',t('cancel')));
+  else if(mode==='gate'){
+    const mobile=net.kind==='cell';
+    html=net.costly?message(net.kind,mobile?t('allowCell'):t('meteredTitle'),
+      t('stopped')+sourceHost()+t('permitHint'),
+      button('permit',t('permit'),'primary')+button('stay',t('stay'))+sites):
+      message('off',t('noConnection'),t('willOpen')+sourceHost()+t('reconnectHint'),sites+button('stats',t('stats')));
+  }else if(mode==='stay')html=message('wifi',t('waitWifi'),t('wifiHint'),button('permit',t('allowNow'))+sites);
+  else if(mode==='error')html=message('globe',sourceHost(),failure?failure():t('pageFailure'),
+    (direct?.fromPage?button('return',t('return'),'primary','back'):'')+
+    button('reload',t('retry'),direct?.fromPage?'secondary':'primary','reload')+sites+button('stats',t('stats'))+button('settings',t('settings')));
+  else if(mode==='sites')html=sources();
+  else if(mode==='player'){
+    const u=candidate();
+    selectedVideo=u?{url:u.href,id:media.id}:null;
+    html=u?message('play',t('confirm'),u.hostname+' · '+clock(media.pos)+t('handoff'),
+      button('startPlayer',t('continue'),'primary','play')+button('close',t('staySite'))):
+      message('globe',t('noLink'),t('replay'),button('close',t('goBack')));
+  }else if(mode==='language'||mode==='wifi'){
+    const picker=mode==='language';
+    const choices=picker?[['ru','Русский',''],['en','English','']]:
+      [['fast',t('fast'),t('fastHint')],['adsl',t('slow'),t('slowHint')]];
+    html='<h1>'+t(picker?'language':'wifiProfile')+'</h1><div class="card list">'+
+      choices.map(([value,label,hint])=>item('set-'+value,prefs[mode]===value?'check':picker?'globe':'wifi',label,hint,'')).join('')+
+      '</div><p class="hint">'+t(picker?'languageHint':'wifiHint2')+'</p>';
+  }else if(mode==='limit'){
+    html=`<h1>${t('limit')}</h1><p>${t('limitHint')}</p>
+      <div class="card list">${[0,1000000,1500000,2000000,3000000].map(n=>item('cap-'+n,prefs.limit===n?'check':'cell',n?bitrate(n):t('auto'),n?t('about')+Math.round(n*.00045)+t('perHour'):t('unlimited'),'')).join('')}</div>
+      <p class="hint">${t('estimateHint')}</p>`;
+  }else if(mode==='settings'){
+    const toggle=v=>`<div class="toggle ${v?'on':''}"><i></i></div>`;
+    html=`<h1>${t('settings')}</h1>${warning?'<div class="warning">'+safe(warning())+'</div>':''}
+    ${storageError?'<div class="warning">'+t('storageError')+'</div>':''}
+    ${direct?`<div class="card hero"><h2>${t('native')}</h2><p class="break">${safe(direct.host)}</p>
+      ${opened?item('quality','quality',t('quality'),qualityLabel())+item('wide','wide',t('wide'),t('wideHint')):''}
+      ${pipSupport===false?'<p>'+t('pipUnavailable')+'</p>':''}
+      ${prefs.remember&&stableURL(direct.url)?item('pin','clock',t('pin'),t('pinHint'),toggle(!!prefs.pinned)):
+        '<p>'+t('temporary')+'</p>'}
+      ${button('reload',t('reload'),'secondary','reload')}
+      ${button('return',direct.fromPage?t('return'):t('closeVideo'),'secondary','back')}</div>`:'<div class="card list" id="detected"></div>'}
+    <div class="card list">${item('language','globe',t('language'),language==='ru'?'Русский / English':'English')}
+    ${item('wifi','wifi',t('wifiProfile'),t(prefs.wifi==='adsl'?'slow':'fast'))}</div>
+    <div class="card list">${item('sites','globe',t('sources'),sourceHost()||t('chooseVideo'))}${item('stats','other',t('stats'),networkName(net.kind))}
+    ${last()?item('resume','play',t('recent'),[episodeLabel(last().episode),last().pos?clock(last().pos):''].filter(Boolean).join(' · ')||prefs.host):''}</div>
+    <div class="kicker">${t('playback')}</div><div class="card list">
+    ${item('pip','pip',t('pip'),t('pipHint'),toggle(prefs.pipAuto))}
+    ${item('auto','home',t('lastSource'),t('onLaunch'),toggle(prefs.auto))}
+    ${item('ad','shield',t('ads'),filterStatus(),toggle(prefs.block))}
+    ${item('remember','clock',t('remember'),t('rememberHint'),toggle(prefs.remember))}</div>
+    <p class="hint">${t('adHint')}</p>
+    <div class="kicker">${t('data')}</div><div class="card list">
+    ${item('limit','cell',t('limit'),prefs.limit?bitrate(prefs.limit):t('automaticPlayer'))}
+    ${item('mobile',net.kind,t('metered'),net.costly&&net.allowed?t('stop'):t('ask'),net.costly&&net.allowed?icon('pause'):icon('shield'))}</div>
+    <p class="hint">${t('disableHint')}</p>
+    <div class="kicker">${t('privacy')}</div><div class="card list">${item('erase','trash',t('erase'),t('eraseHint'))}</div>
+    <p style="text-align:center;margin-top:24px">${t('brand')} · 1.1</p>`;
+  }else html='<h1>'+t('checking')+'</h1>';
+  $('content').innerHTML=html;
+  updateCandidate();
+}
+function leave(){
+  if(['limit','wifi','language','erase'].includes(mode)){show('settings');return}
+  if(mode==='sites'&&direct?.failed){show('error');return}
+  if(!opened){
+    if(direct?.failed){show('error');return}
+    if(!net.allowed && (prefs.host||direct)){show('gate');return}
+    if(direct && mode!=='settings'){reopen();return}
+    show('sites');return;
+  }
+  show('watch');
+}
+function choose(h,url){
+  if(!prefs.hosts.includes(h)){
+    if(prefs.hosts.length>=15){$('invalid').textContent=t('removeFirst');return}
+    prefs.hosts.push(h);
+  }
+  prefs.host=h;save();openPage(url||resume());
+}
+function addSource(){
+  const raw=$('domain').value.trim();
+  const url=httpsURL(raw);
+  if(inputMode==='video'||(url && /\.(mp4|m3u8|mov|m4v)$/i.test(url.pathname))){
+    if(!url || url.pathname==='/' || /\.html?$/i.test(url.pathname)){
+      $('invalid').textContent=t('invalidVideo');return;
+    }
+    switchPlayer(url.href,false);return;
+  }
+  const h=parseSite(raw);
+  if(h){choose(h);return}
+  if(!url||/^\/(login|register|account|user|reset|password|auth)(\/|\.|$)/i.test(url.pathname)){
+    $('invalid').textContent=t('invalidSite');return;
+  }
+  choose(url.hostname,url.href);
+}
+function action(a){
+  if(clearing)return;
+  if(a==='close')leave();
+  else if(a==='wide'&&direct&&opened){show('watch');post('wide',{ru:language==='ru'})}
+  else if(a==='quality'&&direct&&opened)show('quality');
+  else if(a==='pip'){
+    prefs.pipAuto=!prefs.pipAuto;save();post('pip',{auto:prefs.pipAuto});render();
+  }else if(a==='erase')show('erase');
+  else if(a==='confirmErase' && mode==='erase'){
+    clearing=true;render();post('clear');
+  }else if(a.startsWith('height-')&&mode==='quality'&&direct&&opened&&heights?.length>1){
+    const height=Number(a.slice(7));
+    if(height!==0 && !heights.includes(height))return;
+    requestedHeight=height;
+    post('quality',{id:streamID,height});show('watch');refresh();
+  }else if(a.startsWith('source-')&&mode==='quality'&&direct&&opened){
+    const opt=direct.choices?.[Number(a.slice(7))],u=httpsURL(opt?.url);
+    if(!u||u.hostname!==direct.host)return;
+    if(u.href===direct.url){show('watch');return}
+    forgetStream();direct.url=u.href;requestedHeight=0;startStream();
+  }
+  else if(a==='sites'){inputMode='site';show('sites')}
+  else if(['settings','stats','stay','player','limit','language','wifi'].includes(a))show(a);
+  else if(mode==='language' && ['set-ru','set-en'].includes(a)){
+    prefs.language=language=a.slice(4);save();renderChrome();show('settings');refresh();
+  }else if(mode==='wifi' && ['set-fast','set-adsl'].includes(a)){
+    prefs.wifi=a.slice(4);save();post('wifi',{wifi:prefs.wifi});show('settings');
+  }else if(a==='startPlayer'){
+    const u=candidate();
+    if(u && u.href===selectedVideo?.url && media.id===selectedVideo.id)switchPlayer(u.href,true);
+    else render();
+  }else if(a==='return')returnToSite();
+  else if(a==='home'){if(direct)show('sites');else openPage(home())}
+  else if(a==='resume')openPage(resume());
+  else if(a==='back'){if(direct)returnToSite();else post('back')}
+  else if(a==='reload')reopen();
+  else if(a==='pinned' && direct && prefs.pinned){if(opened)show('watch');else reopen()}
+  else if(a==='pin' && direct && prefs.remember && stableURL(direct.url)){
+    if(prefs.pinned)forgetStream();
+    else{prefs.pinned={url:direct.url,time:Math.floor(direct.time),fromPage:direct.fromPage};save()}
+    render();
+  }
+  else if(a==='permit' && net.costly)post('permit',{kind:net.kind});
+  else if(a==='mobile'){if(net.costly && net.allowed){show('gate');post('revoke')}else show('stats')}
+  else if(a==='ad'){prefs.block=!prefs.block;save();if(opened&&!direct)reopen();else render()}
+  else if(a==='auto'){prefs.auto=!prefs.auto;save();render()}
+  else if(a==='remember'){prefs.remember=!prefs.remember;if(!prefs.remember){prefs.last={};delete prefs.pinned;previous=null;tracked=''}save();render()}
+  else if(a==='fill'&&!direct&&media&&net.kind==='wifi'&&!net.costly){
+    post('command',{action:'fill',id:media.id,target:fillTarget()});media.note='waitPlayer';refresh();
+  }else if(a==='seek'&&media&&previous){
+    post('command',{action:'seek',id:media.id,time:previous.pos});previous=null;show('watch');
+  }else if(a==='videoTab'||a==='webTab'){
+    const raw=$('domain').value;
+    inputMode=a==='webTab'?'site':'video';render();$('domain').value=raw;
+  }else if(a==='add')addSource();
+  else if(a.startsWith('cap-')){
+    prefs.limit=Number(a.slice(4));save();post('limit',{limit:prefs.limit});show('settings');
+  }else if(a.startsWith('pick-'))choose(catalog[Number(a.slice(5))].host);
+  else if(a.startsWith('site-'))choose(prefs.hosts[Number(a.slice(5))]);
+  else if(a.startsWith('del-')){
+    const i=Number(a.slice(4)),h=prefs.hosts[i];
+    if(prefs.host===h){
+      if(!direct||direct.fromPage){post('stop');opened=loading=false;direct=null;delete prefs.pinned;reset()}
+      prefs.host='';openURL='';
+    }
+    delete prefs.last[h];prefs.hosts.splice(i,1);save();render();
+  }
+}
+function renderChrome(){
+  document.documentElement.lang=language;
+  document.title=t('brand');
+  $('close').setAttribute('aria-label',t('close'));
+  $('brand').innerHTML=icon('logo',25)+t('brand');
+  $('close').innerHTML=icon('close',21);
+  $('close').dataset.do='close';
+  $('nav').innerHTML=[
+    ['back','back',t('back')],['home','home',t('home')],['quality','quality',t('quality')],['stats','other',t('stats')],
+    ['player','play',t('native')],['wide','wide',t('wide')],['reload','reload',t('reload')],['settings','menu',t('settings')]
+  ].map(([op,ico,title])=>`<button data-do="${op}" aria-label="${title}" ${op==='stats'?'id="signal"':op==='player'?'id="playButton" hidden':''}>${op==='quality'?'<span id="qualityLabel"></span>':icon(ico)}</button>`).join('');
+  refresh();
+}
+renderChrome();render();
+document.addEventListener('click',e=>{const a=e.target.closest('button')?.dataset.do;if(a)action(a)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter' && e.target.id==='domain')action('add')});
+setInterval(()=>{
+  if(direct && opened && !document.hidden){
+    if(loading && Date.now()-startedAt>45000){post('stop');streamFailure();return}
+    post('tick');
+  }
+  if(media && Date.now()-updated>4200)refresh();
+},1000);
+setInterval(()=>{if(opened && net.allowed && !document.hidden)post('counters')},2000);
+post('ready');
