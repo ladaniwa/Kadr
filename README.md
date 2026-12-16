@@ -16,7 +16,7 @@ Screenshots use test data. Kadr includes no film library, accounts or video cont
 
 ## Credits
 
-The project creator proposed the idea, defined the features and tested the initial version on an iPhone. **OpenAI Codex**, the AI co-author, helped design the app, wrote code and automated tests, assembled builds and prepared translations and documentation. The project creator makes release decisions.
+Concept, feature design, iPhone testing, and releases by [@ladaniwa](https://github.com/ladaniwa). Code, automated tests, and documentation written in collaboration with **OpenAI Codex**.
 
 ## Player controls in build 4
 
