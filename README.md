@@ -7,7 +7,7 @@ An iPhone video player with two ways to watch. Open a direct HTTPS video link, o
 **Version 1.1 · build 7** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
-  <img src="preview/en/sources.png" width="29%" alt="Choose a source">
+  <img src="preview/en/video.png" width="29%" alt="Open a direct video link">
   <img src="preview/en/transfer.png" width="29%" alt="Switch to the iOS player">
   <img src="preview/en/native.png" width="29%" alt="Playback diagnostics">
 </p>
@@ -41,12 +41,12 @@ Choose **Settings → Wi-Fi profile** to change buffering while watching. One se
 
 The player decides how much data it can actually buffer. See [Apple’s buffer duration documentation](https://developer.apple.com/documentation/avfoundation/avplayeritem/preferredforwardbufferduration).
 
-[Settings](preview/en/settings.png) · [Wi-Fi profile](preview/en/wifi.png) · [Metered bitrate](preview/en/limit.png)
+[Wi-Fi profile](preview/en/wifi.png) · [Metered bitrate](preview/en/limit.png)
 
 ## Watching a video
 
 1. **Direct link** opens an HTTPS URL in AVPlayer without loading a website. Support depends on the format and codecs available in iOS. Examples include HLS (`.m3u8`) and MP4.
-2. **Website** accepts a domain or HTTPS page URL. Choose Rezka, KinoGo, Mosfilm or add your own sites. Availability depends on the site and your network. Use trusted addresses and content you have permission to watch.
+2. In the **Website** tab, choose a source from the list or enter a domain or HTTPS page URL. Use trusted sites and only watch content you have permission to access.
 3. Start the video on the site. When **▶** appears in the bottom toolbar, tap it, check the video host and confirm. Kadr closes the page and tries to resume at the current position if seeking is supported. **Back** reloads the page. You may need to select the episode or audio track again.
 4. **Settings → Last source** opens the last website or saved stream at launch. Turn it off to pick a source each time. Kadr remembers one last page per website.
 5. **Resume without the website** saves one permanent public MP4, M4V, MOV or M3U8 URL without query parameters. On the next launch, Kadr opens the video at its saved position. Switching sources, closing the video or turning off playback history removes this link.
@@ -80,9 +80,7 @@ Phone queue drops do not measure packet loss on the ADSL line. A shrinking buffe
 
 [Diagnostics](preview/en/adblock.png) shows whether both rule lists loaded. The counters show hidden elements and declined windows on this page. They do not count blocked requests. The filter runs inside WebKit without changing DNS. It cannot remove ads embedded in the movie or filter the native player's traffic.
 
-The bundled host list is adapted from [AdAway](https://github.com/AdAway/adaway.github.io) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See [credits and changes](App/AdAway.txt). No filter updates are fetched during playback. Tests cover URL matching and simulated page elements. Native rule compilation and live Rezka playback require verification on an iPhone.
-
-On Rezka, Kadr checks for pinned graphic banners, right-hand ad panels and full-page branding and recognizes short separate videos with both an ad counter and skip prompt. It tries to seek to the end of a seekable ad or use an available skip control. Kadr checks the skip control even when the countdown reaches zero and the short clip has stopped. An attempt does not guarantee a successful skip. The tests use simulated controls and do not cover every website layout.
+The bundled host list is adapted from [AdAway](https://github.com/AdAway/adaway.github.io) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See [credits and changes](App/AdAway.txt). No filter updates are fetched during playback.
 
 ## Updating without losing data
 
