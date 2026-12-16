@@ -1,0 +1,45 @@
+'use strict';
+// A deterministic clock exercises delayed WebKit replies without a live site.
+const vm=require('node:vm');
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+const source=fs.readFileSync('App/sensor.js','utf8');
+let tick,now=1000,reply,ads=1;
+const messages=[],videos=[];
+const document={hidden:false,getElementsByTagName:()=>videos,addEventListener(){}};
+const sensor={postMessage(message){
+  messages.push(message);
+  return new Promise(done=>{reply=action=>done({id:message.id,...action})});
+}};
+vm.runInNewContext(source,{
+  document,window:{top:{},webkit:{messageHandlers:{sensor}}},
+  Date:{now:()=>now},setInterval:fn=>{tick=()=>{now+=1000;return fn()}},
+  kadrHiddenAds:()=>ads
+});
+(async()=>{
+  let first=tick();
+  await tick();
+  assert.equal(messages.length,1);
+  reply({});await first;
+  await tick();
+  assert.equal(messages.length,1,'unchanged empty frame');
+  ads++;
+  const update=tick();
+  assert.equal(messages.length,2);
+  reply({});await update;
+  const v={buffered:{length:0},currentTime:3,currentSrc:'first',duration:500,isConnected:true};
+  videos.push(v);
+  for(const change of [()=>v.currentSrc='second',()=>document.hidden=true,()=>v.isConnected=false]){
+    const pending=tick();
+    change();
+    reply({action:'seek',time:240});await pending;
+    assert.equal(v.currentTime,3);
+    document.hidden=false;
+  }
+  assert.notEqual(messages[2].id,messages[3].id,'new source gets a new command ID');
+  v.isConnected=true;
+  const current=tick();
+  reply({action:'seek',time:240});await current;
+  assert.equal(v.currentTime,240);
+  console.log('PASS single outstanding sensor request, idle frames and delayed seek commands');
+})().catch(error=>{console.error(error);process.exitCode=1});

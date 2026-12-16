@@ -4,7 +4,7 @@
 
 An iPhone video player with two ways to watch. Open a direct HTTPS video link, or find a video on a website and switch to the iOS player when a usable link is available. On first launch, Kadr waits for you to choose a source before contacting any of the listed websites.
 
-**Version 1.1 · build 7** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 1.2 · build 8** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/video.png" width="29%" alt="Open a direct video link">
@@ -18,7 +18,15 @@ Screenshots use test data. Kadr includes no film library, accounts or video cont
 
 Concept, feature design, iPhone testing, and releases by [@ladaniwa](https://github.com/ladaniwa). Code, automated tests, and documentation written in collaboration with **OpenAI Codex**.
 
-## Player controls in build 7
+## Changes in 1.2
+
+- Settings show the saved position, duration and a progress bar for the last website video when available.
+- The toolbar skips redundant updates. A paused video near the end no longer writes the same position repeatedly.
+- WebKit reuses compiled filters when the bundled rules are unchanged. The banner filter handles late insertions and checks that skip buttons are visible and unobstructed.
+- Kadr retries a page after a connection loss during filter preparation. A metered connection still requires permission.
+- The app checks the final address of a main page after redirects and ignores late seek commands when a video changes.
+
+## Player controls
 
 - **Picture in Picture** is enabled for supported videos. Tap the system PiP icon while playing, or enable **Settings → Automatic Picture in Picture** for the iOS player. Automatic start is off by default. Website players may restrict PiP.
 - **Landscape full screen** is the four-corner button in the Kadr toolbar during native playback. It rotates the player inside the app, including when the iPhone is locked to portrait. Tap **✕** to return. The standard iOS fullscreen button is separate.
@@ -67,7 +75,7 @@ Tap the network indicator in the bottom bar to see the buffer chart and event hi
 | --- | --- |
 | Buffered video | Continuous video available ahead of the playhead |
 | Stalls and wait time | Web player events or AVPlayer data. Wait time for direct streams is estimated by sampling once per second |
-| Player data | Bytes in available AVPlayer access log events for this session |
+| Player data | Bytes in available AVPlayer access log events for this session, refreshed about every five seconds |
 | Packets and errors | Changes to en0 or pdp_ip interface counters across the whole phone, including other apps |
 | HTTP, DNS and first byte | Timing for the main web page when reported by WebKit |
 | Reported web traffic | Resources whose sizes WebKit discloses |
@@ -96,7 +104,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-1.1-build7-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-1.2-build8-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 ### Windows x64
 
@@ -106,12 +114,13 @@ Use Node.js 22.15 or newer, PowerShell, curl and bsdtar. From the project root, 
 .\build.ps1 -Test
 ```
 
-The script downloads Zig 0.13.0 and rust-lld from Rust 1.83.0, verifies the archive hashes and extracts the tools under `.build`. The cross-build uses declarations in `tools/Bindings.h` and links against iOS system libraries. The `-Test` switch runs both UI languages in Edge through Playwright. Set the EDGE environment variable to select a different executable.
+The script downloads Zig 0.13.0 and rust-lld from Rust 1.83.0, verifies the archive hashes and extracts the tools under `.build`. The cross-build uses declarations in `tools/Bindings.h` and links against iOS system libraries. The `-Test` switch checks sensor replies and ad filtering, then runs both UI languages in Edge through Playwright. Set the EDGE environment variable to select a different executable.
 
 To run both languages in WebKit after the test build, use
 
 ```powershell
 node .build/node_modules/playwright-core/cli.js install webkit
+node tests/ads.js --webkit
 node tests/ui.js --webkit
 node tests/ui.js --webkit --en
 ```
@@ -120,7 +129,7 @@ node tests/ui.js --webkit --en
 
 With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`. The Mac build path has not been verified.
 
-## Verification of 1.1 build 7
+## Verification of 1.2 build 8
 
 Windows checks cover Mach-O and IPA structure, language switching, Wi-Fi profiles, previous 1.1 settings, resolution selection, rotation requests, PiP preferences, data reset, first launch, source selection, metered access, video links, resume and error handling. Edge and WebKit tests simulate native events without loading third-party films. They do not execute UIKit or AVPlayer on an iPhone.
 

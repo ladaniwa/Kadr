@@ -11,6 +11,8 @@ body{margin:0;background:var(--bg);color:#f6f8fb;font:15px/1.4 -apple-system,Bli
 button,input{font:inherit;color:inherit;border:0;background:transparent;padding:0}
 button{cursor:pointer;touch-action:manipulation;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-width:44px;min-height:44px;border-radius:14px}
 button:active{opacity:.6;transform:scale(.98)}
+button:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}
 button:disabled{opacity:.45;cursor:default}
 svg{display:block;flex-shrink:0}
 nav{display:flex;justify-content:space-between;align-items:center;height:56px;position:fixed;bottom:0;width:100%;border-top:1px solid var(--line);padding:0 6px;background:var(--bg);gap:2px}
@@ -58,9 +60,13 @@ b,strong{font-weight:650}
 .stats small{font-size:12px}
 input{border-radius:14px;background:#11151d;width:100%;padding:14px;border:1px solid var(--line);font-size:16px;user-select:text;outline:none}
 input:focus{border-color:var(--a)}
+input[aria-invalid=true]{border-color:#ff9b95}
+.progress{margin:-4px 30px 0 34px;padding-bottom:13px}
+.progress,.progress div{border-radius:2px;background:#404758;background-clip:content-box}
+.progress div{height:4px;background:var(--a)}
 .toggle{border-radius:20px;background:#404758;width:45px;display:flex;padding:3px}
 .toggle i{width:22px;height:22px;border-radius:50%;background:#fff}
-.toggle.on{justify-content:flex-end;background:#46bf9d}
+[aria-checked=true] .toggle{justify-content:flex-end;background:#46bf9d}
 .focus{max-width:410px;margin:6vh auto 0}
 .emblem{display:inline-flex;padding:18px;border-radius:24px;background:#162c29;color:var(--a);margin:0 0 16px}
 .focus p{font-size:16px;line-height:1.52;margin:0 0 20px}
@@ -68,7 +74,7 @@ input:focus{border-color:var(--a)}
 #changes .row{font-size:13px;min-height:42px}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;line-height:1.3}
 .segmented{display:flex;gap:3px;padding:4px;border-radius:15px;background:#10151c;margin:0 0 15px}
-.segmented button{min-height:39px;flex:1;color:var(--muted);border-radius:12px;font-size:14px}
+.segmented button{min-height:44px;flex:1;color:var(--muted);border-radius:12px;font-size:14px}
 .segmented .active{color:var(--a);background:#213531;box-shadow:0 2px 7px #0003}
 .source{padding:12px;background:linear-gradient(155deg,#1c282c,#161b23);border:1px solid #2b393e}
 .source input{background:#0c1016;padding:13px 12px}

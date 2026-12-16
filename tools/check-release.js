@@ -54,7 +54,8 @@ function check(file){
   const count=short(end+10);
   assert(count>0 && count<300);
   let cursor=u(end+16),bytes=0;
-  const names=new Set();
+  const names=new Set(), digests={};
+  let info;
   inspect(data);
   for(let j=0;j<count;j++){
     assert.equal(u(cursor),0x02014b50);
@@ -89,6 +90,10 @@ function check(file){
         assert.notEqual(raw.readUInt32LE(i),0x1d,'IPA must be unsigned');
       }
     }
+    if(ipa && name.endsWith('/Info.plist'))info=raw.toString();
+    if(ipa && /\/(rules|hosts)\.json$/.test(name)){
+      digests[name.endsWith('/rules.json')?'KadrCoreDigest':'KadrHostsDigest']=crypto.createHash('sha256').update(raw).digest('hex');
+    }
     if(name.endsWith('/Panel.html')){
       const html=raw.toString(),script=html.match(/<script>([\s\S]+?)<\/script>/)[1];
       const hash=crypto.createHash('sha256').update(script).digest('base64');
@@ -96,7 +101,10 @@ function check(file){
     }
     cursor+=46+short(cursor+28)+short(cursor+30)+short(cursor+32);
   }
-  if(ipa)assert.equal(names.size,ipaFiles.size);
+  if(ipa){
+    assert.equal(names.size,ipaFiles.size);
+    for(const [key,digest] of Object.entries(digests))assert(info.includes('<key>'+key+'</key><string>'+digest+'</string>'),'incorrect rule cache key');
+  }
   else for(const required of ['README.md','README.ru.md','App/main.m','App/PrivacyInfo.xcprivacy','docs/PRIVACY.md','docs/PRIVACY.ru.md'])assert(names.has(required));
   console.log('PASS',path.basename(file),count,'entries. SHA256',crypto.createHash('sha256').update(data).digest('hex'));
 }

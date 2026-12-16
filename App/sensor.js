@@ -2,7 +2,10 @@
 (() => {
   const send = window.webkit.messageHandlers.sensor;
   const frame = Math.random().toString(36).slice(2);
-  let player, serial=0, id=frame, bytes=0, hiddenSizes=0, resources=0;
+  const videos=document.getElementsByTagName('video');
+  const topFrame=window===window.top;
+  let busy=false, reportedAds=0, reportedAttempts=0;
+  let player, playerSource, serial=0, id=frame, bytes=0, hiddenSizes=0, resources=0;
   let stalls=0, lost=0, waiting=0, active=false, bufferJob=null, note='', next=0;
   const finite = n => Number.isFinite(n) ? Math.round(n*10)/10 : 0;
   // Only the selected media element. No network interception or cookie transfer.
@@ -50,7 +53,7 @@
   } catch {}
   function pick() {
     let best=null, score=-1;
-    const videos=document.getElementsByTagName('video');
+    if(videos.length<2)return videos[0]||null;
     for(let i=0;i<Math.min(videos.length,32);i++){
       const v=videos[i];
       const r=v.getBoundingClientRect();
@@ -60,7 +63,7 @@
     return best;
   }
   function reset(v){
-    player=v; id=frame+'-'+(++serial); active=false; stalls=lost=waiting=0; bufferJob=null; note='';
+    player=v; playerSource=v?.currentSrc; id=frame+'-'+(++serial); active=false; stalls=lost=waiting=0; bufferJob=null; note='';
   }
   function endWait(){
     if(waiting) lost+=performance.now()-waiting;
@@ -101,14 +104,13 @@
       n.responseStart-n.requestStart,n.loadEventEnd].map(x=>Math.max(0,finite(x)));
   }
   async function sample(){
-    if(document.hidden || next>Date.now())return;
+    if(busy || document.hidden || next>Date.now())return;
     next=Date.now()+850;
     const v=pick();
-    if(player!==v)reset(v);
-    const topFrame=window===window.top;
-    const ads=globalThis.kadrHiddenAds?.()||0;
-    if(!topFrame && !v && !resources && !ads)return;
-    const message={id,frame,bytes,hiddenSizes,resources,ads,adAttempts:globalThis.kadrAdAttempts?.()||0};
+    if(player!==v || playerSource!==v?.currentSrc)reset(v);
+    const ads=globalThis.kadrHiddenAds?.()||0,adAttempts=globalThis.kadrAdAttempts?.()||0;
+    if(!topFrame && !v && !resources && ads===reportedAds && adAttempts===reportedAttempts)return;
+    const message={id,frame,bytes,hiddenSizes,resources,ads,adAttempts};
     bytes=hiddenSizes=resources=0;
     if(topFrame)Object.assign(message,{episode:episode(),timing:timing()});
     if(v){
@@ -126,8 +128,17 @@
         stalled:!!waiting,paused:v.paused,pos:finite(v.currentTime),duration:finite(v.duration),
         height:v.videoHeight,mediaError:v.error?.code||0,note,target:bufferJob?.target||0});
     }
-    const cmd=await send.postMessage(message);
-    if(!v || player!==v || cmd?.id!==id)return;
+    // Each frame can have only one native request in flight. A reused player
+    // may already be showing a different episode when the reply arrives.
+    const src=v?.currentSrc;
+    let cmd;
+    busy=true;
+    try{
+      cmd=await send.postMessage(message);
+      reportedAds=ads;reportedAttempts=adAttempts;
+    }finally{busy=false}
+    if(!v || !v.isConnected || document.hidden || player!==v || v.currentSrc!==src ||
+       message.id!==id || cmd?.id!==id)return;
     if(cmd.action==='fill'){
       const target=cmd.target===10?10:25;
       if(ahead(v)>=target){note='enough';return}

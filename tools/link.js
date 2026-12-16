@@ -20,7 +20,7 @@ frameworks.Foundation+=' _OBJC_CLASS_$_NSMutableDictionary';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSArray _OBJC_CLASS_$_NSMutableArray _OBJC_CLASS_$_NSDate _OBJC_CLASS_$_NSFileManager _NSURLIsExcludedFromBackupKey';
 frameworks.UIKit+=' _OBJC_CLASS_$_UIButton _OBJC_CLASS_$_UIView';
 frameworks.WebKit+=' _OBJC_CLASS_$_WKWebsiteDataStore';
-frameworks.System+=' _dispatch_async';
+frameworks.System+=' _dispatch_async __Block_object_assign __Block_object_dispose';
 for(const [name, symbols] of Object.entries(frameworks)){
   const path = name==='System'?'/usr/lib/libSystem.B.dylib': name==='objc'?'/usr/lib/libobjc.A.dylib':'/System/Library/Frameworks/'+name+'.framework/'+name;
   fs.writeFileSync('.build/lib'+name+'.tbd', [

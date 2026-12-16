@@ -44,9 +44,12 @@ if ($Test) {
         npm.cmd install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
         Assert-KadrExit
     }
+    node tests/sensor.js
+    Assert-KadrExit
+    node tests/ads.js
+    Assert-KadrExit
     node tests/ui.js
     Assert-KadrExit
     node tests/ui.js --en
     Assert-KadrExit
 }
-Get-FileHash Kadr-1.1-build7-unsigned.ipa | Format-List

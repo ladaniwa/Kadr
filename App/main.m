@@ -30,79 +30,10 @@ static BOOL allowed(NSURL *url, NSString *host) {
         [url.host.lowercaseString isEqualToString:host];
 }
 
-// The directory exclusion survives atomic replacement of the settings file.
-static NSURL *settingsURL(void) {
-    NSFileManager *fm=[NSFileManager defaultManager];
-    NSURL *support=[fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask
-                     appropriateForURL:nil create:YES error:0];
-    if (!support) return nil;
-    NSURL *folder=[support URLByAppendingPathComponent:@"KadrLocal"];
-    if (![fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:0] ||
-        ![folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:0]) return nil;
-    return [folder URLByAppendingPathComponent:@"settings.json"];
-}
-static BOOL persist(NSURL *file, NSString *json) {
-    if (!file || ![json isKindOfClass:[NSString class]] || json.length>64000) return NO;
-    return [[json dataUsingEncoding:NSUTF8StringEncoding] writeToURL:file
-            options:NSDataWritingAtomic|NSDataWritingFileProtectionComplete error:0];
-}
-static BOOL textValue(id v, NSUInteger max) {
-    return [v isKindOfClass:[NSString class]] && [v length]<=max;
-}
-static BOOL numberValue(id v) {
-    return [v isKindOfClass:[NSNumber class]];
-}
+#import "LocalSettings.h"
 
-// Optional device-only backup of Kadr preferences. WebKit sessions remain in WebKit.
-static NSDictionary *backupKey(void) {
-    return @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
-             (__bridge id)kSecAttrService:[NSBundle mainBundle].bundleIdentifier,
-             (__bridge id)kSecAttrAccount:@"kadr.settings.v1"};
-}
-static BOOL writeBackup(NSString *json) {
-    NSDictionary *key=backupKey();
-    if (!json) {
-        int code=SecItemDelete((__bridge CFDictionaryRef)key);
-        return code==0 || code==errSecItemNotFound;
-    }
-    if(!textValue(json,64000))return NO;
-    NSDictionary *values=@{(__bridge id)kSecValueData:[json dataUsingEncoding:NSUTF8StringEncoding],
-        (__bridge id)kSecAttrAccessible:(__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly};
-    int code=SecItemUpdate((__bridge CFDictionaryRef)key,(__bridge CFDictionaryRef)values);
-    if (code==errSecItemNotFound) {
-        NSMutableDictionary *add=[NSMutableDictionary dictionaryWithDictionary:key];
-        [add addEntriesFromDictionary:values];
-        code=SecItemAdd((__bridge CFDictionaryRef)add,0);
-    }
-    return code==0;
-}
-static NSString *readBackup(void) {
-    NSMutableDictionary *q=[NSMutableDictionary dictionaryWithDictionary:backupKey()];
-    [q setObject:@YES forKey:(__bridge id)kSecReturnData];
-    CFTypeRef value=0;
-    if(SecItemCopyMatching((__bridge CFDictionaryRef)q,&value)!=0 || !value)return nil;
-    NSData *data=(__bridge_transfer NSData*)value;
-    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-}
-
-// Local interface counters only. No addresses, packet contents or active probes.
-static NSDictionary *readCounters(BOOL cellular) {
-    struct ifaddrs *head = 0;
-    if (getifaddrs(&head) != 0) return nil;
-    unsigned int rx=0,tx=0,in=0,out=0,errors=0,drops=0,found=0;
-    for (struct ifaddrs *p=head; p; p=p->ifa_next) {
-        if (!p->ifa_addr || !p->ifa_data || !p->ifa_name || p->ifa_addr->sa_family!=AF_LINK) continue;
-        if (cellular ? strncmp(p->ifa_name,"pdp_ip",6) : strcmp(p->ifa_name,"en0")) continue;
-        const struct if_data *d=p->ifa_data;
-        found++;
-        rx+=d->ifi_ibytes; tx+=d->ifi_obytes;
-        in+=d->ifi_ipackets; out+=d->ifi_opackets;
-        errors+=d->ifi_ierrors+d->ifi_oerrors; drops+=d->ifi_iqdrops;
-    }
-    freeifaddrs(head);
-    return found ? @{@"rx":@(rx),@"tx":@(tx),@"in":@(in),@"out":@(out),
-                     @"errors":@(errors),@"drops":@(drops),@"found":@(found)} : nil;
-}
+#import "Diagnostics.h"
+#import "RuleStore.h"
 
 @interface Cinema : UIViewController <WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
     WKWebView *panel, *site;
@@ -115,6 +46,10 @@ static NSDictionary *readCounters(BOOL cellular) {
     CGSize quality;
     double startPosition, cellularLimit;
     NSInteger streamID;
+    StreamTraffic traffic;
+    NSUInteger logTicks;
+    NSURL *waitingURL;
+    BOOL preparingRules;
     nw_path_monitor_t monitor;
     BOOL expanded, ready, online, costly, permission, limited, slowWiFi;
     NSString *link, *domain;
@@ -170,6 +105,8 @@ static NSDictionary *readCounters(BOOL cellular) {
 }
 - (void)discard {
     generation++;
+    waitingURL=nil;
+    logTicks=0;
     if (wide) [self leaveWide];
     pending = nil;
     [site pauseAllMediaPlaybackWithCompletionHandler:0];
@@ -297,19 +234,13 @@ static NSDictionary *readCounters(BOOL cellular) {
         double begin = CMTimeGetSeconds(r.start), end = begin+CMTimeGetSeconds(r.duration);
         if (begin<=pos+0.05 && end>pos) { buffer = end-pos; break; }
     }
-    NSArray *events = item.accessLog.events;
-    double bytes = 0, stalls = 0, rate = 0, peak = 0;
-    for (NSUInteger i=0; i<events.count; i++) {
-        AVPlayerItemAccessLogEvent *e = events[i];
-        bytes += positive(e.numberOfBytesTransferred);
-        stalls += positive(e.numberOfStalls);
-        rate = positive(e.observedBitrate);
-        peak = positive(e.indicatedBitrate);
-    }
+    // Keep time and buffer live, sample the full AVFoundation log every five ticks.
+    if (logTicks==0) traffic=readTraffic(item);
+    logTicks=(logTicks+1)%5;
     [self emit:@"streamSample" value:@{@"id":@(streamID),@"buffer":@(positive(buffer)),
         @"pos":@(pos),@"duration":@(duration),@"height":@(positive(item.presentationSize.height)),
         @"paused":@(p.timeControlStatus==0),@"stalled":@(p.timeControlStatus==1),
-        @"bytes":@(bytes),@"stalls":@(stalls),@"rate":@(rate),@"peak":@(peak),
+        @"bytes":@(traffic.bytes),@"stalls":@(traffic.stalls),@"rate":@(traffic.rate),@"peak":@(traffic.peak),
         @"quality":@(quality.height)}];
 }
 - (void)viewDidLoad {
@@ -339,7 +270,7 @@ static NSDictionary *readCounters(BOOL cellular) {
         self->link = kind;
         self->costly = paid;
         self->limited = nw_path_is_constrained(path);
-        if (paid && !self->permission) [self discard];
+        if ((paid && !self->permission) || (!up && self->waitingURL)) [self discard];
         if (self->screen) [self configurePlayer];
         [self reportNetwork];
     });
@@ -391,15 +322,23 @@ static NSDictionary *readCounters(BOOL cellular) {
     [self.view setNeedsLayout];
     [site loadRequest:[NSURLRequest requestWithURL:url]];
 }
-- (void)prepareHosts:(NSURL*)url {
-    if (hostFilter) { [self presentURL:url]; return; }
-    NSUInteger token=generation;
-    [[WKContentRuleListStore defaultStore] compileContentRuleListForIdentifier:@"Kadr-hosts-b7"
-        encodedContentRuleList:resource(@"hosts",@"json") completionHandler:^(WKContentRuleList *list,NSError *error){
-        if (token!=self->generation) return;
+- (void)didReceiveMemoryWarning {
+    [super didReceiveMemoryWarning];
+    // Active web views own their attached lists independently.
+    if (!preparingRules) { filter=nil; hostFilter=nil; }
+}
+- (void)finishRules {
+    preparingRules=NO;
+    NSURL *url=waitingURL;
+    waitingURL=nil;
+    if (url) [self presentURL:url];
+}
+- (void)prepareHosts {
+    if (hostFilter || !waitingURL) { [self finishRules]; return; }
+    loadRules(@"hosts",@"KadrHostsDigest",^(WKContentRuleList *list){
         self->hostFilter=list;
-        [self presentURL:url];
-    }];
+        [self finishRules];
+    });
 }
 - (void)open:(NSDictionary*)msg {
     NSURL *url = [NSURL URLWithString:msg[@"url"]];
@@ -410,14 +349,15 @@ static NSDictionary *readCounters(BOOL cellular) {
     domain = msg[@"host"];
     blocking = [msg[@"block"] boolValue];
     if (!blocking) { [self presentURL:url]; return; }
-    if (filter) { [self prepareHosts:url]; return; }
-    NSUInteger token = generation;
-    [[WKContentRuleListStore defaultStore] compileContentRuleListForIdentifier:@"Kadr-core-b7"
-        encodedContentRuleList:resource(@"rules",@"json") completionHandler:^(WKContentRuleList *list,NSError *error){
-        if (token != self->generation) return;
-        self->filter = list;
-        [self prepareHosts:url];
-    }];
+    // Coalesce reloads. Only the most recent non-cancelled page may open.
+    waitingURL=url;
+    if (preparingRules) return;
+    preparingRules=YES;
+    if (filter) { [self prepareHosts]; return; }
+    loadRules(@"rules",@"KadrCoreDigest",^(WKContentRuleList *list){
+        self->filter=list;
+        [self prepareHosts];
+    });
 }
 - (void)clearLocalData {
     if (clearing) return;
@@ -555,6 +495,12 @@ static NSDictionary *readCounters(BOOL cellular) {
 }
 - (void)webView:(WKWebView*)view decidePolicyForNavigationResponse:(WKNavigationResponse*)r
     decisionHandler:(void (^)(WKNavigationResponsePolicy))decide {
+    if (view != site && view != panel) { decide(WKNavigationResponsePolicyCancel); return; }
+    if (view == site && r.isForMainFrame && !allowed(r.response.URL,domain)) {
+        [self emit:@"blocked" value:r.response.URL.host ?: @""];
+        decide(WKNavigationResponsePolicyCancel);
+        return;
+    }
     if (view == site && r.isForMainFrame && [r.response isKindOfClass:[NSHTTPURLResponse class]]) {
         [self emit:@"http" value:@(((NSHTTPURLResponse*)r.response).statusCode)];
     }

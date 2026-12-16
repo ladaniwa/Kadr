@@ -19,6 +19,7 @@ module.exports=file=>{
     filters.push(block(endpoint+type+'[./?]'));
     filters.push(block(endpoint+'[^?]+/'+type+'[./?]'));
     filters.push(block(endpoint+type+'$'));
+    filters.push(block(endpoint+'[^?]+/'+type+'$'));
   }
   for(const host of ['vast','vpaid','adserver','ads','adservice','adclick','preroll','popunder']){
     filters.push(block('^https?://'+host+'\\.'));
@@ -30,9 +31,11 @@ module.exports=file=>{
     filters.push(block(endpoint+path,{'if-domain':rezka}));
   }
   filters.push({trigger:{'url-filter':'.*','if-domain':rezka},
-    action:{type:'css-display-none',selector:'.reklama, .ad-branding, ins[data-cp-domain], div[id^="bn_"], [style*="/branding/"]'}});
-  filters.push(block(endpoint+'[^?]*[?&]ad_type=preroll'));
-  filters.push(block(endpoint+'[^?]*\\?[^#]*[&]ad_type=preroll'));
+    action:{type:'css-display-none',selector:'.reklama, .ad-branding, ins[data-cp-domain], ins[data-cp-host], div[id^="bn_"]'}});
+  for(const ending of ['$','&']){
+    filters.push(block(endpoint+'[^?]*\\?ad_type=preroll'+ending));
+    filters.push(block(endpoint+'[^?]*\\?[^#]*[&]ad_type=preroll'+ending));
+  }
   const extended=hosts('adaway-domains.txt').filter(host=>!core.some(d=>d===host||host.endsWith('.'+d)))
     .map(host=>block(exact(host)));
   return {filters,extended};

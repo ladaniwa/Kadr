@@ -13,6 +13,7 @@ typedef struct UIEdgeInsets { double top,left,bottom,right; } UIEdgeInsets;
 #define WKNavigationActionPolicyAllow 1
 #define WKNavigationActionPolicyCancel 0
 #define WKNavigationResponsePolicyAllow 1
+#define WKNavigationResponsePolicyCancel 0
 #define WKUserScriptInjectionTimeAtDocumentStart 0
 typedef long WKNavigationActionPolicy,WKNavigationResponsePolicy;
 @class NSString, NSData, NSURL, NSError, NSDictionary, NSArray, WKWebView;
@@ -46,6 +47,7 @@ __attribute__((objc_root_class)) @interface NSObject
 @end
 @interface NSBundle:NSObject
 + (instancetype)mainBundle;
+- (id)objectForInfoDictionaryKey:(NSString*)key;
 - (NSString*)pathForResource:(NSString*)name ofType:(NSString*)ext;
 @end
 @interface NSJSONSerialization:NSObject
@@ -65,7 +67,9 @@ __attribute__((objc_root_class)) @interface NSObject
 + (instancetype)requestWithURL:(NSURL*)url;
 @property(readonly) NSURL *URL;
 @end
-@interface NSURLResponse:NSObject @end
+@interface NSURLResponse:NSObject
+@property(readonly) NSURL *URL;
+@end
 @interface NSHTTPURLResponse:NSURLResponse
 @property(readonly) NSInteger statusCode;
 @end
@@ -95,6 +99,7 @@ __attribute__((objc_root_class)) @interface NSObject
 @interface UIViewController:NSObject
 @property(strong) UIView *view;
 - (void)viewDidLoad;
+- (void)didReceiveMemoryWarning;
 - (void)viewDidLayoutSubviews;
 @end
 @interface UIWindow:UIView
@@ -117,6 +122,7 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 @interface WKContentRuleList:NSObject @end
 @interface WKContentRuleListStore:NSObject
 + (instancetype)defaultStore;
+- (void)lookUpContentRuleListForIdentifier:(NSString*)i completionHandler:(void(^)(WKContentRuleList*,NSError*))cb;
 - (void)compileContentRuleListForIdentifier:(NSString*)i encodedContentRuleList:(NSString*)rules completionHandler:(void(^)(WKContentRuleList*,NSError*))cb;
 @end
 @interface WKUserContentController:NSObject

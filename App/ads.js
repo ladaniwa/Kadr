@@ -10,17 +10,20 @@
   ];
   if(rezka)targets.push('div[id^="bn_"]','[id^="movie_banner_"]','a[href^="/help/aHR0c"]',
     '.b-content__main > div[id]:not([class])[style*="250px"][style*="hidden"]',
-    '[style*="680px"][style*="250px"]:not(video):not(#player)',
+    'div[style*="680px"][style*="250px"]:empty:not(#player):not(.player-container)',
     '.b-post__banner','.b-player__banner','.b-advert','.b-top-banner','.b-branding',
-    '.reklama','ins[data-cp-domain]','ins[data-cp-host]','[style*="/branding/"]',
+    '.reklama','ins[data-cp-domain]','ins[data-cp-host]',
     'a[href*=".traffer.net/"]','img[src*=".adnetwork.bet/"]','img[src*=".traffer.biz/"]');
   const selectors=targets.join(',');
   const seen=new WeakSet(),advanced=new WeakMap(),clicked=new WeakMap(),lastAd=new WeakMap();
-  let hidden=0,queued=false,skips=0;
+  const branding='[style*="/branding/"]';
+  const videos=document.getElementsByTagName('video');
+  let hidden=0,queued=false,skips=0,fullScan=false;
   const style=document.createElement('style');
   style.textContent=selectors+'{display:none!important;pointer-events:none!important}'+
-    (rezka?'body.active-brand{background-image:none!important}':'');
+    (rezka?'body.active-brand,'+branding+'{background-image:none!important}':'');
   function hide(node){
+    if(node===document.documentElement||node===document.body)return;
     if(!node.hasAttribute('hidden'))node.setAttribute('hidden','');
     if(node.style.getPropertyValue('display')!=='none'||node.style.getPropertyPriority('display')!=='important'){
       node.style.setProperty('display','none','important');
@@ -30,12 +33,14 @@
   function sideRails(){
     // A desktop sidebar can be static and much taller than the visible viewport.
     const w=document.documentElement.clientWidth||innerWidth;
-    const railMedia=new Set(Array.from(document.querySelectorAll('img,iframe,canvas,object,[style*="background"],picture')).slice(0,600));
+    const media=document.querySelectorAll('img,iframe,canvas,object,[style*="background"],picture');
+    const railMedia=new Set();
+    for(let i=0;i<Math.min(600,media.length);i++)railMedia.add(media[i]);
     for(const y of [.25,.55,.82]){
       for(const node of document.elementsFromPoint(w*.88,innerHeight*y))railMedia.add(node);
     }
     for(const node of railMedia){
-      if(node.hidden || node.closest('form,header,nav,#player,.player-container,[hidden],[role=dialog]'))continue;
+      if(node.hidden || node.closest('form,header,nav,#player,.player-container,[hidden],[role=dialog],[role=navigation],[role=toolbar]'))continue;
       const r=node.getBoundingClientRect();
       if(r.width<80 || r.width>w*.36 || r.height<r.width*1.9 || r.height<250)continue;
       if(r.left<w*.62 && r.right>w*.38)continue;
@@ -58,7 +63,7 @@
       }
     }
     for(const node of candidates){
-      if(node===document.documentElement||node.hidden||node.closest('#player,form,nav,header,[role=dialog],video'))continue;
+      if(node===document.documentElement||node.hidden||node.closest('#player,.player-container,form,nav,header,[role=dialog],[role=navigation],[role=toolbar],video'))continue;
       const css=getComputedStyle(node);
       if(css.position!=='fixed'&&css.position!=='sticky')continue;
       const r=node.getBoundingClientRect();
@@ -75,7 +80,7 @@
     }
   }
   const adLabel=/(?:реклама|advertisement|\bad)\s*\d+\s*(?:\/|из|of)\s*\d+/i;
-  const skipLabel=/пропустить|skip\s*(?:ad|in\s*\d)/i;
+  const skipLabel=/пропустить|\bskip\s*(?:ad\b|in\s*\d)|(?:^|\n)\s*skip\s*(?:\n|$)/i;
   const readyLabel=/^(?:пропустить(?: рекламу)?|skip(?: ad)?)(?:\s*(?:через|in)?\s*:?\s*(?:0+:)?0+\s*(?:с|сек\.?|s)?)?$/i;
   function adRoot(video){
     if(!rezka && window===window.top)return null;
@@ -101,12 +106,21 @@
     // The player can pause or end the ad before enabling its skip control.
     // Check the control independently of the media playback state.
     for(const b of root.querySelectorAll('button,[role=button],[class*="skip" i],[id*="skip" i],span,div')){
-      if(b===root||b.contains(v)||b.closest('a,form,[disabled],[aria-disabled=true],[hidden]')||
+      if(b===root||b.contains(v)||b.closest('a,label,form,[form],[href],[disabled],[aria-disabled=true i],[aria-hidden=true i],[hidden],[inert]')||
         b.querySelector('a,input,form,video,button,[role=button]')||!b.getClientRects().length)continue;
       const label=(b.innerText||'').replace(/\s+/g,' ').trim();
       if(!readyLabel.test(label))continue;
       const css=getComputedStyle(b);
       if(css.visibility!=='visible'||css.pointerEvents==='none'||css.opacity==='0')continue;
+      let opaque=true;
+      for(let p=b.parentElement;p;p=p.parentElement){
+        if(getComputedStyle(p).opacity==='0'){opaque=false;break}
+      }
+      if(!opaque)continue;
+      // Never activate a control underneath another element or outside the viewport.
+      const rect=b.getBoundingClientRect();
+      const top=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+      if(!top||!b.contains(top))continue;
       if(!b.matches('button,[role=button],[class*="skip" i],[id*="skip" i]')&&css.cursor!=='pointer')continue;
       const state=key+'|'+label;
       if(clicked.get(root)===state)return;
@@ -123,17 +137,32 @@
       }catch{}
     }
   }
-  const checkVideos=()=>document.querySelectorAll('video').forEach(handleAd);
-  document.addEventListener('playing',e=>{if(e.target instanceof HTMLVideoElement)handleAd(e.target)},true);
-  document.addEventListener('emptied',e=>{advanced.delete(e.target);lastAd.delete(e.target)},true);
+  function checkVideos(){
+    for(let i=0;i<Math.min(32,videos.length);i++)handleAd(videos[i]);
+  }
+  document.addEventListener('playing',e=>{if(!document.hidden&&e.target instanceof HTMLVideoElement)handleAd(e.target)},true);
+  document.addEventListener('emptied',e=>{
+    const recent=lastAd.get(e.target);
+    if(recent)clicked.delete(recent.root);
+    advanced.delete(e.target);lastAd.delete(e.target);
+  },true);
   // Inline styles may be restricted. The hidden attribute also works without a style sheet.
   function scan(){
     queued=false;
-    if(!document.documentElement)return;
+    if(document.hidden||!document.documentElement)return;
+    if(!fullScan){checkVideos();return}
+    fullScan=false;
     if(!style.isConnected)(document.head||document.documentElement).append(style);
     if(rezka && document.body?.classList.contains('active-brand'))document.body.classList.remove('active-brand');
-    for(const node of document.querySelectorAll(selectors)){
-      if(rezka && node.matches('[style*="/branding/"],a[href*=".traffer.net/"],img[src*=".adnetwork.bet/"]')){
+    for(const node of document.querySelectorAll(rezka?selectors+','+branding:selectors)){
+      const branded=rezka && node.matches(branding);
+      if(branded){
+        // A background may be applied to the entire page or player.
+        if(node.style.backgroundImage.includes('/branding/'))node.style.setProperty('background-image','none','important');
+        if(node===document.body||node===document.documentElement||node.matches('#player,video,main,article')||
+          node.querySelector('video,form,input,article,main,nav,#player')||node.textContent.trim())continue;
+      }
+      if(branded || (rezka && node.matches('a[href*=".traffer.net/"],img[src*=".adnetwork.bet/"]'))){
         const parent=node.parentElement;
         if(parent && parent!==document.body && getComputedStyle(parent).position==='fixed' &&
           !parent.querySelector('video,form,input,article,nav,#player'))hide(parent);
@@ -143,18 +172,42 @@
     if(rezka){banners();sideRails()}
     checkVideos();
   }
-  function schedule(){
+  function schedule(full=true){
+    if(document.hidden)return;
+    fullScan=fullScan||!!full;
     if(queued)return;
     queued=true;setTimeout(scan,120);
   }
-  new MutationObserver(schedule).observe(document,{subtree:true,childList:true,attributes:true,characterData:true,
-    attributeFilter:['id','class','href','hidden','data-ad-slot','src','disabled','aria-disabled','data-cp-domain']});
+  // A clock or countdown can update several times a second. Text-only edits
+  // need a player check, not a new layout pass across hundreds of posters.
+  new MutationObserver(records=>{
+    if(document.hidden||(queued&&fullScan))return;
+    for(const change of records){
+      if(change.type==='attributes'){
+        if(change.attributeName==='style'&&!change.target.matches(branding)){
+          const target=change.target;
+          if(!seen.has(target)||target.style.getPropertyValue('display')==='none'&&
+            target.style.getPropertyPriority('display')==='important')continue;
+        }
+        if(change.attributeName==='hidden'&&seen.has(change.target)&&change.target.hidden)continue;
+        if(change.attributeName!=='disabled'&&change.attributeName!=='aria-disabled')return schedule();
+      }else if(change.type==='childList'){
+        for(const node of change.addedNodes)if(node.nodeType===1)return schedule();
+        if(!style.isConnected)return schedule();
+      }
+    }
+    if(videos.length)schedule(false);
+  }).observe(document,{subtree:true,childList:true,attributes:true,characterData:true,
+    attributeFilter:['id','class','href','hidden','data-ad-slot','data-ad-client','data-advertisement','src',
+      'disabled','aria-disabled','data-cp-domain','data-cp-host','style']});
   globalThis.kadrHiddenAds=()=>hidden;
   globalThis.kadrAdAttempts=()=>skips;
   globalThis.kadrPlayingAd=v=>v.duration<=180 && !!adRoot(v);
   window.addEventListener('resize',schedule);
   window.addEventListener('load',schedule);
+  document.addEventListener('visibilitychange',schedule);
   document.addEventListener('load',e=>{if(e.target?.matches?.('img,iframe'))schedule()},true);
-  setInterval(()=>{if(!document.hidden){if(rezka)banners();checkVideos()}},750);
+  if(rezka||window!==window.top)setInterval(()=>{if(!document.hidden){if(rezka)banners();checkVideos()}},750);
+  fullScan=true;
   scan();
 })();

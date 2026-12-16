@@ -54,11 +54,16 @@ for(let i=32;i<32+u(20);i+=u(i+4)){
 assert(ios&&main);
 for(const name of ['WebKit','UIKit','Foundation','Network','AVKit','AVFAudio','AVFoundation','CoreMedia'])assert(libs.some(l=>l.endsWith('/'+name)));
 assert.match(file('Info.plist'),/<key>CFBundleIdentifier<\/key>\s*<string>app\.ladaniwa\.kadr<\/string>/);
-const files={'Kadr':exe,'Info.plist':file('Info.plist'),'AppIcon60x60@2x.png':icon(120),'AppIcon60x60@3x.png':icon(180),
+const rules=JSON.stringify(filters), hosts=JSON.stringify(extended);
+const hash=data=>require('node:crypto').createHash('sha256').update(data).digest('hex');
+const info=file('Info.plist').replace(/<\/dict>\s*<\/plist>/,
+  '<key>KadrCoreDigest</key><string>'+hash(rules)+'</string>\n'+
+  '<key>KadrHostsDigest</key><string>'+hash(hosts)+'</string>\n</dict></plist>');
+const files={'Kadr':exe,'Info.plist':info,'AppIcon60x60@2x.png':icon(120),'AppIcon60x60@3x.png':icon(180),
   'ru.lproj/InfoPlist.strings':'"CFBundleDisplayName" = "Кадр";\n',
   'en.lproj/InfoPlist.strings':'"CFBundleDisplayName" = "Kadr";\n',
-  'Panel.html':html,'sensor.js':file('sensor.js'),'rules.json':JSON.stringify(filters),
-  'hosts.json':JSON.stringify(extended),'ads.js':file('ads.js'),'AdAway.txt':file('AdAway.txt'),
+  'Panel.html':html,'sensor.js':file('sensor.js'),'rules.json':rules,
+  'hosts.json':hosts,'ads.js':file('ads.js'),'AdAway.txt':file('AdAway.txt'),
   'PrivacyInfo.xcprivacy':file('PrivacyInfo.xcprivacy')};
 const dir='.build/Payload/Kadr.app/';
 fs.mkdirSync(dir,{recursive:true});
@@ -78,7 +83,9 @@ for(const [key,data] of Object.entries(files)){
 const entries=Buffer.concat(central),end=Buffer.alloc(22);
 end.writeUInt32LE(0x06054b50);end.writeUInt16LE(central.length/2,8);end.writeUInt16LE(central.length/2,10);
 end.writeUInt32LE(entries.length,12);end.writeUInt32LE(offset,16);
-const output='Kadr-1.1-build7-unsigned.ipa';
+const version=info.match(/<key>CFBundleShortVersionString<\/key>\s*<string>(\d+(?:\.\d+){1,2})<\/string>/)[1];
+const build=info.match(/<key>CFBundleVersion<\/key>\s*<string>(\d+)<\/string>/)[1];
+const output='Kadr-'+version+'-build'+build+'-unsigned.ipa';
 fs.writeFileSync(output,Buffer.concat([...records,entries,end]));
 require('node:child_process').execFileSync(process.execPath,['tools/check-release.js',output],{stdio:'inherit'});
 console.log('ARM64 iOS 16+, unsigned,',libs.length,'system libraries,',filters.length+extended.length,'rules');
