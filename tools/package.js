@@ -78,7 +78,7 @@ for(const [key,data] of Object.entries(files)){
 const entries=Buffer.concat(central),end=Buffer.alloc(22);
 end.writeUInt32LE(0x06054b50);end.writeUInt16LE(central.length/2,8);end.writeUInt16LE(central.length/2,10);
 end.writeUInt32LE(entries.length,12);end.writeUInt32LE(offset,16);
-const output='Kadr-1.1-build5-unsigned.ipa';
+const output='Kadr-1.1-build7-unsigned.ipa';
 fs.writeFileSync(output,Buffer.concat([...records,entries,end]));
 require('node:child_process').execFileSync(process.execPath,['tools/check-release.js',output],{stdio:'inherit'});
 console.log('ARM64 iOS 16+, unsigned,',libs.length,'system libraries,',filters.length+extended.length,'rules');

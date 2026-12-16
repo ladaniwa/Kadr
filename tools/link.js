@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const {execFileSync} = require('node:child_process');
 const lld = process.argv[2];
 const frameworks = {
+  Security:'_SecItemAdd _SecItemUpdate _SecItemDelete _SecItemCopyMatching _kSecClass _kSecClassGenericPassword _kSecValueData _kSecReturnData _kSecAttrService _kSecAttrAccount _kSecAttrAccessible _kSecAttrAccessibleWhenUnlockedThisDeviceOnly',
   AVKit:'_OBJC_CLASS_$_AVPlayerViewController _OBJC_CLASS_$_AVPictureInPictureController',
   AVFAudio:'_OBJC_CLASS_$_AVAudioSession _AVAudioSessionCategoryPlayback _AVAudioSessionModeMoviePlayback',
   AVFoundation:'_OBJC_CLASS_$_AVPlayer _OBJC_CLASS_$_AVPlayerItem _OBJC_CLASS_$_AVURLAsset _AVURLAssetAllowsCellularAccessKey _AVURLAssetAllowsExpensiveNetworkAccessKey',
@@ -15,6 +16,7 @@ const frameworks = {
   objc:'_OBJC_METACLASS_$_NSObject __objc_empty_cache _objc_alloc _objc_autoreleasePoolPop _objc_autoreleasePoolPush _objc_autoreleaseReturnValue _objc_msgSend _objc_msgSendSuper2 _objc_release _objc_retain _objc_retainAutoreleasedReturnValue _objc_storeStrong _objc_unsafeClaimAutoreleasedReturnValue'
 };
 const libs=[];
+frameworks.Foundation+=' _OBJC_CLASS_$_NSMutableDictionary';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSArray _OBJC_CLASS_$_NSMutableArray _OBJC_CLASS_$_NSDate _OBJC_CLASS_$_NSFileManager _NSURLIsExcludedFromBackupKey';
 frameworks.UIKit+=' _OBJC_CLASS_$_UIButton _OBJC_CLASS_$_UIView';
 frameworks.WebKit+=' _OBJC_CLASS_$_WKWebsiteDataStore';

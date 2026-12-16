@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const filters=require('../.build/Payload/Kadr.app/rules.json');
 const extra=require('../.build/Payload/Kadr.app/hosts.json');
 assert(extra.length>5000);
-const patterns=filters.concat(extra).map(r=>new RegExp(r.trigger['url-filter'],'i'));
+const patterns=filters.concat(extra).filter(r=>r.action.type==='block').map(r=>new RegExp(r.trigger['url-filter'],'i'));
 const blocked=url=>patterns.some(re=>re.test(url));
 for(const ad of ['https://video.example.org/vast.xml?tag=1','https://cdn.example.org/player/vpaid/script.js',
  'https://rezka.fi/point/?method=video_link&xl=test','https://rezka.fi/preroll/test.mp4',
@@ -17,6 +17,10 @@ for(const content of ['https://cdn.example.org/movie/master.m3u8','https://rezka
 console.log('PASS release rule patterns and playback controls');
 assert(blocked('https://ad.doubleclick.net/js'));
 assert(blocked('https://doubleclick.net/'));
+assert(blocked('https://res63.traffer.net/code/brload/263/load_brclass'));
+assert(blocked('https://cdn.traffer.biz/branding/3/4/image.jpg'));
+assert(blocked('https://z.cdn.adnetwork.bet/load?type=branding'));
+assert(!blocked('https://act.hdrezka.inc/templates/rezka/assets/js/app.js'));
 assert(!blocked('https://notdoubleclick.net/'));
 assert(!blocked('https://rezka.fi/films/example.html'));
 const wifi={kind:'wifi',allowed:1,costly:false}, cell={kind:'cell',allowed:0,costly:true};
@@ -64,6 +68,65 @@ const url='https://rezka.fi/series/test/111-demo.html';
   await fixture.waitForFunction(()=>window.kadrHiddenAds()===5,null,{timeout:3000});
   for(const selector of ['.ad-popup','#bn_test','.ad-branding','#player a','#test'])assert(await fixture.locator(selector).isHidden());
   for(const selector of ['#normal','video'])assert(await fixture.locator(selector).isVisible());
+  await fixture.evaluate(()=>{
+    document.body.insertAdjacentHTML('beforeend',`<div id="random" style="position:fixed;z-index:999;bottom:0;left:0;width:100%;height:22vh;display:block!important"><canvas></canvas><button>×</button></div>
+    <div id="account" style="position:fixed;z-index:99;top:0;left:0;width:100%;height:60px"><form><input></form><button>×</button></div>`);
+  });
+  await fixture.waitForFunction(()=>document.getElementById('random').hidden,null,{timeout:3500});
+  assert(await fixture.locator('#random').isHidden());
+  assert(await fixture.locator('#account').isVisible());
+  await fixture.evaluate(()=>{
+    const p=document.getElementById('player'), v=p.querySelector('video');
+    p.insertAdjacentHTML('beforeend','<div id="badge">Реклама 1/2</div><button disabled>Пропустить через 15</button>');
+    Object.defineProperties(v,{paused:{value:false,writable:true},ended:{value:false,writable:true},readyState:{value:4},duration:{value:20,writable:true},
+      currentTime:{value:0,writable:true},seekable:{value:{length:1,end:()=>9999}}});
+    v.dispatchEvent(new Event('playing'));
+  });
+  assert.equal(await fixture.evaluate(()=>document.querySelector('video').currentTime),19.9);
+  await fixture.evaluate(()=>{
+    const v=document.querySelector('video'), b=document.querySelector('#player button');
+    v.paused=true;v.ended=true;
+    window.skipped=0;b.onclick=()=>window.skipped++;
+    b.innerHTML='<span>Пропустить через</span> <span>0</span>';
+  });
+  await fixture.waitForTimeout(300);
+  assert.equal(await fixture.evaluate(()=>window.skipped),0);
+  await fixture.evaluate(()=>document.querySelector('#player button').disabled=false);
+  await fixture.waitForFunction(()=>window.skipped===1,null,{timeout:2500});
+  await fixture.evaluate(()=>{
+    document.querySelector('#badge').textContent='Реклама 2/2';
+    document.querySelector('#player button').innerText='Пропустить';
+  });
+  await fixture.waitForFunction(()=>window.skipped===2,null,{timeout:2500});
+  await fixture.waitForTimeout(820);
+  assert.equal(await fixture.evaluate(()=>window.skipped),2);
+  await fixture.evaluate(()=>{
+    document.querySelector('#badge').textContent='Реклама 3/3';
+    document.querySelector('#player button').textContent='Пропустить через 1';
+    document.querySelector('video').dispatchEvent(new Event('playing'));
+    document.querySelector('#badge').textContent='';
+    document.querySelector('#player button').textContent='Пропустить рекламу';
+  });
+  await fixture.waitForFunction(()=>window.skipped===3,null,{timeout:2500});
+  assert.equal(await fixture.evaluate(()=>{
+    const v=document.querySelector('video');v.paused=false;v.ended=false;v.currentTime=0;v.duration=2400;
+    v.dispatchEvent(new Event('playing'));return v.currentTime;
+  }),0);
+  assert.equal(await fixture.evaluate(()=>{
+    const v=document.querySelector('video'); v.duration=30; document.getElementById('badge').remove();
+    v.dispatchEvent(new Event('playing'));return v.currentTime;
+  }),0);
+  await fixture.evaluate(()=>{
+    document.body.insertAdjacentHTML('beforeend',`<div class="reklama"><ins data-cp-domain="example.org"></ins></div>
+    <div id="rotating" style="position:fixed;inset:0;z-index:-1"><div style="background:url(https://cdn.traffer.biz/branding/test.jpg)"></div></div>
+    <aside style="position:absolute;width:24vw;right:0;top:100px"><canvas id="rail" style="width:100%;height:125vw"></canvas>
+    <img id="poster" style="width:100%;height:36vw"></aside>`);
+  });
+  await fixture.waitForFunction(()=>document.querySelector('#rail').hidden&&document.querySelector('#rotating').hidden,null,{timeout:3000});
+  assert(await fixture.locator('#poster').isVisible());
+  assert(await fixture.locator('.reklama').isHidden());
+  assert(await fixture.locator('video').isVisible());
+  console.log('PASS side rail, fixed branding, consecutive ended ads, disappearing label, zero countdown, disabled button');
   await fixture.reload();assert(await fixture.locator('#bn_test').isVisible());
   await fixture.close();
   console.log('PASS offline banner, late popup, player overlay and disabled filter');
@@ -173,6 +236,17 @@ const url='https://rezka.fi/series/test/111-demo.html';
   await tap('permit');await emit('path',{...cell,allowed:1});assert.equal((await get('stream')).length,1);
   await tap('back');assert.equal(JSON.parse((await get('save')).at(-1).data).pinned,undefined);
   console.log('PASS opt-in link retention, signed link exclusion, resume and deletion');
+  await init(wifi,pinned);
+  await emit('installation',{bundle:'app.ladaniwa.kadr',existing:1,restored:0});
+  await tap('settings');await tap('backup');
+  const savedCopy=(await get('backup')).at(-1);
+  assert(savedCopy.enabled);assert(!savedCopy.data.includes(permanent));
+  assert(!Object.hasOwn(JSON.parse(savedCopy.data),'pinned'));
+  await page.locator('[data-do="backup"]').evaluate(el=>el.scrollIntoView({block:'center'}));await shot('backup');
+  await tap('backup');assert.deepEqual((await get('backup')).at(-1),{op:'backup',enabled:false});
+  await init(wifi,savedCopy.data);await emit('installation',{bundle:'app.ladaniwa.kadr',existing:0,restored:1});
+  await tap('settings');assert.match(await page.innerText('#content'),english?/Restored from Keychain/:/Восстановлено из Связки/);
+  console.log('PASS ad countdown and content separation, fixed footer, opt-in preferences backup');
   await init(wifi,data);await emit('start');await emit('http',200);await emit('page',url);
   await send({...frame,direct:'blob:https://example.org/123'});
   assert(await page.locator('#playButton').isHidden());

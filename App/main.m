@@ -7,6 +7,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <AVFAudio/AVFAudio.h>
 #import <AVKit/AVKit.h>
+#import <Security/Security.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <string.h>
@@ -50,6 +51,38 @@ static BOOL textValue(id v, NSUInteger max) {
 }
 static BOOL numberValue(id v) {
     return [v isKindOfClass:[NSNumber class]];
+}
+
+// Optional device-only backup of Kadr preferences. WebKit sessions remain in WebKit.
+static NSDictionary *backupKey(void) {
+    return @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
+             (__bridge id)kSecAttrService:[NSBundle mainBundle].bundleIdentifier,
+             (__bridge id)kSecAttrAccount:@"kadr.settings.v1"};
+}
+static BOOL writeBackup(NSString *json) {
+    NSDictionary *key=backupKey();
+    if (!json) {
+        int code=SecItemDelete((__bridge CFDictionaryRef)key);
+        return code==0 || code==errSecItemNotFound;
+    }
+    if(!textValue(json,64000))return NO;
+    NSDictionary *values=@{(__bridge id)kSecValueData:[json dataUsingEncoding:NSUTF8StringEncoding],
+        (__bridge id)kSecAttrAccessible:(__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly};
+    int code=SecItemUpdate((__bridge CFDictionaryRef)key,(__bridge CFDictionaryRef)values);
+    if (code==errSecItemNotFound) {
+        NSMutableDictionary *add=[NSMutableDictionary dictionaryWithDictionary:key];
+        [add addEntriesFromDictionary:values];
+        code=SecItemAdd((__bridge CFDictionaryRef)add,0);
+    }
+    return code==0;
+}
+static NSString *readBackup(void) {
+    NSMutableDictionary *q=[NSMutableDictionary dictionaryWithDictionary:backupKey()];
+    [q setObject:@YES forKey:(__bridge id)kSecReturnData];
+    CFTypeRef value=0;
+    if(SecItemCopyMatching((__bridge CFDictionaryRef)q,&value)!=0 || !value)return nil;
+    NSData *data=(__bridge_transfer NSData*)value;
+    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 }
 
 // Local interface counters only. No addresses, packet contents or active probes.
@@ -337,6 +370,7 @@ static NSDictionary *readCounters(BOOL cellular) {
     if (!online || (costly && !permission)) { [self reportNetwork]; return; }
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.allowsInlineMediaPlayback = YES;
+    config.websiteDataStore=[WKWebsiteDataStore defaultDataStore];
     config.allowsPictureInPictureMediaPlayback=YES;
     WKUserContentController *uc = config.userContentController;
     WKContentWorld *world = [WKContentWorld defaultClientWorld];
@@ -360,7 +394,7 @@ static NSDictionary *readCounters(BOOL cellular) {
 - (void)prepareHosts:(NSURL*)url {
     if (hostFilter) { [self presentURL:url]; return; }
     NSUInteger token=generation;
-    [[WKContentRuleListStore defaultStore] compileContentRuleListForIdentifier:@"Kadr-hosts-b5"
+    [[WKContentRuleListStore defaultStore] compileContentRuleListForIdentifier:@"Kadr-hosts-b7"
         encodedContentRuleList:resource(@"hosts",@"json") completionHandler:^(WKContentRuleList *list,NSError *error){
         if (token!=self->generation) return;
         self->hostFilter=list;
@@ -378,7 +412,7 @@ static NSDictionary *readCounters(BOOL cellular) {
     if (!blocking) { [self presentURL:url]; return; }
     if (filter) { [self prepareHosts:url]; return; }
     NSUInteger token = generation;
-    [[WKContentRuleListStore defaultStore] compileContentRuleListForIdentifier:@"Kadr-core-b5"
+    [[WKContentRuleListStore defaultStore] compileContentRuleListForIdentifier:@"Kadr-core-b7"
         encodedContentRuleList:resource(@"rules",@"json") completionHandler:^(WKContentRuleList *list,NSError *error){
         if (token != self->generation) return;
         self->filter = list;
@@ -395,11 +429,12 @@ static NSDictionary *readCounters(BOOL cellular) {
     BOOL removed=preferencesFile && (![fm fileExistsAtPath:preferencesFile.path] ||
         [fm removeItemAtURL:preferencesFile error:0]);
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
+    BOOL backupRemoved=writeBackup(nil);
     [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:[WKWebsiteDataStore allWebsiteDataTypes]
       modifiedSince:[NSDate distantPast] completionHandler:^{
         self->clearing=NO;
         self->storageReady=removed;
-        [self emit:@"cleared" value:@(removed)];
+        [self emit:@"cleared" value:@(removed && backupRemoved)];
         [self reportNetwork];
     }];
 }
@@ -424,16 +459,27 @@ static NSDictionary *readCounters(BOOL cellular) {
         NSString *legacy=[defaults stringForKey:@"preferences"];
         NSString *saved=exists?[NSString stringWithContentsOfURL:preferencesFile encoding:NSUTF8StringEncoding error:0]:legacy;
         storageReady=preferencesFile && (!exists || saved!=nil);
+        BOOL restored=NO;
+        if(storageReady && !exists && !legacy){
+            saved=readBackup();
+            if(saved.length){restored=YES;storageReady=persist(preferencesFile,saved);}
+        }
         if (storageReady && legacy && (exists || persist(preferencesFile,legacy))) {
             [defaults removeObjectForKey:@"preferences"];
         }
         [self emit:@"init" value:saved];
+        [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
+            @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
         if (!storageReady) [self emit:@"storageError" value:nil];
         [self reportNetwork];
     } else if ([op isEqualToString:@"save"]) {
         NSString *s = msg[@"data"];
         if (!storageReady || !persist(preferencesFile,s)) [self emit:@"storageError" value:nil];
         else [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
+    } else if ([op isEqualToString:@"backup"] && numberValue(msg[@"enabled"])) {
+        BOOL enabled=[msg[@"enabled"] boolValue];
+        BOOL ok=(!enabled||textValue(msg[@"data"],64000))&&writeBackup(enabled?msg[@"data"]:nil);
+        [self emit:@"backupResult" value:@(ok)];
     } else if ([op isEqualToString:@"clear"]) {
         [self clearLocalData];
     } else if ([op isEqualToString:@"wide"] && screen && numberValue(msg[@"ru"])) {

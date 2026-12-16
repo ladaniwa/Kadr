@@ -101,13 +101,21 @@ let prefs=defaults(), net={kind:'wait'},
 const fillTarget=()=>prefs.wifi==='adsl'&&!net.limited?25:10;
 const nativeTarget=()=>net.costly||net.limited?t('eight'):
     net.kind==='wifi'&&prefs.wifi==='adsl'?t('thirtyFive'):t('auto');
-const save=()=>post('save',{data:JSON.stringify(prefs)});
+function save(){
+  post('save',{data:JSON.stringify(prefs)});
+  if(prefs.backup){
+    const {pinned,...copy}=prefs;
+    post('backup',{enabled:true,data:JSON.stringify(copy)});
+  }
+}
 const last=()=>prefs.last[prefs.host];
 const resume=()=>pageURL(last()?.url)?.href || home();
 let direct=null,streamID=0,inputMode='site',startedAt=0,lastTick=0,waitSeconds=0;
 let heights=null,requestedHeight=0,pipSupport=null,storageError=false,clearing=false;
 let popups=0;
 const hiddenByFrame=new Map();
+const attemptsByFrame=new Map();
+let installation=null,backupError=false;
 const filterStatus=()=>!prefs.block?t('off'):filter===null?t('sitesOn'):
   filter.core&&filter.hosts?t('rulesOn'):filter.core||filter.hosts?t('partialRules'):t('rulesFailed');
 const seconds=x=>Number.isFinite(x)&&x>=0&&x<31536000?x:0;
@@ -124,7 +132,7 @@ function readPreferences(raw){
   if(!p || !Array.isArray(p.hosts) || p.hosts.length>15)return out;
   out.hosts=[...new Set(p.hosts.filter(h=>h && parseSite(h)===h))];
   if(out.hosts.includes(p.host))out.host=p.host;
-  for(const k of ['remember','auto','block','pipAuto'])if(typeof p[k]==='boolean')out[k]=p[k];
+  for(const k of ['remember','auto','block','pipAuto','backup'])if(typeof p[k]==='boolean')out[k]=p[k];
   out.language=p.language==='en'?'en':'ru';
   out.wifi=p.wifi==='fast'?'fast':'adsl';
   if([1000000,1500000,2000000,3000000].includes(p.limit))out.limit=p.limit;
@@ -216,7 +224,7 @@ function reopen(){
 }
 function record(s){historyLog.unshift([stamp(),s]);historyLog.length=Math.min(historyLog.length,12)}
 function reset(){
-  popups=0;hiddenByFrame.clear();
+  popups=0;hiddenByFrame.clear();attemptsByFrame.clear();
   committed=false;media=null;timing=null;status=0;failure=warning=episode=tracked='';
   previous=null;samples=[];updated=0;
 }
@@ -269,6 +277,8 @@ function onSample({frame:v,top,url}){
   if(v.video && !['pos','buffer','duration','stalls','wait'].every(k=>Number.isFinite(v[k])))return;
   if(prefs.block && Number.isSafeInteger(v.ads) && v.ads>0 && typeof v.frame==='string' && v.frame.length<=48 &&
     (hiddenByFrame.has(v.frame)||hiddenByFrame.size<128))hiddenByFrame.set(v.frame,v.ads);
+  if(prefs.block && Number.isSafeInteger(v.adAttempts) && v.adAttempts>0 && typeof v.frame==='string' && v.frame.length<=48 &&
+    (attemptsByFrame.has(v.frame)||attemptsByFrame.size<128))attemptsByFrame.set(v.frame,v.adAttempts);
   bytes+=v.bytes; if(net.costly)cellBytes+=v.bytes;
   count+=v.resources;missing+=v.hiddenSizes;
   if(top){
@@ -333,10 +343,13 @@ window.receive=({type,value:v})=>{
       refresh();return;
     case 'pipSupport':pipSupport=!!v;return;
     case 'restore':if(direct&&v===streamID&&opened)show('watch');return;
+    case 'installation':installation=v;if(mode==='settings')render();return;
+    case 'backupResult':backupError=!v;if(mode==='settings')render();return;
     case 'storageError':storageError=true;if(mode==='settings')render();return;
     case 'cleared':
       if(!clearing)return;
-      clearing=false;storageError=!v;
+      clearing=false;storageError=!v;backupError=false;
+      if(installation)installation={bundle:installation.bundle};
       prefs=defaults();language=prefs.language;inputMode='site';
       direct=null;opened=loading=false;openURL='';historyLog=[];filter=null;
       baseline=packetTotals=rate=null;bytes=cellBytes=count=missing=0;requestedHeight=0;heights=null;pipSupport=null;
@@ -462,7 +475,7 @@ function stats(){
   ${canSeek?button('seek',t('resumeAt')+clock(previous.pos),'primary','clock'):''}
   ${direct?'':`<div class="kicker">${t('ads')}</div><div class="card list">
     ${row(t('netRules'),filterStatus())}${row(t('hiddenAds'),[...hiddenByFrame.values()].reduce((a,b)=>a+b,0))}
-    ${row(t('popupCount'),popups)}</div><p class="hint">${t('adStatsHint')}</p>`}
+    ${row(t('popupCount'),popups)}${row(t('adAttempts'),[...attemptsByFrame.values()].reduce((a,b)=>a+b,0))}</div><p class="hint">${t('adStatsHint')}</p>`}
   ${direct?`<div class="kicker">${t('native')}</div><div class="card list">
   ${row(t('playerBytes'),size(m?.bytes))}${row(t('variant'),bitrate(m?.peak))}${row(t('speed'),bitrate(m?.rate))}${row(t('target'),nativeTarget())}</div>
   <p class="hint">${t('playerLog')}</p>`:`<div class="kicker">${t('pageTiming')}</div><div class="card list">
@@ -559,6 +572,12 @@ function render(){
     ${item('limit','cell',t('limit'),prefs.limit?bitrate(prefs.limit):t('automaticPlayer'))}
     ${item('mobile',net.kind,t('metered'),net.costly&&net.allowed?t('stop'):t('ask'),net.costly&&net.allowed?icon('pause'):icon('shield'))}</div>
     <p class="hint">${t('disableHint')}</p>
+    <div class="kicker">${t('updates')}</div><div class="card list">
+      ${row('Bundle ID',installation?.bundle||'—')}
+      ${row(t('onStart'),installation?t(installation.restored?'fromBackup':installation.existing?'dataFound':'newData'):'—')}
+      ${item('backup','shield',t('backup'),t('backupHint'),toggle(!!prefs.backup))}</div>
+    ${backupError?'<div class="warning">'+t('backupError')+'</div>':''}
+    <p class="hint">${t('loginHint')}</p>
     <div class="kicker">${t('privacy')}</div><div class="card list">${item('erase','trash',t('erase'),t('eraseHint'))}</div>
     <p style="text-align:center;margin-top:24px">${t('brand')} · 1.1</p>`;
   }else html='<h1>'+t('checking')+'</h1>';
@@ -606,6 +625,10 @@ function action(a){
   else if(a==='quality'&&direct&&opened)show('quality');
   else if(a==='pip'){
     prefs.pipAuto=!prefs.pipAuto;save();post('pip',{auto:prefs.pipAuto});render();
+  }else if(a==='backup'){
+    prefs.backup=!prefs.backup;backupError=false;save();
+    if(!prefs.backup)post('backup',{enabled:false});
+    render();
   }else if(a==='erase')show('erase');
   else if(a==='confirmErase' && mode==='erase'){
     clearing=true;render();post('clear');

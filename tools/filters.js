@@ -24,7 +24,13 @@ module.exports=file=>{
     filters.push(block('^https?://'+host+'\\.'));
   }
   filters.push(block(endpoint+'point/\\?method=video_link&xl='));
-  filters.push(block(endpoint+'help/aHR0c',{'if-domain':['*rezka.fi','*rezka.ag']}));
+  const rezka=['*rezka.fi','*rezka.ag','*hdrezka.inc'];
+  filters.push(block(endpoint+'help/aHR0c',{'if-domain':rezka}));
+  for(const path of ['branding/','code/brload/','code/bra/']){
+    filters.push(block(endpoint+path,{'if-domain':rezka}));
+  }
+  filters.push({trigger:{'url-filter':'.*','if-domain':rezka},
+    action:{type:'css-display-none',selector:'.reklama, .ad-branding, ins[data-cp-domain], div[id^="bn_"], [style*="/branding/"]'}});
   filters.push(block(endpoint+'[^?]*[?&]ad_type=preroll'));
   filters.push(block(endpoint+'[^?]*\\?[^#]*[&]ad_type=preroll'));
   const extended=hosts('adaway-domains.txt').filter(host=>!core.some(d=>d===host||host.endsWith('.'+d)))

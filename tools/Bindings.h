@@ -346,3 +346,20 @@ extern NSString *const NSURLIsExcludedFromBackupKey;
 #define NSDataWritingFileProtectionComplete 0x10000000
 #define UIControlEventTouchUpInside (1UL<<6)
 #define AVKeyValueStatusLoaded 2
+@interface NSBundle (Identifier)
+@property(readonly) NSString *bundleIdentifier;
+@end
+@interface NSMutableDictionary:NSDictionary
++ (instancetype)dictionaryWithDictionary:(NSDictionary*)source;
+- (void)addEntriesFromDictionary:(NSDictionary*)source;
+- (void)setObject:(id)value forKey:(id)key;
+@end
+typedef const void *CFTypeRef;
+typedef const void *CFDictionaryRef;
+extern CFTypeRef const kSecClass,kSecClassGenericPassword,kSecAttrService,kSecAttrAccount;
+extern CFTypeRef const kSecValueData,kSecAttrAccessible,kSecAttrAccessibleWhenUnlockedThisDeviceOnly,kSecReturnData;
+extern int SecItemCopyMatching(CFDictionaryRef,CFTypeRef*);
+extern int SecItemDelete(CFDictionaryRef);
+extern int SecItemAdd(CFDictionaryRef,CFTypeRef*);
+extern int SecItemUpdate(CFDictionaryRef,CFDictionaryRef);
+#define errSecItemNotFound (-25300)

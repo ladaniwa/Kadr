@@ -7,7 +7,7 @@
   const finite = n => Number.isFinite(n) ? Math.round(n*10)/10 : 0;
   // Only the selected media element. No network interception or cookie transfer.
   function directSource(v){
-    if(!v || v.mediaKeys || v.webkitKeys || v.srcObject || !v.currentSrc || v.error || !v.readyState)return '';
+    if(!v || v.mediaKeys || v.webkitKeys || v.srcObject || !v.currentSrc || v.error || !v.readyState || globalThis.kadrPlayingAd?.(v))return '';
     try{
       const u=new URL(v.currentSrc);
       if(u.protocol==='https:' && !u.username && !u.password && !u.port && u.href.length<=8192){
@@ -108,7 +108,7 @@
     const topFrame=window===window.top;
     const ads=globalThis.kadrHiddenAds?.()||0;
     if(!topFrame && !v && !resources && !ads)return;
-    const message={id,frame,bytes,hiddenSizes,resources,ads};
+    const message={id,frame,bytes,hiddenSizes,resources,ads,adAttempts:globalThis.kadrAdAttempts?.()||0};
     bytes=hiddenSizes=resources=0;
     if(topFrame)Object.assign(message,{episode:episode(),timing:timing()});
     if(v){

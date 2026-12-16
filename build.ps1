@@ -49,4 +49,4 @@ if ($Test) {
     node tests/ui.js --en
     Assert-KadrExit
 }
-Get-FileHash Kadr-1.1-build5-unsigned.ipa | Format-List
+Get-FileHash Kadr-1.1-build7-unsigned.ipa | Format-List

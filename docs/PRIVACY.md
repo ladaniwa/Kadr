@@ -8,6 +8,8 @@ The local control panel has a dedicated command bridge, a script-hash content se
 
 Preferences and bookmarks use a directory marked for backup exclusion and [iOS Complete File Protection](https://developer.apple.com/documentation/foundation/fileprotectiontype/complete?language=objc). The old UserDefaults record is removed after successful migration. Someone using the unlocked app may still see local information. Kadr covers its window when leaving the foreground. Active PiP, system playback UI and deliberate screenshots may still reveal video.
 
+Optional backup stores preferences, website domains and history in the app’s Keychain on this device, accessible while unlocked. The backup may survive removal of the app. Turn the switch off or clear app data to request deletion. The backup excludes cookies, credentials and pinned stream URLs. [Apple Keychain accessibility](https://developer.apple.com/documentation/security/restricting-keychain-item-accessibility).
+
 WebKit stores website cookies and caches separately. **Settings → Clear app data** removes local preferences and website data. It cannot erase remote server records, historical backups or Safari data. Websites, embedded resources and media hosts still receive network requests and can see the client IP address. Filtering does not make browsing anonymous.
 
 ## Device checklist
