@@ -1,0 +1,23 @@
+'use strict';
+// Platform-independent bundle for a trusted local web view.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+function buildPanel(file){
+const strings=JSON.parse(file('strings.json'));
+for(const [key,values] of Object.entries(strings)){
+  assert(values.length===2 && values.every(v=>typeof v==='string' && v.length>0),key);
+  assert(!/[а-яё]/i.test(values[1]),key);
+  assert.deepEqual(values[0].match(/\{\w+\}/g)?.sort(),values[1].match(/\{\w+\}/g)?.sort(),key);
+}
+const script='"use strict";\nconst strings='+JSON.stringify(strings).replaceAll('<','\\u003c')+';\n'+['sources','playback','library','traffic','panel'].map(n=>file(n+'.js')).join(';\n');
+new (require('node:vm').Script)(script);
+const digest=require('node:crypto').createHash('sha256').update(script).digest('base64');
+const html=file('panel.html').replace('/*THEME*/',()=>['theme','library','traffic'].map(n=>file(n+'.css')).join('\n')).replace('/*APP*/',()=>script).replace('SCRIPT_DIGEST',digest);
+return html;
+}
+module.exports=buildPanel;
+if(require.main===module){
+  const out='.build/shared/';
+  fs.mkdirSync(out,{recursive:true});
+  fs.writeFileSync(out+'Panel.html',buildPanel(name=>fs.readFileSync('App/'+name,'utf8').replace(/\r\n/g,'\n')));
+  console.log('Built '+out+'Panel.html');
+}

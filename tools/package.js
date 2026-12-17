@@ -31,15 +31,7 @@ function icon(n){
     chunk('IDAT',zlib.deflateSync(Buffer.concat(lines))),chunk('IEND',Buffer.alloc(0))]);
 }
 const {filters,extended}=require('./filters.js')(file);
-const strings=JSON.parse(file('strings.json'));
-for(const [key,values] of Object.entries(strings)){
-  assert(values.length===2 && values.every(v=>typeof v==='string' && v.length>0),key);
-  assert(!/[а-яё]/i.test(values[1]),key);
-  assert.deepEqual(values[0].match(/\{\w+\}/g)?.sort(),values[1].match(/\{\w+\}/g)?.sort(),key);
-}
-const script='"use strict";\nconst strings='+JSON.stringify(strings).replaceAll('<','\\u003c')+';\n'+file('panel.js');
-const digest=require('node:crypto').createHash('sha256').update(script).digest('base64');
-const html=file('panel.html').replace('/*APP*/',()=>script).replace('SCRIPT_DIGEST',digest);
+const html=require('./shared.js')(file);
 const exe=fs.readFileSync('.build/Kadr');
 const u=i=>exe.readUInt32LE(i);
 assert.equal(u(0),0xfeedfacf);assert.equal(u(4),0x100000c);assert.equal(u(12),2);

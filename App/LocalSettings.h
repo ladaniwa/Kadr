@@ -1,5 +1,5 @@
 // The directory exclusion survives atomic replacement of the settings file.
-static NSURL *settingsURL(void) {
+static NSURL *localURL(NSString *name) {
     NSFileManager *fm=[NSFileManager defaultManager];
     NSURL *support=[fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask
                      appropriateForURL:nil create:YES error:0];
@@ -7,10 +7,19 @@ static NSURL *settingsURL(void) {
     NSURL *folder=[support URLByAppendingPathComponent:@"KadrLocal"];
     if (![fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:0] ||
         ![folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:0]) return nil;
-    return [folder URLByAppendingPathComponent:@"settings.json"];
+    return [folder URLByAppendingPathComponent:name];
+}
+static NSURL *settingsURL(void) {
+    return localURL(@"settings.json");
+}
+static NSString *readStore(NSString *name) {
+    NSURL *file=localURL(name);
+    if(!file)return nil;
+    if(![[NSFileManager defaultManager] fileExistsAtPath:file.path])return @"";
+    return [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:0];
 }
 static BOOL persist(NSURL *file, NSString *json) {
-    if (!file || ![json isKindOfClass:[NSString class]] || json.length>64000) return NO;
+    if (!file || ![json isKindOfClass:[NSString class]] || json.length>524288) return NO;
     return [[json dataUsingEncoding:NSUTF8StringEncoding] writeToURL:file
             options:NSDataWritingAtomic|NSDataWritingFileProtectionComplete error:0];
 }

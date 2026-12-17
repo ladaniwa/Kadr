@@ -2,6 +2,14 @@
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
+## Data in version 2.0
+
+The library stores titles, URLs, episode numbers and positions. Direct links require an explicit save. Turning off history clears positions but retains favorites. Remove favorites separately. The new library and hourly usage records are excluded from Keychain backup. The settings backup can contain last pages and positions per site.
+
+While a page or video is open, Kadr samples device-wide network interfaces. It retains hourly aggregates by connection type for 30 days without packet contents or addresses. Records are flushed about every 30 seconds and when the system hides the panel. Abrupt termination can lose recent samples. Background playback may be undercounted.
+
+Opting into session retention for the supported website asks WebKit to keep temporary cookies for that domain for up to seven days. They never go to the panel, library or player. Turning the option off stops future extensions. Sign out on the website or clear app data to end the current session.
+
 ## App protections
 
 The local control panel has a dedicated command bridge, a script-hash content security policy and a temporary data store. Websites use a separate WebKit view. A sensor in an isolated content world reports video information. The app shows the host and checks the selected video again before handoff. Source URLs require HTTPS. These checks cannot establish that every website or media server is trustworthy.

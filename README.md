@@ -4,27 +4,28 @@
 
 An iPhone video player with two ways to watch. Open a direct HTTPS video link, or find a video on a website and switch to the iOS player when a usable link is available. On first launch, Kadr waits for you to choose a source before contacting any of the listed websites.
 
-**Version 1.2 · build 8** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.0 · build 1** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
-  <img src="preview/en/video.png" width="29%" alt="Open a direct video link">
-  <img src="preview/en/transfer.png" width="29%" alt="Switch to the iOS player">
+  <img src="preview/en/library.png" width="29%" alt="Library">
+  <img src="preview/en/traffic.png" width="29%" alt="Data usage">
   <img src="preview/en/native.png" width="29%" alt="Playback diagnostics">
 </p>
 
-Screenshots use test data. Kadr includes no film library, accounts or video content.
+Screenshots use test data. No films or accounts are bundled.
 
 ## Credits
 
 Concept, feature design, iPhone testing, and releases by [@ladaniwa](https://github.com/ladaniwa). Code, automated tests, and documentation written in collaboration with **OpenAI Codex**.
 
-## Changes in 1.2
+## New in 2.0
 
-- Settings show the saved position, duration and a progress bar for the last website video when available.
-- The toolbar skips redundant updates. A paused video near the end no longer writes the same position repeatedly.
-- WebKit reuses compiled filters when the bundled rules are unchanged. The banner filter handles late insertions and checks that skip buttons are visible and unobstructed.
-- Kadr retries a page after a connection loss during filter preparation. A metered connection still requires permission.
-- The app checks the final address of a main page after redirects and ignores late seek commands when a video changes.
+- Your local library holds up to 120 history entries and 80 favorites. Search appears after the seventh entry. Tap the heart to save a film or episode. Turn off Last source to launch into the library.
+- Resume opens the page. When playback starts and the address, episode and duration match, Kadr requests one seek. Some sites require manual episode selection.
+- Native speed options range from 0.75× to 2×. The landscape exit button hides after 3.5 seconds and returns on tap. Its timer runs independently of system controls.
+- Gesture zoom is restricted by default. One supported domain has an optional seven-day session cookie setting. Enable it before login. The website may end a session earlier. Sign out on the site to end it.
+- Tap the chart for [data usage](preview/en/traffic.png) over a day, week or 30 days. Device totals can overlap with player and web observations. Records stay local.
+- Run `node tools/shared.js` to build the shared panel for iOS and a future Android host. This release includes no APK.
 
 ## Player controls
 
@@ -42,8 +43,8 @@ Choose **Settings → Wi-Fi profile** to change buffering while watching. One se
 
 | Connection | iOS player | Manual buffer on websites |
 | --- | --- | --- |
-| Fast Wi-Fi · default for new installs | Managed by iOS | 10 s |
-| ADSL or unstable Wi-Fi | 35 s target | 25 s |
+| Fast Wi-Fi · default for new installs | iOS or 32 s when throughput falls | 10 s |
+| ADSL or unstable Wi-Fi | 35–55 s target | 25 s |
 | Low Data Mode on unmetered Wi-Fi | 8 s target | 10 s |
 | Cellular or other metered networks | 8 s target after consent | Unavailable |
 
@@ -57,7 +58,7 @@ The player decides how much data it can actually buffer. See [Apple’s buffer d
 2. In the **Website** tab, choose a source from the list or enter a domain or HTTPS page URL. Use trusted sites and only watch content you have permission to access.
 3. Start the video on the site. When **▶** appears in the bottom toolbar, tap it, check the video host and confirm. Kadr closes the page and tries to resume at the current position if seeking is supported. **Back** reloads the page. You may need to select the episode or audio track again.
 4. **Settings → Last source** opens the last website or saved stream at launch. Turn it off to pick a source each time. Kadr remembers one last page per website.
-5. **Resume without the website** saves one permanent public MP4, M4V, MOV or M3U8 URL without query parameters. On the next launch, Kadr opens the video at its saved position. Switching sources, closing the video or turning off playback history removes this link.
+5. **Resume without the website** saves one permanent public MP4, M4V, MOV or M3U8 URL without query parameters. On the next launch, Kadr opens the video at its saved position. Closing playback removes the startup pin. Saved entries can remain in History or Favorites until removed there.
 
 ### Why the ▶ button may be missing
 
@@ -104,7 +105,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-1.2-build8-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.0-build1-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 ### Windows x64
 
@@ -120,6 +121,8 @@ To run both languages in WebKit after the test build, use
 
 ```powershell
 node .build/node_modules/playwright-core/cli.js install webkit
+node tests/library.js --webkit
+node tests/shared.js --webkit
 node tests/ads.js --webkit
 node tests/ui.js --webkit
 node tests/ui.js --webkit --en
@@ -129,7 +132,7 @@ node tests/ui.js --webkit --en
 
 With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`. The Mac build path has not been verified.
 
-## Verification of 1.2 build 8
+## Verification of 2.0 build 1
 
 Windows checks cover Mach-O and IPA structure, language switching, Wi-Fi profiles, previous 1.1 settings, resolution selection, rotation requests, PiP preferences, data reset, first launch, source selection, metered access, video links, resume and error handling. Edge and WebKit tests simulate native events without loading third-party films. They do not execute UIKit or AVPlayer on an iPhone.
 

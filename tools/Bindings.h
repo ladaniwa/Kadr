@@ -210,7 +210,7 @@ extern CMTime CMTimeMakeWithSeconds(double,int);
 @interface NSValue:NSObject
 @property(readonly) CMTimeRange CMTimeRangeValue;
 @end
-@interface NSArray:NSObject
+@interface NSArray<__covariant ObjectType>:NSObject
 @property(readonly) NSUInteger count;
 - (id)objectAtIndexedSubscript:(NSUInteger)index;
 @end
@@ -369,3 +369,61 @@ extern int SecItemDelete(CFDictionaryRef);
 extern int SecItemAdd(CFDictionaryRef,CFTypeRef*);
 extern int SecItemUpdate(CFDictionaryRef,CFDictionaryRef);
 #define errSecItemNotFound (-25300)
+// Kadr 2 host bridge
+@interface UIGestureRecognizer:NSObject
+@property BOOL enabled,cancelsTouchesInView;
+@property(weak) id delegate;
+- (instancetype)initWithTarget:(id)target action:(SEL)selector;
+@end
+@interface UITapGestureRecognizer:UIGestureRecognizer @end
+@protocol UIGestureRecognizerDelegate @end
+@interface UIView (Gestures)
+- (void)addGestureRecognizer:(UIGestureRecognizer*)gesture;
+- (void)removeGestureRecognizer:(UIGestureRecognizer*)gesture;
+@end
+@interface UIScrollView:UIView
+@property(readonly) UIGestureRecognizer *pinchGestureRecognizer;
+@property(readonly) double minimumZoomScale;
+- (void)setZoomScale:(double)scale animated:(BOOL)animated;
+@end
+@interface WKWebView (Zoom)
+@property(readonly) UIScrollView *scrollView;
+@end
+@interface UIImage:NSObject
++ (instancetype)systemImageNamed:(NSString*)name;
+@end
+@interface UIButton (Icon)
+@property(strong) UIColor *tintColor;
+- (void)setImage:(UIImage*)image forState:(NSUInteger)state;
+@end
+@interface NSObject (Timers)
+- (void)performSelector:(SEL)selector withObject:(id)obj afterDelay:(double)delay;
++ (void)cancelPreviousPerformRequestsWithTarget:(id)target selector:(SEL)selector object:(id)obj;
+@end
+@interface NSDate (Intervals)
++ (instancetype)dateWithTimeIntervalSinceNow:(double)interval;
+@end
+@interface NSString (Equality)
+- (BOOL)isEqual:(id)obj;
+@end
+@interface NSHTTPCookie:NSObject
+@property(readonly,getter=isSessionOnly) BOOL sessionOnly;
+@property(readonly,getter=isHTTPOnly) BOOL HTTPOnly;
+@property(readonly,getter=isSecure) BOOL secure;
+@property(readonly) NSString *domain,*name,*path,*sameSitePolicy;
+@property(readonly) NSDictionary *properties;
++ (instancetype)cookieWithProperties:(NSDictionary*)props;
+@end
+extern NSString *const NSHTTPCookieDiscard, *const NSHTTPCookieExpires;
+@protocol WKHTTPCookieStoreObserver @end
+@interface WKHTTPCookieStore:NSObject
+- (void)addObserver:(id)o;
+- (void)getAllCookies:(void(^)(NSArray*))callback;
+- (void)setCookie:(NSHTTPCookie*)cookie completionHandler:(void(^)(void))cb;
+@end
+@interface WKWebsiteDataStore (Cookies)
+@property(readonly) WKHTTPCookieStore *httpCookieStore;
+@end
+@interface AVPlayer (Speed)
+@property float defaultRate,rate;
+@end

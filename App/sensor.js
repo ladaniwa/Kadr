@@ -91,6 +91,10 @@
     return 0;
   }
   function episode(){
+    const selected=document.querySelector('[data-season][data-episode][aria-current="true"],[data-season][data-episode].active');
+    if(selected && /^\d{1,4}$/.test(selected.dataset.season) && /^\d{1,4}$/.test(selected.dataset.episode))
+      return 'S'+selected.dataset.season+'E'+selected.dataset.episode;
+    if(!globalThis.kadrEpisodes&&!document.querySelector('.b-simple_episode__item.active'))return '';
     const season=document.querySelector('.b-simple_season__item.active')?.getAttribute('data-tab_id');
     const part=document.querySelector('.b-simple_episode__item.active');
     const s=part?.getAttribute('data-season_id') || season;
@@ -112,7 +116,7 @@
     if(!topFrame && !v && !resources && ads===reportedAds && adAttempts===reportedAttempts)return;
     const message={id,frame,bytes,hiddenSizes,resources,ads,adAttempts};
     bytes=hiddenSizes=resources=0;
-    if(topFrame)Object.assign(message,{episode:episode(),timing:timing()});
+    if(topFrame)Object.assign(message,{episode:episode(),timing:timing(),title:(document.querySelector('h1')?.textContent||document.title||'').trim().slice(0,120)});
     if(v){
       const buffer=ahead(v);
       if(bufferJob){

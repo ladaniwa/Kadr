@@ -35,11 +35,15 @@ static BOOL allowed(NSURL *url, NSString *host) {
 #import "Diagnostics.h"
 #import "RuleStore.h"
 
-@interface Cinema : UIViewController <WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
+@interface Cinema : UIViewController <UIGestureRecognizerDelegate, WKHTTPCookieStoreObserver, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
     WKWebView *panel, *site;
     AVPlayerViewController *screen;
     UIView *stage;
     UIButton *exitWide;
+    UITapGestureRecognizer *wideTap;
+    BOOL zoomAllowed, rememberSession;
+    NSUInteger cookieRevision;
+    double bufferGoal;
     NSURL *preferencesFile;
     BOOL wide, pipAutomatic, clearing, audioActive, storageReady;
     NSArray *resolutions;
@@ -55,7 +59,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
     NSString *link, *domain;
     NSDictionary *pending;
     WKContentRuleList *filter, *hostFilter;
-    BOOL blocking;
+    BOOL blocking, episodeAdapter;
     NSUInteger generation;
 }
 @end
@@ -63,7 +67,21 @@ static BOOL allowed(NSURL *url, NSString *host) {
 - (NSInteger)preferredStatusBarStyle { return 1; }
 - (BOOL)prefersStatusBarHidden { return wide; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return wide; }
+- (void)hideExit {
+    exitWide.hidden=YES;
+}
+- (void)toggleExit {
+    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
+    exitWide.hidden=!exitWide.hidden;
+    if (!exitWide.hidden) [self performSelector:@selector(hideExit) withObject:nil afterDelay:3.5];
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer*)a shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer*)b {
+    return a==wideTap || b==wideTap;
+}
 - (void)leaveWide {
+    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
+    if(wideTap) [stage removeGestureRecognizer:wideTap];
+    wideTap=nil;
     wide=NO;
     [exitWide removeFromSuperview];
     exitWide=nil;
@@ -76,10 +94,16 @@ static BOOL allowed(NSURL *url, NSString *host) {
     wide=YES;
     expanded=NO;
     exitWide=[UIButton buttonWithType:0];
-    [exitWide setTitle:@"✕" forState:0];
+    [exitWide setImage:[UIImage systemImageNamed:@"xmark"] forState:0];
+    exitWide.tintColor=[UIColor colorWithRed:1 green:1 blue:1 alpha:1];
+    wideTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleExit)];
+    wideTap.cancelsTouchesInView=NO;
+    wideTap.delegate=self;
+    [stage addGestureRecognizer:wideTap];
+    [self performSelector:@selector(hideExit) withObject:nil afterDelay:3.5];
     [exitWide setTitleColor:[UIColor colorWithRed:1 green:1 blue:1 alpha:1] forState:0];
     exitWide.accessibilityLabel=russian?@"Выйти из полноэкранного режима":@"Exit landscape";
-    exitWide.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0.35];
+    exitWide.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0];
     [exitWide addTarget:self action:@selector(leaveWide) forControlEvents:UIControlEventTouchUpInside];
     [stage addSubview:exitWide];
     [self.view bringSubviewToFront:stage];
@@ -106,7 +130,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
 - (void)discard {
     generation++;
     waitingURL=nil;
-    logTicks=0;
+    logTicks=0;bufferGoal=0;
     if (wide) [self leaveWide];
     pending = nil;
     [site pauseAllMediaPlaybackWithCompletionHandler:0];
@@ -171,7 +195,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
     AVPlayerItem *item = screen.player.currentItem;
     // A value of zero delegates the buffer duration to AVPlayer.
     item.preferredForwardBufferDuration = costly || limited ? 8 :
-        (slowWiFi && [link isEqualToString:@"wifi"] ? 35 : 0);
+        ([link isEqualToString:@"wifi"] ? (bufferGoal>0?bufferGoal:(slowWiFi?35:0)) : 0);
     item.preferredPeakBitRate = costly ? cellularLimit : 0;
     item.preferredMaximumResolution=quality;
     item.preferredMaximumResolutionForExpensiveNetworks=quality;
@@ -257,6 +281,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
     [self.view addSubview:panel];
     [panel loadHTMLString:resource(@"Panel",@"html") baseURL:nil];
 
+    [[[WKWebsiteDataStore defaultDataStore] httpCookieStore] addObserver:self];
     monitor = nw_path_monitor_create();
     nw_path_monitor_set_queue(monitor, dispatch_get_main_queue());
     nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
@@ -291,11 +316,19 @@ static BOOL allowed(NSURL *url, NSString *host) {
         [stage setBounds:(CGRect){{0,0},size}];
         stage.center=wide?(CGPoint){b.width/2,b.height/2}:(CGPoint){s.left+w/2,s.top+(h-56)/2};
         screen.view.frame=stage.bounds;
-        exitWide.frame=(CGRect){{size.width/2-22,4},{44,44}};
+        exitWide.frame=(CGRect){{size.width-(turn?s.bottom:s.right)-110,(turn?0:s.top)+16},{44,44}};
         if (!wide) [self.view bringSubviewToFront:panel];
     }
     panel.frame = expanded ? (CGRect){{s.left,s.top},{w,h}} :
         (CGRect){{s.left,s.top+h-56},{w,56}};
+}
+- (void)applyPageZoom {
+    if(!site)return;
+    site.scrollView.pinchGestureRecognizer.enabled=zoomAllowed;
+    // Suppress double-tap zoom without replacing the website's viewport layout.
+    NSString *code=zoomAllowed?@"document.getElementById('kadr-zoom-policy')?.remove()":
+        @"(()=>{if(!document.documentElement||document.getElementById('kadr-zoom-policy'))return;const s=document.createElement('style');s.id='kadr-zoom-policy';s.textContent='html, body {touch-action:manipulation!important}';document.documentElement.appendChild(s)})()";
+    [site evaluateJavaScript:code completionHandler:0];
 }
 - (void)presentURL:(NSURL*)url {
     if (!online || (costly && !permission)) { [self reportNetwork]; return; }
@@ -312,15 +345,42 @@ static BOOL allowed(NSURL *url, NSString *host) {
         [uc addUserScript:[[WKUserScript alloc] initWithSource:resource(@"ads",@"js")
             injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:world]];
     }
-    [uc addUserScript:[[WKUserScript alloc] initWithSource:resource(@"sensor",@"js")
+    NSString *source=resource(@"sensor",@"js");
+    if(episodeAdapter)source=[NSString stringWithFormat:@"globalThis.kadrEpisodes=true;%@",source];
+    [uc addUserScript:[[WKUserScript alloc] initWithSource:source
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:world]];
     [self emit:@"filter" value:@{@"core":@(blocking && filter!=nil),@"hosts":@(blocking && hostFilter!=nil)}];
     site = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
     site.navigationDelegate = self;
+    site.scrollView.pinchGestureRecognizer.enabled=zoomAllowed;
     site.allowsBackForwardNavigationGestures = YES;
     [self.view insertSubview:site belowSubview:panel];
     [self.view setNeedsLayout];
     [site loadRequest:[NSURLRequest requestWithURL:url]];
+}
+// Opt-in, site-scoped persistence in WebKit only. Never expose cookies to JS,
+// the player, preferences, analytics or the Keychain backup.
+- (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)store {
+    if (!rememberSession || clearing || !site || ![domain isEqualToString:@"rezka.fi"]) return;
+    NSUInteger token=generation;
+    NSUInteger revision=++cookieRevision;
+    [store getAllCookies:^(NSArray<NSHTTPCookie*> *cookies){
+        if (!self->rememberSession || self->clearing || token!=self->generation || revision!=self->cookieRevision)return;
+        for(NSUInteger i=0;i<cookies.count;i++){
+            NSHTTPCookie *old=cookies[i];
+            if(!old.sessionOnly || !old.properties ||
+               (![old.domain isEqualToString:@"rezka.fi"] && ![old.domain isEqualToString:@".rezka.fi"]))continue;
+            NSMutableDictionary *props=[NSMutableDictionary dictionaryWithDictionary:old.properties];
+            [props setObject:@"FALSE" forKey:NSHTTPCookieDiscard];
+            [props setObject:[NSDate dateWithTimeIntervalSinceNow:604800] forKey:NSHTTPCookieExpires];
+            NSHTTPCookie *updated=[NSHTTPCookie cookieWithProperties:props];
+            if(!updated || updated.sessionOnly || updated.secure!=old.secure || updated.HTTPOnly!=old.HTTPOnly ||
+                ![updated.domain isEqualToString:old.domain] || ![updated.path isEqualToString:old.path] ||
+                ![updated.name isEqualToString:old.name] ||
+                (old.sameSitePolicy!=updated.sameSitePolicy && ![old.sameSitePolicy isEqualToString:updated.sameSitePolicy]))continue;
+            [store setCookie:updated completionHandler:nil];
+        }
+    }];
 }
 - (void)didReceiveMemoryWarning {
     [super didReceiveMemoryWarning];
@@ -348,6 +408,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
     [self discard];
     domain = msg[@"host"];
     blocking = [msg[@"block"] boolValue];
+    episodeAdapter=textValue(msg[@"adapter"],24) && [msg[@"adapter"] isEqualToString:@"episodes"];
     if (!blocking) { [self presentURL:url]; return; }
     // Coalesce reloads. Only the most recent non-cancelled page may open.
     waitingURL=url;
@@ -369,6 +430,10 @@ static BOOL allowed(NSURL *url, NSString *host) {
     BOOL removed=preferencesFile && (![fm fileExistsAtPath:preferencesFile.path] ||
         [fm removeItemAtURL:preferencesFile error:0]);
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
+    rememberSession=zoomAllowed=NO;
+    NSURL *library=localURL(@"library.json"),*trafficFile=localURL(@"traffic.json");
+    if(!library || ([fm fileExistsAtPath:library.path] && ![fm removeItemAtURL:library error:0]))removed=NO;
+    if(!trafficFile || ([fm fileExistsAtPath:trafficFile.path] && ![fm removeItemAtURL:trafficFile error:0]))removed=NO;
     BOOL backupRemoved=writeBackup(nil);
     [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:[WKWebsiteDataStore allWebsiteDataTypes]
       modifiedSince:[NSDate distantPast] completionHandler:^{
@@ -407,14 +472,38 @@ static BOOL allowed(NSURL *url, NSString *host) {
         if (storageReady && legacy && (exists || persist(preferencesFile,legacy))) {
             [defaults removeObjectForKey:@"preferences"];
         }
+        NSString *library=readStore(@"library.json"), *usage=readStore(@"traffic.json");
+        if(!library || !usage)storageReady=NO;
+        [self emit:@"stores" value:@{@"library":library?:@"",@"traffic":usage?:@""}];
         [self emit:@"init" value:saved];
         [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
             @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
         if (!storageReady) [self emit:@"storageError" value:nil];
         [self reportNetwork];
+    } else if ([op isEqualToString:@"library"] || [op isEqualToString:@"traffic"]) {
+        NSString *file=[op isEqualToString:@"library"]?@"library.json":@"traffic.json";
+        if(!storageReady || !persist(localURL(file),msg[@"data"])) [self emit:@"storageError" value:nil];
+    } else if ([op isEqualToString:@"zoom"] && numberValue(msg[@"enabled"])) {
+        zoomAllowed=[msg[@"enabled"] boolValue];
+        [self applyPageZoom];
+        if(!zoomAllowed && site)[site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:YES];
+    } else if ([op isEqualToString:@"session"] && numberValue(msg[@"enabled"])) {
+        rememberSession=[msg[@"enabled"] boolValue];
+        if(rememberSession)[self cookiesDidChangeInCookieStore:[WKWebsiteDataStore defaultDataStore].httpCookieStore];
+    } else if ([op isEqualToString:@"buffer"] && screen && numberValue(msg[@"seconds"]) &&
+               numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
+        double goal=positive([msg[@"seconds"] doubleValue]);
+        if(goal<=55){bufferGoal=goal;[self configurePlayer];}
+    } else if ([op isEqualToString:@"speed"] && screen && numberValue(msg[@"rate"]) &&
+               numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
+        double speed=[msg[@"rate"] doubleValue];
+        if(speed>=0.5 && speed<=2){
+            screen.player.defaultRate=(float)speed;
+            if(screen.player.rate>0)screen.player.rate=(float)speed;
+        }
     } else if ([op isEqualToString:@"save"]) {
         NSString *s = msg[@"data"];
-        if (!storageReady || !persist(preferencesFile,s)) [self emit:@"storageError" value:nil];
+        if (!storageReady || !textValue(s,64000) || !persist(preferencesFile,s)) [self emit:@"storageError" value:nil];
         else [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
     } else if ([op isEqualToString:@"backup"] && numberValue(msg[@"enabled"])) {
         BOOL enabled=[msg[@"enabled"] boolValue];
@@ -510,10 +599,14 @@ static BOOL allowed(NSURL *url, NSString *host) {
     if (view == site) { pending = nil; [self emit:@"start" value:nil]; }
 }
 - (void)webView:(WKWebView*)view didCommitNavigation:(WKNavigation*)n {
-    if (view == site) [self emit:@"page" value:view.URL.absoluteString];
+    if (view == site) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
 }
 - (void)webView:(WKWebView*)view didFinishNavigation:(WKNavigation*)n {
-    if (view == site) [self emit:@"finish" value:view.URL.absoluteString];
+    if (view == site) {
+        [self applyPageZoom];
+        [self cookiesDidChangeInCookieStore:[WKWebsiteDataStore defaultDataStore].httpCookieStore];
+        [self emit:@"finish" value:view.URL.absoluteString];
+    }
 }
 - (void)webView:(WKWebView*)view didFailProvisionalNavigation:(WKNavigation*)n withError:(NSError*)e {
     if (view == site && e.code != -999 && e.code != 102)
