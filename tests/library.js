@@ -2,12 +2,9 @@
 // Offline integration with real panel helpers and mock native persistence.
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
-const {createHash}=require('node:crypto');
 const {chromium,webkit}=require('../.build/node_modules/playwright-core');
 const file=name=>readFileSync('App/'+name,'utf8').replace(/\r\n/g,'\n');
-const script='const strings='+file('strings.json')+';\n'+['sources','playback','library','traffic','panel'].map(n=>file(n+'.js')).join(';\n');
-const html=file('panel.html').replace('/*THEME*/',()=>['theme','library','traffic'].map(n=>file(n+'.css')).join('\n'))
-  .replace('/*APP*/',()=>script).replace('SCRIPT_DIGEST',createHash('sha256').update(script).digest('base64'));
+const html=require('../tools/shared.js')(file);
 (async()=>{
   const browser=process.argv.includes('--webkit')?await webkit.launch():
     await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
@@ -21,7 +18,7 @@ const html=file('panel.html').replace('/*THEME*/',()=>['theme','library','traffi
       window.webkit={messageHandlers:{controls:{postMessage:m=>messages.push(m)}}};
     });
     await p.setContent(html);
-    const tap=id=>p.locator('[data-do="'+id+'"]').first().click({timeout:2500});
+    const tap=id=>p.locator('#content [data-do="'+id+'"]:visible').first().click({timeout:2500});
     const saved=()=>p.evaluate(()=>JSON.parse(messages.filter(m=>m.op==='library').at(-1).data));
     await p.evaluate(()=>{
       receive({type:'init',value:''});

@@ -35,13 +35,31 @@ static BOOL allowed(NSURL *url, NSString *host) {
 #import "Diagnostics.h"
 #import "RuleStore.h"
 
-@interface Cinema : UIViewController <UIGestureRecognizerDelegate, WKHTTPCookieStoreObserver, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
-    WKWebView *panel, *site;
+static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/releases/latest";
+
+// Keep a single viewport. In playback mode the transparent region must pass
+// touches to AVKit or the website, while the toolbar remains interactive.
+@interface KadrPanel : WKWebView
+@property(nonatomic) BOOL toolbarOnly;
+@end
+@implementation KadrPanel
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event {
+    if(self.toolbarOnly && point.y<self.bounds.size.height-56)return NO;
+    return [super pointInside:point withEvent:event];
+}
+@end
+
+@interface Cinema : UIViewController <NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKHTTPCookieStoreObserver, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
+    WKWebView *site;
+    KadrPanel *panel;
+    NSURLSession *releaseSession;
+    NSMutableData *releaseBody;
+    BOOL updatesWiFi;
     AVPlayerViewController *screen;
     UIView *stage;
     UIButton *exitWide;
     UITapGestureRecognizer *wideTap;
-    BOOL zoomAllowed, rememberSession;
+    BOOL zoomAllowed, rememberSession, playingWide, updatesReady;
     NSUInteger cookieRevision;
     double bufferGoal;
     NSURL *preferencesFile;
@@ -67,13 +85,31 @@ static BOOL allowed(NSURL *url, NSString *host) {
 - (NSInteger)preferredStatusBarStyle { return 1; }
 - (BOOL)prefersStatusBarHidden { return wide; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return wide; }
+- (void)layoutPlayer {
+    [self.view setNeedsLayout];
+    if(UIAccessibilityIsReduceMotionEnabled()) { [self.view layoutIfNeeded]; return; }
+    [UIView animateWithDuration:0.32 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction
+        animations:^{ [self.view layoutIfNeeded]; } completion:nil];
+}
+// AVKit on iOS does not expose the visibility of its built-in controls.
+// Keep the exit action reachable while paused, buffering or using VoiceOver.
+- (void)setExitVisible:(BOOL)visible {
+    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
+    if(!wide || !exitWide)return;
+    BOOL voice=UIAccessibilityIsVoiceOverRunning();
+    if(voice)visible=YES;
+    UIButton *button=exitWide;
+    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0:0.19 delay:0
+        options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState
+        animations:^{ button.alpha=visible?1:0; } completion:nil];
+    if(visible && !voice && playingWide)
+        [self performSelector:@selector(hideExit) withObject:nil afterDelay:3.0];
+}
 - (void)hideExit {
-    exitWide.hidden=YES;
+    if(screen.player.timeControlStatus==2)[self setExitVisible:NO];
 }
 - (void)toggleExit {
-    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
-    exitWide.hidden=!exitWide.hidden;
-    if (!exitWide.hidden) [self performSelector:@selector(hideExit) withObject:nil afterDelay:3.5];
+    [self setExitVisible:exitWide.alpha<0.5 || screen.player.timeControlStatus!=2];
 }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer*)a shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer*)b {
     return a==wideTap || b==wideTap;
@@ -85,7 +121,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
     wide=NO;
     [exitWide removeFromSuperview];
     exitWide=nil;
-    [self.view setNeedsLayout];
+    [self layoutPlayer];
     [self setNeedsStatusBarAppearanceUpdate];
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 }
@@ -100,14 +136,15 @@ static BOOL allowed(NSURL *url, NSString *host) {
     wideTap.cancelsTouchesInView=NO;
     wideTap.delegate=self;
     [stage addGestureRecognizer:wideTap];
-    [self performSelector:@selector(hideExit) withObject:nil afterDelay:3.5];
+    playingWide=screen.player.timeControlStatus==2;
+    [self setExitVisible:YES];
     [exitWide setTitleColor:[UIColor colorWithRed:1 green:1 blue:1 alpha:1] forState:0];
     exitWide.accessibilityLabel=russian?@"Выйти из полноэкранного режима":@"Exit landscape";
     exitWide.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0];
     [exitWide addTarget:self action:@selector(leaveWide) forControlEvents:UIControlEventTouchUpInside];
     [stage addSubview:exitWide];
     [self.view bringSubviewToFront:stage];
-    [self.view setNeedsLayout];
+    [self layoutPlayer];
     [self setNeedsStatusBarAppearanceUpdate];
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 }
@@ -123,7 +160,9 @@ static BOOL allowed(NSURL *url, NSString *host) {
     NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     [panel evaluateJavaScript:[NSString stringWithFormat:@"window.receive(%@)",s] completionHandler:0];
 }
+#import "ReleaseClient.h"
 - (void)reportNetwork {
+    if(releaseSession && ![self canCheck])[self finishUpdate:0];
     [self emit:@"path" value:@{@"kind":link ?: @"wait", @"limited":@(limited), @"costly":@(costly),
           @"allowed":@(online && (!costly || permission)), @"loaded":@(site != nil || screen != nil)}];
 }
@@ -239,6 +278,10 @@ static BOOL allowed(NSURL *url, NSString *host) {
     AVPlayer *p = screen.player;
     AVPlayerItem *item = p.currentItem;
     if (!item) return;
+    if(wide && playingWide!=(p.timeControlStatus==2)){
+        playingWide=p.timeControlStatus==2;
+        [self setExitVisible:YES];
+    }
     if (item.status == 2) {
         [self discard];
         [self emit:@"streamError" value:@(streamID)];
@@ -274,8 +317,12 @@ static BOOL allowed(NSURL *url, NSString *host) {
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore=[WKWebsiteDataStore nonPersistentDataStore];
     [config.userContentController addScriptMessageHandler:self name:@"controls"];
-    panel = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
-    panel.backgroundColor = ink();
+    panel = [[KadrPanel alloc] initWithFrame:self.view.bounds configuration:config];
+    panel.backgroundColor = [UIColor colorWithRed:0 green:0 blue:0 alpha:0];
+    panel.scrollView.backgroundColor=panel.backgroundColor;
+    panel.scrollView.bounces=NO;
+    panel.scrollView.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+    panel.scrollView.pinchGestureRecognizer.enabled=NO;
     panel.opaque = NO;
     panel.navigationDelegate = self;
     [self.view addSubview:panel];
@@ -316,15 +363,31 @@ static BOOL allowed(NSURL *url, NSString *host) {
         [stage setBounds:(CGRect){{0,0},size}];
         stage.center=wide?(CGPoint){b.width/2,b.height/2}:(CGPoint){s.left+w/2,s.top+(h-56)/2};
         screen.view.frame=stage.bounds;
-        exitWide.frame=(CGRect){{size.width-(turn?s.bottom:s.right)-110,(turn?0:s.top)+16},{44,44}};
+        // Reserve the trailing AVKit audio control and respect rotated insets.
+        double right=turn?s.bottom:s.right;
+        exitWide.frame=(CGRect){{size.width-right-112,(turn?s.left:s.top)+16},{44,44}};
         if (!wide) [self.view bringSubviewToFront:panel];
     }
-    panel.frame = expanded ? (CGRect){{s.left,s.top},{w,h}} :
-        (CGRect){{s.left,s.top+h-56},{w,56}};
+    panel.frame=(CGRect){{s.left,s.top},{w,h}};
+    panel.toolbarOnly=!expanded;
+    [self normalizePanel];
+}
+- (void)normalizePanel {
+    panel.scrollView.pinchGestureRecognizer.enabled=NO;
+    if(panel.pageZoom!=1)panel.pageZoom=1;
+    if(panel.scrollView.zoomScale!=1)[panel.scrollView setZoomScale:1 animated:NO];
+}
+- (void)foreground {
+    [self normalizePanel];
+    [self applyPageZoom];
+    if(wide)[self setExitVisible:YES];
+    if(ready)[self reportNetwork];
 }
 - (void)applyPageZoom {
     if(!site)return;
     site.scrollView.pinchGestureRecognizer.enabled=zoomAllowed;
+    if(!zoomAllowed && site.scrollView.minimumZoomScale>0 && site.scrollView.zoomScale>site.scrollView.minimumZoomScale)
+        [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:NO];
     // Suppress double-tap zoom without replacing the website's viewport layout.
     NSString *code=zoomAllowed?@"document.getElementById('kadr-zoom-policy')?.remove()":
         @"(()=>{if(!document.documentElement||document.getElementById('kadr-zoom-policy'))return;const s=document.createElement('style');s.id='kadr-zoom-policy';s.textContent='html, body {touch-action:manipulation!important}';document.documentElement.appendChild(s)})()";
@@ -361,7 +424,8 @@ static BOOL allowed(NSURL *url, NSString *host) {
 // Opt-in, site-scoped persistence in WebKit only. Never expose cookies to JS,
 // the player, preferences, analytics or the Keychain backup.
 - (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)store {
-    if (!rememberSession || clearing || !site || ![domain isEqualToString:@"rezka.fi"]) return;
+    if (!rememberSession || clearing || !site || ![domain isEqualToString:@"rezka.fi"] ||
+        !allowed(site.URL,domain)) return;
     NSUInteger token=generation;
     NSUInteger revision=++cookieRevision;
     [store getAllCookies:^(NSArray<NSHTTPCookie*> *cookies){
@@ -423,6 +487,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
 - (void)clearLocalData {
     if (clearing) return;
     clearing=YES;
+    [self finishUpdate:0];
     [self discard];
     permission=NO;
     NSFileManager *fm=[NSFileManager defaultManager];
@@ -434,11 +499,14 @@ static BOOL allowed(NSURL *url, NSString *host) {
     NSURL *library=localURL(@"library.json"),*trafficFile=localURL(@"traffic.json");
     if(!library || ([fm fileExistsAtPath:library.path] && ![fm removeItemAtURL:library error:0]))removed=NO;
     if(!trafficFile || ([fm fileExistsAtPath:trafficFile.path] && ![fm removeItemAtURL:trafficFile error:0]))removed=NO;
+    NSURL *updatesFile=localURL(@"updates.json");
+    if(!updatesFile || ([fm fileExistsAtPath:updatesFile.path] && ![fm removeItemAtURL:updatesFile error:0]))removed=NO;
     BOOL backupRemoved=writeBackup(nil);
     [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:[WKWebsiteDataStore allWebsiteDataTypes]
       modifiedSince:[NSDate distantPast] completionHandler:^{
         self->clearing=NO;
         self->storageReady=removed;
+        self->updatesReady=removed;
         [self emit:@"cleared" value:@(removed && backupRemoved)];
         [self reportNetwork];
     }];
@@ -473,21 +541,35 @@ static BOOL allowed(NSURL *url, NSString *host) {
             [defaults removeObjectForKey:@"preferences"];
         }
         NSString *library=readStore(@"library.json"), *usage=readStore(@"traffic.json");
+        NSString *updatePrefs=readStore(@"updates.json");
+        updatesReady=updatePrefs!=nil;
         if(!library || !usage)storageReady=NO;
-        [self emit:@"stores" value:@{@"library":library?:@"",@"traffic":usage?:@""}];
+        [self emit:@"stores" value:@{@"library":library?:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
         [self emit:@"init" value:saved];
         [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
             @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
-        if (!storageReady) [self emit:@"storageError" value:nil];
+        if (!storageReady || !updatesReady) [self emit:@"storageError" value:nil];
         [self reportNetwork];
+    } else if ([op isEqualToString:@"checkUpdates"] && numberValue(msg[@"wifiOnly"])) {
+        [self checkUpdates:[msg[@"wifiOnly"] boolValue]];
+    } else if ([op isEqualToString:@"releaseLink"] && numberValue(msg[@"download"])) {
+        [self releaseLink:msg[@"tag"] download:[msg[@"download"] boolValue]];
+    } else if ([op isEqualToString:@"updates"]) {
+        if(!updatesReady || !textValue(msg[@"data"],48000) || !persist(localURL(@"updates.json"),msg[@"data"]))
+            [self emit:@"storageError" value:nil];
+    } else if ([op isEqualToString:@"haptic"]) {
+        [[UISelectionFeedbackGenerator new] selectionChanged];
+    } else if ([op isEqualToString:@"resetZoom"] && site) {
+        site.pageZoom=1;
+        [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:!UIAccessibilityIsReduceMotionEnabled()];
     } else if ([op isEqualToString:@"library"] || [op isEqualToString:@"traffic"]) {
         NSString *file=[op isEqualToString:@"library"]?@"library.json":@"traffic.json";
         if(!storageReady || !persist(localURL(file),msg[@"data"])) [self emit:@"storageError" value:nil];
     } else if ([op isEqualToString:@"zoom"] && numberValue(msg[@"enabled"])) {
         zoomAllowed=[msg[@"enabled"] boolValue];
         [self applyPageZoom];
-        if(!zoomAllowed && site)[site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:YES];
     } else if ([op isEqualToString:@"session"] && numberValue(msg[@"enabled"])) {
+        cookieRevision++;
         rememberSession=[msg[@"enabled"] boolValue];
         if(rememberSession)[self cookiesDidChangeInCookieStore:[WKWebsiteDataStore defaultDataStore].httpCookieStore];
     } else if ([op isEqualToString:@"buffer"] && screen && numberValue(msg[@"seconds"]) &&
@@ -522,6 +604,8 @@ static BOOL allowed(NSURL *url, NSString *host) {
     } else if ([op isEqualToString:@"panel"]) {
         if (!numberValue(msg[@"full"])) return;
         expanded = [msg[@"full"] boolValue];
+        panel.toolbarOnly=!expanded;
+        [self normalizePanel];
         if (expanded && wide) [self leaveWide];
         [self.view setNeedsLayout];
     } else if ([op isEqualToString:@"stream"]) {
@@ -602,6 +686,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
     if (view == site) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
 }
 - (void)webView:(WKWebView*)view didFinishNavigation:(WKNavigation*)n {
+    if (view == panel) [self normalizePanel];
     if (view == site) {
         [self applyPageZoom];
         [self cookiesDidChangeInCookieStore:[WKWebsiteDataStore defaultDataStore].httpCookieStore];
@@ -619,6 +704,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
     if (view == site) [self emit:@"error" value:@{@"code":@0L}];
     if (view == panel) {
         ready = NO;
+        [self finishUpdate:0];
         [self discard];
         expanded = YES;
         [self.view setNeedsLayout];
@@ -639,6 +725,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
     [self.window addSubview:self.privacyCover];
 }
 - (void)applicationDidBecomeActive:(UIApplication*)app {
+    [(Cinema*)self.window.rootViewController foreground];
     [self.privacyCover removeFromSuperview];
     self.privacyCover=nil;
 }

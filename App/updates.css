@@ -1,0 +1,22 @@
+.upd-summary,.upd-banner{
+  background:linear-gradient(125deg,#163e39,#122b33 72%,#152536);
+  border:1px solid #71f0c12e;
+}
+.upd-caption{color:var(--a);font-size:12px;font-weight:650;letter-spacing:.25px}
+.upd-summary h2,.upd-release h2{font-size:22px;margin-top:8px;overflow-wrap:anywhere}
+.upd-summary p,.upd-release p{font-variant-numeric:tabular-nums}
+.upd-summary .secondary{background:#ffffff12}
+.upd-summary .upd-reason{color:var(--warn);margin:12px 0 0}
+.upd-notes{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px 0 6px;border-top:1px solid var(--line);margin:14px 0 8px;font-size:14px;line-height:1.53}
+.upd-banner,.upd-choices{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.upd-choices{border-top:1px solid var(--line);margin-top:15px;padding-top:6px}
+.upd-link{padding:0 5px;color:var(--a);font-size:14px}
+.upd-banner{padding:9px 11px 9px 15px;border-radius:18px;margin:5px 0 18px}
+.upd-details{justify-content:flex-start;flex:1;text-align:left;font-size:14px}
+.upd-details small{display:block;color:#c0d5db;font-size:12px}
+.upd-details svg{color:var(--a)}
+@media(prefers-reduced-motion:no-preference){
+  .upd-banner,.upd-release{animation:enterSheet .24s var(--ease)}
+  .upd-summary button:disabled svg{animation:upd-spin 1.8s linear infinite}
+  @keyframes upd-spin{to{transform:rotate(360deg)}}
+}

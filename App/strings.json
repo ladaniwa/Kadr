@@ -1,4 +1,7 @@
 {
+  "sections": ["Разделы","Sections"],
+  "trafficTab": ["Трафик","Data usage"],
+  "toVideo": ["К просмотру","Back to video"],
   "searchNetwork": ["Поиск сети","Checking network"],
   "cellular": ["Мобильная сеть","Cellular"],
   "offline": ["Нет сети","Offline"],

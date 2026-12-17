@@ -2,6 +2,12 @@
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
+## Release checks
+
+When automatic checks are enabled, Kadr contacts `api.github.com/repos/ladaniwa/Kadr/releases/latest` on launch over an allowed network. Unmetered Wi-Fi is required by default. GitHub receives your IP address and normal request metadata. The check sends no token, website cookies, history or device identifier. Download and release links open GitHub in your browser, which uses its own settings.
+
+Check preferences, timestamp, status, skipped release, reminder and a short description of the newer release stay on the phone. Clearing app data removes them. Disable automatic checks under Kadr updates to prevent automatic requests.
+
 ## Data in version 2.0
 
 The library stores titles, URLs, episode numbers and positions. Direct links require an explicit save. Turning off history clears positions but retains favorites. Remove favorites separately. The new library and hourly usage records are excluded from Keychain backup. The settings backup can contain last pages and positions per site.

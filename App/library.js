@@ -199,19 +199,22 @@ const Library=(()=>{
     const search=tr('Поиск по названию или сайту','Search by title or website');
     const segment=(id,name,count)=>button('lib-'+id,name+`<span>${count}</span>`,id===tab?'active':'','',` aria-pressed="${id===tab}"`);
     return `<div class="lib-page">
-      <div class="lib-top"><h1>${tr('Медиатека','Library')}</h1>
-      ${button('settings',icon('menu',21),'lib-settings','',` aria-label="${t('settings')}"`)}</div>
+      <div class="lib-top"><h1>${tr('Медиатека','Library')}</h1></div>
       ${hero(featured)}
-      ${featured?button('sites',t('sources'),'lib-sources','plus'):''}
       ${message?`<p class="warning" role="alert">${message}</p>`:''}
       <div class="segmented">${segment('history',tr('История','History'),history.length)}${segment('favorites',tr('Избранное','Favorites'),favorites.length)}</div>
       ${items.length>6||query?`<input id="lib-search" type="search" maxlength="80" autocomplete="off" aria-label="${search}" placeholder="${search}" value="${safe(query)}">`:''}
       <div id="lib-list">${list()}</div></div>`;
   }
+  let savedScroll=0;
+  function cancelDialog(){confirmation=null;message=''}
   function redraw(){
     const active=document.activeElement?.dataset.do;
-    $('content').innerHTML=render();
+    const leaving=!!$('content').querySelector('.lib-dialog');
+    if(confirmation&&!leaving)savedScroll=$('sheet').scrollTop;
+    $('content').innerHTML=Updates.banner()+render();
     if(confirmation)$('sheet').scrollTop=0;
+    else if(leaving)$('sheet').scrollTop=savedScroll;
     if(active)$('content').querySelectorAll('button').forEach(b=>{
       if(b.dataset.do===active)b.focus({preventScroll:true});
     });
@@ -245,6 +248,9 @@ const Library=(()=>{
       else toggle(e);
     }
     redraw();
+    const target=$('content').querySelector('[data-do="'+a+'"]');
+    if(a.startsWith('lib-fav-')&&target)target.classList.add('lib-pulse');
+    if(a==='lib-confirm')$('content').querySelector('#lib-list')?.classList.add('lib-updated');
     return true;
   }
   document.addEventListener('input',event=>{
@@ -254,6 +260,6 @@ const Library=(()=>{
     $('lib-list').innerHTML=list();
   });
   reset();
-  return {init,render,action,record,reset,clearHistory,forgetHost,unpin};
+  return {init,render,action,record,reset,clearHistory,forgetHost,unpin,cancelDialog};
 })();
 

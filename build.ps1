@@ -44,6 +44,8 @@ if ($Test) {
         npm.cmd install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
         Assert-KadrExit
     }
+    node tests/updates.js
+    Assert-KadrExit
     node tests/shared.js
     Assert-KadrExit
     node tests/library.js

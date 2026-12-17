@@ -2,28 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-SCRIPT_DIGEST'; base-uri 'none'; form-action 'none'; frame-src 'none'">
-<meta name="theme-color" content="#090e15">
 <title>Kadr</title>
 <style>/*THEME*/</style>
 </head>
 <body>
 <nav id="nav" hidden></nav>
+<nav id="tabs" hidden>
+  <i aria-hidden="true"></i>
+  <button id="libraryButton" data-do="library"></button>
+  <button id="sourcesButton" data-do="sites"></button>
+  <button id="trafficButton" data-do="traffic"></button>
+  <button id="settingsButton" data-do="settings"></button>
+</nav>
 <main id="sheet">
   <div class="wrap">
     <header>
       <div class="brand" id="brand"></div>
-      <button id="libraryButton" data-do="library" aria-label="Library">
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 5.5h4V20H3zM11 4v16m3.5-14 4-1 3 14-4 1z"/>
-        </svg>
-      </button>
-      <button id="trafficButton" data-do="traffic" aria-label="Data usage">
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 4v14a2 2 0 0 0 2 2h16M7 14l4-5 4 3 6-7m-5 0h5v5"/>
-        </svg>
-      </button>
       <button id="close" style="visibility:hidden"></button>
     </header>
     <section id="content"></section>

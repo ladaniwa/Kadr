@@ -4,7 +4,7 @@
 
 An iPhone video player with two ways to watch. Open a direct HTTPS video link, or find a video on a website and switch to the iOS player when a usable link is available. On first launch, Kadr waits for you to choose a source before contacting any of the listed websites.
 
-**Version 2.0 · build 1** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.0 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -18,13 +18,25 @@ Screenshots use test data. No films or accounts are bundled.
 
 Concept, feature design, iPhone testing, and releases by [@ladaniwa](https://github.com/ladaniwa). Code, automated tests, and documentation written in collaboration with **OpenAI Codex**.
 
-## New in 2.0
+## Build 2
+
+- Switch between Library, Sources, Traffic and Settings using the bottom bar. Swipe across an empty area or tap a tab again to scroll to the top. Use the playback button to return to an open video.
+- The control panel keeps its full viewport while the 56-point playback toolbar is active. Page zoom and Reset page zoom apply to the website only. Transitions respect Reduce Motion.
+- Choosing a source opens its home page. Resume retains the selected episode and position while waiting for Wi-Fi or permission to use a metered connection. Websites decide when sign-in is required.
+
+### Updates
+
+Open [Settings → Kadr updates](preview/en/updates.png) to check manually or change automatic checks. By default, Kadr requests [the latest public release](https://github.com/ladaniwa/Kadr/releases/latest) on launch when unmetered Wi-Fi is available, at most once per 24 hours. Wi-Fi only also applies to manual checks. An in-app notice offers release details, a 24-hour reminder or skipping that specific build. It does not cover playback. No push service is configured.
+
+An explicit tap opens the release or IPA link in your browser. Kadr does not install the update. Check the file against the SHA-256 published for that release before signing it.
+
+## Library and playback
 
 - Your local library holds up to 120 history entries and 80 favorites. Search appears after the seventh entry. Tap the heart to save a film or episode. Turn off Last source to launch into the library.
 - Resume opens the page. When playback starts and the address, episode and duration match, Kadr requests one seek. Some sites require manual episode selection.
-- Native speed options range from 0.75× to 2×. The landscape exit button hides after 3.5 seconds and returns on tap. Its timer runs independently of system controls.
+- Native speed options range from 0.75× to 2×. The landscape exit button returns on tap or pause and stays available with VoiceOver. While playing, its fade timer is independent of AVKit.
 - Gesture zoom is restricted by default. One supported domain has an optional seven-day session cookie setting. Enable it before login. The website may end a session earlier. Sign out on the site to end it.
-- Tap the chart for [data usage](preview/en/traffic.png) over a day, week or 30 days. Device totals can overlap with player and web observations. Records stay local.
+- Open the Traffic tab for [data usage](preview/en/traffic.png) over a day, week or 30 days. Device totals can overlap with player and web observations. Records stay local.
 - Run `node tools/shared.js` to build the shared panel for iOS and a future Android host. This release includes no APK.
 
 ## Player controls
@@ -105,7 +117,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.0-build1-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.0-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 ### Windows x64
 
@@ -115,12 +127,14 @@ Use Node.js 22.15 or newer, PowerShell, curl and bsdtar. From the project root, 
 .\build.ps1 -Test
 ```
 
-The script downloads Zig 0.13.0 and rust-lld from Rust 1.83.0, verifies the archive hashes and extracts the tools under `.build`. The cross-build uses declarations in `tools/Bindings.h` and links against iOS system libraries. The `-Test` switch checks sensor replies and ad filtering, then runs both UI languages in Edge through Playwright. Set the EDGE environment variable to select a different executable.
+The script downloads Zig 0.13.0 and rust-lld from Rust 1.83.0, verifies the archive hashes and extracts the tools under `.build`. The cross-build uses declarations in `tools/Bindings.h` and links against iOS system libraries. The `-Test` switch checks the library, traffic, playback, update handling, sensor replies and ad filtering, then runs both UI languages in Edge through Playwright. Set the EDGE environment variable to select a different executable.
 
 To run both languages in WebKit after the test build, use
 
 ```powershell
 node .build/node_modules/playwright-core/cli.js install webkit
+node tests/navigation.js --shots
+node tests/updates.js --webkit
 node tests/library.js --webkit
 node tests/shared.js --webkit
 node tests/ads.js --webkit
@@ -132,7 +146,7 @@ node tests/ui.js --webkit --en
 
 With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`. The Mac build path has not been verified.
 
-## Verification of 2.0 build 1
+## Verification of 2.0 build 2
 
 Windows checks cover Mach-O and IPA structure, language switching, Wi-Fi profiles, previous 1.1 settings, resolution selection, rotation requests, PiP preferences, data reset, first launch, source selection, metered access, video links, resume and error handling. Edge and WebKit tests simulate native events without loading third-party films. They do not execute UIKit or AVPlayer on an iPhone.
 

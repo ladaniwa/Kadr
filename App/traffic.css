@@ -1,7 +1,7 @@
 .traf{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .traf .segmented{margin:0 0 8px}
 .traf .segmented button{min-height:44px}
-.traf .tr-hero{background:linear-gradient(130deg,#153b39,#132734 70%,#15202e);border:1px solid #71f0c126;padding:12px 16px 18px}
+.traf .tr-hero{background:#142b30;border:1px solid #71f0c126;padding:12px 16px 18px}
 .tr-hero small,.tr-hero p{color:#bbd4d3}
 .tr-hero .spread{gap:4px;min-height:44px}
 .tr-date{display:flex;align-items:center;font-size:14px;white-space:nowrap}
@@ -24,4 +24,10 @@
  .traf .tr-date{font-size:13px}
  .traf .tr-hero small{font-size:12px}
  .traf .segmented button{font-size:12px;padding:0}
+}
+
+
+@media(prefers-reduced-motion:no-preference){
+  .tr-bin div{transform-origin:bottom;animation:trafficRise .32s var(--ease)}
+  @keyframes trafficRise{from{transform:scaleY(.5);opacity:.55}}
 }

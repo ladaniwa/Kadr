@@ -1,0 +1,126 @@
+'use strict';
+// Local-only GitHub fixtures. The browser never opens a real release or downloads a file.
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {webkit,chromium}=require('../.build/node_modules/playwright-core');
+const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n'));
+function release(version='2.0',build=10){
+  const tag='v'+version+'-build.'+build,root='https://github.com/ladaniwa/Kadr/releases/';
+  const name='Kadr-'+version+'-build'+build+'-unsigned.ipa';
+  return {tag_name:tag,draft:false,prerelease:false,html_url:root+'tag/'+tag,published_at:'2026-03-12T01:23:45Z',
+    body:'<img src=x onerror="alert(1)">\nRelease notes',
+    assets:[{name,size:280000,state:'uploaded',browser_download_url:root+'download/'+tag+'/'+name}]};
+}
+(async()=>{
+  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
+  try{
+    const page=await browser.newPage({viewport:{width:320,height:760},locale:'en-US'});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',route=>{errors.push(route.request().url());return route.abort()});
+    await page.evaluate(()=>{window.log=[];window.KadrHost={postMessage:s=>log.push(JSON.parse(s))}});
+    await page.setContent(html);
+    const wifi={kind:'wifi',allowed:true};
+    const start=(raw='',network=wifi)=>page.evaluate(({raw,network})=>{
+      log.length=0;
+      receive({type:'stores',value:{updates:raw}});
+      receive({type:'init',value:''});
+      receive({type:'path',value:network});
+    },{raw,network});
+    const path=network=>page.evaluate(value=>receive({type:'path',value}),network);
+    const check=()=>page.evaluate(()=>Updates.action('update-check'));
+    const finish=(raw,status=200)=>page.evaluate(value=>receive({type:'updateResult',value}),
+      {status,body:typeof raw==='string'?raw:JSON.stringify(raw)});
+    const clicks=id=>page.locator('[data-do="update-'+id+'"]').first().click({timeout:2500});
+    const get=op=>page.evaluate(op=>log.filter(v=>v.op===op),op);
+    const saved=async()=>JSON.parse((await get('updates')).at(-1).data);
+    const visible=async()=>page.locator('.upd-banner').isVisible();
+    const installed=(version,build)=>page.evaluate(v=>Object.assign(buildInfo,v),{version,build});
+    await installed('2.0',9);
+    await start();
+    assert.deepEqual(await get('checkUpdates'),[{op:'checkUpdates',wifiOnly:true}]);
+    await path(wifi);await path(wifi);
+    assert.equal((await get('checkUpdates')).length,1);
+    await page.evaluate(()=>show('sites'));
+    await page.fill('#domain','https://example.org/private');
+    await finish(release());
+    assert(await visible());
+    assert.equal(await page.inputValue('#domain'),'https://example.org/private');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'domain');
+    assert(!(await get('updates')).at(-1).data.includes('private'));
+    await clicks('open');
+    assert.equal(await page.locator('.upd-notes img').count(),0);
+    assert.match(await page.innerText('.upd-notes'),/<img src=x/);
+    assert.match(await page.innerText('#content'),/280 KB/);
+    assert(await page.evaluate(()=>$('sheet').scrollWidth<=innerWidth));
+    await clicks('release');await clicks('download');
+    assert.deepEqual(await get('releaseLink'),[false,true].map(download=>({op:'releaseLink',tag:'v2.0-build.10',download})));
+    await clicks('later');
+    const later=await saved();
+    await start(JSON.stringify(later));assert(!await visible());
+    assert.equal((await get('checkUpdates')).length,0);
+    await start(JSON.stringify({...later,until:Date.now()-1}));assert(await visible());
+    await clicks('open');await clicks('skip');
+    const skip=await saved();
+    await start(JSON.stringify(skip));assert(!await visible());
+    await page.evaluate(()=>show('updates'));
+    await check();await check();assert.equal((await get('checkUpdates')).length,1);
+    await finish(release());assert.equal((await saved()).skip,'v2.0-build.10');
+    await check();await finish(release('2.1',1));
+    await page.evaluate(()=>show('library'));assert(await visible());
+    await start(JSON.stringify({...skip,checked:Date.now()-86400001}));
+    assert.equal((await get('checkUpdates')).length,1);
+    await finish(release());
+    await page.evaluate(()=>show('updates'));await clicks('auto');
+    await start(JSON.stringify({...await saved(),checked:0}));
+    assert.equal((await get('checkUpdates')).length,0);
+    await page.evaluate(()=>show('updates'));await check();
+    assert.equal((await get('checkUpdates')).length,1);
+    await finish(release());
+    await page.evaluate(()=>Updates.reset());
+    await path(wifi);await check();
+    assert.equal((await get('checkUpdates')).length,2);
+    await finish(release('2.0.1',1));
+    await finish(release('2.0',2));
+    assert.equal((await saved()).release.tag_name,'v2.0.1-build.1');
+    await start('broken',wifi);
+    assert.equal((await get('checkUpdates')).length,0,'Do not auto-check on corrupt preferences');
+    await start('',{kind:'off',allowed:false});
+    await page.evaluate(()=>show('updates'));await check();
+    assert.match(await page.innerText('#content'),/No internet/);
+    await path({kind:'cell',costly:true,allowed:true});await check();
+    assert.equal((await get('checkUpdates')).length,0);
+    await clicks('wifi');await path({kind:'cell',costly:true,allowed:false});await check();
+    assert.equal((await get('checkUpdates')).length,0);
+    await path({kind:'cell',costly:true,allowed:true});
+    assert.deepEqual(await get('checkUpdates'),[{op:'checkUpdates',wifiOnly:false}]);
+    await finish('',0);assert.equal((await saved()).status,'network');
+    await installed('2.0',20);
+    await start();await finish(release('2.1',1));assert(await visible());
+    await installed('2.9',9);
+    await start();await finish(release('2.10',1));assert(await visible());
+    await installed('2.0',9);
+    await page.evaluate(()=>show('updates'));
+    const badURL={...release().assets[0],browser_download_url:'https://other.example/file.ipa'};
+    const cases=[
+      [release('2.0',9),'current'],[release('2.0',8),'current'],[{...release(),draft:true},'missing'],
+      [{...release(),prerelease:true},'missing'],[{...release(),assets:[]},'missing'],
+      [{...release(),assets:[{...badURL,name:'other.ipa'}]},'missing'],
+      [{...release(),assets:[badURL]},'invalid'],[{...release(),html_url:'https://example.org'},'invalid'],
+      [{...release(),assets:[{...release().assets[0],size:-10}]},'invalid'],
+      [{...release(),assets:[...release().assets,...release().assets]},'invalid'],
+      [{...release(),tag_name:'v2.0-build.3/../4'},'invalid'],[{...release(),published_at:'2026-02-31T01:00:00Z'},'invalid'],
+      ['{','invalid'],[null,'invalid'],['','limited',403],['','limited',429],['','service',500],['','missing',404]
+    ];
+    for(const [raw,status,code] of cases){
+      await check();await finish(raw,code);
+      assert.equal((await saved()).status,status);
+      assert.equal(await page.locator('[data-do="update-download"]').count(),0);
+    }
+    await start(JSON.stringify({...skip,release:{...release(),assets:[badURL]}}));
+    await page.evaluate(()=>{language='ru';show('updates')});
+    assert.match(await page.innerText('#content'),/Не удалось проверить данные/);
+    assert.deepEqual(errors,[]);
+    console.log('PASS release identity, numeric versions, unavailable assets, daily checks, skips, reminders, metering, errors, input focus');
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
+

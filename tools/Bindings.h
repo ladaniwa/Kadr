@@ -427,3 +427,69 @@ extern NSString *const NSHTTPCookieDiscard, *const NSHTTPCookieExpires;
 @interface AVPlayer (Speed)
 @property float defaultRate,rate;
 @end
+
+// Stable local panel, animations and optional feedback.
+@class UIEvent;
+@interface UIView (Panel)
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event;
+- (void)layoutIfNeeded;
+@property double alpha;
++ (void)animateWithDuration:(double)time delay:(double)delay options:(NSUInteger)options animations:(void(^)(void))animations completion:(void(^)(BOOL))completion;
+@end
+#define UIViewAnimationOptionBeginFromCurrentState (1UL<<2)
+#define UIViewAnimationOptionAllowUserInteraction (1UL<<1)
+extern BOOL UIAccessibilityIsReduceMotionEnabled(void);
+extern BOOL UIAccessibilityIsVoiceOverRunning(void);
+@interface UISelectionFeedbackGenerator:NSObject
+- (void)selectionChanged;
+@end
+@interface UIScrollView (Panel)
+@property double zoomScale;
+@property BOOL bounces;
+@property NSInteger contentInsetAdjustmentBehavior;
+@end
+#define UIScrollViewContentInsetAdjustmentNever 2
+@interface WKWebView (Panel)
+@property double pageZoom;
+@end
+// Ephemeral GitHub metadata client.
+@interface NSString (Tag)
+- (NSArray*)componentsSeparatedByString:(NSString*)separator;
+- (unsigned short)characterAtIndex:(NSUInteger)index;
+@end
+@interface NSMutableData:NSData
+@property(readonly) NSUInteger length;
+- (void)appendData:(NSData*)data;
+@end
+@interface NSData (Size)
+@property(readonly) NSUInteger length;
+@end
+@interface NSOperationQueue:NSObject
++ (instancetype)mainQueue;
+@end
+@interface NSURLSessionConfiguration:NSObject
++ (instancetype)ephemeralSessionConfiguration;
+@property BOOL allowsCellularAccess,allowsExpensiveNetworkAccess,HTTPShouldSetCookies;
+@property(strong) id HTTPCookieStorage,URLCredentialStorage,URLCache;
+@property double timeoutIntervalForRequest,timeoutIntervalForResource;
+@property(copy) NSDictionary *HTTPAdditionalHeaders;
+@end
+@protocol NSURLSessionDataDelegate @end
+@interface NSURLSessionTask:NSObject
+@property(readonly) NSURLResponse *response;
+- (void)resume;
+@end
+@interface NSURLSessionDataTask:NSURLSessionTask @end
+@interface NSURLSession:NSObject
++ (instancetype)sessionWithConfiguration:(NSURLSessionConfiguration*)c delegate:(id)delegate delegateQueue:(NSOperationQueue*)queue;
+- (NSURLSessionDataTask*)dataTaskWithURL:(NSURL*)url;
+- (void)invalidateAndCancel;
+@end
+@interface UIApplication (ReleaseLinks)
++ (instancetype)sharedApplication;
+- (void)openURL:(NSURL*)url options:(NSDictionary*)options completionHandler:(void(^)(BOOL))handler;
+@end
+@interface NSString (TagVersion)
+@property(readonly) NSInteger integerValue;
+- (NSString*)substringFromIndex:(NSUInteger)offset;
+@end

@@ -16,7 +16,9 @@ static NSString *readStore(NSString *name) {
     NSURL *file=localURL(name);
     if(!file)return nil;
     if(![[NSFileManager defaultManager] fileExistsAtPath:file.path])return @"";
-    return [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:0];
+    NSString *raw=[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:0];
+    NSUInteger limit=[name isEqualToString:@"updates.json"]?48000:512000;
+    return raw.length>limit?nil:raw;
 }
 static BOOL persist(NSURL *file, NSString *json) {
     if (!file || ![json isKindOfClass:[NSString class]] || json.length>524288) return NO;

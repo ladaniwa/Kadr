@@ -19,6 +19,9 @@ const libs=[];
 frameworks.Foundation+=' _OBJC_CLASS_$_NSHTTPCookie _NSHTTPCookieExpires _NSHTTPCookieDiscard _OBJC_CLASS_$_NSMutableDictionary';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSArray _OBJC_CLASS_$_NSMutableArray _OBJC_CLASS_$_NSDate _OBJC_CLASS_$_NSFileManager _NSURLIsExcludedFromBackupKey';
 frameworks.UIKit+=' _OBJC_CLASS_$_UIImage _OBJC_CLASS_$_UITapGestureRecognizer _OBJC_CLASS_$_UIButton _OBJC_CLASS_$_UIView';
+frameworks.Foundation+=' _OBJC_CLASS_$_NSOperationQueue _OBJC_CLASS_$_NSURLSession _OBJC_CLASS_$_NSURLSessionConfiguration _OBJC_CLASS_$_NSMutableData';
+frameworks.UIKit+=' _OBJC_CLASS_$_UIApplication _OBJC_CLASS_$_UISelectionFeedbackGenerator _UIAccessibilityIsReduceMotionEnabled _UIAccessibilityIsVoiceOverRunning';
+frameworks.WebKit+=' _OBJC_METACLASS_$_WKWebView';
 frameworks.WebKit+=' _OBJC_CLASS_$_WKWebsiteDataStore';
 frameworks.System+=' _dispatch_async __Block_object_assign __Block_object_dispose';
 for(const [name, symbols] of Object.entries(frameworks)){

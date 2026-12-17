@@ -65,7 +65,7 @@ function pageURL(text){
 }
 const origin=()=> 'https://'+prefs.host;
 const words=(ru,en)=>language==='ru'?ru:en;
-let pageTitle='',bufferGoal=0,playerTotal=0,libraryState='',trafficState='';
+let updateState='',pageTitle='',bufferGoal=0,playerTotal=0,libraryState='',trafficState='';
 const libraryName=()=>words('Медиатека','Library');
 const trafficName=()=>words('Расход трафика','Data usage');
 let ignoredEntry='',resumeRequest=null;
@@ -104,7 +104,7 @@ function openLibraryEntry(entry){
   if(!prefs.hosts.includes(u.hostname)&&prefs.hosts.length>=15){show('sites');invalidSource('removeFirst');return}
   if(prefs.remember)prefs.last[u.hostname]={url:bookmarkURL(u),pos:seconds(entry.pos),episode:episodeID(entry.episode),duration:seconds(entry.duration)};
   choose(u.hostname,bookmarkURL(u));
-  if(prefs.remember&&entry.pos>10&&entry.duration>0)resumeRequest={...entry,until:Date.now()+120000};
+  resumeRequest=queueResume(entry);
 }
 function httpsURL(text){
   try{
@@ -223,6 +223,7 @@ function switchPlayer(url,fromPage){
   startStream();
 }
 function startStream(){
+  resumeRequest=null;
   const stream=direct;
   if(!stream)return;
   reset();opened=false;loading=false;
@@ -272,12 +273,15 @@ function streamSample(v){
 }
 function returnToSite(){
   forgetStream();
-  if(direct?.fromPage){openPage(openURL||resume());return}
+  if(direct?.fromPage){openPage(openURL||resume(),queueResume(last()));return}
   post('stop');direct=null;opened=loading=false;reset();show('sites');refresh();
 }
 function reopen(){
   if(direct)startStream();
-  else if(prefs.host)openPage(openURL||resume());
+  else if(prefs.host){
+    const request=resumeRequest&&{...resumeRequest,until:Date.now()+120000};
+    openPage(openURL||resume(),request);
+  }
   else show('sites');
 }
 function record(s){historyLog.unshift([stamp(),s]);historyLog.length=Math.min(historyLog.length,12)}
@@ -286,11 +290,16 @@ function reset(){
   committed=false;media=null;timing=null;status=0;failure=warning=episode=tracked='';
   previous=null;samples=[];updated=0;
 }
-function openPage(url){
+function queueResume(entry){
+  if(!prefs.remember||!entry||entry.pos<=10||!entry.duration)return null;
+  return {...entry,until:Date.now()+120000};
+}
+function openPage(url,request=null){
   if(!prefs.host){show('sites');return}
   forgetStream();
   direct=null;
-  resumeRequest=null;pageTitle='';openURL=pageURL(url)?.href||home();
+  resumeRequest=request;
+  pageTitle='';openURL=pageURL(url)?.href||home();
   if(!net.allowed){post('stop');opened=loading=false;reset();show('gate');return}
   reset();loading=true;opened=true;filter=null;
   post('open',{url:openURL,host:prefs.host,block:prefs.block,adapter:Sources.adapter(prefs.host)});
@@ -373,6 +382,7 @@ function onSample({frame:v,top,url}){
 function onPath(v){
   const old=net;
   net=v;
+  Updates.path();
   if(old.kind!==net.kind||old.limited!==net.limited||old.costly!==net.costly){
     Adaptive.reset();bufferGoal=0;
     if(direct&&opened)post('buffer',{id:streamID,seconds:0});
@@ -385,8 +395,18 @@ function onPath(v){
   if(!direct && !prefs.host){if(mode==='wait')show('library');return}
   if(mode==='wait' && !prefs.auto){show('library');return}
   if(v.costly && !v.allowed){
-    if(opened){if(!direct)openURL=resume();opened=loading=false;reset()}
-    if(mode!=='sites'&&mode!=='library'&&mode!=='traffic')show('gate');
+    if(opened){
+      if(!direct){
+        const entry=currentLibraryEntry();
+        if(entry && media && media.duration>300 && media.pos>=10 && media.pos<media.duration-15){
+          entry.pos=media.pos;entry.duration=media.duration;
+        }
+        if(!resumeRequest)resumeRequest=queueResume(entry);
+        openURL=entry?.url||bookmarkURL(pageURL(openURL))||home();
+      }
+      opened=loading=false;reset();
+    }
+    if(!['sites','library','traffic','updates'].includes(mode) && !(mode==='settings'&&!v.loaded&&!old.allowed))show('gate');
     else refresh();
   }else if(!v.allowed){
     // A disconnect during rule preparation leaves no live web view to resume.
@@ -394,7 +414,7 @@ function onPath(v){
       opened=loading=false;
       reset();
     }
-    if(!opened && !['sites','settings','library','traffic'].includes(mode))show('gate');
+    if(!opened && !['sites','settings','library','traffic','updates'].includes(mode))show('gate');
     else refresh();
   }else if(!opened && ['wait','stay','gate'].includes(mode)){
     reopen();
@@ -404,10 +424,12 @@ window.receive=({type,value:v})=>{
   if(clearing && !['cleared','path','init'].includes(type))return;
   if(direct && ['start','page','finish','http','blocked','error','sample','filter'].includes(type))return;
   switch(type){
-    case 'stores':libraryState=v.library;trafficState=v.traffic;return;
+    case 'updateResult':Updates.receive(v);return;
+    case 'stores':updateState=v.updates||'';libraryState=v.library;trafficState=v.traffic;return;
     case 'init':
       prefs=readPreferences(v);
       language=prefs.language;
+      Updates.init(updateState);updateState='';
       Library.init(libraryState);Traffic.init(trafficState);
       libraryState=trafficState='';
       post('zoom',{enabled:prefs.zoom});post('session',{enabled:prefs.session});
@@ -440,7 +462,7 @@ window.receive=({type,value:v})=>{
       prefs=defaults();language=prefs.language;inputMode='site';
       direct=null;opened=loading=false;openURL='';historyLog=[];filter=null;
       baseline=packetTotals=rate=null;bytes=cellBytes=count=missing=0;requestedHeight=0;heights=null;pipSupport=null;
-      Library.reset();Traffic.reset();reset();renderChrome();show('library');return;
+      resetNavigation();Updates.reset();Library.reset();Traffic.reset();reset();renderChrome();show('library');return;
     case 'streamSample':streamSample(v);return;
     case 'streamError':if(opened && v===streamID)streamFailure();return;
     case 'path':if(clearing){net=v;return}onPath(v);return;
@@ -449,6 +471,7 @@ window.receive=({type,value:v})=>{
     case 'popup':if(!direct && prefs.block)popups++;break;
     case 'start':pageTitle=ignoredEntry='';reset();loading=true;break;
     case 'page':
+      if(!opened)return;
       committed=true;
       if(pageURL(v))openURL=v;
       remember(v);break;
@@ -462,6 +485,9 @@ window.receive=({type,value:v})=>{
       warning=()=>t('blocked')+(v?' · '+v:'');
       record(warning);if(!committed){failure=warning;show('error')}break;
     case 'error':
+      if(!net.allowed && v.code===-1009){
+        opened=loading=false;post('stop');show('gate');return;
+      }
       loading=false;
       failure=()=>({0:t('tabClosed'),[-1001]:t('timeout'),[-1003]:t('dnsError'),[-1009]:t('noInternet'),[-1200]:t('tlsError')})[v.code]||t('pageFailure')+' ('+v.code+')';
       record(()=>t('error')+v.code);
@@ -470,18 +496,6 @@ window.receive=({type,value:v})=>{
   }
   refresh();
 };
-function show(where){
-  mode=where;$('sheet').dataset.mode=where;
-  $('libraryButton').setAttribute('aria-pressed',String(where==='library'));
-  $('trafficButton').setAttribute('aria-pressed',String(where==='traffic'));
-  $('nav').hidden=where!=='watch';
-  if(mode!=='player')selectedVideo=null;
-  $('sheet').hidden=where==='watch';
-  $('sheet').scrollTop=0;
-  post('panel',{full:where!=='watch'});
-  render();
-  $('content').getAnimations().forEach(a=>{if(a.animationName==='enterSheet'){a.currentTime=0;a.play()}});
-}
 function updateCandidate(){
   const u=candidate();
   if($('playButton').hidden!==!u)$('playButton').hidden=!u;
@@ -495,6 +509,7 @@ function updateCandidate(){
   }
 }
 function refresh(){
+  document.body.classList.toggle('loading',!!loading);
   if(media && Date.now()-updated>4200){media=null;samples=[]}
   updateCandidate();
   const nav=$('nav'), player=direct?'native':'web';
@@ -610,8 +625,7 @@ function sources(){
   <p>${video?t('formats'):t('enterSite')}</p></div>
   ${saved?`<div class="kicker">${t('saved')}</div><div class="card list">${saved}</div>`:''}
   ${examples&&!video?`<div class="kicker">${saved?t('moreSites'):t('pickSite')}</div><div class="card list">${examples}</div>`:''}
-  <p class="hint">${video?t('useSite'):t('sitesHint')}</p>
-  ${button('settings',t('settings'),'secondary','menu')}`;
+  <p class="hint">${video?t('useSite'):t('sitesHint')}</p>`;
 }
 function render(){
   const back=clearing||mode==='gate'||mode==='wait'||(mode==='library'&&!opened&&!direct);
@@ -620,7 +634,8 @@ function render(){
   const message=(ico,title,body,actions)=>`<div class="focus"><div class="emblem">${icon(ico,34)}</div><h1>${safe(title)}</h1><p>${safe(body)}</p>${actions}</div>`;
   const sites=button('sites',t('pick'),'secondary','globe');
   let html='';
-  if(mode==='library')html=Library.render();
+  if(mode==='updates')html=Updates.render();
+  else if(mode==='library')html=Library.render();
   else if(mode==='traffic')html=Traffic.render();
   else if(mode==='stats')html=stats();
   else if(mode==='quality')html=qualityPanel();
@@ -675,7 +690,8 @@ function render(){
     ${progress?`<div class="progress" aria-hidden="true"><div style="width:${100*recent.pos/recent.duration}%"></div></div>`:''}</div>
     <div class="kicker">${t('playback')}</div><div class="card list">
     ${item('zoom','wide',words('Масштабирование страниц','Page zoom'),words('Разрешить увеличение жестами','Allow zoom gestures'),prefs.zoom)}
-    ${item('session','shield',words('Сохранять сеанс rezka.fi','Remember rezka.fi session'),words('Временные cookies этого сайта до 7 дней на устройстве. Включи перед входом. Чтобы завершить сеанс, выйди на сайте.','Keep temporary cookies on this device for up to 7 days. Enable before login. Sign out on the website to end the session.'),prefs.session)}
+    ${opened&&!direct?item('resetZoom','reload',words('Сбросить масштаб страницы','Reset page zoom'),'100%'):''}
+    ${item('session','shield',words('Сохранять сеанс rezka.fi','Keep rezka.fi session'),words('Временные cookies этого сайта до 7 дней на устройстве. Включи перед входом. Чтобы завершить сеанс, выйди на сайте.','Keep temporary cookies on this device for up to 7 days. Enable before login. Sign out on the website to end the session.'),prefs.session)}
     ${item('pip','pip',t('pip'),t('pipHint'),prefs.pipAuto)}
     ${item('auto','home',t('lastSource'),t('onLaunch'),prefs.auto)}
     ${item('ad','shield',t('ads'),filterStatus(),prefs.block)}
@@ -685,6 +701,7 @@ function render(){
     ${item('limit','cell',t('limit'),prefs.limit?bitrate(prefs.limit):t('automaticPlayer'))}
     ${item('mobile',net.kind,t('metered'),net.costly&&net.allowed?t('stop'):t('ask'),net.costly&&net.allowed?icon('pause'):icon('shield'))}</div>
     <p class="hint">${t('disableHint')}</p>
+    ${Updates.settings()}
     <div class="kicker">${t('updates')}</div><div class="card list">
       ${row('Bundle ID',installation?.bundle||'—')}
       ${row(t('onStart'),installation?t(installation.restored?'fromBackup':installation.existing?'dataFound':'newData'):'—')}
@@ -692,9 +709,10 @@ function render(){
     ${backupError?'<div class="warning">'+t('backupError')+'</div>':''}
     <p class="hint">${t('loginHint')}</p>
     <div class="kicker">${t('privacy')}</div><div class="card list">${item('erase','trash',t('erase'),t('eraseHint'))}</div>
-    <p style="text-align:center;margin-top:24px">${t('brand')} · 2.0</p>`;
+    <p style="text-align:center;margin-top:24px">${t('brand')} · ${buildInfo.version} (${buildInfo.build})</p>`;
   }else html='<h1>'+t('checking')+'</h1>';
   const focused=document.activeElement?.dataset?.do;
+  if(['settings','library','sites','traffic'].includes(mode))html=Updates.banner()+html;
   $('content').innerHTML=html;
   updateCandidate();
   if(focused && document.activeElement===document.body){
@@ -706,7 +724,7 @@ function render(){
 function leave(){
   if(!opened&&!direct && ['sites','settings','traffic'].includes(mode)){show('library');return}
   if(mode==='library'&&!opened){if(!net.allowed)show('gate');else show('sites');return}
-  if(['limit','wifi','language','erase'].includes(mode)){show('settings');return}
+  if(['limit','wifi','language','erase','updates'].includes(mode)){show('settings');return}
   if(mode==='sites'&&direct?.failed){show('error');return}
   if(!opened){
     if(direct?.failed){show('error');return}
@@ -725,7 +743,7 @@ function choose(h,url){
     if(prefs.hosts.length>=15)return invalidSource('removeFirst');
     prefs.hosts.push(h);
   }
-  prefs.host=h;delete prefs.pinned;save();openPage(url||resume());
+  prefs.host=h;delete prefs.pinned;save();openPage(url||home());
 }
 function addSource(){
   const raw=$('domain').value.trim();
@@ -745,9 +763,11 @@ function addSource(){
 }
 function action(a){
   if(clearing)return;
+  if(a.startsWith('update-')){Updates.action(a);return}
   if(a.startsWith('lib-')){Library.action(a);return}
   if(a.startsWith('traffic-')){Traffic.action(a);return}
   if(a==='library'||a==='traffic'){show(a);return}
+  if(a==='resetZoom'&&opened&&!direct){post('resetZoom');show('watch');return}
   if(a==='zoom'||a==='session'){prefs[a]=!prefs[a];post(a,{enabled:prefs[a]});save();render();return}
   if(a.startsWith('speed-')&&direct&&opened){
     const rate=Number(a.slice(6));
@@ -779,7 +799,7 @@ function action(a){
     if(u.href===direct.url){show('watch');return}
     forgetStream();direct.url=u.href;requestedHeight=0;startStream();
   }
-  else if(a==='sites'){inputMode='site';show('sites')}
+  else if(a==='sites')show('sites');
   else if(['settings','stats','stay','player','limit','language','wifi'].includes(a))show(a);
   else if(mode==='language' && ['set-ru','set-en'].includes(a)){
     prefs.language=language=a.slice(4);save();renderChrome();show('settings');refresh();
@@ -793,7 +813,7 @@ function action(a){
     else render();
   }else if(a==='return')returnToSite();
   else if(a==='home'){if(direct)show('sites');else openPage(home())}
-  else if(a==='resume')openPage(resume());
+  else if(a==='resume')openPage(resume(),queueResume(last()));
   else if(a==='back'){if(direct)returnToSite();else post('back')}
   else if(a==='reload')reopen();
   else if(a==='pinned' && direct && prefs.pinned){if(opened)show('watch');else reopen()}
@@ -832,8 +852,7 @@ function renderChrome(){
   document.documentElement.lang=language;
   document.title=t('brand');
   $('close').setAttribute('aria-label',t('close'));
-  $('libraryButton').setAttribute('aria-label',libraryName());
-  $('trafficButton').setAttribute('aria-label',trafficName());
+  navChrome();
   $('brand').innerHTML=icon('logo',25)+t('brand');
   $('close').innerHTML=icon('close',21);
   $('close').dataset.do='close';

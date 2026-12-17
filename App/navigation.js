@@ -1,0 +1,128 @@
+// Keep tab state in memory only. Never retain an input URL after opening playback.
+const kadrNavigation=(()=>{
+  const sections=['library','sites','traffic','settings'];
+  const settingsPages=['language','wifi','limit','erase','updates'];
+  const positions=new Map();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const ease='cubic-bezier(.22,.74,.2,1)';
+  let draft='',draftMode='site',outgoing,gesture;
+  function reset(){
+    positions.clear();draft='';draftMode='site';gesture=null;
+    outgoing?.remove();outgoing=null;
+  }
+  function chrome(){
+    const labels=[libraryName(),t('sources'),t('trafficTab'),t('settings')];
+    const symbols=[
+      'M3 5.5h4V20H3zM11 4v16m3.5-14 4-1 3 14-4 1z',
+      paths.globe,
+      'M3 4v14a2 2 0 0 0 2 2h16M7 14l4-5 4 3 6-7m-5 0h5v5',
+      paths.menu
+    ];
+    $('tabs').setAttribute('aria-label',t('sections'));
+    $('tabs').querySelectorAll('button').forEach((b,i)=>{
+      b.setAttribute('aria-label',labels[i]);
+      b.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbols[i]+'"/></svg><span>'+safe(labels[i])+'</span>';
+    });
+  }
+  // Take the old layout out of the live controls before the transition.
+  // No duplicate button targets, text field values or active focus.
+  function dismiss(sheet){
+    const layer=document.createElement('div');
+    layer.className='sheet-exit';layer.inert=true;
+    layer.setAttribute('aria-hidden','true');
+    const wrap=sheet.firstElementChild.cloneNode(true);
+    for(const input of wrap.querySelectorAll('input')){
+      const empty=document.createElement('div');
+      empty.className='exit-field';input.replaceWith(empty);
+    }
+    for(const el of wrap.querySelectorAll('[id],[data-do]')){
+      el.removeAttribute('id');el.removeAttribute('data-do');
+    }
+    layer.append(wrap);document.body.append(layer);layer.scrollTop=sheet.scrollTop;
+    outgoing=layer;
+    const exit=layer.animate([{transform:'none',opacity:1},{transform:'translateY(32%)',opacity:0}],
+      {duration:305,easing:'cubic-bezier(.38,0,.42,1)'});
+    const finish=()=>{layer.remove();if(outgoing===layer)outgoing=null};
+    exit.onfinish=exit.oncancel=finish;
+    setTimeout(finish,420);
+  }
+  function show(where){
+    const old=mode,watch=where==='watch',sheet=$('sheet'),tabs=$('tabs');
+    post('panel',{full:!watch});
+    const prev=sections.indexOf(old),next=sections.indexOf(where);
+    const animate=old!==where&&!reduced.matches&&old!=='wait'&&!document.hidden;
+    gesture=null;
+    outgoing?.remove();outgoing=null;
+    if(prev>=0)positions.set(old,sheet.scrollTop);
+    if(watch)positions.delete('settings');
+    if(old==='sites'&&$('domain')){draft=$('domain').value;draftMode=inputMode}
+    if(watch||where==='gate'||where==='erase'){draft='';draftMode='site'}
+    if(where==='sites')inputMode=draftMode;
+    if(old==='library'&&where!==old)Library.cancelDialog();
+    for(const node of [sheet,$('content')])node.getAnimations().forEach(a=>a.cancel());
+    if(watch&&animate)dismiss(sheet);
+    mode=where;sheet.dataset.mode=where;
+    if(where!=='player')selectedVideo=null;
+    $('nav').hidden=!watch;
+    sheet.hidden=watch;
+    tabs.hidden=next<0;
+    if(next>=0){
+      tabs.style.setProperty('--index',next);
+      tabs.querySelectorAll('button').forEach((b,i)=>{
+        b.setAttribute('aria-pressed',String(i===next));
+        if(i===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+      });
+    }
+    render();
+    if(watch)return;
+    const close=$('close'),resume=opened&&next>=0;
+    close.classList.toggle('resume',resume);
+    close.innerHTML=resume?icon('play',17)+t('toVideo'):icon(settingsPages.includes(where)?'back':'close',21);
+    close.setAttribute('aria-label',resume?t('toVideo'):settingsPages.includes(where)?t('back'):t('close'));
+    if(where==='sites'&&$('domain'))$('domain').value=draft;
+    sheet.scrollTop=positions.get(where)||0;
+    if(!animate)return;
+    if(old==='watch'){
+      sheet.animate([{transform:'translateY(24%)',opacity:.5},{transform:'none',opacity:1}],{duration:365,easing:ease});
+      if(next>=0)tabs.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:350,easing:ease});
+    }else{
+      const horizontal=prev>=0&&next>=0;
+      const start=horizontal?'translateX('+Math.sign(next-prev)*12+'px)':
+        settingsPages.includes(old)?'translateX(-18px)':'translateY(18px)';
+      $('content').animate([{transform:start,opacity:.5},{transform:'none',opacity:1}],{duration:horizontal?285:320,easing:ease});
+    }
+  }
+  function select(where){
+    if(clearing||!sections.includes(where))return;
+    if(mode===where){
+      $('sheet').scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'});
+      return;
+    }
+    post('haptic');show(where);
+  }
+  document.getElementById('tabs').addEventListener('click',e=>{
+    const b=e.target.closest('button');
+    if(!b)return;
+    e.stopPropagation();select(b.dataset.do);
+  });
+  const sheet=document.getElementById('sheet');
+  sheet.addEventListener('touchstart',e=>{
+    gesture=null;
+    if(e.touches.length!==1||e.target.closest('input,button,select,textarea,.lib-dialog,[role=slider]'))return;
+    const p=e.touches[0];gesture={x:p.clientX,y:p.clientY,time:e.timeStamp};
+  },{passive:true});
+  sheet.addEventListener('touchcancel',()=>gesture=null,{passive:true});
+  sheet.addEventListener('touchend',e=>{
+    const g=gesture;gesture=null;
+    if(!g||e.touches.length||!e.changedTouches.length||clearing||e.timeStamp-g.time>650)return;
+    const p=e.changedTouches[0], dx=p.clientX-g.x,dy=p.clientY-g.y;
+    if(Math.abs(dx)<Math.max(66,Math.abs(dy)*2.5))return;
+    const i=sections.indexOf(mode);
+    if(i>=0)select(sections[i-Math.sign(dx)]);
+    else if(g.x<40&&dx>0&&settingsPages.includes(mode))leave();
+  },{passive:true});
+  return {chrome,show,reset};
+})();
+function show(where){kadrNavigation.show(where)}
+function navChrome(){kadrNavigation.chrome()}
+function resetNavigation(){kadrNavigation.reset()}
