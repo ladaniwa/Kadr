@@ -1,0 +1,93 @@
+'use strict';
+// Simulate the native HEAD result and storage locally. Never contact a website.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n'));
+(async()=>{
+  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
+  try{
+    const errors=[];
+    const page=await browser.newPage({viewport:{width:320,height:568},reducedMotion:'reduce'});
+    page.setDefaultTimeout(3500);
+    await page.route('**/*',route=>{errors.push(route.request().url());return route.abort()});
+    page.on('pageerror',e=>errors.push(e.message));
+    const boot=async()=>{
+      await page.goto('about:blank');
+      await page.evaluate(()=>{window.log=[];window.KadrHost={postMessage:m=>log.push(JSON.parse(m))}});
+      await page.setContent(html);
+    };
+    await boot();
+    const start=data=>page.evaluate(raw=>{
+      log.length=0;
+      receive({type:'stores',value:{updates:'{"v":1,"auto":false}',traffic:'',library:''}});
+      receive({type:'init',value:JSON.stringify(raw)});
+      receive({type:'path',value:{kind:'wifi',allowed:true}});
+    },data);
+    const tap=a=>page.locator('[data-do="'+a+'"]').first().click();
+    const get=op=>page.evaluate(op=>log.filter(m=>m.op===op),op);
+    const saved=async()=>JSON.parse((await get('save')).at(-1).data);
+    const emit=value=>page.evaluate(value=>receive({type:'probeResult',value}),value);
+    const url='https://example.org/title.html';
+    const old={host:'example.org',hosts:['example.org','second.example.org','third.example.org'],language:'en',auto:false,
+      last:{'example.org':{url,pos:50,duration:500,episode:'S1E1'}}};
+    await start(old);
+    await page.evaluate(()=>show('sites'));
+    await tap('src-edit-0');
+    assert.equal((await get('probe')).length,0);
+    await page.fill('#src-name','A <img src=x> '+ 'W'.repeat(50));
+    await page.fill('#src-home','https://other.example.org/watch');
+    await tap('src-save');
+    assert(await page.isVisible('#src-error'));
+    await page.fill('#src-home','/auth/token');await tap('src-save');
+    await page.fill('#src-home','/movies/?q=secret');await tap('src-save');
+    assert.equal((await get('save')).length,0);
+    await page.fill('#src-home','/films/');
+    await page.check('#src-pin');await page.check('#src-primary');
+    await tap('src-probe');
+    const request=(await get('probe'))[0];
+    assert.deepEqual(request,{op:'probe',host:'example.org',id:request.id});
+    await emit({host:request.host,id:request.id+1,status:404});
+    assert.doesNotMatch(await page.innerText('#src-result'),/404/);
+    await emit({host:request.host,id:request.id,status:204});
+    assert.match(await page.innerText('#src-result'),/204/);
+    await tap('src-save');
+    assert.equal(await page.locator('.src-row img').count(),0);
+    assert(await page.evaluate(()=>$('sheet').scrollWidth<=innerWidth));
+    let data=await saved();
+    assert.equal(data.last['example.org'].pos,50);
+    assert.equal(data.sources.items['example.org'].path,'/films/');
+    assert(data.sources.items['example.org'].pinned);
+    await tap('src-edit-2');await tap('src-up');await tap('src-save');
+    data=await saved();
+    assert.deepEqual(data.hosts,['example.org','third.example.org','second.example.org']);
+    await tap('site-0');
+    assert.equal((await get('open')).at(-1).url,'https://example.org/films/');
+    await page.evaluate(()=>show('sites'));
+    await tap('src-edit-0');
+    await page.fill('#src-host','third.example.org');await tap('src-save');
+    assert.match(await page.innerText('#src-error'),/already saved/);
+    await page.fill('#src-host','new.example.org');await tap('src-save');
+    data=await saved();
+    assert.equal(data.sources.primary,'new.example.org');
+    assert.equal(data.sources.items['new.example.org'].path,'');
+    assert(!data.last['new.example.org']);
+    assert.equal((await get('open')).length,1);
+    await page.evaluate(()=>show('library'));
+    assert.match(await page.innerText('#content'),/example\.org/);
+    await page.evaluate(()=>show('sites'));
+    await tap('del-0');await tap('src-cancel');
+    assert.equal(await page.locator('.src-row').count(),3);
+    await tap('del-0');await tap('src-confirm');
+    assert.equal(await page.locator('.src-row').count(),2);
+    assert.equal((await saved()).sources.primary,'');
+    await boot();
+    await start({...old,auto:true,host:'third.example.org',sources:{primary:'example.org',items:{'example.org':{path:'/movies/'}}}});
+    assert.equal((await get('open')).at(-1).url,'https://example.org/movies/');
+    await page.evaluate(()=>{show('sites');net={kind:'cell',allowed:false,costly:true}});
+    await tap('src-edit-0');await tap('src-probe');
+    assert.equal((await get('probe')).length,0);
+    assert.deepEqual(errors,[]);
+    console.log('PASS source migration, alias, home, order, pinning, primary, validation, manual probe, origin isolation and removal');
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
+

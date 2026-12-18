@@ -1,32 +1,41 @@
-// The local library never contacts a provider, even for artwork.
+// Explicit collections remain available when automatic history is disabled.
 const Library=(()=>{
   const historyLimit=120, favoriteLimit=80, pageSize=12;
-  let history,favorites,tab,limit,query,confirmation,message,view;
+  let history,favorites,queue,tab,limit,query,confirmation,message,view,sort,filter;
+  const blocked=new Set();
   const tr=(ru,en)=>language==='ru'?ru:en;
   const host=e=>new URL(e.url).hostname;
-  const key=e=>e.kind+'|'+e.url.split('#')[0]+'|'+e.episode;
+  const page=e=>e.kind+'|'+e.url.split('#')[0];
+  const key=e=>page(e)+'|'+(e.episode||'');
   const indexOf=(list,e)=>list.findIndex(item=>key(item)===key(e));
   const pinned=e=>e.kind==='video'&&prefs.pinned?.url===e.url;
+  const clean=s=>typeof s==='string'?s.slice(0,120).replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim():'';
+  const privateTitle=s=>/https?:\/\/|[?&]\S+=/i.test(s);
+  const stamp=n=>Number.isSafeInteger(n)&&n>0&&n<8640000000000000?n:0;
   function normalize(raw){
     if(!raw||!['video','site'].includes(raw.kind))return;
     const u=httpsURL(raw.url);
     if(!u||u.search)return;
     const kind=raw.kind,url=kind==='video'?stableURL(raw.url):bookmarkURL(u);
     if(!url||url!==u.href)return;
-    const clean=s=>s.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim();
-    let title=typeof raw.title==='string'?clean(raw.title.slice(0,120)):'';
-    // Avoid persisting a URL, access token or other query as a document title.
-    if(title===u.hostname||/https?:\/\/|[?&]\S+=/i.test(title))title='';
-    const episode=typeof raw.episode==='string'?episodeID(raw.episode):'';
-    const duration=Math.floor(seconds(raw.duration)),pos=Math.floor(seconds(raw.pos));
-    return {kind,url,title,episode,duration,pos:duration&&pos>=duration?0:pos};
+    const title=typeof raw.title!=='string'||privateTitle(raw.title)||raw.title===u.hostname?'':clean(raw.title);
+    const episode=typeof raw.episode==='string'?episodeID(raw.episode):'',duration=Math.floor(seconds(raw.duration)),pos=Math.floor(seconds(raw.pos));
+    const type=episode?'series':kind==='video'?'video':['movie','series'].includes(raw.type)?raw.type:'';
+    const poster=typeof raw.poster==='string'&&raw.poster.length<=512?Posters.clean(raw.poster,url):'';
+    return {kind,url,title,episode,duration,pos:raw.watched===true||duration&&pos>=duration?0:pos,
+      type,poster,watched:raw.watched===true,lastViewed:stamp(raw.lastViewed),renamed:!!title&&raw.renamed===true};
   }
+  const lists=()=>[history,favorites,queue];
+  const current=()=>tab==='history'?history:tab==='favorites'?favorites:queue;
+  const find=e=>history[indexOf(history,e)]||favorites[indexOf(favorites,e)]||queue[indexOf(queue,e)];
+  function begin(){blocked.clear()}
+  const suppressed=e=>!!e&&typeof e.url==='string'&&blocked.has(key(e));
   function reset(){
-    history=[];favorites=[];view=[];tab='history';query=message='';limit=pageSize;confirmation=null;
+    begin();history=[];favorites=[];queue=[];view=[];tab='history';sort='recent';filter='all';
+    query=message='';limit=pageSize;confirmation=null;
   }
   function persist(){
-    // Length caps on URLs and titles keep the full document below 512 KiB.
-    post('library',{data:JSON.stringify({v:1,history,favorites})});
+    post('library',{data:JSON.stringify({v:1,history,favorites,later:queue})});
   }
   function entries(raw,max){
     const list=[];
@@ -45,77 +54,105 @@ const Library=(()=>{
       if(history.length)persist();
       return;
     }
-    if(typeof raw!=='string'||raw.length>512000)return;
+    if(typeof raw!=='string'||raw.length>1000000)return;
     let data;
     try{data=JSON.parse(raw)}catch{return}
     if(data?.v!==1)return;
     favorites=entries(data.favorites,favoriteLimit);
+    queue=entries(data.later,favoriteLimit);
     if(prefs.remember)history=entries(data.history,historyLimit);
-    else favorites=favorites.map(withoutPosition);
+    else{
+      favorites=favorites.map(e=>withoutPosition(e,e.watched));
+      queue=queue.map(e=>withoutPosition(e,e.watched));
+    }
   }
-  function withoutPosition(e){return {...e,pos:0,duration:0}}
+  function withoutPosition(e,watched=false){return {...e,pos:0,duration:0,lastViewed:0,watched}}
+  function replace(e){
+    for(const list of lists()){
+      const i=indexOf(list,e);
+      if(i>=0)list[i]=e;
+    }
+  }
   function record(raw){
     if(!prefs.remember)return;
     const e=normalize(raw);
-    if(!e)return;
+    if(!e||suppressed(e))return;
     const fav=indexOf(favorites,e);
     if(e.kind==='video'&&!pinned(e)&&fav<0)return;
-    const i=indexOf(history,e),old=history[i]||favorites[fav];
+    const i=indexOf(history,e),old=find(e);
     if(old){
-      if(!e.title)e.title=old.title;
+      if(!e.title||old.renamed)e.title=old.title;
+      e.renamed=old.renamed;e.poster||=old.poster;e.type||=old.type;
       if(!e.duration){e.duration=old.duration;if(!e.pos)e.pos=old.pos}
+      if(!e.pos&&old.watched)e.watched=true;
       if(i===0&&old.url===e.url&&old.title===e.title&&old.duration===e.duration&&
+        e.type===old.type&&e.watched===old.watched&&old.poster===e.poster&&
         (old.pos===e.pos||old.pos&&e.pos&&Math.abs(old.pos-e.pos)<5))return;
     }
+    e.lastViewed=Date.now();
+    replace(e);
     if(i>=0)history.splice(i,1);
     history.unshift(e);
     if(history.length>historyLimit)history.pop();
-    if(fav>=0)favorites[fav]=e;
     persist();
   }
   function clearHistory(){
-    if(typeof suppressHistory==='function')suppressHistory(null);
-    history=[];favorites=favorites.map(withoutPosition);
+    suppressHistory(null);
+    for(const e of history)blocked.add(key(e));
+    const current=normalize(currentLibraryEntry());if(current)blocked.add(key(current));
+    // Turning off tracking must not erase explicit statuses in the saved lists.
+    const clear=e=>withoutPosition(e,!prefs.remember&&e.watched);
+    history=[];favorites=favorites.map(clear);queue=queue.map(clear);
     confirmation=null;query='';
     if(Object.keys(prefs.last).length||prefs.pinned){
       prefs.last={};delete prefs.pinned;save();
     }
     persist();
   }
-  function unpin(url){
-    const matches=e=>e.kind==='video'&&e.url===url;
-    history=history.filter(e=>!matches(e));
-    favorites=favorites.map(e=>matches(e)?withoutPosition(e):e);
-    confirmation=null;
-    persist();
+  function forget(matches){
+    history=history.filter(e=>{
+      if(!matches(e))return true;
+      blocked.add(key(e));return false;
+    });
+    for(const list of [favorites,queue])list.forEach((e,i)=>{if(matches(e))list[i]=withoutPosition(e,e.watched)});
+    confirmation=null;persist();
   }
-  function forgetHost(h){
-    const matches=e=>e.kind==='site'&&host(e)===h;
-    history=history.filter(e=>!matches(e));
-    favorites=favorites.map(e=>matches(e)?withoutPosition(e):e);
-    confirmation=null;
-    persist();
-  }
-  function remove(e){
-    if(typeof suppressHistory==='function')suppressHistory(e);
-    history=history.filter(row=>key(row)!==key(e));
-    const i=indexOf(favorites,e);
-    if(i>=0)favorites[i]=withoutPosition(favorites[i]);
+  function unpin(url){forget(e=>e.kind==='video'&&e.url===url)}
+  function forgetHost(h){forget(e=>e.kind==='site'&&host(e)===h)}
+  function resetPosition(e,remove=false,watched=false){
+    blocked.add(key(e));suppressHistory(e);
+    if(remove)history=history.filter(row=>key(row)!==key(e));
+    const next=remove?withoutPosition(e):{...e,pos:0,watched};
+    replace(next);
     const h=host(e),last=prefs.last[h];
-    if(pinned(e)){delete prefs.pinned;save()}
-    else if(e.kind==='site'&&last&&key({...last,kind:'site'})===key(e)){
-      delete prefs.last[h];save();
+    if(pinned(e)){
+      if(remove)delete prefs.pinned;
+      else prefs.pinned.time=0;
+      save();
+    }else if(e.kind==='site'&&last&&key({...last,kind:'site'})===key(e)){
+      if(remove)delete prefs.last[h];
+      else last.pos=0;
+      save();
     }
     persist();
   }
-  function toggle(e){
-    const i=indexOf(favorites,e);
-    if(i>=0)favorites.splice(i,1);
-    else if(favorites.length===favoriteLimit){
-      message=tr('В избранном уже 80 записей. Сначала уберите одну.','You have 80 favorites. Remove one to add another.');
-      return;
-    }else favorites.unshift(prefs.remember?e:withoutPosition(e));
-    persist();
+  function toggle(e,list=favorites){
+    const i=indexOf(list,e);
+    if(i>=0)list.splice(i,1);
+    else if(list.length>=favoriteLimit){
+      message=tr('В списке уже 80 записей. Сначала уберите одну.','This list has 80 entries. Remove one to add another.');
+      return false;
+    }else list.unshift(prefs.remember?e:withoutPosition(e,e.watched));
+    persist();return true;
+  }
+  function hasLater(entry){
+    const e=normalize(entry);
+    return !!e&&indexOf(queue,e)>=0;
+  }
+  function later(entry){
+    const e=normalize(entry);
+    if(!e||e.kind!=='site')return false;
+    return toggle(find(e)||e,queue);
   }
   function title(e){
     if(e.title)return e.title;
@@ -138,8 +175,18 @@ const Library=(()=>{
     <path d="m313 138 7-20 7 20m-19 8 12-20 12 20m3-22 8-27 8 27m-19 8 11-20 12 20m-3-18 9-32 9 32m-22 9 13-27 13 27" fill="#102638"/>
   </svg>`;
   const track=e=>e.pos&&e.duration?`<span class="lib-progress" aria-hidden="true"><i style="width:${100*e.pos/e.duration}%"></i></span>`:'';
-  const time=e=>e.pos?clock(e.pos)+(e.duration?' / '+clock(e.duration):''):'';
-  const info=e=>[episodeLabel(e.episode),time(e)].filter(Boolean).join(' · ');
+  function info(e){
+    const watched=e.watched?tr('Просмотрено','Watched'):e.duration>e.pos?
+      tr('Осталось ','Left ')+clock(e.duration-e.pos):e.pos?clock(e.pos):'';
+    const date=e.lastViewed?new Date(e.lastViewed).toLocaleDateString(language==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
+    return [episodeLabel(e.episode),watched,date].filter(Boolean).join(' · ');
+  }
+  function cover(e){
+    const label=title(e),initials=label.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase();
+    let hue=0;
+    for(const c of label)hue=(hue*31+c.codePointAt(0))%360;
+    return `<span class="lib-cover" aria-hidden="true" style="background:hsl(${hue},36%,25%)">${safe(initials)}${Posters.image(e)}</span>`;
+  }
   function favoriteButton(e,i){
     const active=indexOf(favorites,e)>=0;
     const label=active?tr('Убрать из избранного','Remove favorite'):tr('В избранное','Add to favorites');
@@ -150,60 +197,94 @@ const Library=(()=>{
     const resume=entry&&entry.pos;
     const caption=entry?(resume?tr('Продолжить просмотр','Continue watching'):tr('Недавно открыто','Recently opened')):tr('Добро пожаловать','Welcome');
     const name=entry?safe(title(entry)):tr('Что посмотрим?','What’s on tonight?');
-    return `<div class="lib-hero">${landscape}
+    return `<div class="lib-hero">${entry?cover(entry):landscape}
       <div class="lib-caption">${caption}</div><h2 dir="auto">${name}</h2>
       <p>${entry?safe(host(entry)):tr('Откройте сайт или вставьте ссылку на видео.','Open a website or paste a video link.')}</p>
-      ${entry?`<div class="lib-info">${info(entry)}</div>${track(entry)}`:''}
+      ${entry?`<div class="lib-info">${safe(info(entry))}</div>${track(entry)}`:''}
       <div class="lib-actions">${entry?button('lib-open-'+i,resume?tr('Продолжить','Resume'):tr('Открыть','Open'),'lib-play','play')+favoriteButton(entry,i):
         button('sites',t('pick'),'lib-play','plus')}</div></div>`;
   }
 
+
+  const more='<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
   function row(e){
     const i=view.push(e)-1;
-    const label=`<span class="lib-cover">${icon(e.kind==='video'?'play':'globe',20)}</span>
-      <span class="lib-meta"><b dir="auto">${safe(title(e))}</b><small>${safe(host(e))}</small>
-      ${info(e)?`<small>${info(e)}</small>`:''}${track(e)}</span>`;
+    const label=`${cover(e)}<span class="lib-meta"><b dir="auto">${safe(title(e))}</b><small>${safe(host(e))}</small>
+      <small>${safe(info(e))}</small>${track(e)}</span>`;
     return `<div class="lib-item">${button('lib-open-'+i,label,'lib-open')}${favoriteButton(e,i)}
-      ${tab==='history'?button('lib-remove-'+i,icon('trash',18),'lib-remove','',` aria-label="${tr('Убрать из истории','Remove from history')} · ${safe(title(e))}"`):''}</div>`;
+      ${button('lib-edit-'+i,more,'muted','',` aria-label="${tr('Изменить','Edit')} · ${safe(title(e))}"`)}</div>`;
   }
   function dialog(){
-    const {op,e}=confirmation;
+    const {op,e,i}=confirmation;
+    if(op==='edit')return `<div class="lib-dialog"><h1>${tr('Карточка','Details')}</h1>
+      <p class="break">${safe(host(e))} · ${safe(episodeLabel(e.episode))}</p>
+      <label>${tr('Название','Title')}<input id="lib-title" maxlength="120" autocomplete="off" value="${safe(title(e))}"></label>
+      <p role="alert" class="danger" id="lib-error"></p>
+      ${button('lib-rename',tr('Сохранить название','Save title'),'primary','check')}
+      ${e.kind==='site'?button('lib-toggle-later',hasLater(e)?tr('Убрать из «Позже»','Remove from Watch later'):tr('Посмотреть позже','Watch later'),'secondary','clock'):''}
+      ${button('lib-watched',e.watched?tr('Отметить непросмотренным','Mark unwatched'):tr('Отметить просмотренным','Mark watched'),'secondary','check')}
+      ${e.pos?button('lib-reset',tr('Сбросить позицию','Reset position'),'secondary','reload'):''}
+      ${tab==='history'?button('lib-remove-'+i,tr('Убрать из истории','Remove from history'),'secondary danger','trash'):''}
+      ${button('lib-cancel',tr('Отмена','Cancel'))}</div>`;
     const prompt=op==='clear'?tr('Очистить историю?','Clear history?'):
       op==='remove'?tr('Убрать из истории?','Remove from history?'):tr('Сохранить адрес видео?','Save video link?');
-    const detail=op==='save'?tr('Полный адрес сохранится на этом iPhone. Добавляйте только публичные ссылки.','The full address will be saved on this iPhone. Only add public links.'):
-      tr('Отметки просмотра будут удалены. Избранное останется.','Playback positions will be deleted. Favorites will stay.');
+    const detail=op==='save'?tr('Адрес сохранится на iPhone. Добавляйте только публичные ссылки.','Only save public URLs on this iPhone.'):
+      tr('Позиции и отметки просмотра удалятся. Избранное и список «Позже» останутся.','Playback positions and watched states will be cleared. Favorites and Watch later will stay.');
     return `<div class="lib-dialog"><h1>${prompt}</h1>${e?`<h2 class="break">${safe(title(e))}</h2><p class="break">${safe(host(e))}</p>`:''}
       <p>${detail}</p>${button('lib-confirm',op==='save'?tr('В избранное','Add to favorites'):tr('Удалить','Delete'),op==='save'?'primary':'secondary danger')}
       ${button('lib-cancel',tr('Отмена','Cancel'))}</div>`;
   }
   function list(){
-    const recent=tab==='history',items=recent?history:favorites;
-    const needle=query.trim().toLowerCase();
-    const matching=needle?items.filter(e=>[title(e),host(e),e.episode,info(e)].join(' ').toLowerCase().includes(needle)):items;
+    const recent=tab==='history',needle=query.trim().toLowerCase();
+    const matching=current().filter(e=>(filter==='all'||filter===e.type)&&
+      (!needle||[title(e),host(e),e.episode,info(e)].join(' ').toLowerCase().includes(needle)));
+    matching.sort((a,b)=>sort==='title'?title(a).localeCompare(title(b),language):b.lastViewed-a.lastViewed);
     if(!matching.length){
-      const text=needle?tr('Совпадений нет','No matches'):recent?
-        (prefs.remember?tr('Открытые фильмы и серии появятся здесь.','Movies and episodes you open will appear here.'):tr('История отключена в настройках.','History is turned off in Settings.')):
-        tr('Нажмите на сердце рядом с названием, чтобы добавить в избранное.','Tap the heart next to a title to save it here.');
-      return `<div class="lib-empty">${recent?icon('clock',25):heart}<p>${text}</p></div>`;
+      const text=needle||filter!=='all'?tr('Совпадений нет','No matches'):recent?
+        (prefs.remember?tr('Открытые фильмы и серии появятся здесь.','Movies and episodes you open will appear here.'):tr('История отключена в настройках.','History is off in Settings.')):
+        tab==='later'?tr('На странице фильма откройте настройки и выберите «Посмотреть позже».','Open Settings on a movie page and choose Watch later.'):
+        tr('Нажмите на сердце рядом с названием.','Tap the heart next to a title.');
+      return `<div class="lib-empty">${tab==='favorites'?heart:icon('clock',25)}<p>${text}</p></div>`;
     }
-    return `<div class="lib-list">${matching.slice(0,limit).map(row).join('')}</div>
+    // Only an exact page identity and explicit season/episode permit grouping.
+    const groups=new Map();
+    for(const e of matching){
+      const id=e.kind==='site'&&e.episode?page(e):key(e);
+      if(!groups.has(id))groups.set(id,[]);
+      groups.get(id).push(e);
+    }
+    let html='',left=limit;
+    for(const entries of groups.values()){
+      if(left<=0)break;
+      const cards=entries.slice(0,left).map(row).join('');
+      left-=entries.length;
+      html+=entries.length>1?`<section class="lib-series"><h2>${tr('Серии','Episodes')} · ${entries.length}</h2>${cards}</section>`:cards;
+    }
+    return `<div class="lib-list">${html}</div>
       ${matching.length>limit?button('lib-more',tr('Показать ещё','Show more')):''}
-      ${recent&&!needle?button('lib-clear',tr('Очистить историю','Clear history'),'lib-clear','trash'):''}`;
+      ${recent&&!needle&&filter==='all'?button('lib-clear',tr('Очистить историю','Clear history'),'lib-clear','trash'):''}`;
+  }
+  function select(id,label,options,value){
+    return `<select id="lib-${id}" aria-label="${label}">${options.map(([k,n])=>'<option value="'+k+'"'+(k===value?' selected':'')+'>'+n+'</option>').join('')}</select>`;
   }
   function render(){
     if(confirmation)return dialog();
     view=[];
-    const current=normalize(currentLibraryEntry());
-    const featured=current||history.find(e=>e.pos)||history[0];
-    const recent=tab==='history',items=recent?history:favorites;
-    const search=tr('Поиск по названию или сайту','Search by title or website');
-    const segment=(id,name,count)=>button('lib-'+id,name+`<span>${count}</span>`,id===tab?'active':'','',` aria-pressed="${id===tab}"`);
+    const live=normalize(currentLibraryEntry());
+    const featured=live&&!suppressed(live)?find(live)||live:history.find(e=>e.pos&&!e.watched)||history[0];
+    const items=current(),search=tr('Поиск по названию или сайту','Search by title or website');
+    const segment=(id,name)=>button('lib-'+id,name,id===tab?'active':'','',` aria-pressed="${id===tab}"`);
+    const types=[['all',tr('Все типы','All types')],['movie',tr('Фильмы','Movies')],['series',tr('Сериалы','Series')],['video',tr('Видео','Videos')]]
+      .filter(([id])=>id==='all'||items.some(e=>e.type===id));
+    if(!types.some(([id])=>id===filter))filter='all';
     return `<div class="lib-page">
       <div class="lib-top"><h1>${tr('Медиатека','Library')}</h1></div>
       ${hero(featured)}
       ${message?`<p class="warning" role="alert">${message}</p>`:''}
-      <div class="segmented">${segment('history',tr('История','History'),history.length)}${segment('favorites',tr('Избранное','Favorites'),favorites.length)}</div>
-      ${items.length>6||query?`<input id="lib-search" type="search" maxlength="80" autocomplete="off" aria-label="${search}" placeholder="${search}" value="${safe(query)}">`:''}
+      <div class="segmented">${segment('history',tr('История','History'))}${segment('favorites',tr('Избранное','Favorites'))}${segment('later',tr('Позже','Watch later'))}</div>
+      ${items.length||query?`<input id="lib-search" type="search" maxlength="80" autocomplete="off" aria-label="${search}" placeholder="${search}" value="${safe(query)}">
+        <div class="lib-tools">${select('sort',tr('Сортировка','Sort'),[['recent',tr('По просмотру','Last viewed')],['title',tr('По названию','Title')]],sort)}
+        ${types.length>1?select('filter',tr('Тип','Type'),types,filter):''}</div>`:''}
       <div id="lib-list">${list()}</div></div>`;
   }
   let savedScroll=0;
@@ -224,26 +305,42 @@ const Library=(()=>{
     if(mode!=='library')return true;
     message='';
     if(a==='lib-cancel')confirmation=null;
-    else if(a==='lib-confirm'&&confirmation){
+    else if(confirmation?.op==='edit'){
+      const {e:selected,i}=confirmation;
+      const e=find(selected);
+      if(!e){cancelDialog();redraw();return true}
+      if(a==='lib-remove-'+i&&tab==='history'){confirmation={op:'remove',e};redraw();return true}
+      if(a==='lib-rename'){
+        const title=clean($('lib-title').value);
+        if(!title||privateTitle(title)){
+          $('lib-error').textContent=tr('Введите название без ссылок.','Enter a title without links.');
+          return true;
+        }
+        replace({...e,title,renamed:true});persist();
+      }else if(a==='lib-toggle-later')later(e);
+      else if(a==='lib-reset'||a==='lib-watched')resetPosition(e,false,a==='lib-watched'&&!e.watched);
+      else return true;
+      confirmation=null;
+    }else if(a==='lib-confirm'&&confirmation){
       const {op,e}=confirmation;
       if(op==='clear')clearHistory();
-      if(op==='remove')remove(e);
+      if(op==='remove')resetPosition(e,true);
       if(op==='save')toggle(e);
       confirmation=null;
     }else if(confirmation)return true;
     else if(a==='lib-clear')confirmation={op:'clear'};
-    else if(a==='lib-history'||a==='lib-favorites'){
-      tab=a.slice(4);limit=pageSize;query='';
+    else if(a==='lib-history'||a==='lib-favorites'||a==='lib-later'){
+      tab=a.slice(4);filter='all';limit=pageSize;query='';
     }else if(a==='lib-more')limit+=pageSize;
     else{
-      const match=/^lib-(open|fav|remove)-(\d+)$/.exec(a);
+      const match=/^lib-(open|fav|edit)-(\d+)$/.exec(a);
       const selected=match&&view[+match[2]];
       if(!selected)return true;
       // Playback can update the order while the user is browsing. Resolve
       // against the snapshot they saw, then use the latest matching position.
       const e=history[indexOf(history,selected)]||selected;
       if(match[1]==='open'){openLibraryEntry({...e});return true}
-      if(match[1]==='remove')confirmation={op:'remove',e};
+      if(match[1]==='edit')confirmation={op:'edit',e,i:+match[2]};
       else if(e.kind==='video'&&indexOf(favorites,e)<0)confirmation={op:'save',e};
       else toggle(e);
     }
@@ -253,6 +350,13 @@ const Library=(()=>{
     if(a==='lib-confirm')$('content').querySelector('#lib-list')?.classList.add('lib-updated');
     return true;
   }
+  document.addEventListener('change',event=>{
+    if(mode!=='library'||confirmation)return;
+    if(event.target.id==='lib-sort')sort=event.target.value;
+    else if(event.target.id==='lib-filter')filter=event.target.value;
+    else return;
+    limit=pageSize;redraw();
+  });
   document.addEventListener('input',event=>{
     if(event.target.id!=='lib-search'||mode!=='library')return;
     query=event.target.value.slice(0,80);limit=pageSize;
@@ -260,6 +364,5 @@ const Library=(()=>{
     $('lib-list').innerHTML=list();
   });
   reset();
-  return {init,render,action,record,reset,clearHistory,forgetHost,unpin,cancelDialog};
+  return {init,render,action,record,reset,clearHistory,forgetHost,unpin,cancelDialog,later,hasLater,begin,suppressed};
 })();
-

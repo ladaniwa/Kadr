@@ -522,3 +522,19 @@ extern BOOL UIAccessibilityIsVoiceOverRunning(void);
 - (void)removeObserver:(id)obj name:(NSString*)name object:(id)subject;
 @end
 extern NSString *const AVPlayerItemDidPlayToEndTimeNotification;
+
+@interface NSMutableURLRequest:NSURLRequest
+@property(copy) NSString *HTTPMethod;
+@end
+@interface NSURLSession (ResourceRequests)
+- (NSURLSessionDataTask*)dataTaskWithRequest:(NSURLRequest*)request;
+@end
+@interface NSData (ResourceEncoding)
+- (NSString*)base64EncodedStringWithOptions:(NSUInteger)options;
+@end
+@interface NSURL (ResourcePaths)
+@property(readonly) NSString *query,*fragment;
+@end
+@interface NSURLResponse (ResourceType)
+@property(readonly) NSString *MIMEType;
+@end

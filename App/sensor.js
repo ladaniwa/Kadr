@@ -116,6 +116,18 @@
     if(!topFrame && !v && !resources && ads===reportedAds && adAttempts===reportedAttempts)return;
     const message={id,frame,bytes,hiddenSizes,resources,ads,adAttempts};
     bytes=hiddenSizes=resources=0;
+    if(topFrame){
+      // Only an explicitly declared public cover path, never tokens or referrers.
+      const meta=document.querySelector('meta[property="og:image"]')?.content;
+      if(meta&&meta.length<=512)try{
+        const u=new URL(meta,location.href);
+        if(u.protocol==='https:' && u.origin===location.origin && !u.username && !u.password &&
+          !u.search && !u.hash && u.href.length<=512 && /\.(?:jpe?g|png)$/i.test(u.pathname))message.poster=u.href;
+      }catch{}
+      const type=document.querySelector('meta[property="og:type"]')?.content;
+      if(type==='video.movie')message.kind='movie';
+      if(type==='video.episode'||type==='video.tv_show')message.kind='series';
+    }
     if(topFrame)Object.assign(message,{episode:episode(),timing:timing(),title:(document.querySelector('h1')?.textContent||document.title||'').trim().slice(0,120)});
     if(v){
       const buffer=ahead(v);

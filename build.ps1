@@ -54,6 +54,12 @@ if ($Test) {
     Assert-KadrExit
     node tests/library.js
     Assert-KadrExit
+    node tests/collections.js
+    Assert-KadrExit
+    node tests/sources.js
+    Assert-KadrExit
+    node tests/posters.js
+    Assert-KadrExit
     node tests/traffic.js
     Assert-KadrExit
     node tests/playback.js

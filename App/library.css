@@ -27,7 +27,7 @@
 .lib-item{padding:3px 0}
 .lib-item+.lib-item{border-top:1px solid var(--line)}
 .lib-open{flex:1;min-width:0;padding:12px 0;justify-content:flex-start;text-align:left}
-.lib-cover{display:grid;place-items:center;flex:none;width:36px;height:48px;border-radius:11px;background:#254246;color:var(--a)}
+.lib-cover{display:grid;place-items:center;flex:none;width:50px;height:72px;border-radius:11px;background:#254246;color:var(--a)}
 .lib-item:nth-child(3n+2) .lib-cover{background:#302c4c;color:#c8beff}
 .lib-item:nth-child(3n+3) .lib-cover{background:#203352;color:#9acdff}
 .lib-meta{min-width:0;overflow-wrap:anywhere}
@@ -36,7 +36,7 @@
 .lib-progress i{display:block;height:100%;background:var(--a);border-radius:4px}
 @media(max-width:360px){
   .lib-hero{padding:18px 15px}.lib-hero h2{font-size:21px}
-  .lib-cover{display:none}.lib-page .segmented button{font-size:13px;gap:4px}
+  .lib-cover{width:38px;height:56px}.lib-page .segmented button{font-size:12px;gap:4px}
 }
 @media(prefers-reduced-motion:no-preference){
   .lib-sky{animation:lib-arrive .4s var(--ease)}
@@ -45,4 +45,26 @@
   .lib-pulse svg{animation:lib-heart .2s var(--ease)}
   @keyframes lib-arrive{from{opacity:.7;transform:translateX(8px)}}
   @keyframes lib-heart{50%{transform:scale(1.18)}}
+}
+
+
+.lib-cover{position:relative;overflow:hidden;color:#fff;letter-spacing:.6px;font-size:15px;font-weight:650}
+.lib-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lib-cover img[hidden]{display:none}
+.lib-hero>.lib-cover{position:absolute;top:18px;right:15px;width:22%;height:auto;aspect-ratio:2/3;max-width:80px;font-size:22px;color:#fff}
+.lib-hero:has(.lib-cover) .lib-info{width:71%;overflow-wrap:anywhere}
+.lib-hero:has(.lib-cover) h2{width:70%}
+.lib-hero:has(.lib-cover) p{min-height:38px}
+.lib-tools{display:flex;gap:8px;margin:0 0 8px}
+.lib-tools select{flex:1;min-width:0;min-height:44px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:13px;font:500 14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:0 8px}
+.lib-dialog label{display:block;margin-top:20px}
+.lib-dialog input{margin-top:7px}
+.lib-series h2{color:var(--a);font-size:14px;margin:16px 0 0;letter-spacing:0}
+.lib-series{border-left:2px solid var(--mint-bg);padding-left:8px;margin-bottom:8px}
+.lib-item .lib-meta{flex:1}
+.lib-item .muted{margin-right:-5px}
+.lib-heart{flex-shrink:0}
+@media(max-width:360px){
+ .lib-tools select{font-size:13px;padding:0 4px}
+ .lib-hero>.lib-cover{width:21%;right:12px}
 }

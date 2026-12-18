@@ -2,6 +2,14 @@
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
+## Library and websites in 2.1 build 2
+
+The library may store a title, a public image path, type, viewing date and watched status. Clear favorites and Watch later separately from history. Site names, domains, home paths, order and hidden presets are local settings included in the optional settings backup. Changing a domain does not copy website cookies to it.
+
+Opening the source list sends no probes. Check domain sends an HTTPS HEAD request to the root of the selected host. Website artwork is off by default. If enabled, Kadr requests nearby images from the saved site's own origin over HTTPS. Metered artwork also needs network approval. Both operations omit cookies and saved credentials and reject redirects. The site sees your IP address and the requested path. Use only public paths. Filtering common sensitive patterns cannot identify every private path.
+
+The panel accepts JPEG or PNG images up to 256 KiB and two megapixels, without URL parameters or fragments. Up to 12 images are cached in memory. Clear artwork cache in Settings. This is separate from the site's own WebKit data.
+
 ## Player and data alerts in 2.1
 
 The skip interval, preferred speed, quality limit, buffer target and optional alert settings are local preferences. A settings backup can include them. The sleep timer belongs to the current native item. Session counters stay in memory. Observed daily and monthly usage totals stay in the protected traffic file and are removed by clearing traffic records. Background playback, network switches and late reports can affect these estimates. No external measurement endpoint is used.

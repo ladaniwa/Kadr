@@ -7,7 +7,7 @@ const frameworks = {
   AVFAudio:'_OBJC_CLASS_$_AVAudioSession _AVAudioSessionCategoryPlayback _AVAudioSessionModeMoviePlayback',
   AVFoundation:'_OBJC_CLASS_$_AVPlayer _OBJC_CLASS_$_AVPlayerItem _OBJC_CLASS_$_AVURLAsset _AVURLAssetAllowsCellularAccessKey _AVURLAssetAllowsExpensiveNetworkAccessKey',
   CoreMedia:'_CMTimeGetSeconds _CMTimeMakeWithSeconds',
-  Foundation:'_OBJC_CLASS_$_NSBundle _OBJC_CLASS_$_NSDictionary _OBJC_CLASS_$_NSHTTPURLResponse _OBJC_CLASS_$_NSJSONSerialization _OBJC_CLASS_$_NSNumber _OBJC_CLASS_$_NSString _OBJC_CLASS_$_NSURL _OBJC_CLASS_$_NSURLRequest _OBJC_CLASS_$_NSUserDefaults',
+  Foundation:'_OBJC_CLASS_$_NSBundle _OBJC_CLASS_$_NSDictionary _OBJC_CLASS_$_NSHTTPURLResponse _OBJC_CLASS_$_NSJSONSerialization _OBJC_CLASS_$_NSNumber _OBJC_CLASS_$_NSString _OBJC_CLASS_$_NSURL _OBJC_CLASS_$_NSMutableURLRequest _OBJC_CLASS_$_NSURLRequest _OBJC_CLASS_$_NSUserDefaults',
   CoreFoundation:'___CFConstantStringClassReference',
   UIKit:'_OBJC_CLASS_$_UIColor _OBJC_CLASS_$_UIResponder _OBJC_CLASS_$_UIScreen _OBJC_CLASS_$_UIViewController _OBJC_CLASS_$_UIWindow _OBJC_METACLASS_$_UIResponder _OBJC_METACLASS_$_UIViewController _UIApplicationMain',
   WebKit:'_OBJC_CLASS_$_WKContentRuleListStore _OBJC_CLASS_$_WKContentWorld _OBJC_CLASS_$_WKUserScript _OBJC_CLASS_$_WKWebView _OBJC_CLASS_$_WKWebViewConfiguration',

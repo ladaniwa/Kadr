@@ -20,6 +20,10 @@ const profile={host:'example.org',hosts:['example.org','my.example.org'],remembe
   auto:false,language:'ru',wifi:'adsl',limit:1500000,pipAuto:true,zoom:true,session:true,backup:true,
   last:{'example.org':{url:'https://example.org/series.html#t:3-s:2',episode:'S2E3',pos:451,duration:2543}},
   pinned:{url:'https://media.example.org/film.mp4',time:121,fromPage:false}};
+const controls={player:{rate:1.25,step:30,height:720},usage:{buffer:60,
+  wifi:{limits:[500,1500,5000],action:'notify'},cell:{limits:[100,200,1000],action:'ask'}}};
+const sources={primary:'example.org',items:{'example.org':{name:'Studio',path:'/movies/',pinned:true}},hidden:['kinogo.luxury']};
+const later={kind:'site',url:'https://example.org/tomorrow.html',title:'Tomorrow',episode:'',duration:0,pos:0};
 async function launch(browser,html,stores,seed=false){
   const page=await browser.newPage({locale:'ru-RU',reducedMotion:'reduce'});
   const errors=[];
@@ -31,7 +35,7 @@ async function launch(browser,html,stores,seed=false){
     window.webkit={messageHandlers:{controls:{postMessage:m=>log.push(m)}}};
   });
   await page.setContent(html);
-  const calls=await page.evaluate(({stores,profile,seed})=>{
+  const {calls,version,build}=await page.evaluate(({stores,profile,seed,controls,sources,later})=>{
     receive({type:'stores',value:stores});
     receive({type:'init',value:seed?JSON.stringify(profile):stores.save});
     receive({type:'path',value:{kind:'wifi',allowed:1,costly:false}});
@@ -43,6 +47,15 @@ async function launch(browser,html,stores,seed=false){
       Traffic.add('cell',{rx:3000000,tx:2300,in:700,out:55,errors:1,drops:3},2000);
       Updates.action('update-open');Updates.action('update-auto');
     }else{
+      const prior=JSON.parse(stores.save);
+      if(buildInfo.version==='2.1'){
+        if(!prior.player)Object.assign(prefs,controls);
+        if(buildInfo.build===2){
+          if(!prior.sources) prefs.sources=sources;
+          if(!JSON.parse(stores.library).later?.length)Library.later(later);
+          if(!Library.hasLater(later))throw Error('Watch later was lost');
+        }
+      }
       // Force a new complete serialization in each module, including the library.
       Library.record({kind:'site',url:'https://example.org/probe.html',title:'Probe',
         episode:'',duration:600,pos:20+(JSON.parse(stores.library).history.find(e=>e.url==='https://example.org/probe.html')?.pos||0)});
@@ -51,8 +64,8 @@ async function launch(browser,html,stores,seed=false){
     save();
     Traffic.add('wifi',{rx:25000,tx:200,in:7,out:3,errors:0,drops:0},2000);
     window.dispatchEvent(new Event('pagehide'));
-    return log;
-  },{stores,profile,seed});
+    return {calls:log,version:buildInfo.version,build:buildInfo.build};
+  },{stores,profile,seed,controls,sources,later});
   await page.close();assert.deepEqual(errors,[]);
   assert.equal(calls.filter(c=>c.op==='ready').length,1);
   assert(!calls.some(c=>['open','stream','clear','releaseLink'].includes(c.op)));
@@ -67,6 +80,18 @@ async function launch(browser,html,stores,seed=false){
   const prefs=JSON.parse(state.save);
   for(const [key,value] of Object.entries(profile))assert.deepEqual(prefs[key],value,key);
   const lib=JSON.parse(state.library);
+  if(version==='2.1'){
+    assert.deepEqual(prefs.player,controls.player);
+    assert.deepEqual(prefs.usage,controls.usage);
+    if(build===2){
+      assert.equal(prefs.sources.primary,sources.primary);
+      assert.deepEqual(prefs.sources.items['example.org'],sources.items['example.org']);
+      assert.deepEqual(prefs.sources.hidden,sources.hidden);
+      assert.equal(lib.later.length,1);
+      assert.equal(lib.later[0].url,later.url);
+      assert.equal(lib.later[0].pos,0);
+    }
+  }
   assert.equal(lib.favorites.length,1);
   assert.equal(lib.favorites[0].episode,'S2E3');
   assert.equal(lib.favorites[0].pos,451);

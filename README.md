@@ -4,7 +4,7 @@
 
 An iPhone video player with two ways to watch. Open a direct HTTPS video link, or find a video on a website and switch to the iOS player when a usable link is available. On first launch, Kadr waits for you to choose a source before contacting any of the listed websites.
 
-**Version 2.1 · build 1** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.1 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -17,6 +17,15 @@ Screenshots use test data. No films or accounts are bundled.
 ## Credits
 
 Concept, feature design, iPhone testing, and releases by [@ladaniwa](https://github.com/ladaniwa). Code, automated tests, and documentation written in collaboration with **OpenAI Codex**.
+
+## 2.1 · Build 2
+
+[Library](preview/en/library.png) · [Saved websites](preview/en/sites.png) · [Edit a source](preview/en/source-edit.png)
+
+- On a public film page, open Settings → Watch later to save it before playback. Favorites and Watch later stay available with automatic history off.
+- Search by title or domain, sort by title or last viewed and filter by known media type. Open the menu beside an entry to rename it, mark it watched or reset progress. Episodes with explicit identifiers on the same page are grouped and retain individual positions.
+- Website artwork is off by default. Enable it in Settings to load compatible images on unmetered Wi-Fi. Metered access requires a separate choice. Initials appear when no image is available.
+- Use the sliders beside a saved website to change its name, domain, home page or order. Pin a site or select it as primary for automatic opening. Changing its domain keeps existing library links on their original site. Check domain runs only on request.
 
 ## 2.1 · Build 1
 
@@ -41,7 +50,7 @@ An explicit tap opens the release or IPA link in your browser. Kadr does not ins
 
 ## Library and playback
 
-- Your local library holds up to 120 history entries and 80 favorites. Search appears after the seventh entry. Tap the heart to save a film or episode. Turn off Last source to launch into the library.
+- Your local library holds up to 120 history entries, 80 favorites and 80 Watch later entries. Tap the heart to save a film or episode. Turn off Last source to launch into the library.
 - Resume opens the page. When playback starts and the address, episode and duration match, Kadr requests one seek. Some sites require manual episode selection.
 - Native speed options range from 0.75× to 2×. The landscape exit button returns on tap or pause and stays available with VoiceOver. While playing, its fade timer is independent of AVKit.
 - Gesture zoom is restricted by default. One supported domain has an optional seven-day session cookie setting. Enable it before login. The website may end a session earlier. Sign out on the site to end it.
@@ -126,7 +135,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.1-build1-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.1-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 ### Windows x64
 
@@ -157,8 +166,10 @@ node tests/ui.js --webkit --en
 
 With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`. The Mac build path has not been verified.
 
-## Verification of 2.1 build 1
+## Verification of 2.1 build 2
 
 Windows checks cover Mach-O and IPA structure, language switching, Wi-Fi profiles, previous 1.1 settings, resolution selection, rotation requests, PiP preferences, data reset, first launch, source selection, metered access, video links, resume and error handling. Edge and WebKit tests simulate native events without loading third-party films. They do not execute UIKit or AVPlayer on an iPhone.
+
+For local upgrade tests, place the unsigned 2.0 build 2 and both 2.1 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
 
 On a device, test an accessible MP4 or HLS link, seeking, returning to a website, relaunch, switching from Wi-Fi to cellular and full-screen playback. Keep private URLs, credentials and signing materials out of bug reports.

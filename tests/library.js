@@ -56,9 +56,9 @@ const html=require('../tools/shared.js')(file);
     await tap('lib-open-1');
     assert.equal(await p.evaluate(()=>messages.filter(m=>m.op==='open').at(-1).url),'https://example.org/alpha.html');
     await p.evaluate(()=>show('library'));
-    await tap('lib-history');await tap('lib-remove-1');await tap('lib-cancel');
+    await tap('lib-history');assert.equal(await p.locator('.lib-series .lib-item').count(),2);await tap('lib-edit-1');await tap('lib-remove-1');await tap('lib-cancel');
     assert.equal((await saved()).history.length,2);
-    await tap('lib-remove-1');await tap('lib-confirm');
+    await tap('lib-edit-1');await tap('lib-remove-1');await tap('lib-confirm');
     assert.equal((await saved()).history.length,1);
     assert.equal((await saved()).favorites[0].pos,0);
     assert.equal(await p.evaluate(()=>Object.keys(prefs.last).length),0);
@@ -90,4 +90,3 @@ const html=require('../tools/shared.js')(file);
     console.log('PASS library validation, localization, favorites, episodes, pagination, search, removal and native resume');
   }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
-

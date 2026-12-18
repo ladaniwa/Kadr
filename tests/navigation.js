@@ -27,11 +27,13 @@ async function run(browser,locale){
   });
   const emit=(type,value)=>page.evaluate(m=>receive(m),{type,value});
   const get=op=>page.evaluate(op=>calls.filter(c=>c.op===op),op);
-  const init=async path=>{
+  const init=async (path,stress=false)=>{
     await page.goto(panel);
     assert.equal((await get('ready')).length,1,issues.join('\n'));
-    await emit('stores',{library:JSON.stringify({v:1,history:[film],favorites:[]}),traffic:''});
-    await emit('init',JSON.stringify({hosts:['example.org'],host:'example.org',last:{'example.org':film},auto:false,language:locale.slice(0,2)}));
+    const history=stress?[{...film,title:'Orion'.repeat(24)}, {...film,episode:'S2E3',pos:219}, {...film,url:'https://example.org/other.html',episode:''}]:[film];
+    await emit('stores',{library:JSON.stringify({v:1,history,favorites:stress?[film]:[]}),traffic:''});
+    const sources=stress?{items:{'example.org':{name:'Studio'.repeat(8),path:'/archive/',pinned:true}},hidden:[]}:undefined;
+    await emit('init',JSON.stringify({hosts:['example.org'],host:'example.org',sources,last:{'example.org':film},auto:false,language:locale.slice(0,2)}));
     await emit('path',path);
     assert.equal((await get('open')).length,0);
   };
@@ -46,7 +48,7 @@ async function run(browser,locale){
     await sample(frame);await sample(frame);
     assert.deepEqual((await get('command')).map(c=>[c.id,c.action,c.time]),[['test','seek',film.pos]]);
   };
-  await init(wifi);
+  await init(wifi,true);
   for(const [w,h] of screens)for(const [width,height] of [[w,h],[h,w]]){
     await page.setViewportSize({width,height});
     const result=await page.evaluate(async()=>{
@@ -65,6 +67,12 @@ async function run(browser,locale){
         check(!tabs.hidden&&!sheet.hidden&&document.getElementById('nav').hidden,'wrong layout');
         check(sheet.scrollWidth<=innerWidth&&document.body.scrollWidth<=innerWidth,'horizontal overflow');
         check(!document.getAnimations().some(a=>a.playState==='running'&&a.effect.getTiming().duration>10),'motion enabled');
+        for(const control of document.querySelectorAll('#content button,#content input,#content select')){
+          if(!control.getClientRects().length)continue;
+          const r=control.getBoundingClientRect();
+          check(r.left>=-1&&r.right<=innerWidth+1,'control clipped '+(control.id||control.dataset.do));
+          check(control.labels?.length||control.getAttribute('aria-label')||control.textContent.trim(),'missing label '+control.id);
+        }
         for(const btn of buttons){
           const r=btn.getBoundingClientRect();
           check(r.width>=44&&r.height>=44&&r.left>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,'tab bounds '+btn.id);
@@ -74,12 +82,31 @@ async function run(browser,locale){
         const last=[...document.querySelectorAll('#content button')].filter(b=>b.getClientRects().length).at(-1);
         if(last)check(last.getBoundingClientRect().bottom<=tabs.getBoundingClientRect().top+1,'covered last control');
         sheet.scrollTop=0;
+        if(name==='sites'){
+          document.querySelector('[data-do="src-edit-0"]').click();
+          await new Promise(requestAnimationFrame);
+          sections.push('sourceEdit');
+          check(sheet.dataset.mode==='sourceEdit'&&tabs.hidden,'missing editor');
+          check(sheet.scrollWidth<=innerWidth,'editor overflow');
+          check(document.getElementById('src-name').value==='Studio'.repeat(8),'missing custom name');
+          check(document.getElementById('src-home').value==='https://example.org/archive/','wrong home');
+          for(const input of document.querySelectorAll('#content input'))check(input.labels.length>0,'unlabeled source input');
+          document.querySelector('[data-do="src-cancel"]').click();
+          check(sheet.dataset.mode==='sites','editor cancellation');
+        }
       }
       return {errors,sections};
     });
     matrix.push({width,height,...result});
+    if(width===390&&height===844){
+      await page.click('#libraryButton');
+      await page.screenshot({path:out+locale+'-library-long.png'});
+    }
     if(result.errors.length||process.argv.includes('--shots'))await page.screenshot({path:out+locale+'-'+width+'x'+height+'.png'});
   }
+  assert.deepEqual(await get('probe'),[]);
+  assert.deepEqual(await get('poster'),[]);
+  assert.deepEqual(await get('open'),[]);
   await page.setViewportSize({width:390,height:844});
   await init(wifi);await tap('sites');
   await page.fill('#domain','https://media.example.org/orion.mp4');await tap('add');

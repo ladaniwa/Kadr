@@ -34,12 +34,18 @@
     done(nil);
 }
 - (void)URLSession:(NSURLSession*)session dataTask:(NSURLSessionDataTask*)task didReceiveData:(NSData*)data {
+    if(session==imageSession){
+        if(![self canLoadResource:imageWiFi] || data.length>262144-imageBody.length){
+            [self finishResource:session status:0];return;
+        }
+        [imageBody appendData:data];return;
+    }
     if(session!=releaseSession)return;
     if(![self canCheck] || data.length>524288-releaseBody.length){[self finishUpdate:0];return;}
     [releaseBody appendData:data];
 }
 - (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task didCompleteWithError:(NSError*)error {
-    if(session!=releaseSession)return;
+    if(session!=releaseSession){[self completeResource:session response:task.response error:error];return;}
     NSURLResponse *response=task.response;
     BOOL valid=!error && [self canCheck] && [response isKindOfClass:[NSHTTPURLResponse class]] &&
         [response.URL.absoluteString isEqualToString:KadrLatest];

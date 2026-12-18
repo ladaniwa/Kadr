@@ -77,8 +77,8 @@ const kadrNavigation=(()=>{
     if(watch)return;
     const close=$('close'),resume=opened&&next>=0;
     close.classList.toggle('resume',resume);
-    close.innerHTML=resume?icon('play',17)+t('toVideo'):icon(settingsPages.includes(where)?'back':'close',21);
-    close.setAttribute('aria-label',resume?t('toVideo'):settingsPages.includes(where)?t('back'):t('close'));
+    close.innerHTML=resume?icon('play',17)+t('toVideo'):icon((settingsPages.includes(where)||where==='sourceEdit')?'back':'close',21);
+    close.setAttribute('aria-label',resume?t('toVideo'):(settingsPages.includes(where)||where==='sourceEdit')?t('back'):t('close'));
     if(where==='sites'&&$('domain'))$('domain').value=draft;
     sheet.scrollTop=positions.get(where)||0;
     if(!animate)return;

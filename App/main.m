@@ -53,6 +53,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 @interface Cinema : UIViewController <NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKHTTPCookieStoreObserver, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
     WKWebView *site;
     KadrPanel *panel;
+    NSURLSession *imageSession,*probeSession;
+    NSURL *imageURL,*probeURL;
+    NSNumber *imageID,*probeID;
+    NSMutableData *imageBody;
+    BOOL imageWiFi;
     NSURLSession *releaseSession;
     NSMutableData *releaseBody;
     BOOL updatesWiFi;
@@ -178,8 +183,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     [panel evaluateJavaScript:[NSString stringWithFormat:@"window.receive(%@)",s] completionHandler:0];
 }
+#import "SourceRequests.h"
 #import "ReleaseClient.h"
 - (void)reportNetwork {
+    if(imageSession && ![self canLoadResource:imageWiFi])[self finishResource:imageSession status:0];
+    if(probeSession && ![self canLoadResource:NO])[self finishResource:probeSession status:0];
     if(releaseSession && ![self canCheck])[self finishUpdate:0];
     [self emit:@"path" value:@{@"kind":link ?: @"wait", @"limited":@(limited), @"costly":@(costly),
           @"allowed":@(online && (!costly || permission)), @"loaded":@(site != nil || screen != nil)}];
@@ -515,6 +523,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (void)clearLocalData {
     if (clearing) return;
     clearing=YES;
+    [self cancelResources];
     [self finishUpdate:0];
     [self discard];
     permission=NO;
@@ -578,6 +587,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
             @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
         if (!storageReady || !updatesReady) [self emit:@"storageError" value:nil];
         [self reportNetwork];
+    } else if ([op isEqualToString:@"poster"] || [op isEqualToString:@"probe"]) {
+        [self requestResource:msg image:[op isEqualToString:@"poster"]];
+    } else if ([op isEqualToString:@"cancelPoster"]) {
+        [self finishResource:imageSession status:0];
     } else if ([op isEqualToString:@"checkUpdates"] && numberValue(msg[@"wifiOnly"])) {
         [self checkUpdates:[msg[@"wifiOnly"] boolValue]];
     } else if ([op isEqualToString:@"releaseLink"] && numberValue(msg[@"download"])) {
@@ -592,7 +605,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:!UIAccessibilityIsReduceMotionEnabled()];
     } else if ([op isEqualToString:@"library"] || [op isEqualToString:@"traffic"]) {
         NSString *file=[op isEqualToString:@"library"]?@"library.json":@"traffic.json";
-        if(!storageReady || !persist(localURL(file),msg[@"data"])) [self emit:@"storageError" value:nil];
+        if(!storageReady || !textValue(msg[@"data"],[op isEqualToString:@"library"]?1000000:512000) ||
+           !persist(localURL(file),msg[@"data"])) [self emit:@"storageError" value:nil];
     } else if ([op isEqualToString:@"zoom"] && numberValue(msg[@"enabled"])) {
         zoomAllowed=[msg[@"enabled"] boolValue];
         [self applyPageZoom];
@@ -753,6 +767,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if (view == site) [self emit:@"error" value:@{@"code":@0L}];
     if (view == panel) {
         ready = NO;
+        [self cancelResources];
         [self finishUpdate:0];
         [self discard];
         expanded = YES;

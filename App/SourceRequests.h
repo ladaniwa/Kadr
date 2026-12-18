@@ -1,0 +1,60 @@
+// Separate from both the browsing store and release metadata. At most one
+// manual HEAD request and one lazy image request. No credentials or redirects.
+- (BOOL)canLoadResource:(BOOL)wifiOnly {
+    return online && (!costly || permission) && (!wifiOnly || (!costly && [link isEqualToString:@"wifi"]));
+}
+- (void)finishResource:(NSURLSession*)session status:(NSInteger)status {
+    if(!session)return;
+    [session invalidateAndCancel];
+    if(session==probeSession){
+        probeSession=nil;
+        if(!clearing)[self emit:@"probeResult" value:@{@"host":probeURL.host,@"id":probeID,@"status":@(status)}];
+        probeURL=nil;probeID=nil;
+    }else if(session==imageSession){
+        imageSession=nil;
+        NSString *data=status==200?[imageBody base64EncodedStringWithOptions:0]:nil;
+        if(!clearing)[self emit:@"posterResult" value:@{@"id":imageID,@"data":data?:@""}];
+        imageURL=nil;imageID=nil;imageBody=nil;
+    }
+}
+- (void)cancelResources {
+    [self finishResource:probeSession status:0];
+    [self finishResource:imageSession status:0];
+}
+- (void)requestResource:(NSDictionary*)msg image:(BOOL)image {
+    NSString *host=msg[@"host"];
+    NSNumber *token=msg[@"id"];
+    if(!textValue(host,150)||!numberValue(token))return;
+    if(image && (!textValue(msg[@"url"],512)||!numberValue(msg[@"wifiOnly"])))return;
+    BOOL wifi=image && [msg[@"wifiOnly"] boolValue];
+    NSURL *url=[NSURL URLWithString:image?msg[@"url"]:[NSString stringWithFormat:@"https://%@/",host]];
+    if(!allowed(url,host)||url.query||url.fragment||![self canLoadResource:wifi]){
+        [self emit:image?@"posterResult":@"probeResult" value:@{@"id":token,@"status":@0,@"host":host}];return;
+    }
+    [self finishResource:image?imageSession:probeSession status:0];
+    NSURLSessionConfiguration *config=[NSURLSessionConfiguration ephemeralSessionConfiguration];
+    config.HTTPShouldSetCookies=NO;
+    config.HTTPCookieStorage=nil;config.URLCredentialStorage=nil;config.URLCache=nil;
+    config.allowsCellularAccess=!wifi && permission && [link isEqualToString:@"cell"];
+    config.allowsExpensiveNetworkAccess=!wifi && permission && costly;
+    config.timeoutIntervalForRequest=7;config.timeoutIntervalForResource=12;
+    NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:url];
+    request.HTTPMethod=image?@"GET":@"HEAD";
+    NSURLSession *session=[NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:[NSOperationQueue mainQueue]];
+    if(image){
+        imageSession=session;imageURL=url;imageID=token;
+        imageWiFi=wifi;imageBody=[NSMutableData new];
+    }else{
+        probeSession=session;probeURL=url;probeID=token;
+    }
+    [[session dataTaskWithRequest:request] resume];
+}
+- (void)completeResource:(NSURLSession*)session response:(NSURLResponse*)response error:(NSError*)error {
+    BOOL image=session==imageSession;
+    if(!image && session!=probeSession)return;
+    NSURL *url=image?imageURL:probeURL;
+    BOOL valid=!error && [self canLoadResource:image && imageWiFi] &&
+        [response isKindOfClass:[NSHTTPURLResponse class]] && [response.URL.absoluteString isEqualToString:url.absoluteString];
+    if(image && ![response.MIMEType isEqualToString:@"image/jpeg"] && ![response.MIMEType isEqualToString:@"image/png"])valid=NO;
+    [self finishResource:session status:valid?((NSHTTPURLResponse*)response).statusCode:0];
+}

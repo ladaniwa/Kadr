@@ -29,6 +29,16 @@ assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
         if(process.argv.includes('--preview'))await page.screenshot({path:'preview/'+(en?'en/':'')+name+'.png'});
       };
       await snap('library');
+      assert.equal(await page.locator('#lib-list .lib-item').count(),5);
+      assert.equal(await page.locator('#content img[src]').count(),0);
+      const activate=async selector=>{await page.focus(selector);await page.keyboard.press('Enter')};
+      await activate('[data-do="lib-favorites"]');
+      assert.equal(await page.locator('#lib-list .lib-item').count(),2);
+      await activate('[data-do="lib-later"]');
+      assert.equal(await page.locator('#lib-list .lib-item').count(),0);
+      await activate('[data-do="lib-history"]');
+      await activate('#sourcesButton');
+      assert.equal(await page.evaluate(()=>log.filter(x=>['open','stream','poster','probe'].includes(x.op)).length),0);
       await page.click('#trafficButton');await snap('traffic');
       await page.click('#libraryButton');await page.click('[data-do="lib-open-0"]');
       const cmds=await page.evaluate(()=>{
