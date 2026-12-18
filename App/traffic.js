@@ -10,10 +10,24 @@ const Traffic=(()=>{
     key(new Date(now.getFullYear(),now.getMonth(),now.getDate()-i,12)));
   let table=new Map(),today='',dates=[],period=1,offset=0,filter='all',confirming=false;
   let timer=null,nextPaint=0;
+  // Hourly charts roll off after 30 days. Preserve the current calendar
+  // month's app-only total separately, including day 1 of a 31-day month.
+  const fresh=()=>({day:'',month:'',wifi:[0,0],cell:[0,0]});
+  let totals=fresh();
+  function charge(kind,delta=0){
+    const date=key(new Date()),month=date.slice(0,7);
+    if(totals.month!==month){totals=fresh();totals.month=month}
+    if(totals.day!==date){totals.day=date;totals.wifi[0]=totals.cell[0]=0}
+    if(!['wifi','cell'].includes(kind))return [0,0];
+    if(valid(delta)&&delta>0&&Number.isSafeInteger(totals[kind][1]+delta)){
+      totals[kind][0]+=delta;totals[kind][1]+=delta;dirty();
+    }
+    return totals[kind].slice();
+  }
   function flush(){
     if(timer===null)return;
     clearTimeout(timer);timer=null;
-    post('traffic',{data:JSON.stringify({version:1,hours:Object.fromEntries(table)})});
+    post('traffic',{data:JSON.stringify({version:1,hours:Object.fromEntries(table),totals})});
   }
   function dirty(){
     if(timer===null)timer=setTimeout(flush,30000);
@@ -26,6 +40,7 @@ const Traffic=(()=>{
     for(const id of table.keys())if(!dates.includes(id.slice(0,10))){table.delete(id);dirty()}
   }
   function reset(){
+    totals=fresh();
     clearTimeout(timer);timer=null;
     table.clear();today='';period=1;offset=0;filter='all';confirming=false;nextPaint=0;
   }
@@ -35,11 +50,30 @@ const Traffic=(()=>{
     let parsed;
     try{parsed=JSON.parse(raw)}catch{return}
     if(parsed?.version!==1||!parsed.hours||typeof parsed.hours!=='object'||Array.isArray(parsed.hours))return;
+    charge('wifi');
     for(const [id,row] of Object.entries(parsed.hours)){
       if(!/^\d{4}-\d\d-\d\dT([01]\d|2[0-3])\/(wifi|cell|other)$/.test(id) ||
         !Array.isArray(row)||row.length!==10||!row.every(valid))continue;
       if(dates.includes(id.slice(0,10)))table.set(id,row);
       else dirty();
+      const kind=id.slice(14),date=id.slice(0,10);
+      if(kind!=='other'&&date<=today&&date.startsWith(totals.month)){
+        const n=row[8]+row[9];
+        if(Number.isSafeInteger(totals[kind][1]+n)){
+          totals[kind][1]+=n;
+          if(date===today)totals[kind][0]+=n;
+        }
+      }
+    }
+    const old=parsed.totals;
+    if(old?.month===totals.month){
+      for(const kind of ['wifi','cell']){
+        const pair=old[kind];
+        if(Array.isArray(pair)&&pair.length===2&&pair.every(n=>Number.isSafeInteger(n)&&n>=0)&&pair[1]>=pair[0]){
+          totals[kind][1]=Math.max(totals[kind][1],pair[1]);
+          if(old.day===today)totals[kind][0]=Math.max(totals[kind][0],pair[0]);
+        }
+      }
     }
   }
   const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<4e12;
@@ -169,10 +203,10 @@ const Traffic=(()=>{
     else if(op==='next'&&period===1&&offset>0)offset--;
     else if(/^day-\d{1,2}$/.test(op)&&+op.slice(4)<period){
       offset=+op.slice(4);period=1;document.getElementById('sheet').scrollTop=0;
-    }else if(op==='erase'&&confirming){reset();dirty();flush()}
+    }else if(op==='erase'&&confirming){reset();if(typeof Usage!=='undefined')Usage.start();dirty();flush()}
     else if(op!=='clear'&&op!=='cancel')return false;
     confirming=op==='clear';render();
     return true;
   }
-  return {init,render:view,action,reset,add,player:n=>observed(8,n),web:n=>observed(9,n)};
+  return {init,render:view,action,reset,add,charge,flush,player:n=>observed(8,n),web:n=>observed(9,n)};
 })();

@@ -16,6 +16,8 @@ const frameworks = {
   objc:'_OBJC_METACLASS_$_NSObject __objc_empty_cache _objc_alloc _objc_autoreleasePoolPop _objc_autoreleasePoolPush _objc_autoreleaseReturnValue _objc_msgSend _objc_msgSendSuper2 _objc_release _objc_retain _objc_retainAutoreleasedReturnValue _objc_storeStrong _objc_unsafeClaimAutoreleasedReturnValue'
 };
 const libs=[];
+frameworks.Foundation+=' _OBJC_CLASS_$_NSNotificationCenter _OBJC_CLASS_$_NSTimer';
+frameworks.AVFoundation+=' _AVPlayerItemDidPlayToEndTimeNotification';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSHTTPCookie _NSHTTPCookieExpires _NSHTTPCookieDiscard _OBJC_CLASS_$_NSMutableDictionary';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSArray _OBJC_CLASS_$_NSMutableArray _OBJC_CLASS_$_NSDate _OBJC_CLASS_$_NSFileManager _NSURLIsExcludedFromBackupKey';
 frameworks.UIKit+=' _OBJC_CLASS_$_UIImage _OBJC_CLASS_$_UITapGestureRecognizer _OBJC_CLASS_$_UIButton _OBJC_CLASS_$_UIView';

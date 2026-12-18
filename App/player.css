@@ -1,0 +1,22 @@
+.pt{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pt .pt-now{padding:15px}
+.pt .pt-metrics,.pt-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;text-align:center}
+.pt-metrics{border-bottom:1px solid var(--line);padding:2px 0 15px}
+.pt-metrics strong{display:block;margin-top:4px;font-size:16px}
+.pt-timer{margin:15px 0}
+.pt-timer strong{color:var(--a);text-align:right}
+.pt-timer h2{flex-shrink:0}
+.pt-value{font-size:14px;border-radius:13px;padding:5px;background:var(--raised)}
+.pt-custom,.pt-actions{display:flex;gap:7px;margin-top:9px}
+.pt-actions button,.pt-custom button{flex:1}
+.pt-custom input{width:52%;padding:10px 12px}
+.pt .segmented{margin-bottom:10px}
+.pt .segmented button{font-size:13px;letter-spacing:-.3px}
+.pt #ptError:empty,.pt-actions:not(:has(button:not([hidden]))){display:none}
+@media(max-width:360px){
+ .pt-metrics strong{font-size:14px}
+ .pt-metrics small{font-size:12px}
+ .pt .pt-now{padding:12px}
+ .pt .segmented button{font-size:12px}
+ .pt-timer h2{font-size:16px}
+}

@@ -1,0 +1,111 @@
+'use strict';
+// Run after packaging. Keep the previous unsigned IPAs beside the candidate.
+// Only generated neutral records cross the in-memory mock of the native bridge.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
+const {execFileSync}=require('node:child_process');
+const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+function panel(version,build){
+  const path='Kadr-'+version+'-build'+build+'-unsigned.ipa';
+  if(version==='2.0')assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
+    '29dfd01aa4129de72fca64ae32a60435e4949ff006456f6a81df9ccc2d2968ee','Unexpected 2.0 baseline');
+  const read=file=>execFileSync(process.platform==='linux'?'unzip':'tar',
+    [process.platform==='linux'?'-p':'-xOf',path,'Payload/Kadr.app/'+file],{encoding:'utf8'});
+  const info=read('Info.plist');
+  for(const [k,v] of Object.entries({CFBundleIdentifier:'app.ladaniwa.kadr',CFBundleShortVersionString:version,CFBundleVersion:build}))
+    assert(info.includes('<key>'+k+'</key><string>'+v+'</string>'));
+  return read('Panel.html');
+}
+const profile={host:'example.org',hosts:['example.org','my.example.org'],remember:true,block:false,
+  auto:false,language:'ru',wifi:'adsl',limit:1500000,pipAuto:true,zoom:true,session:true,backup:true,
+  last:{'example.org':{url:'https://example.org/series.html#t:3-s:2',episode:'S2E3',pos:451,duration:2543}},
+  pinned:{url:'https://media.example.org/film.mp4',time:121,fromPage:false}};
+async function launch(browser,html,stores,seed=false){
+  const page=await browser.newPage({locale:'ru-RU',reducedMotion:'reduce'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{errors.push('Unexpected request');return r.abort()});
+  await page.clock.setFixedTime(new Date('2026-12-15T14:00:00Z'));
+  await page.evaluate(()=>{
+    window.log=[];
+    window.webkit={messageHandlers:{controls:{postMessage:m=>log.push(m)}}};
+  });
+  await page.setContent(html);
+  const calls=await page.evaluate(({stores,profile,seed})=>{
+    receive({type:'stores',value:stores});
+    receive({type:'init',value:seed?JSON.stringify(profile):stores.save});
+    receive({type:'path',value:{kind:'wifi',allowed:1,costly:false}});
+    if(seed){
+      const entry={...profile.last[profile.host],kind:'site',title:'Northern lights'};
+      Library.record({...entry,episode:'S2E2',pos:140});
+      Library.record(entry);show('library');
+      Library.action('lib-fav-1');
+      Traffic.add('cell',{rx:3000000,tx:2300,in:700,out:55,errors:1,drops:3},2000);
+      Updates.action('update-open');Updates.action('update-auto');
+    }else{
+      // Force a new complete serialization in each module, including the library.
+      Library.record({kind:'site',url:'https://example.org/probe.html',title:'Probe',
+        episode:'',duration:600,pos:20+(JSON.parse(stores.library).history.find(e=>e.url==='https://example.org/probe.html')?.pos||0)});
+      show('updates');Updates.action('update-wifi');Updates.action('update-wifi');
+    }
+    save();
+    Traffic.add('wifi',{rx:25000,tx:200,in:7,out:3,errors:0,drops:0},2000);
+    window.dispatchEvent(new Event('pagehide'));
+    return log;
+  },{stores,profile,seed});
+  await page.close();assert.deepEqual(errors,[]);
+  assert.equal(calls.filter(c=>c.op==='ready').length,1);
+  assert(!calls.some(c=>['open','stream','clear','releaseLink'].includes(c.op)));
+  const backup=JSON.parse(calls.filter(c=>c.op==='backup').at(-1).data);
+  assert(!('pinned' in backup));assert(!('session' in backup));
+  const state={probe:seed?0:stores.probe+1};
+  for(const key of ['save','library','traffic','updates']){
+    const item=calls.filter(c=>c.op===key).at(-1);
+    assert(item?.data,'Missing '+key);
+    state[key]=item.data;
+  }
+  const prefs=JSON.parse(state.save);
+  for(const [key,value] of Object.entries(profile))assert.deepEqual(prefs[key],value,key);
+  const lib=JSON.parse(state.library);
+  assert.equal(lib.favorites.length,1);
+  assert.equal(lib.favorites[0].episode,'S2E3');
+  assert.equal(lib.favorites[0].pos,451);
+  assert.equal(lib.history.length,seed?3:4);
+  for(const [episode,pos] of [['S2E3',451],['S2E2',140]])
+    assert.equal(lib.history.find(e=>e.episode===episode)?.pos,pos);
+  assert.equal(lib.history.find(e=>e.url===profile.pinned.url)?.pos,121);
+  const usage=Object.entries(JSON.parse(state.traffic).hours);
+  assert.deepEqual(usage.find(([k])=>k.endsWith('/cell'))[1],
+    [3000000,2300,700,55,1,3,2000,12000000,0,0]);
+  assert.equal(usage.find(([k])=>k.endsWith('/wifi'))[1][0],25000*(state.probe+1));
+  assert.equal(JSON.parse(state.updates).auto,false);
+  assert.equal(JSON.parse(state.updates).wifiOnly,true);
+  return state;
+}
+(async()=>{
+  const browser=process.argv.includes('--webkit')?await webkit.launch():
+    await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
+  try{
+    const legacy=panel('2.0',2);
+    const original=await launch(browser,legacy,{},true);
+    if(process.argv.includes('--baseline')){
+      await launch(browser,legacy,original);
+      console.log('PASS 2.0 (2) fixture round trip');return;
+    }
+    const first=panel('2.1',1);
+    const migrated=await launch(browser,first,original);
+    await launch(browser,first,migrated);
+    // A process interruption can leave a mix of old and new atomic files.
+    await launch(browser,first,{...original,save:migrated.save,library:migrated.library});
+    const build=fs.readFileSync('App/Info.plist','utf8').match(/<key>CFBundleVersion<\/key>\s*<string>(\d+)/)[1];
+    if(build==='2'){
+      const second=panel('2.1',2);
+      const chain=await launch(browser,second,migrated);
+      const direct=await launch(browser,second,original);
+      await launch(browser,second,chain);
+      await launch(browser,second,{...original,save:direct.save,library:direct.library});
+      console.log('PASS direct and sequential upgrades to 2.1 (2)');
+    }
+    console.log('PASS local IPA panels 2.0 (2) -> 2.1 (1), restart, mixed-generation files, pinned link, history, favorites, traffic and settings');
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

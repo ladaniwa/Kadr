@@ -96,6 +96,7 @@ function openLibraryEntry(entry){
   if(entry.kind==='video'){
     if(!stableURL(entry.url))return;
     forgetStream();
+    Usage.start();PlayerTools.stop();
     direct={url:u.href,host:u.hostname,title:entry.title,episode:entry.episode,time:seconds(entry.pos),fromPage:false,choices:[]};
     if(prefs.remember){prefs.pinned={url:u.href,time:direct.time,fromPage:false};save()}
     requestedHeight=0;startStream();return;
@@ -218,6 +219,7 @@ function switchPlayer(url,fromPage){
   u.hash='';
   if(prefs.pinned?.url!==u.href)forgetStream();
   const choices=fromPage?sameVideoOptions(media,u):[];
+  if(!fromPage)Usage.start();
   direct={url:u.href,host:u.hostname,title:fromPage?pageTitle:'',time:fromPage?seconds(media.pos):0,fromPage,episode,failed:false,choices};
   requestedHeight=0;
   startStream();
@@ -234,7 +236,7 @@ function startStream(){
   waitSeconds=lastTick=0;startedAt=Date.now();
   post('pip',{auto:prefs.pipAuto});
   post('stream',{url:stream.url,host:stream.host,id:++streamID,time:stream.time,limit:prefs.limit,wifi:prefs.wifi});
-  if(stream.speed)post('speed',{id:streamID,rate:stream.speed});
+  PlayerTools.start();
   record(()=>t('playerOpened'));show('watch');refresh();
 }
 function streamFailure(){
@@ -250,12 +252,13 @@ function streamSample(v){
   if(lastTick && media?.stalled)waitSeconds+=Math.min(2,(now-lastTick)/1000);
   if(media && !media.stalled && v.stalled)record(()=>t('waiting'));
   if(Number.isFinite(v.bytes)&&v.bytes>playerTotal){
-    Traffic.player(v.bytes-playerTotal);playerTotal=v.bytes;
+    Traffic.player(v.bytes-playerTotal);Usage.bytes(v.bytes-playerTotal,true);playerTotal=v.bytes;
   }
   const goal=Adaptive.update(v,net,prefs.wifi,now);
   if(goal!==bufferGoal){bufferGoal=goal;post('buffer',{id:streamID,seconds:goal})}
   lastTick=updated=now;
   media={...v,wait:Math.round(waitSeconds*10)/10};
+  PlayerTools.sample(media);Usage.sample(media,true);
   samples.push(v.buffer);if(samples.length>60)samples.shift();
   if(v.pos>0)direct.time=v.pos;
   let changed=false;
@@ -272,6 +275,7 @@ function streamSample(v){
   refresh();
 }
 function returnToSite(){
+  PlayerTools.stop();
   forgetStream();
   if(direct?.fromPage){openPage(openURL||resume(),queueResume(last()));return}
   post('stop');direct=null;opened=loading=false;reset();show('sites');refresh();
@@ -280,7 +284,7 @@ function reopen(){
   if(direct)startStream();
   else if(prefs.host){
     const request=resumeRequest&&{...resumeRequest,until:Date.now()+120000};
-    openPage(openURL||resume(),request);
+    openPage(openURL||resume(),request,true);
   }
   else show('sites');
 }
@@ -294,7 +298,9 @@ function queueResume(entry){
   if(!prefs.remember||!entry||entry.pos<=10||!entry.duration)return null;
   return {...entry,until:Date.now()+120000};
 }
-function openPage(url,request=null){
+function openPage(url,request=null,reconnecting=false){
+  PlayerTools.stop();
+  if(!reconnecting)Usage.start();
   if(!prefs.host){show('sites');return}
   forgetStream();
   direct=null;
@@ -350,7 +356,7 @@ function onSample({frame:v,top,url}){
     (hiddenByFrame.has(v.frame)||hiddenByFrame.size<128))hiddenByFrame.set(v.frame,v.ads);
   if(prefs.block && Number.isSafeInteger(v.adAttempts) && v.adAttempts>0 && typeof v.frame==='string' && v.frame.length<=48 &&
     (attemptsByFrame.has(v.frame)||attemptsByFrame.size<128))attemptsByFrame.set(v.frame,v.adAttempts);
-  if(v.bytes>0)Traffic.web(v.bytes);
+  if(v.bytes>0){Traffic.web(v.bytes);Usage.bytes(v.bytes,false)}
   bytes+=v.bytes??0; if(net.costly)cellBytes+=v.bytes??0;
   count+=v.resources??0;missing+=v.hiddenSizes??0;
   if(top){
@@ -366,7 +372,7 @@ function onSample({frame:v,top,url}){
     if(v.stalled && !media?.stalled)record(()=>t('stalled')+v.buffer+t('sec'));
     if(!v.stalled && media?.stalled)record(()=>t('resumed'));
     if(v.mediaError && !media?.mediaError)record(()=>t('videoError')+v.mediaError);
-    media=v;updated=Date.now();samples.push(v.buffer);if(samples.length>60)samples.shift();
+    media=v;Usage.sample(v,false);updated=Date.now();samples.push(v.buffer);if(samples.length>60)samples.shift();
   }
   if(resumeRequest && media && !media.paused && media.duration>0){
     const req=resumeRequest, url=bookmarkURL(pageURL(openURL));
@@ -428,7 +434,10 @@ window.receive=({type,value:v})=>{
     case 'stores':updateState=v.updates||'';libraryState=v.library;trafficState=v.traffic;return;
     case 'init':
       prefs=readPreferences(v);
+      let stored={};
+      if(typeof v==='string'&&v.length<=64000){try{stored=JSON.parse(v)||{}}catch{}}
       language=prefs.language;
+      PlayerTools.init(stored);Usage.init(stored);
       Updates.init(updateState);updateState='';
       Library.init(libraryState);Traffic.init(trafficState);
       libraryState=trafficState='';
@@ -441,10 +450,14 @@ window.receive=({type,value:v})=>{
           fromPage:!!(saved.fromPage && prefs.host && last()),episode:last()?.episode||'',failed:false};
       }
       if((!prefs.host&&!direct)||!prefs.auto)show('library');return;
+    case 'sleepEnded':PlayerTools.receive(v);return;
     case 'variants':
       if(!opened || !direct || v.id!==streamID || !Array.isArray(v.sizes))return;
       heights=[...new Set(v.sizes.map(size=>size.height).filter(h=>Number.isInteger(h)&&h>=144&&h<=4320))].sort((a,b)=>a-b);
-      if(requestedHeight && heights.includes(requestedHeight))post('quality',{id:streamID,height:requestedHeight});
+      if(requestedHeight && heights.length>1){
+        requestedHeight=heights.filter(h=>h<=requestedHeight).at(-1)||heights[0];
+        post('quality',{id:streamID,height:requestedHeight});
+      }
       else requestedHeight=0;
       if(mode==='quality')render();
       refresh();return;
@@ -462,6 +475,7 @@ window.receive=({type,value:v})=>{
       prefs=defaults();language=prefs.language;inputMode='site';
       direct=null;opened=loading=false;openURL='';historyLog=[];filter=null;
       baseline=packetTotals=rate=null;bytes=cellBytes=count=missing=0;requestedHeight=0;heights=null;pipSupport=null;
+      PlayerTools.stop();PlayerTools.init({});Usage.reset();
       resetNavigation();Updates.reset();Library.reset();Traffic.reset();reset();renderChrome();show('library');return;
     case 'streamSample':streamSample(v);return;
     case 'streamError':if(opened && v===streamID)streamFailure();return;
@@ -568,6 +582,7 @@ function chart(){
 function diagnosis(){
   if(net.kind==='off')return t('disconnected');
   if(failure)return failure();
+  const reason=Usage.diagnosis();if(reason)return reason;
   if(direct&&!media)return loading?t('connecting'):t('waitNative');
   if(media?.mediaError)return ['',t('interrupted'),t('mediaNetwork'),t('decode'),t('unsupported')][media.mediaError];
   if(!media)return loading?t('waitPage'):t('noVideo');
@@ -605,6 +620,7 @@ function stats(){
   <p class="hint">${t('deviceHint')}</p>
   ${direct?'':`<div class="kicker">${t('pages')}</div><div class="card list">${row(t('visible'),size(bytes))}${row(t('meteredBytes'),size(cellBytes))}${row(t('unknownSize'),missing+t('of')+count)}</div>
   <p class="hint">${t('webHint')}</p>`}
+  ${Usage.stats()}
   ${item('traffic','other',trafficName())}
   <div class="kicker">${t('events')}</div><div class="card list" id="changes">${historyLog.map(([time,s])=>row(safe(s()),time)).join('')}</div>
   ${button('settings',t('settings'),'secondary','menu')}`;
@@ -634,7 +650,9 @@ function render(){
   const message=(ico,title,body,actions)=>`<div class="focus"><div class="emblem">${icon(ico,34)}</div><h1>${safe(title)}</h1><p>${safe(body)}</p>${actions}</div>`;
   const sites=button('sites',t('pick'),'secondary','globe');
   let html='';
-  if(mode==='updates')html=Updates.render();
+  if(mode==='playerTools')html=PlayerTools.render();
+  else if(mode==='usage')html=Usage.render();
+  else if(mode==='updates')html=Updates.render();
   else if(mode==='library')html=Library.render();
   else if(mode==='traffic')html=Traffic.render();
   else if(mode==='stats')html=stats();
@@ -683,6 +701,7 @@ function render(){
         '<p>'+t('temporary')+'</p>'}
       ${button('reload',t('reload'),'secondary','reload')}
       ${button('return',direct.fromPage?t('return'):t('closeVideo'),'secondary','back')}</div>`:'<div class="card list" id="detected"></div>'}
+    ${PlayerTools.settings()}
     <div class="card list">${item('language','globe',t('language'),language==='ru'?'Русский / English':'English')}
     ${item('wifi','wifi',t('wifiProfile'),t(prefs.wifi==='adsl'?'slow':'fast'))}</div>
     <div class="card list">${item('sites','globe',t('sources'),sourceHost()||t('chooseVideo'))}${item('stats','other',t('stats'),networkName(net.kind))}
@@ -701,6 +720,7 @@ function render(){
     ${item('limit','cell',t('limit'),prefs.limit?bitrate(prefs.limit):t('automaticPlayer'))}
     ${item('mobile',net.kind,t('metered'),net.costly&&net.allowed?t('stop'):t('ask'),net.costly&&net.allowed?icon('pause'):icon('shield'))}</div>
     <p class="hint">${t('disableHint')}</p>
+    ${Usage.settings()}
     ${Updates.settings()}
     <div class="kicker">${t('updates')}</div><div class="card list">
       ${row('Bundle ID',installation?.bundle||'—')}
@@ -724,7 +744,7 @@ function render(){
 function leave(){
   if(!opened&&!direct && ['sites','settings','traffic'].includes(mode)){show('library');return}
   if(mode==='library'&&!opened){if(!net.allowed)show('gate');else show('sites');return}
-  if(['limit','wifi','language','erase','updates'].includes(mode)){show('settings');return}
+  if(['limit','wifi','language','erase','updates','playerTools','usage'].includes(mode)){show('settings');return}
   if(mode==='sites'&&direct?.failed){show('error');return}
   if(!opened){
     if(direct?.failed){show('error');return}
@@ -769,13 +789,8 @@ function action(a){
   if(a==='library'||a==='traffic'){show(a);return}
   if(a==='resetZoom'&&opened&&!direct){post('resetZoom');show('watch');return}
   if(a==='zoom'||a==='session'){prefs[a]=!prefs[a];post(a,{enabled:prefs[a]});save();render();return}
-  if(a.startsWith('speed-')&&direct&&opened){
-    const rate=Number(a.slice(6));
-    if([0.75,1,1.25,1.5,2].includes(rate)){
-      direct.speed=rate;post('speed',{id:streamID,rate});render();
-    }
-    return;
-  }
+  if(a.startsWith('pt-')||a.startsWith('speed-')){PlayerTools.action(a);return}
+  if(a.startsWith('usage-')){Usage.action(a);return}
   if(a==='close')leave();
   else if(a==='wide'&&direct&&opened){show('watch');post('wide',{ru:language==='ru'})}
   else if(a==='quality'&&direct&&opened)show('quality');
@@ -791,18 +806,20 @@ function action(a){
   }else if(a.startsWith('height-')&&mode==='quality'&&direct&&opened&&heights?.length>1){
     const height=Number(a.slice(7));
     if(height!==0 && !heights.includes(height))return;
-    requestedHeight=height;
+    requestedHeight=height;PlayerTools.quality(height);
     post('quality',{id:streamID,height});show('watch');refresh();
   }else if(a.startsWith('source-')&&mode==='quality'&&direct&&opened){
     const opt=direct.choices?.[Number(a.slice(7))],u=httpsURL(opt?.url);
     if(!u||u.hostname!==direct.host)return;
     if(u.href===direct.url){show('watch');return}
-    forgetStream();direct.url=u.href;requestedHeight=0;startStream();
+    PlayerTools.quality(opt.height);forgetStream();direct.url=u.href;requestedHeight=0;startStream();
   }
   else if(a==='sites')show('sites');
   else if(['settings','stats','stay','player','limit','language','wifi'].includes(a))show(a);
   else if(mode==='language' && ['set-ru','set-en'].includes(a)){
-    prefs.language=language=a.slice(4);save();renderChrome();show('settings');refresh();
+    prefs.language=language=a.slice(4);
+    if(direct&&opened)post('gestures',{id:streamID,step:prefs.player.step,ru:language==='ru'});
+    save();renderChrome();show('settings');refresh();
   }else if(mode==='wifi' && ['set-fast','set-adsl'].includes(a)){
     prefs.wifi=a.slice(4);Adaptive.reset();bufferGoal=0;
     if(direct&&opened)post('buffer',{id:streamID,seconds:0});
@@ -842,7 +859,7 @@ function action(a){
   else if(a.startsWith('del-')){
     const i=Number(a.slice(4)),h=prefs.hosts[i];
     if(prefs.host===h){
-      if(!direct||direct.fromPage){post('stop');opened=loading=false;direct=null;delete prefs.pinned;reset()}
+      if(!direct||direct.fromPage){PlayerTools.stop();post('stop');opened=loading=false;direct=null;delete prefs.pinned;reset()}
       prefs.host='';openURL='';
     }
     Library.forgetHost(h);delete prefs.last[h];prefs.hosts.splice(i,1);save();render();

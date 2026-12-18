@@ -1,0 +1,12 @@
+.usage h2{margin-top:21px}
+.usage input,.usage select{width:108px;padding:10px 8px;min-height:44px;text-align:right;font-size:16px;color:var(--text);border:1px solid var(--line);background:#0e1620;border-radius:12px}
+.usage select{width:auto;max-width:58%}
+.usage .row{gap:8px}
+.usage .hint{margin:12px 4px}
+#usage-alert{position:fixed;bottom:0;left:0;right:0;z-index:20;display:flex;align-items:center;gap:6px;min-height:56px;padding:5px 8px 5px 14px;color:#ffe3a8;background:#302719;border-top:1px solid #ffd39347;box-shadow:0 -8px 16px #0002;font-size:13px}
+#usage-alert div{flex:1;overflow-wrap:anywhere}
+#usage-alert small{display:block;color:#fff3dd;font-size:12px}
+#usage-alert .usage-yes{background:#ffd393;color:#302719}
+#usage-alert{bottom:56px}
+#tabs:not([hidden])~#usage-alert{bottom:var(--tab-height)}
+@media(max-width:360px){.usage input{width:86px}}

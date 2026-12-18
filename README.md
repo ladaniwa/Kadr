@@ -4,7 +4,7 @@
 
 An iPhone video player with two ways to watch. Open a direct HTTPS video link, or find a video on a website and switch to the iOS player when a usable link is available. On first launch, Kadr waits for you to choose a source before contacting any of the listed websites.
 
-**Version 2.0 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.1 · build 1** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -18,7 +18,16 @@ Screenshots use test data. No films or accounts are bundled.
 
 Concept, feature design, iPhone testing, and releases by [@ladaniwa](https://github.com/ladaniwa). Code, automated tests, and documentation written in collaboration with **OpenAI Codex**.
 
-## Build 2
+## 2.1 · Build 1
+
+[Player controls](preview/en/player-tools.png) · [Data alerts](preview/en/usage.png)
+
+- In Settings → Player controls, pick a double-tap skip interval (5, 10, 15 or 30 seconds) or turn it off. Tap twice in the middle band along either edge of a seekable video. The iOS player remembers speed and preferred HLS height. Reset both from this screen.
+- During native playback you can lock touches or set a sleep timer for 1–1440 minutes or the end of the item. A timed stop counts down during pauses. The time to finish uses playback speed. The lock leaves system controls outside the app available. Website players provide their own controls.
+- Diagnostics estimates traffic per hour and to the end from the current variant. Data alerts use observed player bytes and visible web loads only. Set separate limits in MB by session, local calendar day or month on Wi-Fi and cellular. Alerts default to off. Choose a notification, pause or confirmation at 50%, 80% and 100%. Resume web playback manually. Pausing may leave buffered transfers running.
+- Adaptive Wi-Fi buffering reacts to declining reserves, playback speed and stalls. A manual 10–90 second target is available. Low Data Mode and metered networks retain priority.
+
+## Navigation
 
 - Switch between Library, Sources, Traffic and Settings using the bottom bar. Swipe across an empty area or tap a tab again to scroll to the top. Use the playback button to return to an open video.
 - The control panel keeps its full viewport while the 56-point playback toolbar is active. Page zoom and Reset page zoom apply to the website only. Transitions respect Reduce Motion.
@@ -117,7 +126,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.0-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.1-build1-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 ### Windows x64
 
@@ -134,6 +143,8 @@ To run both languages in WebKit after the test build, use
 ```powershell
 node .build/node_modules/playwright-core/cli.js install webkit
 node tests/navigation.js --shots
+node tests/player.js
+node tests/usage.js
 node tests/updates.js --webkit
 node tests/library.js --webkit
 node tests/shared.js --webkit
@@ -146,7 +157,7 @@ node tests/ui.js --webkit --en
 
 With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`. The Mac build path has not been verified.
 
-## Verification of 2.0 build 2
+## Verification of 2.1 build 1
 
 Windows checks cover Mach-O and IPA structure, language switching, Wi-Fi profiles, previous 1.1 settings, resolution selection, rotation requests, PiP preferences, data reset, first launch, source selection, metered access, video links, resume and error handling. Edge and WebKit tests simulate native events without loading third-party films. They do not execute UIKit or AVPlayer on an iPhone.
 

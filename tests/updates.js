@@ -35,6 +35,22 @@ function release(version='2.0',build=10){
     const saved=async()=>JSON.parse((await get('updates')).at(-1).data);
     const visible=async()=>page.locator('.upd-banner').isVisible();
     const installed=(version,build)=>page.evaluate(v=>Object.assign(buildInfo,v),{version,build});
+    const builds=[['2.0',2],['2.1',1],['2.1',2]];
+    for(const [i,from] of builds.entries())for(const [j,to] of builds.entries()){
+      await installed(...from);
+      await start();await finish(release(...to));
+      const state=await saved();
+      assert.equal(state.status,j>i?'ready':'current',from+' to '+to);
+      assert.equal(await visible(),j>i);
+      if(j>i){
+        await installed(...to);
+        await start(JSON.stringify(state));
+        assert(!await visible(),'Cached update must disappear after installation');
+      }else{
+        assert.equal(state.release,null,'Do not retain a downgrade');
+      }
+    }
+    console.log('PASS all 9 update directions and cached release validation');
     await installed('2.0',9);
     await start();
     assert.deepEqual(await get('checkUpdates'),[{op:'checkUpdates',wifiOnly:true}]);

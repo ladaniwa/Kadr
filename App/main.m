@@ -41,10 +41,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 // touches to AVKit or the website, while the toolbar remains interactive.
 @interface KadrPanel : WKWebView
 @property(nonatomic) BOOL toolbarOnly;
+@property(nonatomic) double alertHeight;
 @end
 @implementation KadrPanel
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event {
-    if(self.toolbarOnly && point.y<self.bounds.size.height-56)return NO;
+    if(self.toolbarOnly && point.y<self.bounds.size.height-(self.alertHeight>56?self.alertHeight:56))return NO;
     return [super pointInside:point withEvent:event];
 }
 @end
@@ -58,7 +59,14 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     AVPlayerViewController *screen;
     UIView *stage;
     UIButton *exitWide;
-    UITapGestureRecognizer *wideTap;
+    UITapGestureRecognizer *wideTap,*skipTap;
+    UIView *lockShield;
+    UIButton *networkNotice;
+    UIButton *unlockButton,*wideLock,*seekIndicator;
+    NSTimer *sleepTimer;
+    double sleepUntil,seekTarget,seekMoment;
+    NSInteger seekStep;
+    BOOL sleepEnd,playerRU,pausePending;
     BOOL zoomAllowed, rememberSession, playingWide, updatesReady;
     NSUInteger cookieRevision;
     double bufferGoal;
@@ -85,6 +93,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (NSInteger)preferredStatusBarStyle { return 1; }
 - (BOOL)prefersStatusBarHidden { return wide; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return wide; }
+#import "PlayerControls.h"
 - (void)layoutPlayer {
     [self.view setNeedsLayout];
     if(UIAccessibilityIsReduceMotionEnabled()) { [self.view layoutIfNeeded]; return; }
@@ -101,7 +110,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     UIButton *button=exitWide;
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0:0.19 delay:0
         options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState
-        animations:^{ button.alpha=visible?1:0; } completion:nil];
+        animations:^{ button.alpha=visible?1:0; self->wideLock.alpha=button.alpha; } completion:nil];
     if(visible && !voice && playingWide)
         [self performSelector:@selector(hideExit) withObject:nil afterDelay:3.0];
 }
@@ -118,6 +127,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
     if(wideTap) [stage removeGestureRecognizer:wideTap];
     wideTap=nil;
+    [wideLock removeFromSuperview];wideLock=nil;
     wide=NO;
     [exitWide removeFromSuperview];
     exitWide=nil;
@@ -135,7 +145,15 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     wideTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleExit)];
     wideTap.cancelsTouchesInView=NO;
     wideTap.delegate=self;
+    [wideTap requireGestureRecognizerToFail:skipTap];
     [stage addGestureRecognizer:wideTap];
+    playerRU=russian;
+    wideLock=[UIButton buttonWithType:0];
+    [wideLock setImage:[UIImage systemImageNamed:@"lock"] forState:0];
+    wideLock.tintColor=exitWide.tintColor;
+    wideLock.accessibilityLabel=russian?@"Блокировка касаний":@"Lock touches";
+    [wideLock addTarget:self action:@selector(lockTouches) forControlEvents:UIControlEventTouchUpInside];
+    [stage addSubview:wideLock];
     playingWide=screen.player.timeControlStatus==2;
     [self setExitVisible:YES];
     [exitWide setTitleColor:[UIColor colorWithRed:1 green:1 blue:1 alpha:1] forState:0];
@@ -150,7 +168,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 }
 - (void)playerViewController:(AVPlayerViewController*)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void(^)(BOOL))completion {
-    if (controller==screen) [self emit:@"restore" value:@(streamID)];
+    if (controller==screen) { [self unlockTouches];[self emit:@"restore" value:@(streamID)]; }
     completion(controller==screen);
 }
 - (void)emit:(NSString*)event value:(id)value {
@@ -170,6 +188,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     generation++;
     waitingURL=nil;
     logTicks=0;bufferGoal=0;
+    [networkNotice removeFromSuperview];networkNotice=nil;
+    [self detachControls];
     if (wide) [self leaveWide];
     pending = nil;
     [site pauseAllMediaPlaybackWithCompletionHandler:0];
@@ -268,6 +288,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     stage=[[UIView alloc] initWithFrame:self.view.bounds];
     [self.view insertSubview:stage belowSubview:panel];
     [stage addSubview:screen.view];
+    [self attachControls:item];
     [screen didMoveToParentViewController:self];
     [self.view setNeedsLayout];
     [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
@@ -292,7 +313,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if (startPosition >= 1) {
         if (duration > startPosition + 1) [p seekToTime:CMTimeMakeWithSeconds(startPosition,600)];
         startPosition = 0;
-        [p play];
+        if(!pausePending)[p play];
     }
     double pos = positive(CMTimeGetSeconds(p.currentTime)), buffer = 0;
     NSArray *ranges = item.loadedTimeRanges;
@@ -308,6 +329,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         @"pos":@(pos),@"duration":@(duration),@"height":@(positive(item.presentationSize.height)),
         @"paused":@(p.timeControlStatus==0),@"stalled":@(p.timeControlStatus==1),
         @"bytes":@(traffic.bytes),@"stalls":@(traffic.stalls),@"rate":@(traffic.rate),@"peak":@(traffic.peak),
+        @"sleepUntil":@(sleepUntil),@"sleepEnd":@(sleepEnd),@"speed":@((double)p.defaultRate),
         @"quality":@(quality.height)}];
 }
 - (void)viewDidLoad {
@@ -366,6 +388,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         // Reserve the trailing AVKit audio control and respect rotated insets.
         double right=turn?s.bottom:s.right;
         exitWide.frame=(CGRect){{size.width-right-112,(turn?s.left:s.top)+16},{44,44}};
+        wideLock.frame=(CGRect){{size.width-right-162,(turn?s.left:s.top)+16},{44,44}};
+        networkNotice.frame=(CGRect){{0,68},{size.width,42}};
+        lockShield.frame=stage.bounds;
+        unlockButton.frame=(CGRect){{size.width/2-89,size.height-74},{178,50}};
+        seekIndicator.frame=(CGRect){{size.width/2-56,size.height/2-24},{112,48}};
         if (!wide) [self.view bringSubviewToFront:panel];
     }
     panel.frame=(CGRect){{s.left,s.top},{w,h}};
@@ -380,6 +407,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (void)foreground {
     [self normalizePanel];
     [self applyPageZoom];
+    if(sleepUntil>0 && sleepUntil<=[self milliseconds])[self finishSleep];
     if(wide)[self setExitVisible:YES];
     if(ready)[self reportNetwork];
 }
@@ -572,10 +600,31 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         cookieRevision++;
         rememberSession=[msg[@"enabled"] boolValue];
         if(rememberSession)[self cookiesDidChangeInCookieStore:[WKWebsiteDataStore defaultDataStore].httpCookieStore];
+    } else if ([op isEqualToString:@"alertArea"] && numberValue(msg[@"height"])) {
+        double height=positive([msg[@"height"] doubleValue]);
+        panel.alertHeight=height<=230?height:230;
+        [networkNotice removeFromSuperview];networkNotice=nil;
+        if(height && (wide || lockShield) && textValue(msg[@"text"],160)){
+            networkNotice=[UIButton buttonWithType:0];
+            networkNotice.userInteractionEnabled=NO;
+            networkNotice.backgroundColor=[UIColor colorWithRed:0.13 green:0.12 blue:0.09 alpha:0.88];
+            [networkNotice setTitle:msg[@"text"] forState:0];[stage addSubview:networkNotice];
+            [self.view setNeedsLayout];
+        }
+    } else if ([op isEqualToString:@"pauseUsage"]) {
+        pausePending=YES;
+        [screen.player pause];[site pauseAllMediaPlaybackWithCompletionHandler:nil];
+        [self unlockTouches];
+        if(wide)[self leaveWide];
+    } else if ([op isEqualToString:@"resumeUsage"] && screen && online && (!costly || permission)) {
+        pausePending=NO;[screen.player play];
+    } else if (([op isEqualToString:@"gestures"] || [op isEqualToString:@"lock"] || [op isEqualToString:@"sleep"]) &&
+               screen && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
+        [self playerCommand:msg];
     } else if ([op isEqualToString:@"buffer"] && screen && numberValue(msg[@"seconds"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         double goal=positive([msg[@"seconds"] doubleValue]);
-        if(goal<=55){bufferGoal=goal;[self configurePlayer];}
+        if(goal<=90){bufferGoal=goal;[self configurePlayer];}
     } else if ([op isEqualToString:@"speed"] && screen && numberValue(msg[@"rate"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         double speed=[msg[@"rate"] doubleValue];

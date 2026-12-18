@@ -493,3 +493,32 @@ extern BOOL UIAccessibilityIsVoiceOverRunning(void);
 @property(readonly) NSInteger integerValue;
 - (NSString*)substringFromIndex:(NSUInteger)offset;
 @end
+
+@interface UITapGestureRecognizer (Player)
+@property NSUInteger numberOfTapsRequired;
+- (CGPoint)locationInView:(UIView*)view;
+- (void)requireGestureRecognizerToFail:(UIGestureRecognizer*)other;
+@end
+@interface UIView (Player)
+@property BOOL userInteractionEnabled,accessibilityViewIsModal,accessibilityElementsHidden;
+@end
+@interface AVPlayerItem (Seeking)
+@property(readonly) NSArray *seekableTimeRanges;
+@end
+@interface NSDate (Clock)
++ (instancetype)date;
+@property(readonly) double timeIntervalSince1970;
+@end
+@interface NSTimer:NSObject
++ (NSTimer*)scheduledTimerWithTimeInterval:(double)t target:(id)o selector:(SEL)s userInfo:(id)info repeats:(BOOL)repeat;
+- (void)invalidate;
+@end
+@interface NSNotification:NSObject
+@property(readonly) id object;
+@end
+@interface NSNotificationCenter:NSObject
++ (instancetype)defaultCenter;
+- (void)addObserver:(id)obj selector:(SEL)s name:(NSString*)name object:(id)subject;
+- (void)removeObserver:(id)obj name:(NSString*)name object:(id)subject;
+@end
+extern NSString *const AVPlayerItemDidPlayToEndTimeNotification;

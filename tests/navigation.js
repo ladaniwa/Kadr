@@ -5,7 +5,7 @@ const {mkdirSync,writeFileSync,readFileSync}=require('node:fs');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {webkit}=require('../.build/node_modules/playwright-core');
-const out='.build/qa2/';
+const out='.build/qa21/';
 mkdirSync(out,{recursive:true});
 const source=process.argv.includes('--source');
 if(source)writeFileSync(out+'Panel.html',require('../tools/shared.js')(n=>readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n')));
@@ -79,6 +79,38 @@ async function run(browser,locale){
     });
     matrix.push({width,height,...result});
     if(result.errors.length||process.argv.includes('--shots'))await page.screenshot({path:out+locale+'-'+width+'x'+height+'.png'});
+  }
+  await page.setViewportSize({width:390,height:844});
+  await init(wifi);await tap('sites');
+  await page.fill('#domain','https://media.example.org/orion.mp4');await tap('add');
+  assert.equal((await get('stream')).length,1);
+  await emit('streamSample',{...frame,id:1,height:720,bytes:2048,peak:2000000,rate:5000000});
+  await tap('settings');
+  for(const row of matrix){
+    const {width,height}=row;
+    await page.setViewportSize({width,height});
+    for(const [action,name] of [['pt-open','playerTools'],['usage-open','usage']]){
+      const errors=await page.evaluate(async({action,name})=>{
+        const sheet=document.getElementById('sheet'),errors=[];
+        document.querySelector('[data-do="'+action+'"]').click();
+        await new Promise(requestAnimationFrame);
+        if(sheet.dataset.mode!==name||sheet.hidden||!document.getElementById('tabs').hidden)errors.push(name+' navigation');
+        if(sheet.scrollWidth>innerWidth||document.body.scrollWidth>innerWidth)errors.push(name+' overflow');
+        const controls=[...document.querySelectorAll('#content input,#content select,#content button')];
+        if(!controls.length)errors.push(name+' no controls');
+        for(const control of controls){
+          if(!control.getClientRects().length)continue;
+          const bounds=control.getBoundingClientRect();
+          if(bounds.left<0||bounds.right>innerWidth+1)errors.push(name+' out of bounds '+control.id);
+          if(!control.labels?.length&&!control.getAttribute('aria-label')&&!control.textContent.trim())errors.push(name+' unlabeled control '+control.id);
+        }
+        return errors;
+      },{action,name});
+      row.sections.push(name);row.errors.push(...errors);
+      if(errors.length||width===390&&height===844)await page.screenshot({path:out+locale+'-'+name+'-'+width+'x'+height+'.png'});
+      await page.evaluate(()=>document.getElementById('close').click());
+      assert.equal(await page.getAttribute('#sheet','data-mode'),'settings');
+    }
   }
   writeFileSync(out+locale+'-matrix.json',JSON.stringify(matrix,null,2));
   assert.deepEqual(matrix.flatMap(m=>m.errors.map(e=>m.width+'x'+m.height+' '+e)),[]);

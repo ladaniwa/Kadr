@@ -1,7 +1,7 @@
 // Keep tab state in memory only. Never retain an input URL after opening playback.
 const kadrNavigation=(()=>{
   const sections=['library','sites','traffic','settings'];
-  const settingsPages=['language','wifi','limit','erase','updates'];
+  const settingsPages=['language','wifi','limit','erase','updates','playerTools','usage'];
   const positions=new Map();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const ease='cubic-bezier(.22,.74,.2,1)';

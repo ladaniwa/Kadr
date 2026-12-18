@@ -2,6 +2,10 @@
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
+## Player and data alerts in 2.1
+
+The skip interval, preferred speed, quality limit, buffer target and optional alert settings are local preferences. A settings backup can include them. The sleep timer belongs to the current native item. Session counters stay in memory. Observed daily and monthly usage totals stay in the protected traffic file and are removed by clearing traffic records. Background playback, network switches and late reports can affect these estimates. No external measurement endpoint is used.
+
 ## Release checks
 
 When automatic checks are enabled, Kadr contacts `api.github.com/repos/ladaniwa/Kadr/releases/latest` on launch over an allowed network. Unmetered Wi-Fi is required by default. GitHub receives your IP address and normal request metadata. The check sends no token, website cookies, history or device identifier. Download and release links open GitHub in your browser, which uses its own settings.
