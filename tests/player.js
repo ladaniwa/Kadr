@@ -48,3 +48,24 @@ view.language='ru';p.action('pt-lock');
 assert.equal(view.mode,'watch');assert.deepEqual(last('lock'),{op:'lock',id:3,ru:true});
 p.stop();
 console.log('PASS player preferences, sleep deadlines, seek and rate estimates, reset and lock messages');
+
+// Check native gesture wiring. UIKit touch delivery needs an iOS device.
+const playerControls=fs.readFileSync('App/PlayerControls.h','utf8');
+const native=fs.readFileSync('App/main.m','utf8');
+const gestures=playerControls+'\n'+native;
+assert.match(playerControls,/skipTap\.numberOfTapsRequired\s*=\s*2/);
+for(const gesture of ['skipTap','wideTap']){
+  for(const property of ['cancelsTouchesInView','delaysTouchesBegan','delaysTouchesEnded']){
+    assert.match(gestures,new RegExp(gesture+'\\.'+property+'\\s*=\\s*NO'));
+  }
+}
+assert.match(gestures,/gestureRecognizer:[^{]+shouldReceiveTouch:[^{]+\{/);
+assert.match(gestures,/isKindOfClass:\[UIControl class\]/);
+assert.doesNotMatch(gestures,/shouldBeRequiredToFailByGestureRecognizer:/);
+assert.match(native,/\[exitWide addTarget:self action:@selector\(leaveWide\) forControlEvents:UIControlEventTouchUpInside\]/);
+// A fully transparent exit button passes its first tap through to the video.
+const dimmed=native.match(/button\.alpha\s*=\s*visible\s*\?\s*1\s*:\s*([\d.]+)/);
+assert(dimmed && Number(dimmed[1])>0.01);
+assert.match(native,/numberOfTapsRequired\s*==\s*1/);
+assert.match(playerControls,/finishSleep\s*\{[^]*?sleepEnded[^]*?\[self capturePosition\]/);
+console.log('PASS native gesture wiring for one-tap controls and double-tap seeking');

@@ -4,7 +4,7 @@
 
 Kadr is a video player for iPhone. Open a link or browse a website, save a film for later and pick up a series where you left off.
 
-**Version 2.1 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.1 · build 3** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -18,23 +18,13 @@ You choose your video sources. Kadr waits for your first selection before contac
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
-## 2.1 · Build 2
+## What’s new
 
-[Library](preview/en/library.png) · [Saved websites](preview/en/sites.png) · [Edit a source](preview/en/source-edit.png)
+- Tap a visible pause or exit button once. Double-tap either side of the video to skip.
+- Choose a temporary session for each website in the source editor. Changing the mode closes that site’s open page.
+- If your iPhone is locked, Kadr retries saving playback progress after unlock while the app remains in memory.
 
-- On a public film page, open Settings → Watch later to save it before playback. Favorites and Watch later stay available with automatic history off.
-- Search by title or domain, sort by title or last viewed and filter by known media type. Open the menu beside an entry to rename it, mark it watched or reset progress. Episodes with explicit identifiers on the same page are grouped and retain individual positions.
-- Website artwork is off by default. Enable it in Settings to load compatible images on unmetered Wi-Fi. Metered access requires a separate choice. Initials appear when no image is available.
-- Use the sliders beside a saved website to change its name, domain, home page or order. Pin a site or select it as primary for automatic opening. Changing its domain keeps existing library links on their original site. Check domain runs only on request.
-
-## 2.1 · Build 1
-
-[Player controls](preview/en/player-tools.png) · [Data alerts](preview/en/usage.png)
-
-- In Settings → Player controls, pick a double-tap skip interval (5, 10, 15 or 30 seconds) or turn it off. Tap twice in the middle band along either edge of a seekable video. The iOS player remembers speed and preferred HLS height. Reset both from this screen.
-- During native playback you can lock touches or set a sleep timer for 1–1440 minutes or the end of the item. A timed stop counts down during pauses. The time to finish uses playback speed. The lock leaves system controls outside the app available. Website players provide their own controls.
-- Diagnostics estimates traffic per hour and to the end from the current variant. Data alerts use observed player bytes and visible web loads only. Set separate limits in MB by session, local calendar day or month on Wi-Fi and cellular. Alerts default to off. Choose a notification, pause or confirmation at 50%, 80% and 100%. Resume web playback manually. Pausing may leave buffered transfers running.
-- Adaptive Wi-Fi buffering reacts to declining reserves, playback speed and stalls. A manual 10–90 second target is available. Low Data Mode and metered networks retain priority.
+[Changelog](docs/CHANGELOG.md) · [MIT](LICENSE)
 
 ## Navigation
 
@@ -52,8 +42,8 @@ An explicit tap opens the release or IPA link in your browser. Kadr does not ins
 
 - Your local library holds up to 120 history entries, 80 favorites and 80 Watch later entries. Tap the heart to save a film or episode. Turn off Last source to launch into the library.
 - Resume opens the page. When playback starts and the address, episode and duration match, Kadr requests one seek. Some sites require manual episode selection.
-- Native speed options range from 0.75× to 2×. The landscape exit button returns on tap or pause and stays available with VoiceOver. While playing, its fade timer is independent of AVKit.
-- Gesture zoom is restricted by default. One supported domain has an optional seven-day session cookie setting. Enable it before login. The website may end a session earlier. Sign out on the site to end it.
+- Choose a playback speed from 0.75× to 2×. In landscape, the exit and lock buttons dim after three seconds and remain tappable. With VoiceOver they stay at full brightness.
+- In Sources, edit a site and select Temporary session to open it without saved cookies. The default mode uses persistent WebKit storage. The site decides when your login expires.
 - Open the Traffic tab for [data usage](preview/en/traffic.png) over a day, week or 30 days. Device totals can overlap with player and web observations. Records stay local.
 
 ## Player controls
@@ -134,7 +124,9 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.1-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.1-build3-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+
+The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
 ### Windows x64
 
@@ -167,4 +159,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2 and both 2.1 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+For local upgrade tests, place the unsigned 2.0 build 2 and all three 2.1 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.

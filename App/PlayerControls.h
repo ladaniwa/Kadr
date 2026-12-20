@@ -12,12 +12,15 @@
     [screen.player pause];
     [self unlockTouches];
     [self emit:@"sleepEnded" value:@{@"id":@(streamID)}];
+    [self capturePosition];
 }
 - (void)sleepFired:(NSTimer*)timer {
     if(timer==sleepTimer)[self finishSleep];
 }
 - (void)reachedEnd:(NSNotification*)event {
-    if(sleepEnd && event.object==screen.player.currentItem)[self finishSleep];
+    if(event.object!=screen.player.currentItem)return;
+    if(sleepEnd)[self finishSleep];
+    else [self capturePosition];
 }
 - (void)unlockTouches {
     if(!lockShield)return;
@@ -43,17 +46,17 @@
 - (void)clearSeek {
     [seekIndicator removeFromSuperview];seekIndicator=nil;seekMoment=0;
 }
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer*)gesture {
-    if(gesture!=skipTap)return !lockShield;
-    if(lockShield || expanded || !seekStep || UIAccessibilityIsVoiceOverRunning())return NO;
+// Reject touches before either stage recognizer can delay a control action.
+- (BOOL)gestureRecognizer:(UIGestureRecognizer*)gesture shouldReceiveTouch:(UITouch*)touch {
+    if(lockShield || expanded || UIAccessibilityIsVoiceOverRunning())return NO;
+    for(UIView *view=touch.view;view && view!=stage;view=view.superview)
+        if([view isKindOfClass:[UIControl class]])return NO;
+    if(gesture==wideTap)return wide;
+    if(gesture!=skipTap || !seekStep)return NO;
     CGSize size=stage.bounds.size;
-    CGPoint point=[skipTap locationInView:stage];
-    // Reserve transport controls and the centre play/pause target for AVKit.
+    CGPoint point=[touch locationInView:stage];
     return point.y>size.height*0.26 && point.y<size.height*0.70 &&
            (point.x<size.width*0.32 || point.x>size.width*0.68);
-}
-- (BOOL)gestureRecognizer:(UIGestureRecognizer*)gesture shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer*)other {
-    return gesture==skipTap && [other isKindOfClass:[UITapGestureRecognizer class]];
 }
 - (void)skipVideo:(UITapGestureRecognizer*)gesture {
     AVPlayer *player=screen.player;
@@ -91,6 +94,8 @@
 - (void)attachControls:(AVPlayerItem*)item {
     pausePending=NO;
     skipTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(skipVideo:)];
+    skipTap.enabled=NO;skipTap.cancelsTouchesInView=NO;
+    skipTap.delaysTouchesBegan=NO;skipTap.delaysTouchesEnded=NO;
     skipTap.delegate=self;skipTap.numberOfTapsRequired=2;
     [stage addGestureRecognizer:skipTap];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reachedEnd:)

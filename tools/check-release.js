@@ -72,7 +72,7 @@ function check(file){
     if(ipa){
       assert(name.startsWith('Payload/Kadr.app/') && ipaFiles.has(name.slice(17)),'unexpected IPA file');
     }else{
-      assert(/^(?:App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|LICENSE$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name),'unexpected source file');
+      assert(/^(?:\.github\/(?:workflows\/(?:build\.yml)?)?$|App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|LICENSE$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name),'unexpected source file');
     }
     const at=start+30+short(start+26)+short(start+28);
     bytes+=length;assert(bytes<16*1024*1024,'unexpected archive size');
@@ -90,7 +90,13 @@ function check(file){
         assert.notEqual(raw.readUInt32LE(i),0x1d,'IPA must be unsigned');
       }
     }
-    if(ipa && name.endsWith('/Info.plist'))info=raw.toString();
+    if(ipa && name.endsWith('/Info.plist')){
+      info=raw.toString();
+      const field=key=>info.split('<key>'+key+'</key>')[1]?.trim().match(/^<string>([^<]+)<\/string>/)?.[1];
+      assert.equal(field('CFBundleIdentifier'),'app.ladaniwa.kadr');
+      assert.equal(field('MinimumOSVersion'),'16.0');
+      assert.equal(path.basename(file),'Kadr-'+field('CFBundleShortVersionString')+'-build'+field('CFBundleVersion')+'-unsigned.ipa');
+    }
     if(ipa && /\/(rules|hosts)\.json$/.test(name)){
       digests[name.endsWith('/rules.json')?'KadrCoreDigest':'KadrHostsDigest']=crypto.createHash('sha256').update(raw).digest('hex');
     }

@@ -8,7 +8,7 @@
     [session invalidateAndCancel];
     if(session==probeSession){
         probeSession=nil;
-        if(!clearing)[self emit:@"probeResult" value:@{@"host":probeURL.host,@"id":probeID,@"status":@(status)}];
+        if(!clearing)[self emit:@"probeResult" value:@{@"host":probeURL.host?:@"",@"id":probeID,@"status":@(status)}];
         probeURL=nil;probeID=nil;
     }else if(session==imageSession){
         imageSession=nil;

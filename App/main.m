@@ -50,7 +50,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 }
 @end
 
-@interface Cinema : UIViewController <NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKHTTPCookieStoreObserver, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
+@interface Cinema : UIViewController <NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
     WKWebView *site;
     KadrPanel *panel;
     NSURLSession *imageSession,*probeSession;
@@ -72,8 +72,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double sleepUntil,seekTarget,seekMoment;
     NSInteger seekStep;
     BOOL sleepEnd,playerRU,pausePending;
-    BOOL zoomAllowed, rememberSession, playingWide, updatesReady;
-    NSUInteger cookieRevision;
+    BOOL zoomAllowed, privateMode, playingWide, updatesReady;
+    NSMutableDictionary *pendingWrites;
+    BOOL waitingForUnlock, backupPending;
+    NSString *pendingBackup;
     double bufferGoal;
     NSURL *preferencesFile;
     BOOL wide, pipAutomatic, clearing, audioActive, storageReady;
@@ -93,6 +95,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL blocking, episodeAdapter;
     NSUInteger generation;
 }
+- (void)capturePosition;
 @end
 @implementation Cinema
 - (NSInteger)preferredStatusBarStyle { return 1; }
@@ -106,30 +109,33 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         animations:^{ [self.view layoutIfNeeded]; } completion:nil];
 }
 // AVKit on iOS does not expose the visibility of its built-in controls.
-// Keep the exit action reachable while paused, buffering or using VoiceOver.
+// Dim both actions together. Zero alpha would route the first tap to the video.
 - (void)setExitVisible:(BOOL)visible {
-    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
+    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(dimExit) object:nil];
     if(!wide || !exitWide)return;
     BOOL voice=UIAccessibilityIsVoiceOverRunning();
     if(voice)visible=YES;
     UIButton *button=exitWide;
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0:0.19 delay:0
         options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState
-        animations:^{ button.alpha=visible?1:0; self->wideLock.alpha=button.alpha; } completion:nil];
+        animations:^{ button.alpha=visible?1:0.36; self->wideLock.alpha=button.alpha; } completion:nil];
     if(visible && !voice && playingWide)
-        [self performSelector:@selector(hideExit) withObject:nil afterDelay:3.0];
+        [self performSelector:@selector(dimExit) withObject:nil afterDelay:3.0];
 }
-- (void)hideExit {
+- (void)dimExit {
     if(screen.player.timeControlStatus==2)[self setExitVisible:NO];
 }
 - (void)toggleExit {
     [self setExitVisible:exitWide.alpha<0.5 || screen.player.timeControlStatus!=2];
 }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer*)a shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer*)b {
-    return a==wideTap || b==wideTap;
+    if(a==wideTap || b==wideTap)return YES;
+    UIGestureRecognizer *other=a==skipTap?b:a;
+    return (a==skipTap || b==skipTap) && [other isKindOfClass:[UITapGestureRecognizer class]] &&
+           ((UITapGestureRecognizer*)other).numberOfTapsRequired==1;
 }
 - (void)leaveWide {
-    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
+    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(dimExit) object:nil];
     if(wideTap) [stage removeGestureRecognizer:wideTap];
     wideTap=nil;
     [wideLock removeFromSuperview];wideLock=nil;
@@ -149,6 +155,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     exitWide.tintColor=[UIColor colorWithRed:1 green:1 blue:1 alpha:1];
     wideTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleExit)];
     wideTap.cancelsTouchesInView=NO;
+    wideTap.delaysTouchesBegan=NO;wideTap.delaysTouchesEnded=NO;
     wideTap.delegate=self;
     [wideTap requireGestureRecognizerToFail:skipTap];
     [stage addGestureRecognizer:wideTap];
@@ -178,7 +185,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 }
 - (void)emit:(NSString*)event value:(id)value {
     if (!ready) return;
-    NSData *data = [NSJSONSerialization dataWithJSONObject:@{@"type":event,@"value":value ?: @""} options:0 error:0];
+    NSDictionary *payload=@{@"type":event,@"value":value ?: @""};
+    if(![NSJSONSerialization isValidJSONObject:payload])return;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:0];
     if (!data) return;
     NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     [panel evaluateJavaScript:[NSString stringWithFormat:@"window.receive(%@)",s] completionHandler:0];
@@ -201,6 +210,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if (wide) [self leaveWide];
     pending = nil;
     [site pauseAllMediaPlaybackWithCompletionHandler:0];
+    [site.configuration.userContentController removeScriptMessageHandlerForName:@"sensor" contentWorld:[WKContentWorld defaultClientWorld]];
     [site stopLoading];
     site.navigationDelegate = nil;
     [site removeFromSuperview];
@@ -358,7 +368,6 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self.view addSubview:panel];
     [panel loadHTMLString:resource(@"Panel",@"html") baseURL:nil];
 
-    [[[WKWebsiteDataStore defaultDataStore] httpCookieStore] addObserver:self];
     monitor = nw_path_monitor_create();
     nw_path_monitor_set_queue(monitor, dispatch_get_main_queue());
     nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
@@ -412,7 +421,73 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if(panel.pageZoom!=1)panel.pageZoom=1;
     if(panel.scrollView.zoomScale!=1)[panel.scrollView setZoomScale:1 animated:NO];
 }
+// Main-thread only. Keep at most one validated snapshot per store.
+- (BOOL)storeSnapshot:(NSString*)data file:(NSString*)name {
+    if(!pendingWrites)pendingWrites=[NSMutableDictionary new];
+    pendingWrites[name]=data;
+    if(![UIApplication sharedApplication].protectedDataAvailable)return YES;
+    if(!persist(localURL(name),data))return NO;
+    if([name isEqualToString:@"settings.json"])
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
+    [pendingWrites removeObjectForKey:name];
+    return YES;
+}
+- (void)initializePanel {
+    if(![UIApplication sharedApplication].protectedDataAvailable){
+        waitingForUnlock=YES;
+        return;
+    }
+    waitingForUnlock=NO;
+    if (ready) return;
+    ready = YES;
+    if (clearing) { [self emit:@"init" value:@""]; return; }
+    preferencesFile=settingsURL();
+    NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
+    BOOL exists=pendingWrites[@"settings.json"]!=nil || (preferencesFile && [[NSFileManager defaultManager] fileExistsAtPath:preferencesFile.path]);
+    NSString *legacy=[defaults stringForKey:@"preferences"];
+    NSString *saved=pendingWrites[@"settings.json"] ?: (exists?[NSString stringWithContentsOfURL:preferencesFile encoding:NSUTF8StringEncoding error:0]:legacy);
+    storageReady=preferencesFile && (!exists || saved!=nil);
+    BOOL restored=NO;
+    if(storageReady && !exists && !legacy){
+        saved=readBackup();
+        if(saved.length){restored=YES;storageReady=persist(preferencesFile,saved);}
+    }
+    if (storageReady && legacy && !pendingWrites[@"settings.json"] && (exists || persist(preferencesFile,legacy))) {
+        [defaults removeObjectForKey:@"preferences"];
+    }
+    NSString *library=pendingWrites[@"library.json"] ?: readStore(@"library.json"), *usage=pendingWrites[@"traffic.json"] ?: readStore(@"traffic.json");
+    NSString *updatePrefs=pendingWrites[@"updates.json"] ?: readStore(@"updates.json");
+    updatesReady=updatePrefs!=nil;
+    if(!library || !usage)storageReady=NO;
+    [self emit:@"stores" value:@{@"library":library?:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
+    [self emit:@"init" value:saved];
+    [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
+        @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
+    if (!storageReady || !updatesReady) [self emit:@"storageError" value:nil];
+    [self reportNetwork];
+}
+- (void)flushBackup {
+    if(!backupPending || ![UIApplication sharedApplication].protectedDataAvailable)return;
+    BOOL ok=writeBackup(pendingBackup);
+    if(ok){pendingBackup=nil;backupPending=NO;}
+    [self emit:@"backupResult" value:@(ok)];
+}
+- (void)flushPendingWrites {
+    if(clearing || ![UIApplication sharedApplication].protectedDataAvailable)return;
+    NSArray *stores=@[@"settings.json",@"library.json",@"traffic.json",@"updates.json"];
+    for(NSUInteger i=0;i<stores.count;i++){
+        NSString *name=stores[i], *data=pendingWrites[name];
+        if(data && ![self storeSnapshot:data file:name])[self emit:@"storageError" value:nil];
+    }
+    [self flushBackup];
+    if(waitingForUnlock)[self initializePanel];
+}
+- (void)capturePosition {
+    if(screen && startPosition<1 && screen.player.currentItem.status==1)[self sampleStream];
+}
 - (void)foreground {
+    [self flushPendingWrites];
+    [self capturePosition];
     [self normalizePanel];
     [self applyPageZoom];
     if(sleepUntil>0 && sleepUntil<=[self milliseconds])[self finishSleep];
@@ -433,7 +508,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if (!online || (costly && !permission)) { [self reportNetwork]; return; }
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.allowsInlineMediaPlayback = YES;
-    config.websiteDataStore=[WKWebsiteDataStore defaultDataStore];
+    config.websiteDataStore=privateMode?[WKWebsiteDataStore nonPersistentDataStore]:[WKWebsiteDataStore defaultDataStore];
     config.allowsPictureInPictureMediaPlayback=YES;
     WKUserContentController *uc = config.userContentController;
     WKContentWorld *world = [WKContentWorld defaultClientWorld];
@@ -456,31 +531,6 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self.view insertSubview:site belowSubview:panel];
     [self.view setNeedsLayout];
     [site loadRequest:[NSURLRequest requestWithURL:url]];
-}
-// Opt-in, site-scoped persistence in WebKit only. Never expose cookies to JS,
-// the player, preferences, analytics or the Keychain backup.
-- (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)store {
-    if (!rememberSession || clearing || !site || ![domain isEqualToString:@"rezka.fi"] ||
-        !allowed(site.URL,domain)) return;
-    NSUInteger token=generation;
-    NSUInteger revision=++cookieRevision;
-    [store getAllCookies:^(NSArray<NSHTTPCookie*> *cookies){
-        if (!self->rememberSession || self->clearing || token!=self->generation || revision!=self->cookieRevision)return;
-        for(NSUInteger i=0;i<cookies.count;i++){
-            NSHTTPCookie *old=cookies[i];
-            if(!old.sessionOnly || !old.properties ||
-               (![old.domain isEqualToString:@"rezka.fi"] && ![old.domain isEqualToString:@".rezka.fi"]))continue;
-            NSMutableDictionary *props=[NSMutableDictionary dictionaryWithDictionary:old.properties];
-            [props setObject:@"FALSE" forKey:NSHTTPCookieDiscard];
-            [props setObject:[NSDate dateWithTimeIntervalSinceNow:604800] forKey:NSHTTPCookieExpires];
-            NSHTTPCookie *updated=[NSHTTPCookie cookieWithProperties:props];
-            if(!updated || updated.sessionOnly || updated.secure!=old.secure || updated.HTTPOnly!=old.HTTPOnly ||
-                ![updated.domain isEqualToString:old.domain] || ![updated.path isEqualToString:old.path] ||
-                ![updated.name isEqualToString:old.name] ||
-                (old.sameSitePolicy!=updated.sameSitePolicy && ![old.sameSitePolicy isEqualToString:updated.sameSitePolicy]))continue;
-            [store setCookie:updated completionHandler:nil];
-        }
-    }];
 }
 - (void)didReceiveMemoryWarning {
     [super didReceiveMemoryWarning];
@@ -507,6 +557,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     }
     [self discard];
     domain = msg[@"host"];
+    privateMode = [msg[@"privateMode"] boolValue];
     blocking = [msg[@"block"] boolValue];
     episodeAdapter=textValue(msg[@"adapter"],24) && [msg[@"adapter"] isEqualToString:@"episodes"];
     if (!blocking) { [self presentURL:url]; return; }
@@ -522,7 +573,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 }
 - (void)clearLocalData {
     if (clearing) return;
+    if(![UIApplication sharedApplication].protectedDataAvailable){ [self emit:@"clearUnavailable" value:nil]; return; }
     clearing=YES;
+    [pendingWrites removeAllObjects];
+    pendingBackup=nil;backupPending=NO;
     [self cancelResources];
     [self finishUpdate:0];
     [self discard];
@@ -532,7 +586,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL removed=preferencesFile && (![fm fileExistsAtPath:preferencesFile.path] ||
         [fm removeItemAtURL:preferencesFile error:0]);
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
-    rememberSession=zoomAllowed=NO;
+    privateMode=zoomAllowed=NO;
     NSURL *library=localURL(@"library.json"),*trafficFile=localURL(@"traffic.json");
     if(!library || ([fm fileExistsAtPath:library.path] && ![fm removeItemAtURL:library error:0]))removed=NO;
     if(!trafficFile || ([fm fileExistsAtPath:trafficFile.path] && ![fm removeItemAtURL:trafficFile error:0]))removed=NO;
@@ -550,43 +604,17 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 }
 // The controls bridge exists only in the bundled, non-navigable panel.
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m {
-    if (m.webView != panel || !m.frameInfo.isMainFrame || ![m.body isKindOfClass:[NSDictionary class]]) return;
+    if (m.webView != panel || ![m.name isEqualToString:@"controls"] || !m.frameInfo.isMainFrame || ![m.body isKindOfClass:[NSDictionary class]]) return;
     NSDictionary *msg = m.body;
     NSString *op = msg[@"op"];
     if (!textValue(op,24) || (clearing && ![op isEqualToString:@"ready"])) return;
     if (([op isEqualToString:@"stream"] || [op isEqualToString:@"open"]) &&
         (!textValue(msg[@"url"],8192) || !textValue(msg[@"host"],150))) return;
-    if ([op isEqualToString:@"open"] && !numberValue(msg[@"block"])) return;
+    if ([op isEqualToString:@"open"] && (!numberValue(msg[@"block"]) || !numberValue(msg[@"privateMode"]))) return;
     if ([op isEqualToString:@"stream"] && (!numberValue(msg[@"id"]) || !numberValue(msg[@"time"]) ||
         !numberValue(msg[@"limit"]) || !textValue(msg[@"wifi"],8))) return;
     if ([op isEqualToString:@"ready"]) {
-        if (ready) return;
-        ready = YES;
-        if (clearing) { [self emit:@"init" value:@""]; return; }
-        preferencesFile=settingsURL();
-        NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
-        BOOL exists=preferencesFile && [[NSFileManager defaultManager] fileExistsAtPath:preferencesFile.path];
-        NSString *legacy=[defaults stringForKey:@"preferences"];
-        NSString *saved=exists?[NSString stringWithContentsOfURL:preferencesFile encoding:NSUTF8StringEncoding error:0]:legacy;
-        storageReady=preferencesFile && (!exists || saved!=nil);
-        BOOL restored=NO;
-        if(storageReady && !exists && !legacy){
-            saved=readBackup();
-            if(saved.length){restored=YES;storageReady=persist(preferencesFile,saved);}
-        }
-        if (storageReady && legacy && (exists || persist(preferencesFile,legacy))) {
-            [defaults removeObjectForKey:@"preferences"];
-        }
-        NSString *library=readStore(@"library.json"), *usage=readStore(@"traffic.json");
-        NSString *updatePrefs=readStore(@"updates.json");
-        updatesReady=updatePrefs!=nil;
-        if(!library || !usage)storageReady=NO;
-        [self emit:@"stores" value:@{@"library":library?:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
-        [self emit:@"init" value:saved];
-        [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
-            @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
-        if (!storageReady || !updatesReady) [self emit:@"storageError" value:nil];
-        [self reportNetwork];
+        [self initializePanel];
     } else if ([op isEqualToString:@"poster"] || [op isEqualToString:@"probe"]) {
         [self requestResource:msg image:[op isEqualToString:@"poster"]];
     } else if ([op isEqualToString:@"cancelPoster"]) {
@@ -596,7 +624,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     } else if ([op isEqualToString:@"releaseLink"] && numberValue(msg[@"download"])) {
         [self releaseLink:msg[@"tag"] download:[msg[@"download"] boolValue]];
     } else if ([op isEqualToString:@"updates"]) {
-        if(!updatesReady || !textValue(msg[@"data"],48000) || !persist(localURL(@"updates.json"),msg[@"data"]))
+        if(!updatesReady || !textValue(msg[@"data"],48000) || ![self storeSnapshot:msg[@"data"] file:@"updates.json"])
             [self emit:@"storageError" value:nil];
     } else if ([op isEqualToString:@"haptic"]) {
         [[UISelectionFeedbackGenerator new] selectionChanged];
@@ -606,14 +634,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     } else if ([op isEqualToString:@"library"] || [op isEqualToString:@"traffic"]) {
         NSString *file=[op isEqualToString:@"library"]?@"library.json":@"traffic.json";
         if(!storageReady || !textValue(msg[@"data"],[op isEqualToString:@"library"]?1000000:512000) ||
-           !persist(localURL(file),msg[@"data"])) [self emit:@"storageError" value:nil];
+           ![self storeSnapshot:msg[@"data"] file:file]) [self emit:@"storageError" value:nil];
     } else if ([op isEqualToString:@"zoom"] && numberValue(msg[@"enabled"])) {
         zoomAllowed=[msg[@"enabled"] boolValue];
         [self applyPageZoom];
-    } else if ([op isEqualToString:@"session"] && numberValue(msg[@"enabled"])) {
-        cookieRevision++;
-        rememberSession=[msg[@"enabled"] boolValue];
-        if(rememberSession)[self cookiesDidChangeInCookieStore:[WKWebsiteDataStore defaultDataStore].httpCookieStore];
     } else if ([op isEqualToString:@"alertArea"] && numberValue(msg[@"height"])) {
         double height=positive([msg[@"height"] doubleValue]);
         panel.alertHeight=height<=230?height:230;
@@ -648,12 +672,13 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         }
     } else if ([op isEqualToString:@"save"]) {
         NSString *s = msg[@"data"];
-        if (!storageReady || !textValue(s,64000) || !persist(preferencesFile,s)) [self emit:@"storageError" value:nil];
-        else [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
+        if (!storageReady || !textValue(s,64000) || ![self storeSnapshot:s file:@"settings.json"]) [self emit:@"storageError" value:nil];
     } else if ([op isEqualToString:@"backup"] && numberValue(msg[@"enabled"])) {
         BOOL enabled=[msg[@"enabled"] boolValue];
-        BOOL ok=(!enabled||textValue(msg[@"data"],64000))&&writeBackup(enabled?msg[@"data"]:nil);
-        [self emit:@"backupResult" value:@(ok)];
+        if(enabled && !textValue(msg[@"data"],64000))return;
+        pendingBackup=enabled?msg[@"data"]:nil;
+        backupPending=YES;
+        [self flushBackup];
     } else if ([op isEqualToString:@"clear"]) {
         [self clearLocalData];
     } else if ([op isEqualToString:@"wide"] && screen && numberValue(msg[@"ru"])) {
@@ -701,7 +726,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 // A separate isolated world sees only the one-shot commands for its own player.
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m
     replyHandler:(void (^)(id,NSString*))reply {
-    if (!site || m.webView != site || ![m.body isKindOfClass:[NSDictionary class]] ||
+    if (!site || m.webView != site || ![m.name isEqualToString:@"sensor"] || ![m.body isKindOfClass:[NSDictionary class]] ||
         !textValue(m.body[@"id"],48) || (m.body[@"direct"] && !textValue(m.body[@"direct"],8192))) {
         reply(@{@"op":@""},nil); return;
     }
@@ -720,8 +745,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
             if (blocking) [self emit:@"popup" value:nil];
             else if (action.navigationType == 0 && allowed(url,domain)) [view loadRequest:action.request];
         } else if (!action.targetFrame.isMainFrame) {
-            ok = [url.scheme isEqualToString:@"https"] || [url.scheme isEqualToString:@"about"] ||
-                 [url.scheme isEqualToString:@"blob"] || [url.scheme isEqualToString:@"data"];
+            ok = [url.scheme.lowercaseString isEqualToString:@"https"] || [url.scheme.lowercaseString isEqualToString:@"about"] ||
+                 [url.scheme.lowercaseString isEqualToString:@"blob"] || [url.scheme.lowercaseString isEqualToString:@"data"];
         } else {
             ok = allowed(url,domain);
             if (!ok) [self emit:@"blocked" value:url.host ?: @""];
@@ -752,7 +777,6 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if (view == panel) [self normalizePanel];
     if (view == site) {
         [self applyPageZoom];
-        [self cookiesDidChangeInCookieStore:[WKWebsiteDataStore defaultDataStore].httpCookieStore];
         [self emit:@"finish" value:view.URL.absoluteString];
     }
 }
@@ -767,6 +791,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if (view == site) [self emit:@"error" value:@{@"code":@0L}];
     if (view == panel) {
         ready = NO;
+        waitingForUnlock=NO;
         [self cancelResources];
         [self finishUpdate:0];
         [self discard];
@@ -784,9 +809,13 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 @implementation AppDelegate
 - (void)applicationWillResignActive:(UIApplication*)app {
     if (self.privacyCover) return;
+    [(Cinema*)self.window.rootViewController capturePosition];
     self.privacyCover=[[UIView alloc] initWithFrame:self.window.bounds];
     self.privacyCover.backgroundColor=ink();
     [self.window addSubview:self.privacyCover];
+}
+- (void)applicationProtectedDataDidBecomeAvailable:(UIApplication*)app {
+    [(Cinema*)self.window.rootViewController flushPendingWrites];
 }
 - (void)applicationDidBecomeActive:(UIApplication*)app {
     [(Cinema*)self.window.rootViewController foreground];

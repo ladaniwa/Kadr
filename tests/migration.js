@@ -50,7 +50,7 @@ async function launch(browser,html,stores,seed=false){
       const prior=JSON.parse(stores.save);
       if(buildInfo.version==='2.1'){
         if(!prior.player)Object.assign(prefs,controls);
-        if(buildInfo.build===2){
+        if(buildInfo.build>=2){
           if(!prior.sources) prefs.sources=sources;
           if(!JSON.parse(stores.library).later?.length)Library.later(later);
           if(!Library.hasLater(later))throw Error('Watch later was lost');
@@ -78,12 +78,20 @@ async function launch(browser,html,stores,seed=false){
     state[key]=item.data;
   }
   const prefs=JSON.parse(state.save);
-  for(const [key,value] of Object.entries(profile))assert.deepEqual(prefs[key],value,key);
+  for(const [key,value] of Object.entries(profile)){
+    if(build>=3&&key==='session'){
+      assert(!('session' in prefs));
+      assert(!Object.values(prefs.sources.items).some(item=>item.privateMode),
+        'Legacy session must not switch sources to private mode');
+      continue;
+    }
+    assert.deepEqual(prefs[key],value,key);
+  }
   const lib=JSON.parse(state.library);
   if(version==='2.1'){
     assert.deepEqual(prefs.player,controls.player);
     assert.deepEqual(prefs.usage,controls.usage);
-    if(build===2){
+    if(build>=2){
       assert.equal(prefs.sources.primary,sources.primary);
       assert.deepEqual(prefs.sources.items['example.org'],sources.items['example.org']);
       assert.deepEqual(prefs.sources.hidden,sources.hidden);
@@ -123,13 +131,23 @@ async function launch(browser,html,stores,seed=false){
     // A process interruption can leave a mix of old and new atomic files.
     await launch(browser,first,{...original,save:migrated.save,library:migrated.library});
     const build=fs.readFileSync('App/Info.plist','utf8').match(/<key>CFBundleVersion<\/key>\s*<string>(\d+)/)[1];
-    if(build==='2'){
+    if(Number(build)>=2){
       const second=panel('2.1',2);
       const chain=await launch(browser,second,migrated);
       const direct=await launch(browser,second,original);
       await launch(browser,second,chain);
       await launch(browser,second,{...original,save:direct.save,library:direct.library});
       console.log('PASS direct and sequential upgrades to 2.1 (2)');
+      if(Number(build)>=3){
+        const candidate=panel('2.1',Number(build));
+        const upgraded=await launch(browser,candidate,chain);
+        const fromLegacy=await launch(browser,candidate,original);
+        const fromFirst=await launch(browser,candidate,migrated);
+        await launch(browser,candidate,upgraded);
+        await launch(browser,candidate,{...chain,save:upgraded.save,library:upgraded.library});
+        assert.deepEqual(JSON.parse(fromLegacy.library).later,JSON.parse(fromFirst.library).later);
+        console.log('PASS direct and sequential upgrades to 2.1 ('+build+'), restart and mixed-generation files');
+      }
     }
     console.log('PASS local IPA panels 2.0 (2) -> 2.1 (1), restart, mixed-generation files, pinned link, history, favorites, traffic and settings');
   }finally{await browser.close()}

@@ -51,6 +51,7 @@ __attribute__((objc_root_class)) @interface NSObject
 - (NSString*)pathForResource:(NSString*)name ofType:(NSString*)ext;
 @end
 @interface NSJSONSerialization:NSObject
++ (BOOL)isValidJSONObject:(id)obj;
 + (NSData*)dataWithJSONObject:(id)o options:(NSUInteger)opt error:(NSError**)e;
 @end
 @interface NSUserDefaults:NSObject
@@ -85,6 +86,7 @@ __attribute__((objc_root_class)) @interface NSObject
 @property(readonly) CGRect bounds;
 @end
 @interface UIView:NSObject
+@property(readonly) UIView *superview;
 - (instancetype)initWithFrame:(CGRect)frame;
 @property CGRect frame;
 @property(readonly) CGRect bounds;
@@ -107,7 +109,9 @@ __attribute__((objc_root_class)) @interface NSObject
 - (void)makeKeyAndVisible;
 @end
 @interface UIResponder:NSObject @end
-@interface UIApplication:UIResponder @end
+@interface UIApplication:UIResponder
+@property(readonly,getter=isProtectedDataAvailable) BOOL protectedDataAvailable;
+@end
 @protocol UIApplicationDelegate @end
 extern int UIApplicationMain(int,char**,NSString*,NSString*);
 @protocol WKNavigationDelegate @end
@@ -126,6 +130,7 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 - (void)compileContentRuleListForIdentifier:(NSString*)i encodedContentRuleList:(NSString*)rules completionHandler:(void(^)(WKContentRuleList*,NSError*))cb;
 @end
 @interface WKUserContentController:NSObject
+- (void)removeScriptMessageHandlerForName:(NSString*)name contentWorld:(WKContentWorld*)world;
 - (void)addScriptMessageHandler:(id)h name:(NSString*)n;
 - (void)addScriptMessageHandlerWithReply:(id)h contentWorld:(WKContentWorld*)w name:(NSString*)n;
 - (void)addUserScript:(WKUserScript*)script;
@@ -136,6 +141,7 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 @property(strong) WKUserContentController *userContentController;
 @end
 @interface WKWebView:UIView
+@property(readonly) WKWebViewConfiguration *configuration;
 - (instancetype)initWithFrame:(CGRect)f configuration:(WKWebViewConfiguration*)c;
 @property(weak) id navigationDelegate;
 @property BOOL allowsBackForwardNavigationGestures;
@@ -153,6 +159,7 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 @property(readonly,getter=isMainFrame) BOOL mainFrame;
 @end
 @interface WKScriptMessage:NSObject
+@property(readonly) NSString *name;
 @property(readonly) WKWebView *webView;
 @property(readonly) WKFrameInfo *frameInfo;
 @property(readonly) id body;
@@ -304,7 +311,8 @@ typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
 - (void)setNeedsStatusBarAppearanceUpdate;
 - (void)setNeedsUpdateOfHomeIndicatorAutoHidden;
 @end
-@interface UIButton:UIView
+@interface UIControl:UIView @end
+@interface UIButton:UIControl
 + (instancetype)buttonWithType:(NSInteger)type;
 - (void)setTitle:(NSString*)title forState:(NSUInteger)s;
 - (void)setTitleColor:(UIColor*)c forState:(NSUInteger)s;
@@ -356,6 +364,9 @@ extern NSString *const NSURLIsExcludedFromBackupKey;
 @property(readonly) NSString *bundleIdentifier;
 @end
 @interface NSMutableDictionary:NSDictionary
+- (void)removeObjectForKey:(id)key;
+- (void)removeAllObjects;
+- (void)setObject:(id)value forKeyedSubscript:(id)key;
 + (instancetype)dictionaryWithDictionary:(NSDictionary*)source;
 - (void)addEntriesFromDictionary:(NSDictionary*)source;
 - (void)setObject:(id)value forKey:(id)key;
@@ -370,7 +381,12 @@ extern int SecItemAdd(CFDictionaryRef,CFTypeRef*);
 extern int SecItemUpdate(CFDictionaryRef,CFDictionaryRef);
 #define errSecItemNotFound (-25300)
 // Kadr 2 host bridge
+@interface UITouch:NSObject
+@property(readonly) UIView *view;
+- (CGPoint)locationInView:(UIView*)view;
+@end
 @interface UIGestureRecognizer:NSObject
+@property BOOL delaysTouchesBegan,delaysTouchesEnded;
 @property BOOL enabled,cancelsTouchesInView;
 @property(weak) id delegate;
 - (instancetype)initWithTarget:(id)target action:(SEL)selector;
@@ -405,24 +421,6 @@ extern int SecItemUpdate(CFDictionaryRef,CFDictionaryRef);
 @end
 @interface NSString (Equality)
 - (BOOL)isEqual:(id)obj;
-@end
-@interface NSHTTPCookie:NSObject
-@property(readonly,getter=isSessionOnly) BOOL sessionOnly;
-@property(readonly,getter=isHTTPOnly) BOOL HTTPOnly;
-@property(readonly,getter=isSecure) BOOL secure;
-@property(readonly) NSString *domain,*name,*path,*sameSitePolicy;
-@property(readonly) NSDictionary *properties;
-+ (instancetype)cookieWithProperties:(NSDictionary*)props;
-@end
-extern NSString *const NSHTTPCookieDiscard, *const NSHTTPCookieExpires;
-@protocol WKHTTPCookieStoreObserver @end
-@interface WKHTTPCookieStore:NSObject
-- (void)addObserver:(id)o;
-- (void)getAllCookies:(void(^)(NSArray*))callback;
-- (void)setCookie:(NSHTTPCookie*)cookie completionHandler:(void(^)(void))cb;
-@end
-@interface WKWebsiteDataStore (Cookies)
-@property(readonly) WKHTTPCookieStore *httpCookieStore;
 @end
 @interface AVPlayer (Speed)
 @property float defaultRate,rate;

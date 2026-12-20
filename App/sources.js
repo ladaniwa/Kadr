@@ -42,6 +42,7 @@ const Sources=(()=>{
     for(const h of prefs.hosts){
       const m=s?.items?.[h];
       if(m&&typeof m==='object')items[h]={name:clean(m.name),path:path(h,m.path)||'',pinned:m.pinned===true};
+      if(m?.privateMode===true)items[h].privateMode=true;
     }
     const removed=catalog.filter(s0=>Array.isArray(s?.hidden)&&s.hidden.includes(s0.host)).map(s0=>s0.host);
     prefs.sources={primary:prefs.hosts.includes(s?.primary)?s.primary:'',items,hidden:removed};
@@ -106,11 +107,13 @@ const Sources=(()=>{
       </div>
       <div class="card list">
         ${checkbox('primary',l('Основной источник','Primary source'),prefs.sources.primary===h)}
+        ${checkbox('private',l('Временный сеанс','Temporary session'),m.privateMode===true)}
         ${checkbox('pin',l('Закрепить сверху','Pin to top'),!!m.pinned)}
         <div class="row src-order"><span id="src-position" aria-live="polite">${locationText(at,peers.length+1)}</span>
         ${button('src-up',icon('back',18),'src-arrow','',` aria-label="${l('Выше','Move up')}"${at?'':' disabled'}`)}
         ${button('src-down',icon('next',18),'src-arrow','',` aria-label="${l('Ниже','Move down')}"${at<peers.length?'':' disabled'}`)}</div>
       </div>
+      <p class="hint">${l('Временный сеанс открывает сайт без сохранённого входа. При закрытии страницы данные сеанса исчезнут. История «Кадра» сохраняется отдельно.','A temporary session starts signed out. Its website data is discarded when you close the page. Kadr history is separate.')}</p>
       <p class="hint">${l('При автозапуске открывается главная страница основного сайта. Закреплённое видео имеет приоритет. Порядок меняется внутри группы.','Auto-open uses the primary website’s home page. A pinned video takes priority. Reorder within each group.')}</p>
       <p id="src-error" class="danger" role="alert"></p>
       ${button('src-save',l('Сохранить','Save'),'primary','check')}
@@ -160,6 +163,7 @@ const Sources=(()=>{
       if(value===null)return error('home',l('Нужна общедоступная страница на выбранном домене без параметров и фрагмента.','Use a public page on this domain without a query or fragment.'));
       const pinned=$('src-pin').checked;
       next.items[h]={name:clean($('src-name').value),path:value,pinned};
+      if($('src-private').checked)next.items[h].privateMode=true;
       if($('src-primary').checked)next.primary=h;
       const size=group(pinned).length;
       const offset=pinned?0:hosts.length-size;
@@ -168,6 +172,9 @@ const Sources=(()=>{
         return error('home',l('Слишком много данных. Сократите адрес или название.','Too much data. Shorten the address or name.'));
     }
     if(old!==h)detach(old);
+    else if(prefs.host===h && !direct && opened && !!metadata(h).privateMode!==!!next.items[h].privateMode){
+      post('stop');opened=loading=false;resumeRequest=null;reset();
+    }
     prefs.hosts=hosts;prefs.sources=next;
     save();finish();
   }

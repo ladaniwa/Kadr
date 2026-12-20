@@ -4,6 +4,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const {webkit,chromium}=require('../.build/node_modules/playwright-core');
 const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n'));
 assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
+// Check native storage wiring. The browser bridge cannot lock an iOS device.
+const native=fs.readFileSync('App/main.m','utf8');
+const storage=fs.readFileSync('App/LocalSettings.h','utf8');
+assert.match(storage,/NSDataWritingAtomic\s*\|\s*NSDataWritingFileProtectionComplete/);
+assert.match(native,/applicationProtectedDataDidBecomeAvailable:[^{]*\{[\s\S]*?\bflushPendingWrites\b/);
+const store=native.slice(native.indexOf('- (BOOL)storeSnapshot:'),native.indexOf('- (void)initializePanel'));
+assert.match(store,/protectedDataAvailable\)return YES;[\s\S]*?if\(!persist\([^)]+\),data\)\)return NO;[\s\S]*?removeObjectForKey:@"preferences"/);
+assert.match(native,/removeScriptMessageHandlerForName:@"sensor" contentWorld:\[WKContentWorld defaultClientWorld\]/);
+assert.match(native,/isValidJSONObject:payload/);
+assert.match(native,/privateMode\?\[WKWebsiteDataStore nonPersistentDataStore\]:\[WKWebsiteDataStore defaultDataStore\]/);
+assert.match(native,/pendingWrites\[[^\]]+\]\s*=/);
+assert.match(native,/\[pendingWrites removeAllObjects\]/);
 (async()=>{
   const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
   try{
@@ -15,14 +27,15 @@ assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
       await page.evaluate(()=>{window.log=[];window.KadrHost={postMessage:s=>log.push(JSON.parse(s))}});
       await page.setContent(html);
       assert.equal(await page.evaluate(()=>log[0].op),'ready');
-      await page.evaluate(en=>{
+      await page.evaluate(({en,preview})=>{
         const titles=en?['Northern Lights','The Last Train','Across the Pacific','Winter Sun','Open Water']:['Северное сияние','Последний поезд','Через Тихий океан','Зимнее солнце','Открытая вода'];
         const history=titles.map((title,i)=>({kind:'site',url:'https://example.org/movie-'+i+'.html',title,pos:1340-i*192,duration:2910,episode:i%2?'':'S1E'+(i+1)}));
+        if(!preview)history[0].title+=' <em data-fixture="stored-title">Cut</em>';
         receive({type:'stores',value:{library:JSON.stringify({v:1,history,favorites:history.slice(1,3)}),traffic:''}});
         receive({type:'init',value:''});
         receive({type:'path',value:{kind:'wifi',allowed:true}});
         for(let i=0;i<27;i++)Traffic.add('wifi',{rx:32000000,tx:360000,in:3000,out:140,errors:0,drops:0},2000);
-      },en);
+      },{en,preview:process.argv.includes('--preview')});
       const snap=async name=>{
         await page.waitForTimeout(500);
         assert(await page.evaluate(()=>document.getElementById('sheet').scrollWidth<=innerWidth));
@@ -31,6 +44,8 @@ assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
       await snap('library');
       assert.equal(await page.locator('#lib-list .lib-item').count(),5);
       assert.equal(await page.locator('#content img[src]').count(),0);
+      assert.equal(await page.locator('#lib-list [data-fixture="stored-title"]').count(),0);
+      if(!process.argv.includes('--preview'))assert.match(await page.locator('#lib-list').innerText(),/<em data-fixture="stored-title">Cut<\/em>/);
       const activate=async selector=>{await page.focus(selector);await page.keyboard.press('Enter')};
       await activate('[data-do="lib-favorites"]');
       assert.equal(await page.locator('#lib-list .lib-item').count(),2);

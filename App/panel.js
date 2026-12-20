@@ -148,7 +148,7 @@ function counters({kind,stats}){
   baseline={...stats,now};
 }
 const stamp=()=>new Date().toTimeString().slice(0,8);
-const defaults=()=>({host:'',hosts:[],block:true,last:{},remember:true,limit:0,auto:true,language:systemLanguage(),wifi:'fast',pipAuto:false,zoom:false,session:false});
+const defaults=()=>({host:'',hosts:[],block:true,last:{},remember:true,limit:0,auto:true,language:systemLanguage(),wifi:'fast',pipAuto:false,zoom:false});
 let prefs=defaults(), net={kind:'wait'},
     mode='wait', openURL='', committed=false, loading=false, opened=false, filter=null, status=0, failure='', warning='',
     samples=[], media=null, historyLog=[], timing=null, episode='', previous=null, updated=0, tracked='', bytes=0, cellBytes=0, count=0, missing=0;
@@ -158,7 +158,7 @@ const nativeTarget=()=>bufferGoal&&!net.costly&&!net.limited?bufferGoal+t('sec')
 function save(){
   post('save',{data:JSON.stringify(prefs)});
   if(prefs.backup){
-    const {pinned,session,...copy}=prefs;
+    const {pinned,...copy}=prefs;
     post('backup',{enabled:true,data:JSON.stringify(copy)});
   }
 }
@@ -186,7 +186,7 @@ function readPreferences(raw){
   if(!p || !Array.isArray(p.hosts) || p.hosts.length>15)return out;
   out.hosts=[...new Set(p.hosts.filter(h=>h && parseSite(h)===h))];
   if(out.hosts.includes(p.host))out.host=p.host;
-  for(const k of ['remember','auto','block','pipAuto','backup','zoom','session','covers','coverData'])if(typeof p[k]==='boolean')out[k]=p[k];
+  for(const k of ['remember','auto','block','pipAuto','backup','zoom','covers','coverData'])if(typeof p[k]==='boolean')out[k]=p[k];
   out.language=p.language==='en'?'en':'ru';
   out.wifi=p.wifi==='fast'?'fast':'adsl';
   if([1000000,1500000,2000000,3000000].includes(p.limit))out.limit=p.limit;
@@ -315,7 +315,8 @@ function openPage(url,request=null,reconnecting=false){
   pagePoster=pageType=pageTitle='';openURL=pageURL(url)?.href||home();
   if(!net.allowed){post('stop');opened=loading=false;reset();show('gate');return}
   reset();loading=true;opened=true;filter=null;
-  post('open',{url:openURL,host:prefs.host,block:prefs.block,adapter:Sources.adapter(prefs.host)});
+  post('open',{url:openURL,host:prefs.host,block:prefs.block,
+    privateMode:prefs.sources?.items[prefs.host]?.privateMode===true,adapter:Sources.adapter(prefs.host)});
   show('watch');
   refresh();
 }
@@ -370,7 +371,7 @@ function onSample({frame:v,top,url}){
     if(typeof v.title==='string')pageTitle=v.title.slice(0,120);
     pagePoster=Posters.clean(v.poster,url);
     pageType=['movie','series'].includes(v.kind)?v.kind:'';
-    timing=v.timing||timing;
+    if(Array.isArray(v.timing) && v.timing.length===4 && v.timing.every(Number.isFinite))timing=v.timing;
     if(episode && episodeID(v.episode)!==episode){media=null;samples=[]}
     episode=episodeID(v.episode);
     if(pageURL(url))openURL=url;
@@ -436,7 +437,7 @@ function onPath(v){
   }else refresh();
 }
 window.receive=({type,value:v})=>{
-  if(clearing && !['cleared','path','init'].includes(type))return;
+  if(clearing && !['cleared','clearUnavailable','path','init'].includes(type))return;
   if(direct && ['start','page','finish','http','blocked','error','sample','filter'].includes(type))return;
   switch(type){
     case 'posterResult':Posters.receive(v);return;
@@ -453,7 +454,7 @@ window.receive=({type,value:v})=>{
       Updates.init(updateState);updateState='';
       Library.init(libraryState);Traffic.init(trafficState);
       libraryState=trafficState='';
-      post('zoom',{enabled:prefs.zoom});post('session',{enabled:prefs.session});
+      post('zoom',{enabled:prefs.zoom});
       renderChrome();
       const primary=Sources.primary();
       if(primary)prefs.host=primary;
@@ -482,6 +483,9 @@ window.receive=({type,value:v})=>{
       if(backupError!==!v){backupError=!v;if(mode==='settings')render()}
       return;
     case 'storageError':storageError=true;if(mode==='settings')render();return;
+    case 'clearUnavailable':
+      if(clearing){clearing=false;storageError=true;show('settings')}
+      return;
     case 'cleared':
       if(!clearing)return;
       resumeRequest=null;clearing=false;storageError=!v;backupError=false;
@@ -610,7 +614,7 @@ function diagnosis(){
 function stats(){
   const m=media,times=timing||[];
   const p=baseline&&performance.now()-baseline.now<6500?packetTotals:null;
-  const metric=(value,title)=>`<div><span class="num">${value}</span><small>${title}</small></div>`;
+  const metric=(value,title)=>`<div><span class="num">${safe(value)}</span><small>${title}</small></div>`;
   const canSeek=previous && m && Math.abs(m.duration-previous.duration)<4 && m.pos<previous.pos-3;
   return `<h1>${t('stats')}</h1>
   <div class="spread"><b class="pill">${icon(net.kind,18)}${networkName(net.kind)}${net.limited?t('lowData'):''}</b><span class="small break">${safe(sourceHost())}</span></div>
@@ -726,7 +730,6 @@ function render(){
     <div class="kicker">${t('playback')}</div><div class="card list">
     ${item('zoom','wide',words('Масштабирование страниц','Page zoom'),words('Разрешить увеличение жестами','Allow zoom gestures'),prefs.zoom)}
     ${opened&&!direct?item('resetZoom','reload',words('Сбросить масштаб страницы','Reset page zoom'),'100%'):''}
-    ${item('session','shield',words('Сохранять сеанс rezka.fi','Keep rezka.fi session'),words('Временные cookies этого сайта до 7 дней на устройстве. Включи перед входом. Чтобы завершить сеанс, выйди на сайте.','Keep temporary cookies on this device for up to 7 days. Enable before login. Sign out on the website to end the session.'),prefs.session)}
     ${item('pip','pip',t('pip'),t('pipHint'),prefs.pipAuto)}
     ${item('auto','home',t('lastSource'),t('onLaunch'),prefs.auto)}
     ${item('ad','shield',t('ads'),filterStatus(),prefs.block)}
@@ -816,7 +819,7 @@ function action(a){
   if(a.startsWith('traffic-')){Traffic.action(a);return}
   if(a==='library'||a==='traffic'){show(a);return}
   if(a==='resetZoom'&&opened&&!direct){post('resetZoom');show('watch');return}
-  if(a==='zoom'||a==='session'){prefs[a]=!prefs[a];post(a,{enabled:prefs[a]});save();render();return}
+  if(a==='zoom'){prefs[a]=!prefs[a];post(a,{enabled:prefs[a]});save();render();return}
   if(a.startsWith('pt-')||a.startsWith('speed-')){PlayerTools.action(a);return}
   if(a.startsWith('usage-')){Usage.action(a);return}
   if(a==='close')leave();

@@ -26,7 +26,9 @@ The library stores titles, URLs, episode numbers and positions. Direct links req
 
 While a page or video is open, Kadr samples device-wide network interfaces. It retains hourly aggregates by connection type for 30 days without packet contents or addresses. Records are flushed about every 30 seconds and when the system hides the panel. Abrupt termination can lose recent samples. Background playback may be undercounted.
 
-Opting into session retention for the supported website asks WebKit to keep temporary cookies for that domain for up to seven days. They never go to the panel, library or player. Turning the option off stops future extensions. Sign out on the website or clear app data to end the current session.
+By default, WebKit stores website data according to each site’s rules. Kadr no longer extends cookie lifetimes. A temporary session uses separate in-memory storage until the web view closes. Switching modes leaves existing website data intact. Return to normal mode to sign out on the site. History and library settings are independent.
+
+While your iPhone is locked, pending file changes stay in memory until unlock. If iOS terminates the app first, those changes may be lost.
 
 ## App protections
 

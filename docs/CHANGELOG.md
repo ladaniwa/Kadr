@@ -1,0 +1,25 @@
+# Changelog
+
+## 2.1 · Build 3
+
+- Tap a visible pause or exit button once. Double-tap either side of the video to skip.
+- Choose a temporary session for each website in the source editor. Changing the mode closes that site’s open page.
+- If your iPhone is locked, Kadr retries saving playback progress after unlock while the app remains in memory.
+
+## 2.1 · Build 2
+
+[Library](../preview/en/library.png) · [Saved websites](../preview/en/sites.png) · [Edit a source](../preview/en/source-edit.png)
+
+- On a public film page, open Settings → Watch later to save it before playback. Favorites and Watch later stay available with automatic history off.
+- Search by title or domain, sort by title or last viewed and filter by known media type. Open the menu beside an entry to rename it, mark it watched or reset progress. Episodes with explicit identifiers on the same page are grouped and retain individual positions.
+- Website artwork is off by default. Enable it in Settings to load compatible images on unmetered Wi-Fi. Metered access requires a separate choice. Initials appear when no image is available.
+- Use the sliders beside a saved website to change its name, domain, home page or order. Pin a site or select it as primary for automatic opening. Changing its domain keeps existing library links on their original site. Check domain runs only on request.
+
+## 2.1 · Build 1
+
+[Player controls](../preview/en/player-tools.png) · [Data alerts](../preview/en/usage.png)
+
+- In Settings → Player controls, pick a double-tap skip interval (5, 10, 15 or 30 seconds) or turn it off. Tap twice in the middle band along either edge of a seekable video. The iOS player remembers speed and preferred HLS height. Reset both from this screen.
+- During native playback you can lock touches or set a sleep timer for 1–1440 minutes or the end of the item. A timed stop counts down during pauses. The time to finish uses playback speed. The lock leaves system controls outside the app available. Website players provide their own controls.
+- Diagnostics estimates traffic per hour and to the end from the current variant. Data alerts use observed player bytes and visible web loads only. Set separate limits in MB by session, local calendar day or month on Wi-Fi and cellular. Alerts default to off. Choose a notification, pause or confirmation at 50%, 80% and 100%. Resume web playback manually. Pausing may leave buffered transfers running.
+- Adaptive Wi-Fi buffering reacts to declining reserves, playback speed and stalls. A manual 10–90 second target is available. Low Data Mode and metered networks retain priority.
