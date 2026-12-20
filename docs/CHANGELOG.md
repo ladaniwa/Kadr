@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2 · Build 1
+
+- Swipe up or down on the left to adjust brightness or on the right to change video volume.
+- Drag horizontally to preview a time and release to seek. Hold either side of the video to play at 2×.
+- Spread two fingers to fill the screen. Pinch to fit the entire frame again.
+- In landscape, tap the video to bring back the exit and lock buttons. When locked, tap the video to reveal Unlock.
+
 ## 2.1 · Build 3
 
 - Tap a visible pause or exit button once. Double-tap either side of the video to skip.

@@ -16,6 +16,8 @@ const frameworks = {
   objc:'_OBJC_METACLASS_$_NSObject __objc_empty_cache _objc_alloc _objc_autoreleasePoolPop _objc_autoreleasePoolPush _objc_autoreleaseReturnValue _objc_msgSend _objc_msgSendSuper2 _objc_release _objc_retain _objc_retainAutoreleasedReturnValue _objc_storeStrong _objc_unsafeClaimAutoreleasedReturnValue'
 };
 const libs=[];
+frameworks.UIKit+=' _OBJC_CLASS_$_UIPanGestureRecognizer _OBJC_CLASS_$_UILongPressGestureRecognizer _OBJC_CLASS_$_UIPinchGestureRecognizer _OBJC_CLASS_$_UIBlurEffect _OBJC_CLASS_$_UIVisualEffectView';
+frameworks.AVFoundation+=' _AVLayerVideoGravityResizeAspect _AVLayerVideoGravityResizeAspectFill';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSNotificationCenter _OBJC_CLASS_$_NSTimer';
 frameworks.AVFoundation+=' _AVPlayerItemDidPlayToEndTimeNotification';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSMutableDictionary';

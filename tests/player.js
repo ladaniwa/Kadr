@@ -15,6 +15,22 @@ p.init({player:{rate:3,height:9000,step:-1,token:'private'}});
 assert.deepEqual({...view.prefs.player},{step:10,rate:1,height:0});
 p.start();
 assert.equal(last('gestures').step,10);
+const defaults={brightness:true,volume:true,scrub:true,boost:true,pinch:true,autoHide:true,feedback:false};
+assert.deepEqual({...view.prefs.gestures},defaults);
+for(const [key,enabled] of Object.entries(defaults)){
+  p.action('pt-toggle-'+key);
+  assert.equal(last('gestures')[key],!enabled);
+  assert.equal(last('gestures').id,view.streamID);
+}
+const persisted=JSON.parse(JSON.stringify(view.prefs));
+p.init({...persisted,gestures:{...persisted.gestures,unknown:true}});
+p.start();
+assert.deepEqual({...view.prefs.gestures},persisted.gestures);
+const count=events.length;
+p.action('pt-toggle-unknown');
+assert.equal(events.length,count);
+p.init({gestures:{volume:'false',feedback:123}});p.start();
+assert.deepEqual({...view.prefs.gestures},defaults);
 p.action('pt-step-30');p.action('speed-1.25');p.quality(720);
 assert.equal(last('gestures').step,30);assert.equal(last('speed').rate,1.25);
 assert.match(p.render(),/ptRemaining">2400</);
@@ -63,9 +79,16 @@ assert.match(gestures,/gestureRecognizer:[^{]+shouldReceiveTouch:[^{]+\{/);
 assert.match(gestures,/isKindOfClass:\[UIControl class\]/);
 assert.doesNotMatch(gestures,/shouldBeRequiredToFailByGestureRecognizer:/);
 assert.match(native,/\[exitWide addTarget:self action:@selector\(leaveWide\) forControlEvents:UIControlEventTouchUpInside\]/);
-// A fully transparent exit button passes its first tap through to the video.
-const dimmed=native.match(/button\.alpha\s*=\s*visible\s*\?\s*1\s*:\s*([\d.]+)/);
-assert(dimmed && Number(dimmed[1])>0.01);
+// Hidden controls return on a video tap. Visible controls bypass stage gestures.
+assert.match(native,/if\(finished && !visible && button\.alpha<0\.5\)button.alpha=lock.alpha=0;/);
+assert.match(native,/if\(voice \|\| !autoHide\)visible=YES/);
+assert.match(native,/exitWide\.alpha<0\.5/);
+assert.match(playerControls,/gesture==revealTap\)return lockShield && touch\.view==lockShield/);
+assert.match(playerControls,/if\(heldRate>0 && screen.player.rate==2\)screen.player.rate=heldRate/);
+assert.match(playerControls,/gesture.state==UIGestureRecognizerStateEnded\)\{\s*if\(dragMode==DragTime\)\[player seekToTime:/);
+assert.match(playerControls,/if\(!pinch.enabled\)screen.videoGravity=AVLayerVideoGravityResizeAspect;/);
+assert.match(playerControls,/if\(!brightnessEnabled\)\[self restoreBrightness\]/);
+assert.match(native,/applicationWillResignActive:[^{]*\{[^}]+suspendGestures/);
 assert.match(native,/numberOfTapsRequired\s*==\s*1/);
 assert.match(playerControls,/finishSleep\s*\{[^]*?sleepEnded[^]*?\[self capturePosition\]/);
 console.log('PASS native gesture wiring for one-tap controls and double-tap seeking');

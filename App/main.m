@@ -2,6 +2,7 @@
 #import "../tools/Bindings.h"
 #else
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 #import <Network/Network.h>
 #import <AVFoundation/AVFoundation.h>
@@ -31,6 +32,7 @@ static BOOL allowed(NSURL *url, NSString *host) {
 }
 
 #import "LocalSettings.h"
+#import "GestureMath.h"
 
 #import "Diagnostics.h"
 #import "RuleStore.h"
@@ -66,6 +68,15 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     UIButton *exitWide;
     UITapGestureRecognizer *wideTap,*skipTap;
     UIView *lockShield;
+    UIVisualEffectView *unlockPill;
+    UITapGestureRecognizer *revealTap;
+    UIPanGestureRecognizer *swipe;
+    UILongPressGestureRecognizer *hold;
+    UIPinchGestureRecognizer *pinch;
+    BOOL brightnessEnabled,volumeEnabled,scrubEnabled,autoHide,feedback,brightnessChanged;
+    double originalBrightness,lastBrightness,dragBase,skipOrigin;
+    float heldRate;
+    DragMode dragMode;
     UIButton *networkNotice;
     UIButton *unlockButton,*wideLock,*seekIndicator;
     NSTimer *sleepTimer;
@@ -109,20 +120,25 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         animations:^{ [self.view layoutIfNeeded]; } completion:nil];
 }
 // AVKit on iOS does not expose the visibility of its built-in controls.
-// Dim both actions together. Zero alpha would route the first tap to the video.
+// Mirror video taps and playback state without inspecting AVKit subviews.
 - (void)setExitVisible:(BOOL)visible {
-    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(dimExit) object:nil];
+    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
     if(!wide || !exitWide)return;
     BOOL voice=UIAccessibilityIsVoiceOverRunning();
-    if(voice)visible=YES;
-    UIButton *button=exitWide;
+    if(voice || !autoHide)visible=YES;
+    if(lockShield)visible=NO;
+    UIButton *button=exitWide,*lock=wideLock;
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0:0.19 delay:0
         options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState
-        animations:^{ button.alpha=visible?1:0.36; self->wideLock.alpha=button.alpha; } completion:nil];
-    if(visible && !voice && playingWide)
-        [self performSelector:@selector(dimExit) withObject:nil afterDelay:3.0];
+        animations:^{ button.alpha=lock.alpha=visible?1:0.02; }
+        completion:^(BOOL finished){
+            // Keep a fading button tappable until the animation actually ends.
+            if(finished && !visible && button.alpha<0.5)button.alpha=lock.alpha=0;
+        }];
+    if(visible && autoHide && !voice && playingWide)
+        [self performSelector:@selector(hideExit) withObject:nil afterDelay:3.0];
 }
-- (void)dimExit {
+- (void)hideExit {
     if(screen.player.timeControlStatus==2)[self setExitVisible:NO];
 }
 - (void)toggleExit {
@@ -135,10 +151,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
            ((UITapGestureRecognizer*)other).numberOfTapsRequired==1;
 }
 - (void)leaveWide {
-    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(dimExit) object:nil];
+    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
     if(wideTap) [stage removeGestureRecognizer:wideTap];
     wideTap=nil;
     [wideLock removeFromSuperview];wideLock=nil;
+    [self endInteraction];
     wide=NO;
     [exitWide removeFromSuperview];
     exitWide=nil;
@@ -170,13 +187,17 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self setExitVisible:YES];
     [exitWide setTitleColor:[UIColor colorWithRed:1 green:1 blue:1 alpha:1] forState:0];
     exitWide.accessibilityLabel=russian?@"Выйти из полноэкранного режима":@"Exit landscape";
-    exitWide.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0];
+    exitWide.backgroundColor=wideLock.backgroundColor=[UIColor colorWithRed:0.04 green:0.07 blue:0.11 alpha:0.54];
+    exitWide.layer.cornerRadius=wideLock.layer.cornerRadius=22;
     [exitWide addTarget:self action:@selector(leaveWide) forControlEvents:UIControlEventTouchUpInside];
     [stage addSubview:exitWide];
     [self.view bringSubviewToFront:stage];
     [self layoutPlayer];
     [self setNeedsStatusBarAppearanceUpdate];
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
+}
+- (void)playerViewControllerWillStartPictureInPicture:(AVPlayerViewController*)controller {
+    if(controller==screen){[self unlockTouches];[self suspendGestures];}
 }
 - (void)playerViewController:(AVPlayerViewController*)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void(^)(BOOL))completion {
@@ -317,6 +338,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     AVPlayer *p = screen.player;
     AVPlayerItem *item = p.currentItem;
     if (!item) return;
+    if(UIAccessibilityIsVoiceOverRunning()){
+        if(lockShield && unlockPill.alpha<1)[self revealUnlock];
+        if(wide && !lockShield && exitWide.alpha<1)[self setExitVisible:YES];
+    }
     if(wide && playingWide!=(p.timeControlStatus==2)){
         playingWide=p.timeControlStatus==2;
         [self setExitVisible:YES];
@@ -408,8 +433,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         wideLock.frame=(CGRect){{size.width-right-162,(turn?s.left:s.top)+16},{44,44}};
         networkNotice.frame=(CGRect){{0,68},{size.width,42}};
         lockShield.frame=stage.bounds;
-        unlockButton.frame=(CGRect){{size.width/2-89,size.height-74},{178,50}};
-        seekIndicator.frame=(CGRect){{size.width/2-56,size.height/2-24},{112,48}};
+        double bottom=wide?(turn?s.right:s.bottom):0;
+        unlockPill.frame=(CGRect){{size.width/2-104,size.height-bottom-76},{208,48}};
+        unlockButton.frame=unlockPill.bounds;
+        seekIndicator.frame=(CGRect){{size.width/2-88,size.height*0.32-23},{176,46}};
         if (!wide) [self.view bringSubviewToFront:panel];
     }
     panel.frame=(CGRect){{s.left,s.top},{w,h}};
@@ -491,6 +518,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self normalizePanel];
     [self applyPageZoom];
     if(sleepUntil>0 && sleepUntil<=[self milliseconds])[self finishSleep];
+    if(lockShield)[self revealUnlock];
     if(wide)[self setExitVisible:YES];
     if(ready)[self reportNetwork];
 }
@@ -694,6 +722,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         expanded = [msg[@"full"] boolValue];
         panel.toolbarOnly=!expanded;
         [self normalizePanel];
+        if(expanded)[self suspendGestures];
         if (expanded && wide) [self leaveWide];
         [self.view setNeedsLayout];
     } else if ([op isEqualToString:@"stream"]) {
@@ -809,6 +838,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 @implementation AppDelegate
 - (void)applicationWillResignActive:(UIApplication*)app {
     if (self.privacyCover) return;
+    [(Cinema*)self.window.rootViewController suspendGestures];
     [(Cinema*)self.window.rootViewController capturePosition];
     self.privacyCover=[[UIView alloc] initWithFrame:self.window.bounds];
     self.privacyCover.backgroundColor=ink();

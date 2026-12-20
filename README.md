@@ -4,7 +4,7 @@
 
 Kadr is a video player for iPhone. Open a link or browse a website, save a film for later and pick up a series where you left off.
 
-**Version 2.1 · build 3** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.2 · build 1** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -20,9 +20,10 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 
 ## What’s new
 
-- Tap a visible pause or exit button once. Double-tap either side of the video to skip.
-- Choose a temporary session for each website in the source editor. Changing the mode closes that site’s open page.
-- If your iPhone is locked, Kadr retries saving playback progress after unlock while the app remains in memory.
+- Swipe up or down on the left to adjust brightness or on the right to change video volume.
+- Drag horizontally to preview a time and release to seek. Hold either side of the video to play at 2×.
+- Spread two fingers to fill the screen. Pinch to fit the entire frame again.
+- In landscape, tap the video to bring back the exit and lock buttons. When locked, tap the video to reveal Unlock.
 
 [Changelog](docs/CHANGELOG.md) · [MIT](LICENSE)
 
@@ -42,11 +43,13 @@ An explicit tap opens the release or IPA link in your browser. Kadr does not ins
 
 - Your local library holds up to 120 history entries, 80 favorites and 80 Watch later entries. Tap the heart to save a film or episode. Turn off Last source to launch into the library.
 - Resume opens the page. When playback starts and the address, episode and duration match, Kadr requests one seek. Some sites require manual episode selection.
-- Choose a playback speed from 0.75× to 2×. In landscape, the exit and lock buttons dim after three seconds and remain tappable. With VoiceOver they stay at full brightness.
+- Open Settings → Player controls to choose a speed from 0.75× to 2×, change the double-tap interval, turn off individual gestures or auto-hide, or enable haptic feedback.
 - In Sources, edit a site and select Temporary session to open it without saved cookies. The default mode uses persistent WebKit storage. The site decides when your login expires.
 - Open the Traffic tab for [data usage](preview/en/traffic.png) over a day, week or 30 days. Device totals can overlap with player and web observations. Records stay local.
 
 ## Player controls
+
+Kadr gestures work in the native player. Start in the middle band of the video. Repeated double taps show the cumulative skip time. Video volume is relative to iPhone system volume. Brightness resets when you leave playback. Filling the screen may crop the picture. With VoiceOver on, the controls stay visible and custom gestures are disabled.
 
 - **Picture in Picture** is enabled for supported videos. Tap the system PiP icon while playing, or enable **Settings → Automatic Picture in Picture** for the iOS player. Automatic start is off by default. Website players may restrict PiP.
 - **Landscape full screen** is the four-corner button in the Kadr toolbar during native playback. It rotates the player inside the app, including when the iPhone is locked to portrait. Tap **✕** to return. The standard iOS fullscreen button is separate.
@@ -124,7 +127,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.1-build3-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.2-build1-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
@@ -159,4 +162,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2 and all three 2.1 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and the 2.2 build 1 IPA in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.

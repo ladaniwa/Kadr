@@ -248,6 +248,15 @@ const url='https://rezka.fi/series/test/111-demo.html';
   await tap('speed-1.25');
   assert.deepEqual((await get('speed')).at(-1),{op:'speed',id:1,rate:1.25});
   await tap('pt-open');
+  for(const key of ['brightness','volume','scrub','boost','pinch','autoHide','feedback']){
+    const name='pt-toggle-'+key;
+    const control=page.locator('[data-do="'+name+'"]');
+    assert.equal(await control.getAttribute('aria-checked'),String(key!=='feedback'));
+    await tap(name);
+    assert.equal((await get('gestures')).at(-1)[key],key==='feedback');
+    assert.equal(await control.getAttribute('aria-checked'),String(key==='feedback'));
+    await tap(name);
+  }
   await tap('pt-step-15');assert.equal((await get('gestures')).at(-1).step,15);
   await page.fill('#ptMinutes','1441');await tap('pt-custom');
   assert.equal(await page.getAttribute('#ptMinutes','aria-invalid'),'true');

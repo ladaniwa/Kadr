@@ -492,6 +492,49 @@ extern BOOL UIAccessibilityIsVoiceOverRunning(void);
 - (NSString*)substringFromIndex:(NSUInteger)offset;
 @end
 
+@interface UIScreen (Brightness)
+@property double brightness;
+@end
+@interface CALayer:NSObject
+@property double cornerRadius;
+@end
+@interface UIView (Corners)
+@property(readonly) CALayer *layer;
+@property BOOL clipsToBounds;
+@end
+@interface UIBlurEffect:NSObject
++ (instancetype)effectWithStyle:(NSInteger)style;
+@end
+#define UIBlurEffectStyleDark 2
+@interface UIVisualEffectView:UIView
+- (instancetype)initWithEffect:(UIBlurEffect*)effect;
+@property(readonly) UIView *contentView;
+@end
+@interface AVPlayer (Level)
+@property float volume;
+@end
+extern NSString *const AVLayerVideoGravityResizeAspect, *const AVLayerVideoGravityResizeAspectFill;
+@interface AVPlayerViewController (Scaling)
+@property(copy) NSString *videoGravity;
+@end
+typedef enum : NSInteger {
+    UIGestureRecognizerStatePossible, UIGestureRecognizerStateBegan, UIGestureRecognizerStateChanged,
+    UIGestureRecognizerStateEnded, UIGestureRecognizerStateCancelled, UIGestureRecognizerStateFailed
+} UIGestureRecognizerState;
+@interface UIGestureRecognizer (State)
+@property(readonly) UIGestureRecognizerState state;
+- (CGPoint)locationInView:(UIView*)view;
+@end
+@interface UIPanGestureRecognizer:UIGestureRecognizer
+@property NSUInteger maximumNumberOfTouches;
+- (CGPoint)translationInView:(UIView*)view;
+@end
+@interface UILongPressGestureRecognizer:UIGestureRecognizer
+@property double minimumPressDuration;
+@end
+@interface UIPinchGestureRecognizer:UIGestureRecognizer
+@property double scale;
+@end
 @interface UITapGestureRecognizer (Player)
 @property NSUInteger numberOfTapsRequired;
 - (CGPoint)locationInView:(UIView*)view;

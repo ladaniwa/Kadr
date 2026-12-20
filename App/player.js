@@ -2,6 +2,15 @@
 const PlayerTools=(()=>{
   const l=(ru,en)=>language==='ru'?ru:en;
   const rates=[.75,1,1.25,1.5,2],steps=[0,5,10,15,30],minutes=[10,15,30,45,60,90];
+  const options=[
+    ['brightness','sun','Яркость','Brightness','Вверх и вниз слева','Swipe vertically on the left'],
+    ['volume','sound','Громкость видео','Video volume','Вверх и вниз справа','Swipe vertically on the right'],
+    ['scrub','scrub','Перемотка','Seek','Ведите по горизонтали, отпустите для перехода','Drag sideways and release to seek'],
+    ['boost','play','Ускорение до 2×','Speed up to 2×','Удерживайте у края видео','Touch and hold either side'],
+    ['pinch','wide','Масштаб','Zoom','Два пальца для заполнения экрана и возврата','Pinch to fill or fit the screen'],
+    ['autoHide','clock','Автоскрытие','Auto-hide','Выход и замок в горизонтальном режиме','Landscape exit and lock buttons'],
+    ['feedback','feedback','Тактильный отклик','Haptics','При использовании жестов','When using gestures']
+  ];
   const heightOK=h=>Number.isInteger(h)&&h>=144&&h<=4320;
   const active=()=>!!direct&&opened;
   const title=()=>l('Управление плеером','Player controls');
@@ -16,10 +25,15 @@ const PlayerTools=(()=>{
   function init(raw){
     stop();
     const p=raw?.player;
+    prefs.gestures={};
+    for(const [key] of options){
+      const value=raw?.gestures?.[key];
+      prefs.gestures[key]=typeof value==='boolean'?value:key!=='feedback';
+    }
     prefs.player={step:steps.includes(p?.step)?p.step:10,rate:rates.includes(p?.rate)?p.rate:1,
       height:heightOK(p?.height)?p.height:0};
   }
-  function gestures(){send('gestures',{step:prefs.player.step,ru:language==='ru'})}
+  function gestures(){send('gestures',{...prefs.gestures,step:prefs.player.step,ru:language==='ru'})}
   function speed(){
     direct.speed=rate=prefs.player.rate;
     send('speed',{rate});
@@ -136,7 +150,11 @@ const PlayerTools=(()=>{
       <div class="segmented">${steps.map(s=>choice('pt-step-'+s,s?s+t('sec'):off(),s===p.step)).join('')}</div>
       <p class="hint">${l('Слева — назад, справа — вперёд. Доступно в плеере iOS, если видео поддерживает перемотку.','Tap twice on the left to rewind or on the right to skip ahead. Requires a seekable video in the iOS player.')}</p>
       ${active()?button('pt-lock',l('Заблокировать касания','Lock touch controls'),'secondary','shield')+
-        '<p class="hint">'+l('Для разблокировки нажмите на замок. Системные жесты и кнопки остаются доступны.','Tap the padlock to unlock. System gestures and hardware buttons remain available.')+'</p>':''}
+        '<p class="hint">'+l('Коснитесь видео, затем нажмите «Разблокировать».','Tap the video, then tap Unlock.')+'</p>':''}
+      <div class="kicker">${l('Жесты и кнопки','Gestures and buttons')}</div>
+      <div class="card list">${options.map(([key,icon,ru,en,hint,detail])=>
+        item('pt-toggle-'+key,icon,l(ru,en),l(hint,detail),prefs.gestures[key])).join('')}</div>
+      <p class="hint">${l('Проведите по средней части видео. Громкость задаётся относительно системной. При выходе из плеера яркость восстанавливается.','Swipe across the middle of the video. Volume is relative to system volume. Brightness resets when you leave the player.')}</p>
       <div class="kicker">${l('Скорость','Playback speed')}</div>
       <div class="segmented">${rates.map(n=>choice('speed-'+n,n+'×',n===p.rate)).join('')}</div>
       <div class="card list">${row(l('Предпочтительный предел','Preferred limit'),p.height?p.height+'p':t('auto'))}
@@ -158,6 +176,13 @@ const PlayerTools=(()=>{
       p.rate=n;if(active())speed();save();render();return;
     }
     if(mode!=='playerTools')return;
+    if(a.startsWith('pt-toggle-')){
+      const key=a.slice('pt-toggle-'.length);
+      if(!options.some(([name])=>name===key))return;
+      prefs.gestures[key]=!prefs.gestures[key];
+      if(active())gestures();
+      save();render();return;
+    }
     if(a.startsWith('pt-step-')){
       const step=Number(a.slice(8));
       if(!steps.includes(step))return;

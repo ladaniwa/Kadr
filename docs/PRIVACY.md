@@ -2,6 +2,10 @@
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
+## Player gestures in 2.2
+
+Gesture, auto-hide and haptic preferences are saved in settings and included in the optional settings backup. Kadr does not write touch coordinates, brightness or volume levels to its files.
+
 ## Library and websites in 2.1 build 2
 
 The library may store a title, a public image path, type, viewing date and watched status. Clear favorites and Watch later separately from history. Site names, domains, home paths, order and hidden presets are local settings included in the optional settings backup. Changing a domain does not copy website cookies to it.

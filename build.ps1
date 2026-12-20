@@ -44,6 +44,11 @@ if ($Test) {
         npm.cmd install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
         Assert-KadrExit
     }
+    & $zig cc -target x86_64-windows-gnu -Oz -g0 tests/gestures.c -o .build/gestures.exe
+    Assert-KadrExit
+    & .\.build\gestures.exe
+    Assert-KadrExit
+    Write-Output 'PASS gesture direction, brightness and volume limits, seekable ranges'
     node tests/player.js
     Assert-KadrExit
     node tests/usage.js
