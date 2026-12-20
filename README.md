@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-An iPhone video player with two ways to watch. Open a direct HTTPS video link, or find a video on a website and switch to the iOS player when a usable link is available. On first launch, Kadr waits for you to choose a source before contacting any of the listed websites.
+Kadr is a video player for iPhone. Open a link or browse a website, save a film for later and pick up a series where you left off.
 
 **Version 2.1 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
@@ -12,11 +12,11 @@ An iPhone video player with two ways to watch. Open a direct HTTPS video link, o
   <img src="preview/en/native.png" width="29%" alt="Playback diagnostics">
 </p>
 
-Screenshots use test data. No films or accounts are bundled.
+You choose your video sources. Kadr waits for your first selection before contacting any listed website.
 
 ## Credits
 
-Concept, feature design, iPhone testing, and releases by [@ladaniwa](https://github.com/ladaniwa). Code, automated tests, and documentation written in collaboration with **OpenAI Codex**.
+Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
 ## 2.1 · Build 2
 
@@ -55,7 +55,6 @@ An explicit tap opens the release or IPA link in your browser. Kadr does not ins
 - Native speed options range from 0.75× to 2×. The landscape exit button returns on tap or pause and stays available with VoiceOver. While playing, its fade timer is independent of AVKit.
 - Gesture zoom is restricted by default. One supported domain has an optional seven-day session cookie setting. Enable it before login. The website may end a session earlier. Sign out on the site to end it.
 - Open the Traffic tab for [data usage](preview/en/traffic.png) over a day, week or 30 days. Device totals can overlap with player and web observations. Records stay local.
-- Run `node tools/shared.js` to build the shared panel for iOS and a future Android host. This release includes no APK.
 
 ## Player controls
 
@@ -164,12 +163,8 @@ node tests/ui.js --webkit --en
 
 ### macOS
 
-With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`. The Mac build path has not been verified.
+With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
-## Verification of 2.1 build 2
-
-Windows checks cover Mach-O and IPA structure, language switching, Wi-Fi profiles, previous 1.1 settings, resolution selection, rotation requests, PiP preferences, data reset, first launch, source selection, metered access, video links, resume and error handling. Edge and WebKit tests simulate native events without loading third-party films. They do not execute UIKit or AVPlayer on an iPhone.
+### Data migration
 
 For local upgrade tests, place the unsigned 2.0 build 2 and both 2.1 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
-
-On a device, test an accessible MP4 or HLS link, seeking, returning to a website, relaunch, switching from Wi-Fi to cellular and full-screen playback. Keep private URLs, credentials and signing materials out of bug reports.

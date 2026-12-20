@@ -38,9 +38,9 @@ Optional backup stores preferences, website domains and history in the app’s K
 
 WebKit stores website cookies and caches separately. **Settings → Clear app data** removes local preferences and website data. It cannot erase remote server records, historical backups or Safari data. Websites, embedded resources and media hosts still receive network requests and can see the client IP address. Filtering does not make browsing anonymous.
 
-## Device checklist
+## Clearing data
 
-UI tests simulate native events. Separately verify manual and automatic PiP, restoring the player, landscape with rotation locked, exiting with ✕, HLS quality, changing networks and relaunching on an iPhone using content you can access. Only test clearing with disposable data. Confirming the action removes local history and website sign-ins.
+Clearing app data removes local history and signs you out of websites.
 
 ## Reporting an issue
 
