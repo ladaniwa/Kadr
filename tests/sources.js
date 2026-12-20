@@ -34,6 +34,7 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
     await page.evaluate(()=>show('sites'));
     await tap('src-edit-0');
     assert.equal((await get('probe')).length,0);
+    await page.check('#src-login');
     await page.fill('#src-name','A <img src=x> '+ 'W'.repeat(50));
     await page.fill('#src-home','https://other.example.org/watch');
     await tap('src-save');
@@ -66,6 +67,7 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
     await tap('site-0');
     assert.equal((await get('open')).at(-1).url,'https://example.org/films/');
     assert.equal((await get('open')).at(-1).privateMode,true);
+    assert.equal((await get('open')).at(-1).loginHints,true);
     await page.evaluate(()=>show('sites'));
     await tap('src-edit-0');
     await page.fill('#src-host','third.example.org');await tap('src-save');
@@ -75,6 +77,7 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
     assert.equal(data.sources.primary,'new.example.org');
     assert.equal(data.sources.items['new.example.org'].path,'');
     assert.equal(data.sources.items['new.example.org'].privateMode,true);
+    assert.equal(data.sources.items['new.example.org'].loginHints,undefined);
     assert(!data.last['new.example.org']);
     assert.equal((await get('open')).length,1);
     await page.evaluate(()=>show('library'));
@@ -112,6 +115,29 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
     await page.evaluate(()=>{show('sites');net={kind:'cell',allowed:false,costly:true}});
     await tap('src-edit-0');await tap('src-probe');
     assert.equal((await get('probe')).length,0);
+    await boot();await start({...old,hosts:[],host:''});
+    await page.evaluate(()=>show('sites'));
+    await tap('extra-sites');await tap('extra-cancel');
+    assert.equal(await page.locator('[data-do="pick-0"]').count(),0);
+    await tap('extra-sites');await tap('extra-confirm');
+    assert.equal(await page.locator('[data-do="pick-0"]').count(),1);
+    await tap('extra-sites');
+    assert.equal(await page.locator('[data-do="pick-0"]').count(),0);
+    assert.equal((await get('open')).length,0);
+    await page.evaluate(()=>show('wifi'));await tap('preload-60');await tap('adapt-rate');await tap('set-unstable');
+    await tap('pt-open');await tap('pt-rewind-5');await tap('pt-threshold-95');await tap('pt-ask');
+    const prefs=await saved();
+    assert.deepEqual(prefs.comfort,{rewind:5,threshold:95,ask:true,preload:60,adapt:false});
+    await boot();await start(prefs);
+    await page.evaluate(()=>openLibraryEntry({kind:'video',url:'https://example.org/movie.mp4',title:'Test',pos:125,duration:500}));
+    assert.equal((await get('stream')).length,0);
+    await tap('choice-resume');
+    const stream=(await get('stream')).at(-1);
+    assert.equal(stream.time,120);assert.equal(stream.preload,60);
+    await page.evaluate(()=>show('traffic'));
+    await tap('traffic-90');await tap('traffic-range');
+    await page.selectOption('#tr-from','32');await page.selectOption('#tr-to','5');await tap('traffic-apply');
+    assert(await page.evaluate(()=>document.getElementById('sheet').scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
     console.log('PASS source migration, alias, home, order, pinning, primary, validation, manual probe, origin isolation and removal');
   }finally{await browser.close()}

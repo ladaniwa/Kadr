@@ -4,6 +4,22 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const source=fs.readFileSync('App/sensor.js','utf8');
+// Synthetic form controls: credential values must never be read.
+function login(host,action,frame=false,autocomplete=''){
+  const user={tagName:'INPUT',type:'text',autocomplete:''},pass={tagName:'INPUT',type:'password',autocomplete};
+  for(const field of [user,pass])Object.defineProperty(field,'value',{get(){throw Error('credential read')}});
+  user.form={method:'post',action,elements:[user,pass]};
+  const win={webkit:{messageHandlers:{sensor:{}}}};win.top=frame?{}:win;
+  let focus;
+  vm.runInNewContext(source,{window:win,URL,location:new URL('https://example.org/login'),kadrLoginHost:host,
+    document:{getElementsByTagName:()=>[],addEventListener:(type,fn)=>{if(type==='focusin')focus=fn}},setInterval(){}});
+  focus?.({target:user});return [user.autocomplete,pass.autocomplete];
+}
+assert.deepEqual(login('example.org','/login'),['username','current-password']);
+assert.deepEqual(login('other.org','/login'),['','']);
+assert.deepEqual(login('example.org','https://other.org'),['','']);
+assert.deepEqual(login('example.org','/login',true),['','']);
+assert.deepEqual(login('example.org','/login',false,'new-password'),['','new-password']);
 let tick,now=1000,reply,ads=1;
 const messages=[],videos=[];
 const document={hidden:false,getElementsByTagName:()=>videos,addEventListener(){}};

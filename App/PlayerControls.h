@@ -6,7 +6,34 @@
     [sleepTimer invalidate];sleepTimer=nil;
     sleepUntil=0;sleepEnd=NO;
 }
+- (UIButton*)playbackAction:(SEL)action {
+    UIButton *button=[UIButton buttonWithType:0];
+    button.backgroundColor=[UIColor colorWithRed:0.025 green:0.06 blue:0.09 alpha:0.88];
+    button.layer.cornerRadius=23;
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [stage addSubview:button];[self.view setNeedsLayout];
+    return button;
+}
+- (void)cancelPreload {
+    preloadGoal=preloadSince=0;
+    [startButton removeFromSuperview];startButton=nil;
+}
+- (void)startBufferedVideo {
+    if(!preloadGoal)return;
+    [self cancelPreload];[self configurePlayer];
+    if(!pausePending && online && (!costly || permission) && screen.player.timeControlStatus==0)
+        [screen.player play];
+}
+- (void)showPreload:(double)buffer {
+    if(!startButton)startButton=[self playbackAction:@selector(startBufferedVideo)];
+    [startButton setTitle:[NSString stringWithFormat:playerRU?@"%.0f / %.0f с  ·  Смотреть":@"%.0f / %.0f s  ·  Play now",buffer,preloadGoal] forState:0];
+}
+- (void)clearUndo {
+    [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(clearUndo) object:nil];
+    [undoButton removeFromSuperview];undoButton=nil;
+}
 - (void)finishSleep {
+    [self cancelPreload];
     [self cancelSleep];
     pausePending=YES;
     [screen.player pause];
@@ -46,6 +73,8 @@
 - (void)lockTouches {
     if(!screen || lockShield || expanded)return;
     [self endInteraction];
+    [self clearUndo];
+    if(preloadGoal)[self startBufferedVideo];
     lockShield=[[UIView alloc] initWithFrame:stage.bounds];
     lockShield.accessibilityViewIsModal=YES;
     screen.view.accessibilityElementsHidden=YES;
@@ -96,6 +125,7 @@
     for(UIView *view=touch.view;view && view!=stage;view=view.superview)
         if([view isKindOfClass:[UIControl class]])return NO;
     if(gesture==wideTap)return wide;
+    if(preloadGoal)return NO;
     CGSize size=stage.bounds.size;
     CGPoint point=[touch locationInView:stage];
     if(point.y<=size.height*0.26 || point.y>=size.height*0.70 || point.x<16 || point.x>size.width-16)return NO;
@@ -117,6 +147,22 @@
     }
     return -1;
 }
+- (void)undoSeek {
+    if(!undoButton || lockShield)return;
+    double position=[self seekPosition:undoTime from:positive(CMTimeGetSeconds(screen.player.currentTime))];
+    [self clearUndo];[self endInteraction];
+    if(__builtin_fabs(position-undoTime)<0.1 && position>=0)
+        [screen.player seekToTime:CMTimeMakeWithSeconds(position,600)];
+}
+- (void)offerUndo:(double)from target:(double)target {
+    [self clearUndo];
+    if(__builtin_fabs(target-from)<5)return;
+    undoTime=from;
+    undoButton=[self playbackAction:@selector(undoSeek)];
+    long t=(long)from;
+    [undoButton setTitle:[NSString stringWithFormat:playerRU?@"Вернуть %ld:%02ld":@"Undo to %ld:%02ld",t/60,t%60] forState:0];
+    [self performSelector:@selector(clearUndo) withObject:nil afterDelay:6];
+}
 - (void)skipVideo:(UITapGestureRecognizer*)gesture {
     AVPlayer *player=screen.player;
     if(!seekStep || !player.currentItem || lockShield || expanded)return;
@@ -128,6 +174,7 @@
     if(target<0)return;
     if(!chain)skipOrigin=from;
     [player seekToTime:CMTimeMakeWithSeconds(target,600)];
+    [self offerUndo:skipOrigin target:target];
     seekTarget=target;seekMoment=now;
     [self indicator:[NSString stringWithFormat:@"%+.0f %@",target-skipOrigin,playerRU?@"с":@"s"]
         symbol:target>=skipOrigin?@"goforward":@"gobackward"];
@@ -216,6 +263,7 @@
     }
     if(gesture.state==UIGestureRecognizerStateEnded){
         if(dragMode==DragTime)[player seekToTime:CMTimeMakeWithSeconds(dragTarget,600)];
+        if(dragMode==DragTime)[self offerUndo:dragBase target:dragTarget];
         dragMode=DragNone;[self gestureFeedback];[self dismissIndicator];
     }
 }
@@ -241,6 +289,7 @@
         name:AVPlayerItemDidPlayToEndTimeNotification object:item];
 }
 - (void)detachControls {
+    [self cancelPreload];[self clearUndo];
     [self cancelSleep];[self unlockTouches];
     [self suspendGestures];
     if(swipe)[stage removeGestureRecognizer:swipe];

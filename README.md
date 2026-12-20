@@ -4,7 +4,7 @@
 
 Kadr is a video player for iPhone. Open a link or browse a website, save a film for later and pick up a series where you left off.
 
-**Version 2.2 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.2 · build 3** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -20,12 +20,11 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 
 ## What’s new
 
-Fixed a crash when opening the native player with gesture controls.
-
-- Swipe up or down on the left to adjust brightness or on the right to change video volume.
-- Drag horizontally to preview a time and release to seek. Hold either side of the video to play at 2×.
-- Spread two fingers to fill the screen. Pinch to fit the entire frame again.
-- In landscape, tap the video to bring back the exit and lock buttons. When locked, tap the video to reveal Unlock.
+- Landscape exit and lock icons keep auto-hide and lose their backgrounds. After a gesture seek of at least five seconds, you have six seconds to undo it.
+- Player settings let you choose whether to ask before resuming from the library, how far to rewind and when to mark a video watched.
+- Wi-Fi profiles offer 15, 30, 60 or 90 seconds of initial buffering. Tap Play now to skip the wait. Waiting is limited to 30 seconds after the video becomes ready. Metered and data-saving modes skip preloading.
+- Additional websites appear after confirmation in Sources. Enable iOS password hints per saved domain, tap a login field and choose a saved password. Availability depends on the form and iPhone settings.
+- Traffic shows up to 90 days of samples, custom dates and comparisons with the preceding period of equal length. The month-end estimate uses available device measurements.
 
 [Changelog](docs/CHANGELOG.md) · [MIT](LICENSE)
 
@@ -47,7 +46,7 @@ An explicit tap opens the release or IPA link in your browser. Kadr does not ins
 - Resume opens the page. When playback starts and the address, episode and duration match, Kadr requests one seek. Some sites require manual episode selection.
 - Open Settings → Player controls to choose a speed from 0.75× to 2×, change the double-tap interval, turn off individual gestures or auto-hide, or enable haptic feedback.
 - In Sources, edit a site and select Temporary session to open it without saved cookies. The default mode uses persistent WebKit storage. The site decides when your login expires.
-- Open the Traffic tab for [data usage](preview/en/traffic.png) over a day, week or 30 days. Device totals can overlap with player and web observations. Records stay local.
+- Open the Traffic tab for [data usage](preview/en/traffic.png) for up to 90 days. Device totals can overlap with player and web observations. Records stay local.
 
 ## Player controls
 
@@ -68,7 +67,10 @@ Choose **Settings → Wi-Fi profile** to change buffering while watching. One se
 | Connection | iOS player | Manual buffer on websites |
 | --- | --- | --- |
 | Fast Wi-Fi · default for new installs | iOS or 32 s when throughput falls | 10 s |
-| ADSL or unstable Wi-Fi | 35–55 s target | 25 s |
+| Balanced Wi-Fi | 20–40 s | 10 s |
+| ADSL | 45–90 s | 25 s |
+| Unstable network | 60–120 s | 10 s |
+| Data saver profile | 5–15 s, 1.5 Mbps target | 10 s |
 | Low Data Mode on unmetered Wi-Fi | 8 s target | 10 s |
 | Cellular or other metered networks | 8 s target after consent | Unavailable |
 
@@ -129,7 +131,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.2-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.2-build3-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
@@ -164,4 +166,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and both 2.2 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.

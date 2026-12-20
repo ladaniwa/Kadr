@@ -2,6 +2,10 @@
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
+## Sites and sign-in
+
+Showing additional sites does not open them. For a selected domain, Kadr can label HTTPS login fields for iOS AutoFill. The system handles password selection. Kadr does not read or store field values or submit the form. The site can access filled fields. Check the address before signing in.
+
 ## Player gestures in 2.2
 
 Gesture, auto-hide and haptic preferences are saved in settings and included in the optional settings backup. Kadr does not write touch coordinates, brightness or volume levels to its files.
@@ -28,7 +32,7 @@ Check preferences, timestamp, status, skipped release, reminder and a short desc
 
 The library stores titles, URLs, episode numbers and positions. Direct links require an explicit save. Turning off history clears positions but retains favorites. Remove favorites separately. The new library and hourly usage records are excluded from Keychain backup. The settings backup can contain last pages and positions per site.
 
-While a page or video is open, Kadr samples device-wide network interfaces. It retains hourly aggregates by connection type for 30 days without packet contents or addresses. Records are flushed about every 30 seconds and when the system hides the panel. Abrupt termination can lose recent samples. Background playback may be undercounted.
+While a page or video is open, Kadr samples device-wide network interfaces. It retains hourly totals by connection type for 30 days and daily totals for the previous 60 days without packet contents or addresses. Records are flushed about every 30 seconds and when the system hides the panel. Abrupt termination can lose recent samples. Background playback may be undercounted.
 
 By default, WebKit stores website data according to each site’s rules. Kadr no longer extends cookie lifetimes. A temporary session uses separate in-memory storage until the web view closes. Switching modes leaves existing website data intact. Return to normal mode to sign out on the site. History and library settings are independent.
 

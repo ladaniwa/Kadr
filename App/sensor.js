@@ -4,6 +4,25 @@
   const frame = Math.random().toString(36).slice(2);
   const videos=document.getElementsByTagName('video');
   const topFrame=window===window.top;
+  // Give iOS semantic hints only. Never inspect field values or submit a form.
+  if(topFrame && globalThis.kadrLoginHost && location.origin==='https://'+globalThis.kadrLoginHost){
+    document.addEventListener('focusin',event=>{
+      const form=event.target.form;
+      if(!form || form.method!=='post' || form.autocomplete==='off')return;
+      let action;
+      try{action=new URL(form.action,location.href)}catch{return}
+      if(action.origin!==location.origin || action.username || action.password)return;
+      const fields=Array.from(form.elements).filter(el=>el.tagName==='INPUT'&&!el.disabled&&!el.readOnly);
+      const passwords=fields.filter(el=>el.type==='password');
+      const users=fields.filter(el=>['email','text','tel'].includes(el.type));
+      if(passwords.length!==1 || users.length!==1 || fields.some(el=>el.autocomplete==='new-password'))return;
+      const user=users[0],password=passwords[0];
+      if(event.target!==user && event.target!==password)return;
+      if(!['','on','username','email'].includes(user.autocomplete)||!['','on','current-password'].includes(password.autocomplete))return;
+      if(!user.autocomplete||user.autocomplete==='on')user.autocomplete='username';
+      if(!password.autocomplete||password.autocomplete==='on')password.autocomplete='current-password';
+    },true);
+  }
   let busy=false, reportedAds=0, reportedAttempts=0;
   let player, playerSource, serial=0, id=frame, bytes=0, hiddenSizes=0, resources=0;
   let stalls=0, lost=0, waiting=0, active=false, bufferJob=null, note='', next=0;

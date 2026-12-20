@@ -1,6 +1,10 @@
 .traf{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .traf .segmented{margin:0 0 8px}
-.traf .segmented button{min-height:44px}
+.traf .segmented button{min-height:44px;padding:4px;font-size:13px}
+.tr-range{display:flex;align-items:center;justify-content:space-around;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tr-range button,.tr-range select{width:auto;min-height:44px;font-size:14px;color:var(--a);background:transparent}
+.tr-range select{font-size:16px}
+.tr-chart:has(.tr-bin:nth-child(40)){gap:1px}
 .traf .tr-hero{background:#142b30;border:1px solid #71f0c126;padding:12px 16px 18px}
 .tr-hero small,.tr-hero p{color:#bbd4d3}
 .tr-hero .spread{gap:4px;min-height:44px}

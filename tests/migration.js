@@ -148,13 +148,14 @@ async function launch(browser,html,stores,seed=false){
     await launch(browser,third,{...chain,save:upgraded.save,library:upgraded.library});
     assert.deepEqual(JSON.parse(fromLegacy.library).later,JSON.parse(fromFirst.library).later);
     const prior=await launch(browser,panel('2.2',1),upgraded);
-    const candidate=panel('2.2',2);
-    for(const state of [original,migrated,chain,upgraded,prior]){
+    const second22=await launch(browser,panel('2.2',2),prior);
+    const candidate=panel('2.2',3);
+    for(const state of [original,migrated,chain,upgraded,prior,second22]){
       const next=await launch(browser,candidate,state);
       await launch(browser,candidate,next);
     }
     await launch(browser,candidate,{...original,save:upgraded.save,library:chain.library});
-    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1) to 2.2 (2), restart and mixed-generation files');
+    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2) to 2.2 (3), restart and mixed-generation files');
     console.log('PASS local IPA panels 2.0 (2) -> 2.1 (1), restart, mixed-generation files, pinned link, history, favorites, traffic and settings');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

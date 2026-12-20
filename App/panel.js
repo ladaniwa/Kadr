@@ -93,11 +93,18 @@ function currentLibraryEntry(){
 function saveProgress(){
   const entry=currentLibraryEntry();
   if(entry && prefs.remember && entry.duration>0){
-    if(media?.pos>0 && media.duration>0 && media.duration-media.pos<=(entry.kind==='video'?10:15))entry.watched=true;
+    if(media?.pos>0 && media.duration>0 && finished(media.pos,media.duration,entry.kind==='video'?10:15))entry.watched=true;
     Library.record(entry);
   }
 }
-function openLibraryEntry(entry){
+let resumeChoice=null;
+function finished(pos,duration,tail){
+  return duration>0 && (prefs.comfort.threshold?pos*100>=duration*prefs.comfort.threshold:duration-pos<=tail);
+}
+function openLibraryEntry(entry,decided=false){
+  if(!decided&&prefs.comfort.ask&&prefs.remember&&entry.pos>10){
+    resumeChoice=entry;show('resumeChoice');return;
+  }
   Library.begin();
   const u=httpsURL(entry.url);
   if(!u)return;
@@ -105,7 +112,7 @@ function openLibraryEntry(entry){
     if(!stableURL(entry.url))return;
     forgetStream();
     Usage.start();PlayerTools.stop();
-    direct={url:u.href,host:u.hostname,title:entry.title,episode:entry.episode,time:seconds(entry.pos),fromPage:false,choices:[]};
+    direct={url:u.href,host:u.hostname,title:entry.title,episode:entry.episode,time:Math.max(0,seconds(entry.pos)-prefs.comfort.rewind),fromPage:false,choices:[]};
     if(prefs.remember){prefs.pinned={url:u.href,time:direct.time,fromPage:false};save()}
     requestedHeight=0;startStream();return;
   }
@@ -158,7 +165,7 @@ let prefs=defaults(), net={kind:'wait'},
     samples=[], media=null, historyLog=[], timing=null, episode='', previous=null, updated=0, tracked='', bytes=0, cellBytes=0, count=0, missing=0;
 const fillTarget=()=>prefs.wifi==='adsl'&&!net.limited?25:10;
 const nativeTarget=()=>bufferGoal&&!net.costly&&!net.limited?bufferGoal+t('sec'):net.costly||net.limited?t('eight'):
-    net.kind==='wifi'&&prefs.wifi==='adsl'?t('thirtyFive'):t('auto');
+    net.kind==='wifi'&&prefs.wifi==='adsl'?45+t('sec'):t('auto');
 function save(){
   post('save',{data:JSON.stringify(prefs)});
   if(prefs.backup){
@@ -192,7 +199,7 @@ function readPreferences(raw){
   if(out.hosts.includes(p.host))out.host=p.host;
   for(const k of ['remember','auto','block','pipAuto','backup','zoom','covers','coverData'])if(typeof p[k]==='boolean')out[k]=p[k];
   out.language=p.language==='en'?'en':'ru';
-  out.wifi=p.wifi==='fast'?'fast':'adsl';
+  out.wifi=['fast','normal','unstable','save'].includes(p.wifi)?p.wifi:'adsl';
   if([1000000,1500000,2000000,3000000].includes(p.limit))out.limit=p.limit;
   if(out.remember){
     for(const host of out.hosts){
@@ -244,7 +251,8 @@ function startStream(){
   Adaptive.reset();bufferGoal=playerTotal=0;
   waitSeconds=lastTick=0;startedAt=Date.now();
   post('pip',{auto:prefs.pipAuto});
-  post('stream',{url:stream.url,host:stream.host,id:++streamID,time:stream.time,limit:prefs.limit,wifi:prefs.wifi});
+  const preload=prefs.wifi!=='save'&&net.kind==='wifi'&&!net.costly&&!net.limited?prefs.comfort.preload:0;
+  post('stream',{...(preload?{preload}:{}),url:stream.url,host:stream.host,id:++streamID,time:stream.time,limit:prefs.limit,wifi:prefs.wifi});
   PlayerTools.start();
   record(()=>t('playerOpened'));show('watch');refresh();
 }
@@ -264,7 +272,10 @@ function streamSample(v){
     Traffic.player(v.bytes-playerTotal);Usage.bytes(v.bytes-playerTotal,true);playerTotal=v.bytes;
   }
   const goal=Adaptive.update(v,net,prefs.wifi,now);
-  if(goal!==bufferGoal){bufferGoal=goal;post('buffer',{id:streamID,seconds:goal})}
+  const cap=Adaptive.cap();
+  if(goal!==bufferGoal||cap!==direct.cap){
+    bufferGoal=goal;direct.cap=cap;post('buffer',{id:streamID,seconds:goal,cap});
+  }
   lastTick=updated=now;
   media={...v,wait:Math.round(waitSeconds*10)/10};
   PlayerTools.sample(media);Usage.sample(media,true);
@@ -274,12 +285,12 @@ function streamSample(v){
   const current=currentLibraryEntry();
   if(current&&Library.suppressed(current)){refresh();return}
   if(prefs.pinned && prefs.pinned.url===direct.url && v.duration>0 && v.pos>0){
-    const position=v.duration-v.pos>10?Math.floor(v.pos):0;
+    const position=!finished(v.pos,v.duration,10)?Math.floor(v.pos):0;
     if(Math.abs(prefs.pinned.time-position)>=5){prefs.pinned.time=position;changed=true}
   }
   if(direct.fromPage && prefs.remember && last() && pageURL(openURL)?.pathname===pageURL(last().url)?.pathname &&
      (!last().episode||last().episode===direct.episode) && v.duration>300 && v.pos>=10){
-    const pos=v.duration-v.pos>15?Math.floor(v.pos):0;
+    const pos=!finished(v.pos,v.duration,15)?Math.floor(v.pos):0;
     if(Math.abs(last().pos-pos)>=5){last().pos=pos;last().duration=v.duration;changed=true}
   }
   if(changed){save();saveProgress()}
@@ -320,7 +331,7 @@ function openPage(url,request=null,reconnecting=false){
   if(!net.allowed){post('stop');opened=loading=false;reset();show('gate');return}
   reset();loading=true;opened=true;filter=null;
   post('open',{url:openURL,host:prefs.host,block:prefs.block,
-    privateMode:prefs.sources?.items[prefs.host]?.privateMode===true,adapter:Sources.adapter(prefs.host)});
+    loginHints:prefs.sources?.items[prefs.host]?.loginHints===true,privateMode:prefs.sources?.items[prefs.host]?.privateMode===true,adapter:Sources.adapter(prefs.host)});
   show('watch');
   refresh();
 }
@@ -349,7 +360,7 @@ function remember(raw){
     previous=last().pos>10?{...last()}:null;
   }
   if(media && media.duration>300 && media.pos>=10){
-    const position=media.duration-media.pos>15?Math.floor(media.pos):0;
+    const position=!finished(media.pos,media.duration,15)?Math.floor(media.pos):0;
     if(Math.abs(position-last().pos)<5)return;
     if(previous && media.pos>=previous.pos-3)previous=null;
     // Preserve a bookmark while the site is still starting a video at 00:00.
@@ -393,7 +404,7 @@ function onSample({frame:v,top,url}){
     if(Date.now()>req.until || !prefs.remember)resumeRequest=null;
     else if(url && entryKey(url,episode)===entryKey(req.url,req.episode) && Math.abs(media.duration-req.duration)<4){
       resumeRequest=null;
-      if(media.pos<req.pos-3 && req.pos<media.duration-1)post('command',{action:'seek',id:media.id,time:req.pos});
+      if(media.pos<req.pos-3 && req.pos<media.duration-1)post('command',{action:'seek',id:media.id,time:Math.max(1,req.pos-prefs.comfort.rewind)});
     }
   }
   if(top || media?.id===v.id)remember(openURL);
@@ -601,6 +612,18 @@ function chart(){
   const d=samples.map((s,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+(74-70*s/peak).toFixed(1)).join(' ');
   return `<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#70e6c1" stop-opacity=".35"/><stop offset="1" stop-color="#70e6c1" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${d}L300 78H${x(0)}Z" fill="url(#fill)"/><path d="${d}" stroke="#70e6c1" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;
 }
+function profiles(){
+  return [['fast',t('fast'),t('fastHint')],['normal',words('Обычный Wi-Fi','Balanced Wi-Fi'),words('Цель 20–40 с','20–40 s target')],
+    ['adsl',t('slow'),words('Буфер 45–90 с при нехватке скорости','45–90 s when bandwidth drops')],
+    ['unstable',words('Нестабильная сеть','Unstable network'),words('Цель 60–120 с','60–120 s target')],
+    ['save',words('Экономия трафика','Data saver'),words('Короткий буфер, до 1,5 Мбит/с для HLS','Short buffer, 1.5 Mbps HLS target')]];
+}
+function preloadPanel(){
+  return '<div class="kicker">'+words('Запас перед стартом','Buffer before playback')+'</div><div class="segmented">'+
+    [0,15,30,60,90].map(n=>button('preload-'+n,n?n+t('sec'):words('Выкл.','Off'),prefs.comfort.preload===n?'active':'')).join('')+
+    '</div><p class="hint">'+words('При следующем запуске видео по обычному Wi-Fi. Ожидание до 30 секунд. Фактический запас зависит от плеера.','Next video on unmetered Wi-Fi. Waits up to 30 seconds. The player may buffer less.')+'</p><div class="card list">'+
+    item('adapt-rate','quality',words('Адаптация HLS','Adaptive HLS'),words('Снижать битрейт при нехватке запаса','Lower bitrate when the buffer runs low'),prefs.comfort.adapt)+'</div>';
+}
 function diagnosis(){
   if(net.kind==='off')return t('disconnected');
   if(failure)return failure();
@@ -609,6 +632,7 @@ function diagnosis(){
   if(media?.mediaError)return ['',t('interrupted'),t('mediaNetwork'),t('decode'),t('unsupported')][media.mediaError];
   if(!media)return loading?t('waitPage'):t('noVideo');
   if(media.note && Object.hasOwn(strings,media.note))return t(media.note,{buffer:media.buffer,target:media.target});
+  if(direct&&Adaptive.risk())return words('Буфер сокращается. Возможна остановка через ','Buffer shrinking. Playback may stall in ')+Adaptive.risk()+t('sec');
   if(media.stalled)return media.buffer<2?t('lowStall'):t('fullStall');
   if(media.paused)return t('paused');
   if(samples.length>=6 && samples.at(-6)-media.buffer>=3 && media.buffer<10)return t('shrinking');
@@ -663,16 +687,20 @@ function sources(){
   <p>${video?t('formats'):t('enterSite')}</p></div>
   ${saved?`<div class="kicker">${t('saved')}</div><div class="card list">${saved}</div>`:''}
   ${examples&&!video?`<div class="kicker">${saved?t('moreSites'):t('pickSite')}</div><div class="card list">${examples}</div>`:''}
+  ${video?'':button('extra-sites',prefs.extraSites?words('Скрыть дополнительные сайты','Hide additional sites'):words('Показать дополнительные сайты','Show additional sites'),'secondary','shield')}
   <p class="hint">${video?t('useSite'):t('sitesHint')}</p>`;
 }
 function render(){
   const back=clearing||mode==='gate'||mode==='wait'||(mode==='library'&&!opened&&!direct);
   $('close').style.visibility=back?'hidden':'visible';
+  if(mode!=='resumeChoice')resumeChoice=null;
   if(mode==='watch'){$('content').replaceChildren();return}
   const message=(ico,title,body,actions)=>`<div class="focus"><div class="emblem">${icon(ico,34)}</div><h1>${safe(title)}</h1><p>${safe(body)}</p>${actions}</div>`;
   const sites=button('sites',t('pick'),'secondary','globe');
   let html='';
-  if(mode==='sourceEdit')html=Sources.render();
+  if(mode==='resumeChoice'&&resumeChoice)html=message('play',words('Продолжить просмотр?','Resume playback?'),resumeChoice.title||new URL(resumeChoice.url).hostname,
+    button('choice-resume',t('resumeAt')+clock(resumeChoice.pos),'primary')+button('choice-start',words('С начала','From the beginning'))+button('close',t('cancel')));
+  else if(mode==='sourceEdit')html=Sources.render();
   else if(mode==='playerTools')html=PlayerTools.render();
   else if(mode==='usage')html=Usage.render();
   else if(mode==='updates')html=Updates.render();
@@ -693,6 +721,7 @@ function render(){
     (direct?.fromPage?button('return',t('return'),'primary','back'):'')+
     button('reload',t('retry'),direct?.fromPage?'secondary':'primary','reload')+sites+button('stats',t('stats'))+button('settings',t('settings')));
   else if(mode==='sites')html=sources();
+  else if(mode==='extraSites')html=message('shield',words('Дополнительные сайты','Additional sites'),words('Rezka, HDRezka и KinoGo могут содержать нелицензированные материалы, рекламу и опасные ссылки. «Кадр» не контролирует эти сайты. Вы отвечаете за соблюдение закона и решаете, доверять ли им.','Rezka, HDRezka and KinoGo may contain unlicensed content, ads and unsafe links. Kadr does not control these sites. You decide whether to trust them and are responsible for following local law.'),button('extra-confirm',words('Показать сайты','Show sites'),'primary')+button('extra-cancel',t('cancel')));
   else if(mode==='player'){
     const u=candidate();
     selectedVideo=u?{url:u.href,id:media.id}:null;
@@ -702,10 +731,10 @@ function render(){
   }else if(mode==='language'||mode==='wifi'){
     const picker=mode==='language';
     const choices=picker?[['ru','Русский',''],['en','English','']]:
-      [['fast',t('fast'),t('fastHint')],['adsl',t('slow'),t('slowHint')]];
+      profiles();
     html='<h1>'+t(picker?'language':'wifiProfile')+'</h1><div class="card list">'+
       choices.map(([value,label,hint])=>item('set-'+value,prefs[mode]===value?'check':picker?'globe':'wifi',label,hint,'')).join('')+
-      '</div><p class="hint">'+t(picker?'languageHint':'wifiHint2')+'</p>';
+      '</div><p class="hint">'+t(picker?'languageHint':'wifiHint2')+'</p>'+(picker?'':preloadPanel());
   }else if(mode==='limit'){
     html=`<h1>${t('limit')}</h1><p>${t('limitHint')}</p>
       <div class="card list">${[0,1000000,1500000,2000000,3000000].map(n=>item('cap-'+n,prefs.limit===n?'check':'cell',n?bitrate(n):t('auto'),n?t('about')+Math.round(n*.00045)+t('perHour'):t('unlimited'),'')).join('')}</div>
@@ -727,7 +756,7 @@ function render(){
     ${currentLibraryEntry()?.kind==='site'?'<div class="card list">'+item('later','clock',Library.hasLater(currentLibraryEntry())?words('Убрать из «Посмотреть позже»','Remove from Watch later'):words('Посмотреть позже','Watch later'),currentLibraryEntry().title)+'</div>':''}
     ${PlayerTools.settings()}
     <div class="card list">${item('language','globe',t('language'),language==='ru'?'Русский / English':'English')}
-    ${item('wifi','wifi',t('wifiProfile'),t(prefs.wifi==='adsl'?'slow':'fast'))}</div>
+    ${item('wifi','wifi',t('wifiProfile'),profiles().find(row=>row[0]===prefs.wifi)[1])}</div>
     <div class="card list">${item('sites','globe',t('sources'),sourceHost()||t('chooseVideo'))}${item('stats','other',t('stats'),networkName(net.kind))}
     ${recent?item('resume','play',t('recent'),[episodeLabel(recent.episode),elapsed].filter(Boolean).join(' · ')||prefs.host):''}
     ${progress?`<div class="progress" aria-hidden="true"><div style="width:${100*recent.pos/recent.duration}%"></div></div>`:''}</div>
@@ -766,7 +795,8 @@ function render(){
   }
 }
 function leave(){
-  if(mode==='sourceEdit'){show('sites');return}
+  if(mode==='resumeChoice'){resumeChoice=null;show('library');return}
+  if(mode==='sourceEdit'||mode==='extraSites'){show('sites');return}
   if(!opened&&!direct && ['sites','settings','traffic'].includes(mode)){show('library');return}
   if(mode==='library'&&!opened){if(!net.allowed)show('gate');else show('sites');return}
   if(['limit','wifi','language','erase','updates','playerTools','usage'].includes(mode)){show('settings');return}
@@ -823,6 +853,22 @@ function action(a){
   if(a.startsWith('traffic-')){Traffic.action(a);return}
   if(a==='library'||a==='traffic'){show(a);return}
   if(a==='resetZoom'&&opened&&!direct){post('resetZoom');show('watch');return}
+  if(mode==='resumeChoice'&&resumeChoice&&['choice-start','choice-resume'].includes(a)){
+    const entry=resumeChoice;resumeChoice=null;
+    if(a==='choice-start')entry.pos=0;
+    openLibraryEntry(entry,true);return;
+  }
+  if(mode==='wifi'&&(/^preload-(0|15|30|60|90)$/.test(a)||a==='adapt-rate')){
+    if(a==='adapt-rate'){prefs.comfort.adapt=!prefs.comfort.adapt;Adaptive.reset();bufferGoal=0;if(direct&&opened)post('buffer',{id:streamID,seconds:0,cap:0})}
+    else prefs.comfort.preload=+a.slice(8);
+    save();render();return;
+  }
+  if(a==='extra-sites'&&mode==='sites'){
+    if(prefs.extraSites){prefs.extraSites=false;save();render()}else show('extraSites');return;
+  }
+  if(mode==='extraSites'&&(a==='extra-confirm'||a==='extra-cancel')){
+    if(a==='extra-confirm'){prefs.extraSites=true;save()}show('sites');return;
+  }
   if(a==='zoom'){prefs[a]=!prefs[a];post(a,{enabled:prefs[a]});save();render();return}
   if(a.startsWith('pt-')||a.startsWith('speed-')){PlayerTools.action(a);return}
   if(a.startsWith('usage-')){Usage.action(a);return}
@@ -853,9 +899,9 @@ function action(a){
   else if(['settings','stats','stay','player','limit','language','wifi'].includes(a))show(a);
   else if(mode==='language' && ['set-ru','set-en'].includes(a)){
     prefs.language=language=a.slice(4);
-    if(direct&&opened)post('gestures',{id:streamID,step:prefs.player.step,ru:language==='ru'});
+    if(direct&&opened)post('gestures',{...prefs.gestures,id:streamID,step:prefs.player.step,ru:language==='ru'});
     save();renderChrome();show('settings');refresh();
-  }else if(mode==='wifi' && ['set-fast','set-adsl'].includes(a)){
+  }else if(mode==='wifi' && profiles().some(([key])=>a==='set-'+key)){
     prefs.wifi=a.slice(4);Adaptive.reset();bufferGoal=0;
     if(direct&&opened)post('buffer',{id:streamID,seconds:0});
     save();post('wifi',{wifi:prefs.wifi});show('settings');
@@ -889,7 +935,7 @@ function action(a){
   }else if(a==='add')addSource();
   else if(a.startsWith('cap-')){
     prefs.limit=Number(a.slice(4));save();post('limit',{limit:prefs.limit});show('settings');
-  }else if(a.startsWith('pick-'))choose(catalog[Number(a.slice(5))].host);
+  }else if(a.startsWith('pick-')){const h=catalog[Number(a.slice(5))]?.host;if(mode==='sites'&&h&&!Sources.hidden(h))choose(h)}
   else if(a.startsWith('site-'))choose(prefs.hosts[Number(a.slice(5))]);
 }
 function renderChrome(){

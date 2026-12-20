@@ -64,6 +64,9 @@ t.init(JSON.stringify(clean));assert.doesNotMatch(t.render(),/<img/);
 now+=29*86400000;t.action('traffic-30');
 assert.match(t.render(),/tr-total">5,00 МБ/);
 now+=86400000;assert.match(t.render(),/нет замеров/);
+t.action('traffic-90');assert.match(t.render(),/tr-total">8,00 МБ/);
+events.pagehide();t.init(saved.at(-1));t.action('traffic-90');assert.match(t.render(),/8,00 МБ/);
+now+=60*86400000;t.render();
 events.pagehide();assert.deepEqual(JSON.parse(saved.at(-1)).hours,{});
 for(const raw of ['invalid','null','[]','x'.repeat(512001)]){
   t.init(raw);assert.match(t.render(),/нет замеров/);

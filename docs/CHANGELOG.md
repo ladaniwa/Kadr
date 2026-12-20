@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2 · Build 3
+
+- Landscape exit and lock icons keep auto-hide and lose their backgrounds. After a gesture seek of at least five seconds, you have six seconds to undo it.
+- Player settings let you choose whether to ask before resuming from the library, how far to rewind and when to mark a video watched.
+- Wi-Fi profiles offer 15, 30, 60 or 90 seconds of initial buffering. Tap Play now to skip the wait. Waiting is limited to 30 seconds after the video becomes ready. Metered and data-saving modes skip preloading.
+- Additional websites appear after confirmation in Sources. Enable iOS password hints per saved domain, tap a login field and choose a saved password. Availability depends on the form and iPhone settings.
+- Traffic shows up to 90 days of samples, custom dates and comparisons with the preceding period of equal length. The month-end estimate uses available device measurements.
+
 ## 2.2 · Build 2
 
 Fixed a crash when opening the native player with gesture controls.

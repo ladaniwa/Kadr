@@ -87,7 +87,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSMutableDictionary *pendingWrites;
     BOOL waitingForUnlock, backupPending;
     NSString *pendingBackup;
-    double bufferGoal;
+    double bufferGoal,adaptiveCap,preloadGoal,preloadSince,undoTime;
+    BOOL dataSaver;
+    UIButton *startButton,*undoButton;
     NSURL *preferencesFile;
     BOOL wide, pipAutomatic, clearing, audioActive, storageReady;
     NSArray *resolutions;
@@ -103,9 +105,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSString *link, *domain;
     NSDictionary *pending;
     WKContentRuleList *filter, *hostFilter;
-    BOOL blocking, episodeAdapter;
+    BOOL blocking, episodeAdapter, loginHints;
     NSUInteger generation;
 }
+- (void)configurePlayer;
 - (void)capturePosition;
 @end
 @implementation Cinema
@@ -187,8 +190,6 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self setExitVisible:YES];
     [exitWide setTitleColor:[UIColor colorWithRed:1 green:1 blue:1 alpha:1] forState:0];
     exitWide.accessibilityLabel=russian?@"Выйти из полноэкранного режима":@"Exit landscape";
-    exitWide.backgroundColor=wideLock.backgroundColor=[UIColor colorWithRed:0.04 green:0.07 blue:0.11 alpha:0.54];
-    exitWide.layer.cornerRadius=wideLock.layer.cornerRadius=22;
     [exitWide addTarget:self action:@selector(leaveWide) forControlEvents:UIControlEventTouchUpInside];
     [stage addSubview:exitWide];
     [self.view bringSubviewToFront:stage];
@@ -225,7 +226,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (void)discard {
     generation++;
     waitingURL=nil;
-    logTicks=0;bufferGoal=0;
+    logTicks=0;bufferGoal=adaptiveCap=0;
     [networkNotice removeFromSuperview];networkNotice=nil;
     [self detachControls];
     if (wide) [self leaveWide];
@@ -293,8 +294,12 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     AVPlayerItem *item = screen.player.currentItem;
     // A value of zero delegates the buffer duration to AVPlayer.
     item.preferredForwardBufferDuration = costly || limited ? 8 :
-        ([link isEqualToString:@"wifi"] ? (bufferGoal>0?bufferGoal:(slowWiFi?35:0)) : 0);
-    item.preferredPeakBitRate = costly ? cellularLimit : 0;
+        ([link isEqualToString:@"wifi"] ? (bufferGoal>0?bufferGoal:(slowWiFi?45:0)) : 0);
+    BOOL wifi=!costly && !limited && [link isEqualToString:@"wifi"];
+    if(wifi && preloadGoal>item.preferredForwardBufferDuration)item.preferredForwardBufferDuration=preloadGoal;
+    double cap=wifi?adaptiveCap:0;
+    if(wifi && dataSaver && (!cap || cap>1500000))cap=1500000;
+    item.preferredPeakBitRate=costly?cellularLimit:cap;
     item.preferredMaximumResolution=quality;
     item.preferredMaximumResolutionForExpensiveNetworks=quality;
 }
@@ -308,6 +313,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     streamID = [msg[@"id"] integerValue];
     startPosition = positive([msg[@"time"] doubleValue]);
     slowWiFi = [msg[@"wifi"] isEqualToString:@"adsl"];
+    dataSaver=[msg[@"wifi"] isEqualToString:@"save"];
+    double requested=numberValue(msg[@"preload"])?[msg[@"preload"] doubleValue]:0;
+    if(!costly && !limited && !dataSaver && [link isEqualToString:@"wifi"] &&
+       (requested==15 || requested==30 || requested==60 || requested==90))preloadGoal=requested;
     cellularLimit = positive([msg[@"limit"] doubleValue]);
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:@{
         AVURLAssetAllowsCellularAccessKey:@(permission && [link isEqualToString:@"cell"]),
@@ -332,7 +341,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self.view setNeedsLayout];
     [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
     [self inspectVariants:asset];
-    if (startPosition < 1) [screen.player play];
+    if (startPosition < 1 && !preloadGoal) [screen.player play];
 }
 - (void)sampleStream {
     AVPlayer *p = screen.player;
@@ -356,7 +365,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if (startPosition >= 1) {
         if (duration > startPosition + 1) [p seekToTime:CMTimeMakeWithSeconds(startPosition,600)];
         startPosition = 0;
-        if(!pausePending)[p play];
+        if(!pausePending && !preloadGoal)[p play];
+        if(preloadGoal)return;
     }
     double pos = positive(CMTimeGetSeconds(p.currentTime)), buffer = 0;
     NSArray *ranges = item.loadedTimeRanges;
@@ -364,6 +374,13 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         CMTimeRange r = [(NSValue*)ranges[i] CMTimeRangeValue];
         double begin = CMTimeGetSeconds(r.start), end = begin+CMTimeGetSeconds(r.duration);
         if (begin<=pos+0.05 && end>pos) { buffer = end-pos; break; }
+    }
+    if(preloadGoal){
+        if(!preloadSince)preloadSince=[self milliseconds];
+        if(p.timeControlStatus!=0 || pausePending || costly || limited || ![link isEqualToString:@"wifi"] ||
+           duration<=0 || buffer>=preloadGoal || buffer+pos>=duration-0.5 || [self milliseconds]-preloadSince>=30000)
+            [self startBufferedVideo];
+        else [self showPreload:buffer];
     }
     // Keep time and buffer live, sample the full AVFoundation log every five ticks.
     if (logTicks==0) traffic=readTraffic(item);
@@ -432,6 +449,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         exitWide.frame=(CGRect){{size.width-right-112,(turn?s.left:s.top)+16},{44,44}};
         wideLock.frame=(CGRect){{size.width-right-162,(turn?s.left:s.top)+16},{44,44}};
         networkNotice.frame=(CGRect){{0,68},{size.width,42}};
+        startButton.frame=(CGRect){{size.width/2-125,size.height*0.65},{250,46}};
+        undoButton.frame=(CGRect){{size.width/2-102,size.height*0.64},{204,46}};
         lockShield.frame=stage.bounds;
         double bottom=wide?(turn?s.right:s.bottom):0;
         unlockPill.frame=(CGRect){{size.width/2-104,size.height-bottom-76},{208,48}};
@@ -548,6 +567,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
             injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:world]];
     }
     NSString *source=resource(@"sensor",@"js");
+    if(loginHints){
+        NSData *json=[NSJSONSerialization dataWithJSONObject:@[domain] options:0 error:0];
+        NSString *hosts=[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+        if(hosts)source=[NSString stringWithFormat:@"globalThis.kadrLoginHost=%@[0];%@",hosts,source];
+    }
     if(episodeAdapter)source=[NSString stringWithFormat:@"globalThis.kadrEpisodes=true;%@",source];
     [uc addUserScript:[[WKUserScript alloc] initWithSource:source
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:world]];
@@ -587,6 +611,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     domain = msg[@"host"];
     privateMode = [msg[@"privateMode"] boolValue];
     blocking = [msg[@"block"] boolValue];
+    loginHints=numberValue(msg[@"loginHints"]) && [msg[@"loginHints"] boolValue];
     episodeAdapter=textValue(msg[@"adapter"],24) && [msg[@"adapter"] isEqualToString:@"episodes"];
     if (!blocking) { [self presentURL:url]; return; }
     // Coalesce reloads. Only the most recent non-cancelled page may open.
@@ -678,7 +703,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
             [self.view setNeedsLayout];
         }
     } else if ([op isEqualToString:@"pauseUsage"]) {
-        pausePending=YES;
+        pausePending=YES;[self cancelPreload];
         [screen.player pause];[site pauseAllMediaPlaybackWithCompletionHandler:nil];
         [self unlockTouches];
         if(wide)[self leaveWide];
@@ -690,7 +715,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     } else if ([op isEqualToString:@"buffer"] && screen && numberValue(msg[@"seconds"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         double goal=positive([msg[@"seconds"] doubleValue]);
-        if(goal<=90){bufferGoal=goal;[self configurePlayer];}
+        if(goal<=120){
+            double cap=numberValue(msg[@"cap"])?positive([msg[@"cap"] doubleValue]):0;
+            adaptiveCap=cap>=250000 && cap<=100000000?cap:0;
+            bufferGoal=goal;[self configurePlayer];
+        }
     } else if ([op isEqualToString:@"speed"] && screen && numberValue(msg[@"rate"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         double speed=[msg[@"rate"] doubleValue];
@@ -736,6 +765,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         [self configurePlayer];
     } else if ([op isEqualToString:@"wifi"] && textValue(msg[@"wifi"],8)) {
         slowWiFi = [msg[@"wifi"] isEqualToString:@"adsl"];
+        dataSaver=[msg[@"wifi"] isEqualToString:@"save"];
         if (screen) [self configurePlayer];
     } else if ([op isEqualToString:@"counters"] && (site || screen) && online &&
                ([link isEqualToString:@"cell"] || [link isEqualToString:@"wifi"])) {

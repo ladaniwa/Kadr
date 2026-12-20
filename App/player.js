@@ -25,6 +25,13 @@ const PlayerTools=(()=>{
   function init(raw){
     stop();
     const p=raw?.player;
+    const c=raw?.comfort;
+    prefs.comfort={
+      rewind:[3,5].includes(c?.rewind)?c.rewind:0,
+      threshold:[90,95,98].includes(c?.threshold)?c.threshold:0,
+      ask:c?.ask===true,adapt:c?.adapt!==false,
+      preload:[15,30,60,90].includes(c?.preload)?c.preload:0
+    };
     prefs.gestures={};
     for(const [key] of options){
       const value=raw?.gestures?.[key];
@@ -146,6 +153,12 @@ const PlayerTools=(()=>{
     const p=prefs.player;
     return `<section class="pt"><h1>${title()}</h1>
       ${active()?timer()+'<p class="hint">'+l('Время окончания зависит от скорости. На паузе таймер в минутах продолжает отсчёт.','The finish time depends on playback speed. Timed stops still count down while paused.')+'</p>':''}
+      <div class="kicker">${l('Продолжение просмотра','Resume playback')}</div>
+      <div class="card list">${item('pt-ask','play',l('Продолжить или начать заново','Resume or restart'),l('Спрашивать в медиатеке','Ask in the library'),prefs.comfort.ask)}</div>
+      <p>${l('Вернуться назад при продолжении','Rewind when resuming')}</p>
+      <div class="segmented">${[0,3,5].map(n=>choice('pt-rewind-'+n,n?n+t('sec'):off(),prefs.comfort.rewind===n)).join('')}</div>
+      <p>${l('Считать просмотренным','Mark watched at')}</p>
+      <div class="segmented">${[0,90,95,98].map(n=>choice('pt-threshold-'+n,n?n+'%':t('auto'),prefs.comfort.threshold===n)).join('')}</div>
       <div class="kicker">${l('Двойное касание','Double tap')}</div>
       <div class="segmented">${steps.map(s=>choice('pt-step-'+s,s?s+t('sec'):off(),s===p.step)).join('')}</div>
       <p class="hint">${l('Слева — назад, справа — вперёд. Доступно в плеере iOS, если видео поддерживает перемотку.','Tap twice on the left to rewind or on the right to skip ahead. Requires a seekable video in the iOS player.')}</p>
@@ -176,6 +189,15 @@ const PlayerTools=(()=>{
       p.rate=n;if(active())speed();save();render();return;
     }
     if(mode!=='playerTools')return;
+    if(a==='pt-ask'){prefs.comfort.ask=!prefs.comfort.ask;save();render();return}
+    const setting=/^pt-(rewind|threshold)-(\d+)$/.exec(a);
+    if(setting){
+      const [,key,value]=setting;
+      if((key==='rewind'?[0,3,5]:[0,90,95,98]).includes(+value)){
+        prefs.comfort[key]=+value;save();render();
+      }
+      return;
+    }
     if(a.startsWith('pt-toggle-')){
       const key=a.slice('pt-toggle-'.length);
       if(!options.some(([name])=>name===key))return;
