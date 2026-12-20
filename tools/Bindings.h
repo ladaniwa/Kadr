@@ -387,7 +387,8 @@ extern int SecItemUpdate(CFDictionaryRef,CFDictionaryRef);
 @end
 @interface UIGestureRecognizer:NSObject
 @property BOOL delaysTouchesBegan,delaysTouchesEnded;
-@property BOOL enabled,cancelsTouchesInView;
+@property(getter=isEnabled) BOOL enabled;
+@property BOOL cancelsTouchesInView;
 @property(weak) id delegate;
 - (instancetype)initWithTarget:(id)target action:(SEL)selector;
 @end

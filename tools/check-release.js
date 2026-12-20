@@ -88,6 +88,19 @@ function check(file){
       for(let i=32;i<32+raw.readUInt32LE(20);i+=raw.readUInt32LE(i+4)){
         assert(raw.readUInt32LE(i+4)>=8);
         assert.notEqual(raw.readUInt32LE(i),0x1d,'IPA must be unsigned');
+        // Inspect Objective-C names separately from JSON keys such as "enabled".
+        if(raw.readUInt32LE(i)===0x19){ // LC_SEGMENT_64
+          const end=i+raw.readUInt32LE(i+4);
+          const sections=raw.readUInt32LE(i+64);
+          assert(i+72+80*sections<=end && end<=raw.length);
+          for(let j=i+72;j<i+72+80*sections;j+=80){
+            if(raw.toString('ascii',j,j+16).split('\0')[0]!=='__objc_methname')continue;
+            const offset=raw.readUInt32LE(j+48),size=Number(raw.readBigUInt64LE(j+40));
+            assert(offset+size<=raw.length);
+            const names=raw.toString('utf8',offset,offset+size).split('\0');
+            assert(!names.includes('enabled'),'Invalid UIKit getter enabled, expected isEnabled');
+          }
+        }
       }
     }
     if(ipa && name.endsWith('/Info.plist')){

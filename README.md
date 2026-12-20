@@ -4,7 +4,7 @@
 
 Kadr is a video player for iPhone. Open a link or browse a website, save a film for later and pick up a series where you left off.
 
-**Version 2.2 · build 1** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.2 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -19,6 +19,8 @@ You choose your video sources. Kadr waits for your first selection before contac
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
 ## What’s new
+
+Fixed a crash when opening the native player with gesture controls.
 
 - Swipe up or down on the left to adjust brightness or on the right to change video volume.
 - Drag horizontally to preview a time and release to seek. Hold either side of the video to play at 2×.
@@ -127,7 +129,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.2-build1-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.2-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
@@ -162,4 +164,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and the 2.2 build 1 IPA in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and both 2.2 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.

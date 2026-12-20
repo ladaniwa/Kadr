@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2 · Build 2
+
+Fixed a crash when opening the native player with gesture controls.
+
 ## 2.2 · Build 1
 
 - Swipe up or down on the left to adjust brightness or on the right to change video volume.

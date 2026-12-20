@@ -35,7 +35,7 @@ function release(version='2.0',build=10){
     const saved=async()=>JSON.parse((await get('updates')).at(-1).data);
     const visible=async()=>page.locator('.upd-banner').isVisible();
     const installed=(version,build)=>page.evaluate(v=>Object.assign(buildInfo,v),{version,build});
-    const builds=[['2.0',2],['2.1',1],['2.1',2],['2.1',3],['2.2',1]];
+    const builds=[['2.0',2],['2.1',1],['2.1',2],['2.1',3],['2.2',1],['2.2',2]];
     for(const [i,from] of builds.entries())for(const [j,to] of builds.entries()){
       await installed(...from);
       await start();await finish(release(...to));
@@ -50,7 +50,7 @@ function release(version='2.0',build=10){
         assert.equal(state.release,null,'Do not retain a downgrade');
       }
     }
-    console.log('PASS all 25 update directions and cached release validation');
+    console.log('PASS all 36 update directions and cached release validation');
     await installed('2.0',9);
     await start();
     assert.deepEqual(await get('checkUpdates'),[{op:'checkUpdates',wifiOnly:true}]);
