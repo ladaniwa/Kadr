@@ -57,5 +57,14 @@ vm.runInNewContext(source,{
   const current=tick();
   reply({action:'seek',time:240});await current;
   assert.equal(v.currentTime,240);
+  const actions=[];
+  v.pause=()=>{actions.push(v.currentTime);v.paused=true};
+  const batch=tick(),id=messages.at(-1).id;
+  reply({commands:[{id,action:'seek',time:35},{id,action:'fill',target:10},{id,action:'seek',time:96},
+    {id:'other',action:'seek',time:40}]});
+  await batch;
+  assert.deepEqual(actions,[35]);
+  assert.equal(v.currentTime,96);
+  console.log('PASS ordered seek and fill batch, player ID isolation');
   console.log('PASS single outstanding sensor request, idle frames and delayed seek commands');
 })().catch(error=>{console.error(error);process.exitCode=1});

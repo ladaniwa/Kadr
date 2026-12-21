@@ -31,6 +31,7 @@ const kadrNavigation=(()=>{
     layer.className='sheet-exit';layer.inert=true;
     layer.setAttribute('aria-hidden','true');
     const wrap=sheet.firstElementChild.cloneNode(true);
+    wrap.querySelector('.solstice')?.remove();
     for(const input of wrap.querySelectorAll('input')){
       const empty=document.createElement('div');
       empty.className='exit-field';input.replaceWith(empty);
@@ -105,6 +106,11 @@ const kadrNavigation=(()=>{
     if(!b)return;
     e.stopPropagation();select(b.dataset.do);
   });
+  function syncSeasonActivity(){
+    document.documentElement.classList.toggle('season-inactive',document.hidden);
+  }
+  document.addEventListener('visibilitychange',syncSeasonActivity);
+  syncSeasonActivity();
   const sheet=document.getElementById('sheet');
   sheet.addEventListener('touchstart',e=>{
     gesture=null;

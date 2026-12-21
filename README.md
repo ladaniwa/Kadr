@@ -4,7 +4,7 @@
 
 Kadr is a video player for iPhone. Open a link or browse a website, save a film for later and pick up a series where you left off.
 
-**Version 2.3 · build 1** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+**Version 2.3 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -20,9 +20,10 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 
 ## What’s new
 
-- The new winter header features snowy evergreens, a crescent moon and a holiday star. Turn off Winter theme in Settings to restore the original colors.
-- Kadr keeps a protected copy of the library on your iPhone. If the main file is damaged, Kadr tries to recover your lists from the copy. If neither file can be read, saving is paused.
-- Playback progress is still saved locally. When optional backup is enabled, Kadr updates progress in Keychain less often.
+- The player handles startup, seeking and playback errors independently. If the control panel restarts, Kadr reconnects to the current video and restores the quality options.
+- With history enabled, Kadr saves progress for bookmarked videos playing in the background or in Picture in Picture.
+- Website players receive seek and buffering commands in order.
+- Each tab has its own winter illustration. Back to video now fits on narrow screens. Snow stops when you return to the video or enable Reduce Motion.
 
 [Changelog](docs/CHANGELOG.md) · [MIT](LICENSE)
 
@@ -129,7 +130,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.3-build1-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.3-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
@@ -164,4 +165,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside the current 2.3 IPA in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside both 2.3 IPAs in the project root. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.

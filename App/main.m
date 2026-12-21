@@ -80,6 +80,13 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     UIButton *networkNotice;
     UIButton *unlockButton,*wideLock,*seekIndicator;
     NSTimer *sleepTimer;
+    NSTimer *streamTimer;
+    id streamObserver;
+    NSDictionary *streamRequest, *failedStreamRequest;
+    double lastNativeSample, streamStarted, checkpointPosition;
+    BOOL sceneInactive, checkpointRemovalPending, initialSeekPending;
+    NSDictionary *checkpointEntry;
+    NSString *pendingCheckpoint;
     double sleepUntil,seekTarget,seekMoment;
     NSInteger seekStep;
     BOOL sleepEnd,playerRU,pausePending;
@@ -103,13 +110,18 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     nw_path_monitor_t monitor;
     BOOL expanded, ready, online, costly, permission, limited, slowWiFi;
     NSString *link, *domain;
-    NSDictionary *pending;
+    NSMutableArray *webCommands;
     WKContentRuleList *filter, *hostFilter;
     BOOL blocking, episodeAdapter, loginHints;
     NSUInteger generation;
 }
 - (void)configurePlayer;
 - (void)capturePosition;
+- (void)sampleStream;
+- (void)serviceStream;
+- (void)setSceneInactive:(BOOL)inactive;
+- (void)flushPlaybackCheckpoint;
+- (void)clearPlaybackCheckpoint;
 @end
 @implementation Cinema
 - (NSInteger)preferredStatusBarStyle { return 1; }
@@ -226,11 +238,21 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (void)discard {
     generation++;
     waitingURL=nil;
+    [streamTimer invalidate];
+    streamTimer=nil;
+    if(streamObserver){
+        [screen.player removeTimeObserver:streamObserver];
+        streamObserver=nil;
+    }
+    streamRequest=failedStreamRequest=nil;
+    checkpointEntry=nil;
+    initialSeekPending=NO;
+    lastNativeSample=streamStarted=0;
     logTicks=0;bufferGoal=adaptiveCap=0;
     [networkNotice removeFromSuperview];networkNotice=nil;
     [self detachControls];
     if (wide) [self leaveWide];
-    pending = nil;
+    webCommands = nil;
     [site pauseAllMediaPlaybackWithCompletionHandler:0];
     [site.configuration.userContentController removeScriptMessageHandlerForName:@"sensor" contentWorld:[WKContentWorld defaultClientWorld]];
     [site stopLoading];
@@ -311,6 +333,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     }
     [self discard];
     streamID = [msg[@"id"] integerValue];
+    streamRequest=msg;
+    streamStarted=[self milliseconds];
+    checkpointPosition=-1;
+    [self clearPlaybackCheckpoint];
+    [self setPlaybackCheckpointEntry:msg[@"checkpoint"]];
     startPosition = positive([msg[@"time"] doubleValue]);
     slowWiFi = [msg[@"wifi"] isEqualToString:@"adsl"];
     dataSaver=[msg[@"wifi"] isEqualToString:@"save"];
@@ -341,7 +368,75 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self.view setNeedsLayout];
     [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
     [self inspectVariants:asset];
+    __weak Cinema *weakSelf=self;
+    streamObserver=[screen.player addPeriodicTimeObserverForInterval:CMTimeMakeWithSeconds(1,600)
+        queue:nil usingBlock:^(CMTime time){
+        [weakSelf serviceStream];
+    }];
+    // The playback clock cannot advance during startup, pause or a stall.
+    streamTimer=[NSTimer scheduledTimerWithTimeInterval:1 target:self
+        selector:@selector(streamTimerFired:) userInfo:nil repeats:YES];
     if (startPosition < 1 && !preloadGoal) [screen.player play];
+}
+- (void)streamTimerFired:(NSTimer*)timer {
+    if(timer==streamTimer)[self serviceStream];
+}
+- (void)serviceStream {
+    const double now=[self milliseconds];
+    if(!screen || now-lastNativeSample<850)return;
+    lastNativeSample=now;
+    [self sampleStream];
+}
+- (void)setPlaybackCheckpointEntry:(id)entry {
+    if(![entry isKindOfClass:[NSDictionary class]])return;
+    NSString *kind=entry[@"kind"], *address=entry[@"url"], *episodeID=entry[@"episode"];
+    if(![kind isKindOfClass:[NSString class]] || !textValue(episodeID,48))return;
+    NSURL *target=textValue(address,2048)?[NSURL URLWithString:address]:nil;
+    if(!allowed(target,target.host) || target.query)return;
+    if([kind isEqualToString:@"video"]){
+        if(![address isEqualToString:streamRequest[@"url"]])return;
+    }else if(![kind isEqualToString:@"site"] || ![target.host isEqualToString:streamRequest[@"siteHost"]])return;
+    checkpointEntry=@{@"kind":kind,@"url":address,@"episode":episodeID};
+    checkpointPosition=-1;
+}
+- (NSString*)playbackCheckpoint {
+    NSString *snapshot=pendingCheckpoint ?: (checkpointRemovalPending?@"":readStore(@"playback-position.json"));
+    return snapshot.length<=4096?snapshot:nil;
+}
+- (void)reportPlaybackCheckpoint {
+    NSString *snapshot=[self playbackCheckpoint];
+    if(snapshot.length)[self emit:@"playbackPosition" value:snapshot];
+}
+- (void)flushPlaybackCheckpoint {
+    if(![UIApplication sharedApplication].protectedDataAvailable)return;
+    if(checkpointRemovalPending){
+        NSURL *file=localURL(@"playback-position.json");
+        NSFileManager *manager=[NSFileManager defaultManager];
+        if(!file || ([manager fileExistsAtPath:file.path] && ![manager removeItemAtURL:file error:0]))return;
+        checkpointRemovalPending=NO;
+    }
+    if(pendingCheckpoint && persist(localURL(@"playback-position.json"),pendingCheckpoint))pendingCheckpoint=nil;
+}
+- (void)clearPlaybackCheckpoint {
+    pendingCheckpoint=nil;
+    checkpointRemovalPending=YES;
+    [self flushPlaybackCheckpoint];
+}
+- (void)savePlaybackCheckpoint:(double)position duration:(double)duration {
+    if(!checkpointEntry || position<1 || duration<position || __builtin_fabs(checkpointPosition-position)<5)return;
+    NSMutableDictionary *snapshot=[NSMutableDictionary dictionaryWithDictionary:checkpointEntry];
+    snapshot[@"pos"]=@(position);
+    snapshot[@"duration"]=@(duration);
+    snapshot[@"time"]=@([self milliseconds]);
+    NSData *data=[NSJSONSerialization dataWithJSONObject:snapshot options:0 error:0];
+    if(!data)return;
+    pendingCheckpoint=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    checkpointPosition=position;
+    [self flushPlaybackCheckpoint];
+}
+- (void)setSceneInactive:(BOOL)inactive {
+    sceneInactive=inactive;
+    if(inactive)[self capturePosition];
 }
 - (void)sampleStream {
     AVPlayer *p = screen.player;
@@ -355,18 +450,35 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         playingWide=p.timeControlStatus==2;
         [self setExitVisible:YES];
     }
-    if (item.status == 2) {
+    if (item.status == 2 || ((item.status!=1 || initialSeekPending) && [self milliseconds]-streamStarted>=45000)) {
+        NSDictionary *failed=streamRequest;
         [self discard];
-        [self emit:@"streamError" value:@(streamID)];
+        if(ready)[self emit:@"streamError" value:@(streamID)];
+        else failedStreamRequest=failed;
         return;
     }
-    if (item.status != 1) return;
+    if (item.status != 1 || initialSeekPending) return;
     double duration = positive(CMTimeGetSeconds(item.duration));
     if (startPosition >= 1) {
-        if (duration > startPosition + 1) [p seekToTime:CMTimeMakeWithSeconds(startPosition,600)];
-        startPosition = 0;
+        const double target=startPosition;
+        startPosition=0;
+        if(duration>target+1){
+            initialSeekPending=YES;
+            __weak Cinema *weakSelf=self;
+            const NSUInteger expectedGeneration=generation;
+            [p seekToTime:CMTimeMakeWithSeconds(target,600)
+                toleranceBefore:CMTimeMakeWithSeconds(0,600) toleranceAfter:CMTimeMakeWithSeconds(0,600) completionHandler:^(BOOL finished){
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    Cinema *owner=weakSelf;
+                    if(!owner || owner->generation!=expectedGeneration)return;
+                    owner->initialSeekPending=NO;
+                    if(!owner->pausePending && !owner->preloadGoal)[owner->screen.player play];
+                    [owner serviceStream];
+                });
+            }];
+            return;
+        }
         if(!pausePending && !preloadGoal)[p play];
-        if(preloadGoal)return;
     }
     double pos = positive(CMTimeGetSeconds(p.currentTime)), buffer = 0;
     NSArray *ranges = item.loadedTimeRanges;
@@ -382,9 +494,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
             [self startBufferedVideo];
         else [self showPreload:buffer];
     }
+    if(sceneInactive || !ready)[self savePlaybackCheckpoint:pos duration:duration];
     // Keep time and buffer live, sample the full AVFoundation log every five ticks.
     if (logTicks==0) traffic=readTraffic(item);
     logTicks=(logTicks+1)%5;
+    if(sceneInactive || !ready)return;
     [self emit:@"streamSample" value:@{@"id":@(streamID),@"buffer":@(positive(buffer)),
         @"pos":@(pos),@"duration":@(duration),@"height":@(positive(item.presentationSize.height)),
         @"paused":@(p.timeControlStatus==0),@"stalled":@(p.timeControlStatus==1),
@@ -504,14 +618,32 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         [defaults removeObjectForKey:@"preferences"];
     }
     NSString *library=pendingWrites[@"library.json"] ?: readStore(@"library.json"), *usage=pendingWrites[@"traffic.json"] ?: readStore(@"traffic.json");
+    NSString *playbackPosition=[self playbackCheckpoint];
     NSString *libraryCopy=readStore(@"library-copy.json");
     BOOL mirrored=library.length && [library isEqualToString:libraryCopy];
     NSString *updatePrefs=pendingWrites[@"updates.json"] ?: readStore(@"updates.json");
     updatesReady=updatePrefs!=nil;
     if(!library || !usage)storageReady=NO;
-    [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),
+    [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),@"playbackPosition":playbackPosition?:@"",
       @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
+    if((screen && streamRequest) || failedStreamRequest){
+        NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:streamRequest ?: failedStreamRequest];
+        if(checkpointEntry)state[@"checkpoint"]=checkpointEntry;
+        if(screen && startPosition<1 && !initialSeekPending)state[@"time"]=@(positive(CMTimeGetSeconds(screen.player.currentTime)));
+        state[@"bytes"]=@(traffic.bytes);
+        state[@"quality"]=@(quality.height);
+        [self emit:@"streamRecovered" value:state];
+    }
     [self emit:@"init" value:saved];
+    if(failedStreamRequest){
+        [self emit:@"streamError" value:failedStreamRequest[@"id"]];
+        failedStreamRequest=nil;
+    }
+    if(screen){
+        if(resolutions)[self emit:@"variants" value:@{@"id":@(streamID),@"sizes":resolutions}];
+        [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
+        [self sampleStream];
+    }
     [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
         @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
     if (!storageReady || !updatesReady) [self emit:@"storageError" value:nil];
@@ -531,7 +663,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         if(data && ![self storeSnapshot:data file:name])[self emit:@"storageError" value:nil];
     }
     [self flushBackup];
+    [self flushPlaybackCheckpoint];
     if(waitingForUnlock)[self initializePanel];
+    else if(!sceneInactive)[self reportPlaybackCheckpoint];
 }
 - (void)capturePosition {
     if(screen && startPosition<1 && screen.player.currentItem.status==1)[self sampleStream];
@@ -635,6 +769,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     clearing=YES;
     [pendingWrites removeAllObjects];
     pendingBackup=nil;backupPending=NO;
+    [self clearPlaybackCheckpoint];
     [self cancelResources];
     [self finishUpdate:0];
     [self discard];
@@ -653,6 +788,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSURL *updatesFile=localURL(@"updates.json");
     if(!updatesFile || ([fm fileExistsAtPath:updatesFile.path] && ![fm removeItemAtURL:updatesFile error:0]))removed=NO;
     BOOL backupRemoved=writeBackup(nil);
+    if(checkpointRemovalPending)removed=NO;
     [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:[WKWebsiteDataStore allWebsiteDataTypes]
       modifiedSince:[NSDate distantPast] completionHandler:^{
         self->clearing=NO;
@@ -763,10 +899,30 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         [self.view setNeedsLayout];
     } else if ([op isEqualToString:@"stream"]) {
         [self playStream:msg];
+    } else if ([op isEqualToString:@"checkpointConsumed"]) {
+        if(storageReady && !sceneInactive && !pendingWrites[@"settings.json"] && !pendingWrites[@"library.json"] &&
+           textValue(msg[@"snapshot"],4096) && [[self playbackCheckpoint] isEqualToString:msg[@"snapshot"]]){
+            [self clearPlaybackCheckpoint];
+            checkpointPosition=-1;
+        }
+    } else if ([op isEqualToString:@"checkpointOn"] && screen && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
+        [self setPlaybackCheckpointEntry:msg[@"checkpoint"]];
+        if(checkpointEntry){
+            NSMutableDictionary *request=[NSMutableDictionary dictionaryWithDictionary:streamRequest];
+            [request removeObjectForKey:@"noProgress"];
+            streamRequest=request;
+        }
+    } else if ([op isEqualToString:@"checkpointOff"] && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
+        checkpointEntry=nil;
+        if(streamRequest){
+            NSMutableDictionary *request=[NSMutableDictionary dictionaryWithDictionary:streamRequest];
+            [request removeObjectForKey:@"checkpoint"];
+            request[@"noProgress"]=@YES;
+            streamRequest=request;
+        }
+        [self clearPlaybackCheckpoint];
     } else if ([op isEqualToString:@"stop"]) {
         [self discard];
-    } else if ([op isEqualToString:@"tick"] && screen) {
-        [self sampleStream];
     } else if ([op isEqualToString:@"limit"] && screen && numberValue(msg[@"limit"])) {
         cellularLimit = positive([msg[@"limit"] doubleValue]);
         [self configurePlayer];
@@ -787,7 +943,14 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         [self reportNetwork];
     } else if ([op isEqualToString:@"open"]) [self open:msg];
     else if ([op isEqualToString:@"back"] && site.canGoBack) [site goBack];
-    else if ([op isEqualToString:@"command"] && site && textValue(msg[@"id"],48)) pending = msg;
+    else if ([op isEqualToString:@"command"] && site && textValue(msg[@"id"],48)) {
+        BOOL seek=[msg[@"action"] isEqual:@"seek"] && numberValue(msg[@"time"]) && positive([msg[@"time"] doubleValue])>0;
+        BOOL fill=[msg[@"action"] isEqual:@"fill"] && ([msg[@"target"] isEqual:@10] || [msg[@"target"] isEqual:@25]);
+        if(!seek && !fill)return;
+        if(!webCommands)webCommands=[NSMutableArray new];
+        if(webCommands.count>=32)[webCommands removeObjectAtIndex:0];
+        [webCommands addObject:@{@"command":msg,@"expires":@([self milliseconds]+5000)}];
+    }
 }
 // A separate isolated world sees only the one-shot commands for its own player.
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m
@@ -798,7 +961,20 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     }
     NSDictionary *v = m.body;
     [self emit:@"sample" value:@{@"frame":v,@"top":@(m.frameInfo.isMainFrame),@"url":site.URL.absoluteString ?: @""}];
-    if (pending && [pending[@"id"] isEqualToString:v[@"id"]]) { reply(pending,nil); pending = nil; }
+    // Preserve FIFO order per player. Never deliver a stale seek to a different frame.
+    NSMutableArray *batch=nil;
+    double now=[self milliseconds];
+    for(NSUInteger i=0;i<webCommands.count;){
+        NSDictionary *row=webCommands[i], *command=row[@"command"];
+        if([row[@"expires"] doubleValue]<now){
+            [webCommands removeObjectAtIndex:i];
+        }else if([command[@"id"] isEqualToString:v[@"id"]]){
+            if(!batch)batch=[NSMutableArray new];
+            [batch addObject:command];
+            [webCommands removeObjectAtIndex:i];
+        }else i++;
+    }
+    if(batch)reply(@{@"id":v[@"id"],@"commands":batch},nil);
     else reply(@{@"op":@""},nil);
 }
 - (void)webView:(WKWebView*)view decidePolicyForNavigationAction:(WKNavigationAction*)action
@@ -834,7 +1010,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     decide(WKNavigationResponsePolicyAllow);
 }
 - (void)webView:(WKWebView*)view didStartProvisionalNavigation:(WKNavigation*)n {
-    if (view == site) { pending = nil; [self emit:@"start" value:nil]; }
+    if (view == site) { webCommands = nil; [self emit:@"start" value:nil]; }
 }
 - (void)webView:(WKWebView*)view didCommitNavigation:(WKNavigation*)n {
     if (view == site) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
@@ -860,40 +1036,61 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         waitingForUnlock=NO;
         [self cancelResources];
         [self finishUpdate:0];
-        [self discard];
-        expanded = YES;
+        if(!screen)[self discard];
+        expanded = screen==nil;
         [self.view setNeedsLayout];
         [panel loadHTMLString:resource(@"Panel",@"html") baseURL:nil];
     }
 }
 @end
 
+// Keep the one playback controller across scene disconnects, including PiP.
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
+@property(strong,nonatomic) Cinema *controller;
+@end
+@implementation AppDelegate
+- (void)applicationProtectedDataDidBecomeAvailable:(UIApplication*)app {
+    [self.controller flushPendingWrites];
+}
+@end
+
+@interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property(strong,nonatomic) UIWindow *window;
 @property(strong,nonatomic) UIView *privacyCover;
 @end
-@implementation AppDelegate
-- (void)applicationWillResignActive:(UIApplication*)app {
-    if (self.privacyCover) return;
-    [(Cinema*)self.window.rootViewController suspendGestures];
-    [(Cinema*)self.window.rootViewController capturePosition];
+@implementation SceneDelegate
+- (void)scene:(UIScene*)scene willConnectToSession:(UISceneSession*)session options:(UISceneConnectionOptions*)options {
+    if(![scene isKindOfClass:[UIWindowScene class]])return;
+    AppDelegate *owner=(AppDelegate*)[UIApplication sharedApplication].delegate;
+    if(!owner.controller)owner.controller=[Cinema new];
+    self.window=[[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
+    self.window.rootViewController=owner.controller;
+    [self.window makeKeyAndVisible];
+}
+- (void)sceneWillResignActive:(UIScene*)scene {
+    Cinema *controller=(Cinema*)self.window.rootViewController;
+    [controller suspendGestures];
+    [controller setSceneInactive:YES];
+    if(!self.window || self.privacyCover)return;
     self.privacyCover=[[UIView alloc] initWithFrame:self.window.bounds];
     self.privacyCover.backgroundColor=ink();
     [self.window addSubview:self.privacyCover];
 }
-- (void)applicationProtectedDataDidBecomeAvailable:(UIApplication*)app {
-    [(Cinema*)self.window.rootViewController flushPendingWrites];
+- (void)sceneDidEnterBackground:(UIScene*)scene {
+    [(Cinema*)self.window.rootViewController capturePosition];
 }
-- (void)applicationDidBecomeActive:(UIApplication*)app {
-    [(Cinema*)self.window.rootViewController foreground];
+- (void)sceneDidBecomeActive:(UIScene*)scene {
+    Cinema *controller=(Cinema*)self.window.rootViewController;
+    [controller setSceneInactive:NO];
+    [controller foreground];
     [self.privacyCover removeFromSuperview];
     self.privacyCover=nil;
 }
-- (BOOL)application:(UIApplication*)app didFinishLaunchingWithOptions:(NSDictionary*)opts {
-    self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-    self.window.rootViewController = [Cinema new];
-    [self.window makeKeyAndVisible];
-    return YES;
+- (void)sceneDidDisconnect:(UIScene*)scene {
+    [self sceneWillResignActive:scene];
+    self.window.rootViewController=nil;
+    self.privacyCover=nil;
+    self.window=nil;
 }
 @end
 int main(int argc,char **argv) {

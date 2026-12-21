@@ -174,13 +174,17 @@
     }finally{busy=false}
     if(!v || !v.isConnected || document.hidden || player!==v || v.currentSrc!==src ||
        message.id!==id || cmd?.id!==id)return;
-    if(cmd.action==='fill'){
-      const target=cmd.target===10?10:25;
-      if(ahead(v)>=target){note='enough';return}
-      v.pause(); bufferJob={start:Date.now(),target};note='filling';
-    }else if(cmd.action==='seek' && isFinite(v.duration) && cmd.time>0 && cmd.time<v.duration){
-      try{v.currentTime=cmd.time;note='seekDone'}
-      catch{note='seekFailed'}
+    const batch=Array.isArray(cmd.commands)?cmd.commands:[cmd];
+    for(const action of batch.slice(0,32)){
+      if(action?.id!==id || v.currentSrc!==src || !v.isConnected || document.hidden || player!==v)break;
+      if(action.action==='fill'){
+        const target=action.target===10?10:25;
+        if(ahead(v)>=target){note='enough';continue}
+        v.pause();bufferJob={start:Date.now(),target};note='filling';
+      }else if(action.action==='seek' && isFinite(v.duration) && action.time>0 && action.time<v.duration){
+        try{v.currentTime=action.time;note='seekDone'}
+        catch{note='seekFailed'}
+      }
     }
   }
   setInterval(()=>sample().catch(()=>{}),1000);

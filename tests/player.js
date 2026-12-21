@@ -88,7 +88,15 @@ assert.match(playerControls,/if\(heldRate>0 && screen.player.rate==2\)screen.pla
 assert.match(playerControls,/gesture.state==UIGestureRecognizerStateEnded\)\{\s*if\(dragMode==DragTime\)\[player seekToTime:/);
 assert.match(playerControls,/if\(!pinch.enabled\)screen.videoGravity=AVLayerVideoGravityResizeAspect;/);
 assert.match(playerControls,/if\(!brightnessEnabled\)\[self restoreBrightness\]/);
-assert.match(native,/applicationWillResignActive:[^{]*\{[^}]+suspendGestures/);
+assert.match(native,/sceneWillResignActive:[^{]*\{[^}]+suspendGestures/);
 assert.match(native,/numberOfTapsRequired\s*==\s*1/);
 assert.match(playerControls,/finishSleep\s*\{[^]*?sleepEnded[^]*?\[self capturePosition\]/);
+const plist=fs.readFileSync('App/Info.plist','utf8');
+assert.match(plist,/UIApplicationSceneManifest[\s\S]*UISceneDelegateClassName<\/key>\s*<string>SceneDelegate/);
+assert.match(native,/initWithWindowScene:/);
+assert.match(native,/removeTimeObserver:streamObserver/);
+assert.match(native,/addPeriodicTimeObserverForInterval:/);
+assert.match(native,/if\(sceneInactive \|\| !ready\)return;\s*\[self emit:@"streamSample"/);
+assert.match(native,/storageReady && !sceneInactive && !pendingWrites\[@"settings.json"\][\s\S]*?isEqualToString:msg\[@"snapshot"\]/);
+assert.doesNotMatch(fs.readFileSync('App/panel.js','utf8'),/post\('tick'/);
 console.log('PASS native gesture wiring for one-tap controls and double-tap seeking');

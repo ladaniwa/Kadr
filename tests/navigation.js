@@ -104,6 +104,33 @@ async function run(browser,locale){
     }
     if(result.errors.length||process.argv.includes('--shots'))await page.screenshot({path:out+locale+'-'+width+'x'+height+'.png'});
   }
+  for(const [w,h] of screens)for(const [width,height] of [[w,h],[h,w]]){
+    await page.setViewportSize({width,height});
+    const errors=await page.evaluate(()=>{
+      const originalOpened=opened,originalWinter=prefs.winter;
+      const result=[];
+      opened=true;
+      for(const winter of [false,true]){
+        document.documentElement.classList.toggle('winter',winter);
+        for(const name of ['library','sites','traffic','settings']){
+          show(name);
+          const button=$('close');
+          const box=button.getBoundingClientRect();
+          const brand=$('brand').getBoundingClientRect();
+          const label=document.createRange();
+          label.setStartBefore(button.lastChild);label.setEndAfter(button.lastChild);
+          const text=label.getBoundingClientRect();
+          if(!button.classList.contains('resume')||box.left<brand.right||box.right>innerWidth
+             ||text.width<=0||text.left<box.left||text.right>box.right)
+            result.push(name+' winter='+winter+' resume control out of bounds');
+        }
+      }
+      opened=originalOpened;
+      document.documentElement.classList.toggle('winter',originalWinter);
+      return result;
+    });
+    assert.deepEqual(errors,[],locale+' '+width+'x'+height);
+  }
   assert.deepEqual(await get('probe'),[]);
   assert.deepEqual(await get('poster'),[]);
   assert.deepEqual(await get('open'),[]);
@@ -176,20 +203,22 @@ async function run(browser,locale){
       const click=selector=>document.querySelector(selector).click();
       click('#sourcesButton');
       const slide=active('#content');
+      const snow=active('#sheet .winter-snow');
       document.getElementById('domain').value='https://example.org/a?secret=temp';
       click('#trafficButton');click('#sourcesButton');
       const draft=document.getElementById('domain').value;
       click('[data-do="site-0"]');
       const clean=!document.querySelector('.sheet-exit input,.sheet-exit [id],.sheet-exit [data-do],#domain');
       const exit=active('.sheet-exit');
+      const snowInWatch=active('.winter-snow');
       const watch=document.getElementById('sheet').hidden&&document.getElementById('tabs').hidden&&!document.getElementById('nav').hidden;
       click('#nav [data-do="settings"]');
       const enter=active('#sheet')&&active('#tabs');
       click('#sourcesButton');
-      return {slide,exit,enter,watch,clean,draft,after:document.getElementById('domain').value};
+      return {slide,exit,enter,watch,clean,draft,snow,snowInWatch,after:document.getElementById('domain').value};
     });
     const enabled=motion==='no-preference';
-    assert.deepEqual(motionState,{slide:enabled,exit:enabled,enter:enabled,watch:true,clean:true,draft:'https://example.org/a?secret=temp',after:''});
+    assert.deepEqual(motionState,{slide:enabled,exit:enabled,enter:enabled,watch:true,clean:true,snow:enabled,snowInWatch:false,draft:'https://example.org/a?secret=temp',after:''});
     assert.deepEqual((await get('open')).map(o=>o.url),['https://example.org/']);
     assert.equal(JSON.parse((await get('save')).at(-1).data).last['example.org'].pos,film.pos);
     assert.equal(await page.locator('.sheet-exit').count(),0);

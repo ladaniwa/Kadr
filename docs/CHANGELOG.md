@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3 · Build 2
+
+- The player handles startup, seeking and playback errors independently. If the control panel restarts, Kadr reconnects to the current video and restores the quality options.
+- With history enabled, Kadr saves progress for bookmarked videos playing in the background or in Picture in Picture.
+- Website players receive seek and buffering commands in order.
+- Each tab has its own winter illustration. Back to video now fits on narrow screens. Snow stops when you return to the video or enable Reduce Motion.
+
 ## 2.3 · Build 1
 
 - The new winter header features snowy evergreens, a crescent moon and a holiday star. Turn off Winter theme in Settings to restore the original colors.

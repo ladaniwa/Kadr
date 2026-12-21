@@ -78,6 +78,10 @@ let ignoredEntry='',resumeRequest=null;
 const entryKey=(url,episode)=>url.split('#')[0]+'|'+(episode||'');
 function suppressHistory(e){
   const current=currentLibraryEntry();
+  if(direct&&opened&&(!e||(current&&e.kind===current.kind&&entryKey(e.url,e.episode)===entryKey(current.url,current.episode)))){
+    post('checkpointOff',{id:streamID});
+    direct.noProgress=true;
+  }
   if(!current||current.kind!=='site')return;
   const key=entryKey(current.url,current.episode);
   if(!e||entryKey(e.url,e.episode)===key){resumeRequest=null;ignoredEntry=key;previous=null;tracked=''}
@@ -183,7 +187,8 @@ function save(progressOnly=false){
 }
 const last=()=>prefs.last[prefs.host];
 const resume=()=>pageURL(last()?.url)?.href || home();
-let direct=null,streamID=0,inputMode='site',startedAt=0,lastTick=0,waitSeconds=0;
+let recoveredStream=null,storedPosition='';
+let direct=null,streamID=0,inputMode='site',lastTick=0,waitSeconds=0;
 let heights=null,requestedHeight=0,pipSupport=null,storageError=false,clearing=false;
 let popups=0;
 const hiddenByFrame=new Map();
@@ -252,6 +257,51 @@ function switchPlayer(url,fromPage){
   requestedHeight=0;
   startStream();
 }
+// Use only an existing, permanent bookmark. Signed stream URLs stay in memory.
+function checkpointForStream(){
+  if(!prefs.remember||direct?.noProgress||libraryNotice==='libraryDamaged')return;
+  const entry=currentLibraryEntry();
+  if(!entry||Library.suppressed(entry))return;
+  const {kind,url,episode=''}=entry;
+  if(kind==='site'&&(!direct.fromPage||last()?.url!==url||last().episode!==episode))return;
+  return {kind,url,episode};
+}
+function restorePosition(raw){
+  if(!raw||libraryNotice==='libraryDamaged')return;
+  try{
+    const data=JSON.parse(raw);
+    const url=httpsURL(data?.url);
+    if(!prefs.remember||!url||!seconds(data.pos)||!seconds(data.duration)||data.pos>data.duration||
+      !Number.isFinite(data.time)||data.time<=0||data.episode!==episodeID(data.episode))return;
+    const video=data.kind==='video';
+    const saved=video?prefs.pinned:prefs.last[url.hostname];
+    if(!saved||saved.url!==data.url||(!video&&(data.kind!=='site'||saved.episode!==data.episode)))return;
+    const watched=finished(data.pos,data.duration,video?10:15);
+    const pos=watched?0:Math.floor(data.pos);
+    if(!Library.restorePosition(data,pos,watched))return;
+    if(video)saved.time=pos;
+    else{saved.pos=pos;saved.duration=Math.floor(data.duration)}
+    save(true);
+  }catch{
+    // An unreadable transient checkpoint must not reset the library.
+  }finally{post('checkpointConsumed',{snapshot:raw})}
+}
+function reconnectStream(state){
+  const u=httpsURL(state?.url);
+  if(!u||u.hostname!==state.host||!Number.isSafeInteger(state.id)||state.id<=0)return false;
+  const page=httpsURL(state.pageURL);
+  const fromPage=!!(state.fromPage&&page&&page.hostname===state.siteHost&&prefs.hosts.includes(state.siteHost));
+  if(fromPage){prefs.host=state.siteHost;openURL=page.href}
+  streamID=state.id;
+  direct={url:u.href,host:u.hostname,time:seconds(state.time),fromPage,failed:false,
+    episode:episodeID(state.episode),choices:[],noProgress:!!state.noProgress};
+  opened=true;loading=false;
+  requestedHeight=Number.isInteger(state.quality)?state.quality:prefs.player.height;
+  playerTotal=Number.isFinite(state.bytes)?Math.max(0,state.bytes):0;
+  Adaptive.reset();
+  show('watch');refresh();
+  return true;
+}
 function startStream(){
   resumeRequest=null;
   const stream=direct;
@@ -261,10 +311,12 @@ function startStream(){
   stream.failed=false;opened=loading=true;
   heights=null;pipSupport=null;
   Adaptive.reset();bufferGoal=playerTotal=0;
-  waitSeconds=lastTick=0;startedAt=Date.now();
+  waitSeconds=lastTick=0;
   post('pip',{auto:prefs.pipAuto});
   const preload=prefs.wifi!=='save'&&net.kind==='wifi'&&!net.costly&&!net.limited?prefs.comfort.preload:0;
-  post('stream',{...(preload?{preload}:{}),url:stream.url,host:stream.host,id:++streamID,time:stream.time,limit:prefs.limit,wifi:prefs.wifi});
+  const checkpoint=checkpointForStream();
+  const source=stream.fromPage?{fromPage:true,siteHost:prefs.host,pageURL:bookmarkURL(pageURL(openURL))||home(),episode:stream.episode||''}:{};
+  post('stream',{...source,...(stream.noProgress?{noProgress:true}:{}),...(checkpoint?{checkpoint}:{}),...(preload?{preload}:{}),url:stream.url,host:stream.host,id:++streamID,time:stream.time,limit:prefs.limit,wifi:prefs.wifi});
   PlayerTools.start();
   record(()=>t('playerOpened'));show('watch');refresh();
 }
@@ -295,7 +347,7 @@ function streamSample(v){
   if(v.pos>0)direct.time=v.pos;
   let changed=false;
   const current=currentLibraryEntry();
-  if(current&&Library.suppressed(current)){refresh();return}
+  if(direct.noProgress||(current&&Library.suppressed(current))){refresh();return}
   if(prefs.pinned && prefs.pinned.url===direct.url && v.duration>0 && v.pos>0){
     const position=!finished(v.pos,v.duration,10)?Math.floor(v.pos):0;
     if(Math.abs(prefs.pinned.time-position)>=5){prefs.pinned.time=position;changed=true}
@@ -470,7 +522,10 @@ window.receive=({type,value:v})=>{
     case 'posterResult':Posters.receive(v);return;
     case 'probeResult':Sources.receive(v);return;
     case 'updateResult':Updates.receive(v);return;
+    case 'streamRecovered':recoveredStream=v;return;
+    case 'playbackPosition':restorePosition(v);return;
     case 'stores':
+      storedPosition=v.playbackPosition||'';
       libraryCopy=v.mirrored?v.library:(v.libraryCopy||'');libraryUnavailable=v.libraryUnavailable===true;
       updateState=v.updates||'';libraryState=v.library;trafficState=v.traffic;return;
     case 'init':
@@ -487,6 +542,9 @@ window.receive=({type,value:v})=>{
       libraryState=trafficState='';
       post('zoom',{enabled:prefs.zoom});
       renderChrome();
+      restorePosition(storedPosition);storedPosition='';
+      const live=recoveredStream;recoveredStream=null;
+      if(reconnectStream(live))return;
       const primary=Sources.primary();
       if(primary)prefs.host=primary;
       openURL=primary?home():resume();
@@ -940,8 +998,13 @@ function action(a){
   else if(a==='reload')reopen();
   else if(a==='pinned' && direct && prefs.pinned){if(opened)show('watch');else reopen()}
   else if(a==='pin' && direct && prefs.remember && stableURL(direct.url)){
-    if(prefs.pinned){Library.unpin(direct.url);forgetStream()}
-    else{prefs.pinned={url:direct.url,time:Math.floor(direct.time),fromPage:direct.fromPage};save();saveProgress()}
+    if(prefs.pinned){direct.noProgress=true;post('checkpointOff',{id:streamID});Library.unpin(direct.url);forgetStream()}
+    else{prefs.pinned={url:direct.url,time:Math.floor(direct.time),fromPage:direct.fromPage};
+      direct.noProgress=false;
+      save();saveProgress();
+      const checkpoint=checkpointForStream();
+      if(checkpoint)post('checkpointOn',{id:streamID,checkpoint});
+    }
     render();
   }
   else if(a==='permit' && net.costly)post('permit',{kind:net.kind});
@@ -991,10 +1054,6 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter' && e.target.id==='domain')action('add')});
 setInterval(()=>{
-  if(direct && opened && !document.hidden){
-    if(loading && Date.now()-startedAt>45000){post('stop');streamFailure();return}
-    post('tick');
-  }
   if(media && Date.now()-updated>4200)refresh();
 },1000);
 setInterval(()=>{if(opened && net.allowed && !document.hidden)post('counters')},2000);

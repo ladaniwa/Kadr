@@ -95,6 +95,19 @@ const Library=(()=>{
       if(i>=0)list[i]=e;
     }
   }
+  function restorePosition(data,pos,watched){
+    if(readOnly||suppressed(data))return false;
+    const index=indexOf(history,data);
+    if(index<0)return true; // An existing bookmark can predate library tracking.
+    const old=history[index];
+    if(old.url!==data.url||old.lastViewed>data.time||
+       (old.duration&&Math.abs(old.duration-data.duration)>4))return false;
+    const updated={...old,pos,watched,duration:Math.floor(data.duration),lastViewed:Math.floor(data.time)};
+    replace(updated);
+    history[index]=updated;
+    persist();
+    return true;
+  }
   function record(raw){
     if(readOnly)return;
     if(!prefs.remember)return;
@@ -196,6 +209,16 @@ const Library=(()=>{
     <path d="M0 110 165 86 305 147 380 118V255H0Z" fill="#1e3a50"/>
     <path d="M0 176 198 136 254 161 326 128 380 96V255H0Z" fill="#102638"/>
     <path d="m313 138 7-20 7 20m-19 8 12-20 12 20m3-22 8-27 8 27m-19 8 11-20 12 20m-3-18 9-32 9 32m-22 9 13-27 13 27" fill="#102638"/>
+    <g class="winter-valley">
+      <path fill="#b2d8f3" d="M203 117l75-39 14 7 47-33 41 20v13l-39-22-12 16-2-8-35 22-14-7z"/>
+      <path fill="#bad8ea" d="M312 133l8-15 6 14-6-6zm22-15 9-21 7 20-7-10zm17-20 10-26 9 26-10-13z"/>
+      <path fill="#86aaca" d="M193 216Q268 154 380 159V255H193Z"/>
+      <path fill="#d4e9f6" d="M241 198q71-53 139-43v9q-77-7-139 34"/>
+      <path fill="#203549" d="M278 166v-30l22-16 23 16v30z"/>
+      <path fill="#81afcd" d="M273 137l27-22 29 22-7 2-22-16-22 17z"/>
+      <path fill="#ffdc8e" d="M285 142h8v9h-8zm23 0h8v9h-8zm-12 12h8v12h-8z"/>
+      <g fill="#fff"><circle cx="335" cy="39" r="2"/><circle cx="373" cy="108" r="2"/><circle cx="309" cy="102" r="1.5"/><circle cx="246" cy="54" r="2"/></g>
+    </g>
   </svg>`;
   const track=e=>e.pos&&e.duration?`<span class="lib-progress" aria-hidden="true"><i style="width:${100*e.pos/e.duration}%"></i></span>`:'';
   function info(e){
@@ -387,5 +410,5 @@ const Library=(()=>{
     $('lib-list').innerHTML=list();
   });
   reset();
-  return {init,render,action,record,reset,clearHistory,forgetHost,unpin,cancelDialog,later,hasLater,begin,suppressed};
+  return {init,render,action,record,restorePosition,reset,clearHistory,forgetHost,unpin,cancelDialog,later,hasLater,begin,suppressed};
 })();

@@ -2,6 +2,10 @@
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
+## Background playback progress
+
+With history enabled, Kadr may temporarily store the bookmark URL, entry type, episode, playback position, duration and measurement time on your iPhone during background playback. The protected file is removed after processing or when you clear app data. Temporary stream URLs with query parameters are excluded. If iOS terminates the app before you unlock your phone, the latest in-memory changes may be lost.
+
 ## Library recovery
 
 Starting with 2.3, Kadr stores a second copy of the library in the protected app folder on the same device. It is updated when lists are saved, removed when you clear app data and excluded from Keychain. It helps recover a damaged file. It cannot protect against deleting the app or losing your phone.

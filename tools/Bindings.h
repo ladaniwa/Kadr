@@ -61,7 +61,7 @@ __attribute__((objc_root_class)) @interface NSObject
 @end
 @interface NSURL:NSObject
 + (instancetype)URLWithString:(NSString*)s;
-@property(readonly) NSString *scheme,*host,*user,*password,*absoluteString;
+@property(readonly) NSString *scheme,*host,*user,*password,*query,*absoluteString;
 @property(readonly) NSNumber *port;
 @end
 @interface NSURLRequest:NSObject
@@ -104,12 +104,18 @@ __attribute__((objc_root_class)) @interface NSObject
 - (void)didReceiveMemoryWarning;
 - (void)viewDidLayoutSubviews;
 @end
+@class UISceneSession, UISceneConnectionOptions;
+@interface UIScene:NSObject @end
+@interface UIWindowScene:UIScene @end
+@protocol UIWindowSceneDelegate @end
 @interface UIWindow:UIView
+- (instancetype)initWithWindowScene:(UIWindowScene*)scene;
 @property(strong) UIViewController *rootViewController;
 - (void)makeKeyAndVisible;
 @end
 @interface UIResponder:NSObject @end
 @interface UIApplication:UIResponder
+@property(nonatomic,assign) id delegate;
 @property(readonly,getter=isProtectedDataAvailable) BOOL protectedDataAvailable;
 @end
 @protocol UIApplicationDelegate @end
@@ -251,6 +257,8 @@ extern NSString *const AVURLAssetAllowsExpensiveNetworkAccessKey;
 - (AVPlayerItemAccessLog*)accessLog;
 @end
 @interface AVPlayer:NSObject
+- (id)addPeriodicTimeObserverForInterval:(CMTime)interval queue:(id)queue usingBlock:(void(^)(CMTime))block;
+- (void)removeTimeObserver:(id)observer;
 + (instancetype)playerWithPlayerItem:(AVPlayerItem*)item;
 @property(readonly) AVPlayerItem *currentItem;
 @property(readonly) NSInteger timeControlStatus;
@@ -258,6 +266,7 @@ extern NSString *const AVURLAssetAllowsExpensiveNetworkAccessKey;
 - (void)play;
 - (void)pause;
 - (void)seekToTime:(CMTime)time;
+- (void)seekToTime:(CMTime)time toleranceBefore:(CMTime)before toleranceAfter:(CMTime)after completionHandler:(void(^)(BOOL))handler;
 - (void)replaceCurrentItemWithPlayerItem:(AVPlayerItem*)item;
 @end
 @interface AVPlayerViewController:UIViewController
@@ -296,6 +305,7 @@ extern void dispatch_async(void*,void(^)(void));
 + (instancetype)arrayWithObjects:(const id[])objects count:(NSUInteger)count;
 @end
 @interface NSMutableArray:NSArray
+- (void)removeObjectAtIndex:(NSUInteger)index;
 - (void)addObject:(id)object;
 @end
 typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
