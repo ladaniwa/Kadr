@@ -1,4 +1,8 @@
 {
+  "winter": ["Зимнее оформление","Winter theme"],
+  "winterHint": ["Снежная панорама и ледяные оттенки","Snowy landscape and icy accents"],
+  "libraryDamaged": ["Медиатека недоступна. Запись остановлена, чтобы сохранить данные. Не очищайте приложение.","Library unavailable. Saving is paused to protect your data. Do not erase app data."],
+  "libraryRecovered": ["Медиатека загружена из локальной копии.","Library loaded from the local backup."],
   "sections": ["Разделы","Sections"],
   "trafficTab": ["Трафик","Data usage"],
   "toVideo": ["К просмотру","Back to video"],

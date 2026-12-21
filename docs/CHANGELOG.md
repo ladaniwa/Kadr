@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3 · Build 1
+
+- The new winter header features snowy evergreens, a crescent moon and a holiday star. Turn off Winter theme in Settings to restore the original colors.
+- Kadr keeps a protected copy of the library on your iPhone. If the main file is damaged, Kadr tries to recover your lists from the copy. If neither file can be read, saving is paused.
+- Playback progress is still saved locally. When optional backup is enabled, Kadr updates progress in Keychain less often.
+
 ## 2.2 · Build 3
 
 - Landscape exit and lock icons keep auto-hide and lose their backgrounds. After a gesture seek of at least five seconds, you have six seconds to undo it.

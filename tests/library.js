@@ -30,6 +30,10 @@ const html=require('../tools/shared.js')(file);
     await p.evaluate(()=>{
       window.example={kind:'site',url:'https://example.org/alpha.html',title:'Test <img src=x>',episode:'S1E1',pos:30,duration:500};
       Library.init('not json');
+      const count=messages.filter(m=>m.op==='library').length;
+      Library.record(example);
+      if(messages.filter(m=>m.op==='library').length!==count)throw Error('damaged library overwritten');
+      Library.init('');
       Library.record({...example,kind:'video',url:'https://example.org/clip.mp4'});
       for(const url of ['http://example.org/no','https://name:pass@example.org/secret','https://example.org/login','https://example.org/watch?secret=123','javascript:alert(1)']){
         Library.record({...example,url});

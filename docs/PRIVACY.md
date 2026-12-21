@@ -2,6 +2,12 @@
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
+## Library recovery
+
+Starting with 2.3, Kadr stores a second copy of the library in the protected app folder on the same device. It is updated when lists are saved, removed when you clear app data and excluded from Keychain. It helps recover a damaged file. It cannot protect against deleting the app or losing your phone.
+
+The winter theme preference is stored with other settings. The artwork works offline.
+
 ## Sites and sign-in
 
 Showing additional sites does not open them. For a selected domain, Kadr can label HTTPS login fields for iOS AutoFill. The system handles password selection. Kadr does not read or store field values or submit the form. The site can access filled fields. Check the address before signing in.

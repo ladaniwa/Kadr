@@ -17,7 +17,9 @@ static NSString *readStore(NSString *name) {
     if(!file)return nil;
     if(![[NSFileManager defaultManager] fileExistsAtPath:file.path])return @"";
     NSString *raw=[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:0];
-    NSUInteger limit=[name isEqualToString:@"updates.json"]?48000:([name isEqualToString:@"library.json"]?1000000:512000);
+    NSUInteger limit=[name isEqualToString:@"updates.json"]?48000:(([name isEqualToString:@"library.json"] || [name isEqualToString:@"library-copy.json"])?1000000:512000);
+    // An existing zero-byte library is damaged, not a fresh installation.
+    if(limit==1000000 && raw && !raw.length)return @"null";
     return raw.length>limit?nil:raw;
 }
 static BOOL persist(NSURL *file, NSString *json) {

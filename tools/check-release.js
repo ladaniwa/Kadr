@@ -98,7 +98,10 @@ function check(file){
             const offset=raw.readUInt32LE(j+48),size=Number(raw.readBigUInt64LE(j+40));
             assert(offset+size<=raw.length);
             const names=raw.toString('utf8',offset,offset+size).split('\0');
-            assert(!names.includes('enabled'),'Invalid UIKit getter enabled, expected isEnabled');
+            for(const getter of ['enabled','hidden','opaque','userInteractionEnabled']){
+              const expected='is'+getter[0].toUpperCase()+getter.slice(1);
+              assert(!names.includes(getter),'Invalid UIKit getter '+getter+', expected '+expected);
+            }
           }
         }
       }

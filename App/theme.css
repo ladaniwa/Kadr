@@ -51,6 +51,10 @@ header,.flex,.row,.spread{display:flex;align-items:center;gap:12px}
 header{gap:8px;padding:7px 0;min-height:58px;background:var(--bg);position:sticky;top:0;z-index:3}
 .brand{display:flex;align-items:center;gap:8px;font-size:21px;font-weight:720;letter-spacing:-.44px;margin-right:auto}
 .brand svg{color:var(--a);width:28px;height:28px}
+.solstice{display:none;pointer-events:none}
+.winter{--a:#98dbff;--mint-bg:#17374b;--bg:#090f19;--card:#142131}
+.winter .solstice{display:block;width:clamp(84px,37vw,166px);height:44px;min-width:0}
+.winter .brand{flex:none}
 header button,.circle{background:#ecf5ff0c;border:1px solid #edf6ff16;border-radius:50%;color:#d6e1f2}
 header button svg{stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #close[style*="hidden"]{display:none}

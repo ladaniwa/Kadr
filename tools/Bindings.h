@@ -92,7 +92,7 @@ __attribute__((objc_root_class)) @interface NSObject
 @property(readonly) CGRect bounds;
 @property(readonly) UIEdgeInsets safeAreaInsets;
 @property(strong) UIColor *backgroundColor;
-@property BOOL opaque;
+@property(getter=isOpaque) BOOL opaque;
 - (void)addSubview:(UIView*)v;
 - (void)insertSubview:(UIView*)v belowSubview:(UIView*)other;
 - (void)removeFromSuperview;
@@ -302,7 +302,7 @@ typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
 @interface UIView (Layout)
 @property CGAffineTransform transform;
 @property CGPoint center;
-@property BOOL hidden;
+@property(getter=isHidden) BOOL hidden;
 @property(copy) NSString *accessibilityLabel;
 - (void)setBounds:(CGRect)r;
 - (void)bringSubviewToFront:(UIView*)v;
@@ -542,7 +542,8 @@ typedef enum : NSInteger {
 - (void)requireGestureRecognizerToFail:(UIGestureRecognizer*)other;
 @end
 @interface UIView (Player)
-@property BOOL userInteractionEnabled,accessibilityViewIsModal,accessibilityElementsHidden;
+@property(getter=isUserInteractionEnabled) BOOL userInteractionEnabled;
+@property BOOL accessibilityViewIsModal,accessibilityElementsHidden;
 @end
 @interface AVPlayerItem (Seeking)
 @property(readonly) NSArray *seekableTimeRanges;

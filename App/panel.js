@@ -33,6 +33,7 @@ const paths={
  logo:'M8 3H5a2 2 0 0 0-2 2v4m18 0V5a2 2 0 0 0-2-2h-3M3 15v4a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-4M9 7l8 5-8 5Z',
  back:'m15 5-7 7 7 7',next:'m9 5 7 7-7 7',close:'m6 6 12 12M18 6 6 18',
  home:'m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2Z',
+ snow:'M12 2v20M4 7l16 10M4 17L20 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4M17 18l-1-4 4-1M4 13l4 1-1 4M17 6l-1 4 4 1',
  wifi:'M2 8a16 16 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01',
  cell:'M4 19v-3m5 3v-7m5 7V8m5 11V4',other:'M3 12h4l3-8 4 16 3-8h4',
  off:'M3 3l18 18M2 8l2-1m4-2a17 17 0 0 1 14 3M6 12l2-1m6-1 4 2m-9 4 3-1m0 4h.01',
@@ -69,6 +70,7 @@ function pageURL(text){
 }
 const origin=()=> 'https://'+prefs.host;
 const words=(ru,en)=>language==='ru'?ru:en;
+let libraryCopy='',libraryUnavailable=false,libraryNotice='';
 let pagePoster='',pageType='',updateState='',pageTitle='',bufferGoal=0,playerTotal=0,libraryState='',trafficState='';
 const libraryName=()=>words('Медиатека','Library');
 const trafficName=()=>words('Расход трафика','Data usage');
@@ -159,19 +161,25 @@ function counters({kind,stats}){
   baseline={...stats,now};
 }
 const stamp=()=>new Date().toTimeString().slice(0,8);
-const defaults=()=>({host:'',hosts:[],block:true,last:{},remember:true,limit:0,auto:true,language:systemLanguage(),wifi:'fast',pipAuto:false,zoom:false});
+const defaults=()=>({host:'',hosts:[],block:true,last:{},remember:true,limit:0,auto:true,language:systemLanguage(),wifi:'fast',winter:true,pipAuto:false,zoom:false});
 let prefs=defaults(), net={kind:'wait'},
     mode='wait', openURL='', committed=false, loading=false, opened=false, filter=null, status=0, failure='', warning='',
     samples=[], media=null, historyLog=[], timing=null, episode='', previous=null, updated=0, tracked='', bytes=0, cellBytes=0, count=0, missing=0;
 const fillTarget=()=>prefs.wifi==='adsl'&&!net.limited?25:10;
 const nativeTarget=()=>bufferGoal&&!net.costly&&!net.limited?bufferGoal+t('sec'):net.costly||net.limited?t('eight'):
     net.kind==='wifi'&&prefs.wifi==='adsl'?45+t('sec'):t('auto');
-function save(){
+let backupSnapshot='',backupTime=0;
+function save(progressOnly=false){
   post('save',{data:JSON.stringify(prefs)});
-  if(prefs.backup){
-    const {pinned,...copy}=prefs;
-    post('backup',{enabled:true,data:JSON.stringify(copy)});
-  }
+  if(!prefs.backup){backupSnapshot='';return}
+  const now=performance.now();
+  if(progressOnly && backupSnapshot && now-backupTime<60000)return;
+  const {pinned,...copy}=prefs;
+  const data=JSON.stringify(copy);
+  if(data===backupSnapshot)return;
+  backupSnapshot=data;
+  backupTime=now;
+  post('backup',{enabled:true,data});
 }
 const last=()=>prefs.last[prefs.host];
 const resume=()=>pageURL(last()?.url)?.href || home();
@@ -189,17 +197,21 @@ function bookmarkURL(u){
   const hash=u.hash.length<=100 && /^#t:\d+(?:-[a-z]:\d+)*$/i.test(u.hash)?u.hash:'';
   return u.origin+u.pathname+hash;
 }
-function readPreferences(raw){
-  const out=defaults();
-  if(typeof raw!=='string'||raw.length>64000)return out;
+function parseSettings(raw){
+  if(typeof raw!=='string'||raw.length>64000)return {};
   let p;
-  try{p=JSON.parse(raw)}catch{return out}
-  if(!p || !Array.isArray(p.hosts) || p.hosts.length>15)return out;
+  try{p=JSON.parse(raw)}catch{return {}}
+  return Array.isArray(p?.hosts)&&p.hosts.length<=15?p:{};
+}
+function readPreferences(p){
+  const out=defaults();
+  if(!p.hosts)return out;
   out.hosts=[...new Set(p.hosts.filter(h=>h && parseSite(h)===h))];
   if(out.hosts.includes(p.host))out.host=p.host;
-  for(const k of ['remember','auto','block','pipAuto','backup','zoom','covers','coverData'])if(typeof p[k]==='boolean')out[k]=p[k];
-  out.language=p.language==='en'?'en':'ru';
-  out.wifi=['fast','normal','unstable','save'].includes(p.wifi)?p.wifi:'adsl';
+  for(const k of ['remember','auto','block','pipAuto','backup','zoom','covers','coverData','winter'])if(typeof p[k]==='boolean')out[k]=p[k];
+  // Legacy settings predate language and network profiles.
+  if(p.language===undefined||['ru','en'].includes(p.language))out.language=p.language||'ru';
+  if(p.wifi===undefined||['adsl','fast','normal','unstable','save'].includes(p.wifi))out.wifi=p.wifi||'adsl';
   if([1000000,1500000,2000000,3000000].includes(p.limit))out.limit=p.limit;
   if(out.remember){
     for(const host of out.hosts){
@@ -293,7 +305,7 @@ function streamSample(v){
     const pos=!finished(v.pos,v.duration,15)?Math.floor(v.pos):0;
     if(Math.abs(last().pos-pos)>=5){last().pos=pos;last().duration=v.duration;changed=true}
   }
-  if(changed){save();saveProgress()}
+  if(changed){save(true);saveProgress()}
   refresh();
 }
 function returnToSite(){
@@ -366,7 +378,7 @@ function remember(raw){
     // Preserve a bookmark while the site is still starting a video at 00:00.
     if(previous && media.pos<45 && previous.pos>60)return;
     last().pos=position;
-    last().duration=media.duration;save();saveProgress();
+    last().duration=media.duration;save(true);saveProgress();
   }
 }
 function onSample({frame:v,top,url}){
@@ -458,16 +470,20 @@ window.receive=({type,value:v})=>{
     case 'posterResult':Posters.receive(v);return;
     case 'probeResult':Sources.receive(v);return;
     case 'updateResult':Updates.receive(v);return;
-    case 'stores':updateState=v.updates||'';libraryState=v.library;trafficState=v.traffic;return;
+    case 'stores':
+      libraryCopy=v.mirrored?v.library:(v.libraryCopy||'');libraryUnavailable=v.libraryUnavailable===true;
+      updateState=v.updates||'';libraryState=v.library;trafficState=v.traffic;return;
     case 'init':
-      prefs=readPreferences(v);
-      let stored={};
-      if(typeof v==='string'&&v.length<=64000){try{stored=JSON.parse(v)||{}}catch{}}
+      const stored=parseSettings(v);
+      prefs=readPreferences(stored);
+      backupSnapshot='';
       language=prefs.language;
       Sources.init(stored);Posters.reset();
       PlayerTools.init(stored);Usage.init(stored);
       Updates.init(updateState);updateState='';
-      Library.init(libraryState);Traffic.init(trafficState);
+      libraryNotice=Library.init(libraryState,libraryCopy,libraryUnavailable)||'';
+      libraryCopy='';libraryUnavailable=false;
+      Traffic.init(trafficState);
       libraryState=trafficState='';
       post('zoom',{enabled:prefs.zoom});
       renderChrome();
@@ -495,6 +511,7 @@ window.receive=({type,value:v})=>{
     case 'restore':if(direct&&v===streamID&&opened)show('watch');return;
     case 'installation':installation=v;if(mode==='settings')render();return;
     case 'backupResult':
+      if(!v)backupSnapshot='';
       if(backupError!==!v){backupError=!v;if(mode==='settings')render()}
       return;
     case 'storageError':storageError=true;if(mode==='settings')render();return;
@@ -505,6 +522,7 @@ window.receive=({type,value:v})=>{
       if(!clearing)return;
       resumeRequest=null;clearing=false;storageError=!v;backupError=false;
       if(installation)installation={bundle:installation.bundle};
+      backupSnapshot=libraryNotice='';
       prefs=defaults();language=prefs.language;inputMode='site';
       direct=null;opened=loading=false;openURL='';historyLog=[];filter=null;
       baseline=packetTotals=rate=null;bytes=cellBytes=count=missing=0;requestedHeight=0;heights=null;pipSupport=null;
@@ -756,6 +774,7 @@ function render(){
     ${currentLibraryEntry()?.kind==='site'?'<div class="card list">'+item('later','clock',Library.hasLater(currentLibraryEntry())?words('Убрать из «Посмотреть позже»','Remove from Watch later'):words('Посмотреть позже','Watch later'),currentLibraryEntry().title)+'</div>':''}
     ${PlayerTools.settings()}
     <div class="card list">${item('language','globe',t('language'),language==='ru'?'Русский / English':'English')}
+    ${item('winter','snow',t('winter'),t('winterHint'),prefs.winter)}
     ${item('wifi','wifi',t('wifiProfile'),profiles().find(row=>row[0]===prefs.wifi)[1])}</div>
     <div class="card list">${item('sites','globe',t('sources'),sourceHost()||t('chooseVideo'))}${item('stats','other',t('stats'),networkName(net.kind))}
     ${recent?item('resume','play',t('recent'),[episodeLabel(recent.episode),elapsed].filter(Boolean).join(' · ')||prefs.host):''}
@@ -786,6 +805,8 @@ function render(){
   }else html='<h1>'+t('checking')+'</h1>';
   const focused=document.activeElement?.dataset?.do;
   if(['settings','library','sites','traffic'].includes(mode))html=Updates.banner()+html;
+  if(libraryNotice && (mode==='library'||mode==='settings'))
+    html='<p class="warning" role="status">'+t(libraryNotice)+'</p>'+html;
   $('content').innerHTML=html;
   updateCandidate();
   if(focused && document.activeElement===document.body){
@@ -857,6 +878,9 @@ function action(a){
     const entry=resumeChoice;resumeChoice=null;
     if(a==='choice-start')entry.pos=0;
     openLibraryEntry(entry,true);return;
+  }
+  if(a==='winter'&&mode==='settings'){
+    prefs.winter=!prefs.winter;save();paintSeason();render();return;
   }
   if(mode==='wifi'&&(/^preload-(0|15|30|60|90)$/.test(a)||a==='adapt-rate')){
     if(a==='adapt-rate'){prefs.comfort.adapt=!prefs.comfort.adapt;Adaptive.reset();bufferGoal=0;if(direct&&opened)post('buffer',{id:streamID,seconds:0,cap:0})}
@@ -938,7 +962,11 @@ function action(a){
   }else if(a.startsWith('pick-')){const h=catalog[Number(a.slice(5))]?.host;if(mode==='sites'&&h&&!Sources.hidden(h))choose(h)}
   else if(a.startsWith('site-'))choose(prefs.hosts[Number(a.slice(5))]);
 }
+function paintSeason(){
+  document.documentElement.classList.toggle('winter',prefs.winter);
+}
 function renderChrome(){
+  paintSeason();
   document.documentElement.lang=language;
   document.title=t('brand');
   $('close').setAttribute('aria-label',t('close'));

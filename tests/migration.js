@@ -50,7 +50,7 @@ async function launch(browser,html,stores,seed=false){
       const prior=JSON.parse(stores.save);
       if(buildInfo.version!=='2.0'){
         if(!prior.player)Object.assign(prefs,controls);
-        if(buildInfo.version==='2.2'||buildInfo.build>=2){
+        if(buildInfo.version>='2.2'||buildInfo.build>=2){
           if(!prior.sources) prefs.sources=sources;
           if(!JSON.parse(stores.library).later?.length)Library.later(later);
           if(!Library.hasLater(later))throw Error('Watch later was lost');
@@ -79,7 +79,7 @@ async function launch(browser,html,stores,seed=false){
   }
   const prefs=JSON.parse(state.save);
   for(const [key,value] of Object.entries(profile)){
-    if((version==='2.2'||build>=3)&&key==='session'){
+    if((version>='2.2'||build>=3)&&key==='session'){
       assert(!('session' in prefs));
       assert(!Object.values(prefs.sources.items).some(item=>item.privateMode),
         'Legacy session must not switch sources to private mode');
@@ -90,13 +90,13 @@ async function launch(browser,html,stores,seed=false){
   const lib=JSON.parse(state.library);
   if(version!=='2.0'){
     assert.deepEqual(prefs.player,controls.player);
-    if(version==='2.2'){
+    if(version>='2.2'){
       assert.equal(prefs.gestures.autoHide,true);
       assert.equal(prefs.gestures.feedback,false);
       assert.equal(prefs.gestures.volume,true);
     }
     assert.deepEqual(prefs.usage,controls.usage);
-    if(version==='2.2'||build>=2){
+    if(version>='2.2'||build>=2){
       assert.equal(prefs.sources.primary,sources.primary);
       assert.deepEqual(prefs.sources.items['example.org'],sources.items['example.org']);
       assert.deepEqual(prefs.sources.hidden,sources.hidden);
@@ -149,13 +149,14 @@ async function launch(browser,html,stores,seed=false){
     assert.deepEqual(JSON.parse(fromLegacy.library).later,JSON.parse(fromFirst.library).later);
     const prior=await launch(browser,panel('2.2',1),upgraded);
     const second22=await launch(browser,panel('2.2',2),prior);
-    const candidate=panel('2.2',3);
-    for(const state of [original,migrated,chain,upgraded,prior,second22]){
+    const third22=await launch(browser,panel('2.2',3),second22);
+    const candidate=panel('2.3',1);
+    for(const state of [original,migrated,chain,upgraded,prior,second22,third22]){
       const next=await launch(browser,candidate,state);
       await launch(browser,candidate,next);
     }
     await launch(browser,candidate,{...original,save:upgraded.save,library:chain.library});
-    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2) to 2.2 (3), restart and mixed-generation files');
+    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) to 2.3 (1), restart and mixed-generation files');
     console.log('PASS local IPA panels 2.0 (2) -> 2.1 (1), restart, mixed-generation files, pinned link, history, favorites, traffic and settings');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

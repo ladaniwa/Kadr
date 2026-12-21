@@ -3,6 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {webkit,chromium}=require('../.build/node_modules/playwright-core');
 const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n'));
+assert.throws(()=>require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8')+(n==='panel.js'?'\n// </ScRiPt>':'')),/closing script/);
 assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
 // Check native storage wiring. The browser bridge cannot lock an iOS device.
 const native=fs.readFileSync('App/main.m','utf8');
@@ -64,9 +65,49 @@ assert.match(native,/\[pendingWrites removeAllObjects\]/);
         return log.filter(x=>x.op==='command');
       });
       assert.equal(cmds.length,1);assert.equal(cmds[0].time,1340);
+      const result=await page.evaluate(()=>{
+        const entry={kind:'site',url:'https://example.org/a',pos:10,duration:900};
+        const valid=JSON.stringify({v:1,history:[entry],favorites:[entry],later:[]});
+        const writes=op=>log.filter(m=>m.op===op);
+        const boot=(library,libraryCopy,settings,libraryUnavailable=false)=>{
+          log.length=0;
+          receive({type:'stores',value:{library,libraryCopy,libraryUnavailable,traffic:''}});
+          receive({type:'init',value:JSON.stringify(settings)});
+        };
+        const settings={hosts:[],auto:false,backup:true};
+        boot('{',valid,settings);
+        const recovered=libraryNotice==='libraryRecovered'&&writes('library')[0]?.data===valid;
+        const locked=[];
+        for(const [raw,copy,blocked] of [['{','{}'],['{"v":2}',valid],['',valid,true],[JSON.stringify({v:1,history:[null],favorites:[]}),'{']]){
+          boot(raw,copy,settings,blocked);
+          Library.record(entry);
+          locked.push(libraryNotice==='libraryDamaged'&&!writes('library').length);
+        }
+        boot(valid,valid,{hosts:'invalid',extraSites:true,winter:false});
+        const rejected=!prefs.extraSites&&prefs.winter;
+        boot(valid,valid,{...settings,wifi:'invalid',language:'xx'});
+        const defaultsOk=prefs.wifi==='fast'&&prefs.language===systemLanguage();
+        const winter=()=>getComputedStyle(document.querySelector('.solstice')).display!=='none';
+        show('settings');
+        const visible=winter();
+        document.querySelector('[data-do="winter"]').click();
+        const off=!winter();
+        const changed=JSON.parse(writes('save').at(-1).data);
+        boot(valid,valid,changed);
+        const remembered=!winter();
+        prefs.last['example.org']={url:entry.url,pos:10};
+        for(let i=0;i<12;i++){prefs.last['example.org'].pos+=5;save(true)}
+        const limited=writes('backup').length===1&&writes('save').length===12;
+        backupTime-=60001;save(true);save();
+        const dedup=writes('backup').length===2;
+        receive({type:'backupResult',value:false});save(true);
+        return {recovered,locked:locked.every(Boolean),rejected,defaultsOk,visible,off,remembered,limited,dedup,retried:writes('backup').length===3};
+      });
+      for(const [test,passed] of Object.entries(result))assert(passed,test);
       assert.deepEqual(errors,[]);
       await page.close();
     }
+    console.log('PASS recovery, write protection, winter toggle, settings validation and backup limits');
     console.log('PASS shared panel, JSON bridge, persisted collections, matching episode resume');
   }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

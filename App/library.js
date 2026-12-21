@@ -2,6 +2,7 @@
 const Library=(()=>{
   const historyLimit=120, favoriteLimit=80, pageSize=12;
   let history,favorites,queue,tab,limit,query,confirmation,message,view,sort,filter;
+  let readOnly=false;
   const blocked=new Set();
   const tr=(ru,en)=>language==='ru'?ru:en;
   const host=e=>new URL(e.url).hostname;
@@ -31,10 +32,12 @@ const Library=(()=>{
   function begin(){blocked.clear()}
   const suppressed=e=>!!e&&typeof e.url==='string'&&blocked.has(key(e));
   function reset(){
+    readOnly=false;
     begin();history=[];favorites=[];queue=[];view=[];tab='history';sort='recent';filter='all';
     query=message='';limit=pageSize;confirmation=null;
   }
   function persist(){
+    if(readOnly)return;
     post('library',{data:JSON.stringify({v:1,history,favorites,later:queue})});
   }
   function entries(raw,max){
@@ -45,19 +48,36 @@ const Library=(()=>{
     }
     return list;
   }
-  function init(raw){
+  function decode(raw){
+    if(typeof raw!=='string'||!raw.length||raw.length>1000000)return null;
+    let data;
+    try{data=JSON.parse(raw)}catch{return null}
+    // Never replace a newer schema with an older recovery copy.
+    if(Number.isInteger(data?.v)&&data.v>1)return 'newer';
+    if(data?.v!==1)return null;
+    for(const [list,max] of [[data.history,historyLimit],[data.favorites,favoriteLimit],
+      [data.later===undefined?[]:data.later,favoriteLimit]]){
+      if(!Array.isArray(list)||list.length>max||list.some(e=>!normalize(e)))return null;
+    }
+    return data;
+  }
+  function init(raw,copy='',unavailable=false){
     reset();
-    if(!raw&&prefs.remember){
+    if(unavailable){readOnly=true;return 'libraryDamaged'}
+    if(!raw&&!copy&&prefs.remember){
       const initial=Object.values(prefs.last).reverse().map(e=>({...e,kind:'site'}));
       if(prefs.pinned)initial.unshift({kind:'video',url:prefs.pinned.url,pos:prefs.pinned.time});
       history=entries(initial,historyLimit);
       if(history.length)persist();
       return;
     }
-    if(typeof raw!=='string'||raw.length>1000000)return;
-    let data;
-    try{data=JSON.parse(raw)}catch{return}
-    if(data?.v!==1)return;
+    if(!raw&&!copy)return;
+    const primary=decode(raw);
+    const data=primary||decode(copy);
+    if(!data||data==='newer'){
+      readOnly=true;
+      return 'libraryDamaged';
+    }
     favorites=entries(data.favorites,favoriteLimit);
     queue=entries(data.later,favoriteLimit);
     if(prefs.remember)history=entries(data.history,historyLimit);
@@ -65,6 +85,8 @@ const Library=(()=>{
       favorites=favorites.map(e=>withoutPosition(e,e.watched));
       queue=queue.map(e=>withoutPosition(e,e.watched));
     }
+    if(!primary||raw!==copy)post('library',{data:primary?raw:copy});
+    if(!primary)return 'libraryRecovered';
   }
   function withoutPosition(e,watched=false){return {...e,pos:0,duration:0,lastViewed:0,watched}}
   function replace(e){
@@ -74,6 +96,7 @@ const Library=(()=>{
     }
   }
   function record(raw){
+    if(readOnly)return;
     if(!prefs.remember)return;
     const e=normalize(raw);
     if(!e||suppressed(e))return;
@@ -151,7 +174,7 @@ const Library=(()=>{
   }
   function later(entry){
     const e=normalize(entry);
-    if(!e||e.kind!=='site')return false;
+    if(readOnly||!e||e.kind!=='site')return false;
     return toggle(find(e)||e,queue);
   }
   function title(e){

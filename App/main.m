@@ -473,6 +473,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     pendingWrites[name]=data;
     if(![UIApplication sharedApplication].protectedDataAvailable)return YES;
     if(!persist(localURL(name),data))return NO;
+    // Never advance the recovery copy before the protected primary write succeeds.
+    if([name isEqualToString:@"library.json"] && !persist(localURL(@"library-copy.json"),data))return NO;
     if([name isEqualToString:@"settings.json"])
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
     [pendingWrites removeObjectForKey:name];
@@ -502,10 +504,13 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         [defaults removeObjectForKey:@"preferences"];
     }
     NSString *library=pendingWrites[@"library.json"] ?: readStore(@"library.json"), *usage=pendingWrites[@"traffic.json"] ?: readStore(@"traffic.json");
+    NSString *libraryCopy=readStore(@"library-copy.json");
+    BOOL mirrored=library.length && [library isEqualToString:libraryCopy];
     NSString *updatePrefs=pendingWrites[@"updates.json"] ?: readStore(@"updates.json");
     updatesReady=updatePrefs!=nil;
     if(!library || !usage)storageReady=NO;
-    [self emit:@"stores" value:@{@"library":library?:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
+    [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),
+      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
     [self emit:@"init" value:saved];
     [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
         @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
@@ -642,6 +647,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     privateMode=zoomAllowed=NO;
     NSURL *library=localURL(@"library.json"),*trafficFile=localURL(@"traffic.json");
     if(!library || ([fm fileExistsAtPath:library.path] && ![fm removeItemAtURL:library error:0]))removed=NO;
+    NSURL *copyFile=localURL(@"library-copy.json");
+    if(!copyFile || ([fm fileExistsAtPath:copyFile.path] && ![fm removeItemAtURL:copyFile error:0]))removed=NO;
     if(!trafficFile || ([fm fileExistsAtPath:trafficFile.path] && ![fm removeItemAtURL:trafficFile error:0]))removed=NO;
     NSURL *updatesFile=localURL(@"updates.json");
     if(!updatesFile || ([fm fileExistsAtPath:updatesFile.path] && ![fm removeItemAtURL:updatesFile error:0]))removed=NO;
