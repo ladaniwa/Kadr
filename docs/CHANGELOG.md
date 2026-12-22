@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3 · Build 3
+
+- The Automatic label fits on one line in the watched threshold controls.
+- The README now links directly to the latest release. New guides cover installation, network settings, and contributing.
+
 ## 2.3 · Build 2
 
 - The player handles startup, seeking and playback errors independently. If the control panel restarts, Kadr reconnects to the current video and restores the quality options.

@@ -151,13 +151,14 @@ async function launch(browser,html,stores,seed=false){
     const second22=await launch(browser,panel('2.2',2),prior);
     const third22=await launch(browser,panel('2.2',3),second22);
     const first23=await launch(browser,panel('2.3',1),third22);
-    const candidate=panel('2.3',2);
-    for(const state of [original,migrated,chain,upgraded,prior,second22,third22,first23]){
+    const second23=await launch(browser,panel('2.3',2),first23);
+    const candidate=panel('2.3',3);
+    for(const state of [original,migrated,chain,upgraded,prior,second22,third22,first23,second23]){
       const next=await launch(browser,candidate,state);
       await launch(browser,candidate,next);
     }
     await launch(browser,candidate,{...original,save:upgraded.save,library:chain.library});
-    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) and 2.3 (1) to 2.3 (2), restart and mixed-generation files');
+    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) and 2.3 (1, 2) to 2.3 (3), restart and mixed-generation files');
     console.log('PASS local IPA panels 2.0 (2) -> 2.1 (1), restart, mixed-generation files, pinned link, history, favorites, traffic and settings');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

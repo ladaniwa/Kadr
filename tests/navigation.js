@@ -155,6 +155,12 @@ async function run(browser,locale){
         for(const control of controls){
           if(!control.getClientRects().length)continue;
           const bounds=control.getBoundingClientRect();
+          if(control.dataset.do?.startsWith('pt-threshold-')){
+            const range=document.createRange();
+            range.selectNodeContents(control);
+            if(range.getClientRects().length!==1||control.scrollWidth>control.clientWidth+1||bounds.width<44||
+              bounds.height<44)errors.push('threshold label clipped or wrapped '+control.textContent);
+          }
           if(bounds.left<0||bounds.right>innerWidth+1)errors.push(name+' out of bounds '+control.id);
           if(!control.labels?.length&&!control.getAttribute('aria-label')&&!control.textContent.trim())errors.push(name+' unlabeled control '+control.id);
         }

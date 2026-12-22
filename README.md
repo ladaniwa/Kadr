@@ -1,10 +1,22 @@
+<img src="preview/logo.svg" width="72" alt="" />
+
 # Kadr
 
-**English** · [Русский](README.ru.md)
+**A video player for imperfect connections**
 
-Kadr is a video player for iPhone. Open a link or browse a website, save a film for later and pick up a series where you left off.
+[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**Version 2.3 · build 2** · iOS 16+ · arm64 · `app.ladaniwa.kadr`
+On the release page, open **Assets** and download the file ending in **`-unsigned.ipa`**. Sign it with your own certificate before installing.
+
+[![Release](https://img.shields.io/github/v/release/ladaniwa/Kadr)](https://github.com/ladaniwa/Kadr/releases) ![iOS 16+](https://img.shields.io/badge/iOS-16%2B-333333) [![MIT](https://img.shields.io/badge/license-MIT-333333)](LICENSE)
+
+[Русский](README.ru.md) · [Installation](docs/INSTALLATION.md) · [FAQ](docs/FAQ.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md)
+
+## On a slow connection
+
+The ADSL profile targets a larger buffer. Preloading helps absorb short drops in throughput, and a quality limit helps manage mobile data.
+
+[Network and playback](docs/NETWORK.md) · [Privacy](docs/PRIVACY.md) · [Report a security issue](SECURITY.md)
 
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
@@ -130,7 +142,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.3-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.3-build3-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 

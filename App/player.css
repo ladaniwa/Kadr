@@ -12,6 +12,12 @@
 .pt-custom input{width:52%;padding:10px 12px}
 .pt .segmented{margin-bottom:10px}
 .pt .segmented button{font-size:13px;letter-spacing:-.3px}
+.pt .pt-threshold{display:grid;grid-template-columns:max-content repeat(3,minmax(44px,1fr))}
+.pt .pt-threshold button{white-space:nowrap;padding-inline:4px;overflow-wrap:normal}
+.pt .pt-threshold button:first-child{padding-inline:10px}
+@media(max-width:360px){
+ .pt .pt-threshold button:first-child{padding-inline:6px}
+}
 .pt #ptError:empty,.pt-actions:not(:has(button:not([hidden]))){display:none}
 @media(max-width:360px){
  .pt-metrics strong{font-size:14px}

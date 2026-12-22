@@ -158,7 +158,7 @@ const PlayerTools=(()=>{
       <p>${l('Вернуться назад при продолжении','Rewind when resuming')}</p>
       <div class="segmented">${[0,3,5].map(n=>choice('pt-rewind-'+n,n?n+t('sec'):off(),prefs.comfort.rewind===n)).join('')}</div>
       <p>${l('Считать просмотренным','Mark watched at')}</p>
-      <div class="segmented">${[0,90,95,98].map(n=>choice('pt-threshold-'+n,n?n+'%':t('auto'),prefs.comfort.threshold===n)).join('')}</div>
+      <div class="segmented pt-threshold">${[0,90,95,98].map(n=>choice('pt-threshold-'+n,n?n+'%':t('auto'),prefs.comfort.threshold===n)).join('')}</div>
       <div class="kicker">${l('Двойное касание','Double tap')}</div>
       <div class="segmented">${steps.map(s=>choice('pt-step-'+s,s?s+t('sec'):off(),s===p.step)).join('')}</div>
       <p class="hint">${l('Слева — назад, справа — вперёд. Доступно в плеере iOS, если видео поддерживает перемотку.','Tap twice on the left to rewind or on the right to skip ahead. Requires a seekable video in the iOS player.')}</p>

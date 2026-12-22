@@ -44,6 +44,27 @@ function checkImage(data){
   }
   assert.equal(i,data.length);
 }
+// The Windows linker uses hand-written stubs. A valid symbol name with the
+// wrong two-level namespace ordinal can prevent dyld from starting the app.
+function checkRuntimeImports(raw){
+  const u=i=>raw.readUInt32LE(i);
+  const string=i=>raw.toString('ascii',i,raw.indexOf(0,i));
+  const libraries=[null];
+  let table;
+  for(let p=32;p<32+u(20);p+=u(p+4)){
+    assert(u(p+4)>=8 && p+u(p+4)<=32+u(20));
+    if(u(p)===2)table=p; // LC_SYMTAB
+    if([0xc,0x80000018,0x8000001f,0x20,0x80000023].includes(u(p)))
+      libraries.push(string(p+u(p+8)));
+  }
+  assert(table,'Missing Mach-O symbol table');
+  for(let j=u(table+8);j<u(table+8)+16*u(table+12);j+=16){
+    if((raw[j+4]&0x0e)!==0)continue;
+    const name=string(u(table+16)+u(j));
+    if(/^_OBJC_(?:META)?CLASS_\$_NSObject$/.test(name) || name==='_objc_retainBlock')
+      assert.equal(libraries[raw[j+7]],'/usr/lib/libobjc.A.dylib','Wrong runtime library for '+name);
+  }
+}
 function check(file){
   const ipa=file.endsWith('.ipa');
   assert(ipa||file.endsWith('.zip'),'Expected a release archive');
@@ -72,7 +93,8 @@ function check(file){
     if(ipa){
       assert(name.startsWith('Payload/Kadr.app/') && ipaFiles.has(name.slice(17)),'unexpected IPA file');
     }else{
-      assert(/^(?:\.github\/(?:workflows\/(?:build\.yml)?)?$|App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|LICENSE$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name),'unexpected source file');
+      assert(/^(?:\.github\/(?:workflows\/(?:build\.yml)?)?$|App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|LICENSE$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name) ||
+        /^(?:\.github\/(?:ISSUE_TEMPLATE\/(?:(?:bug|feature)\.md)?|PULL_REQUEST_TEMPLATE\.md)|(?:CONTRIBUTING|ROADMAP|SECURITY)(?:\.ru)?\.md)$/.test(name),'unexpected source file');
     }
     const at=start+30+short(start+26)+short(start+28);
     bytes+=length;assert(bytes<16*1024*1024,'unexpected archive size');
@@ -84,6 +106,7 @@ function check(file){
     if(name==='Payload/Kadr.app/Kadr'){
       assert.equal(raw.readUInt32LE(0),0xfeedfacf);
       assert.equal(raw.readUInt32LE(4),0x100000c);
+      checkRuntimeImports(raw);
       assert(!raw.includes('__DWARF'));
       for(let i=32;i<32+raw.readUInt32LE(20);i+=raw.readUInt32LE(i+4)){
         assert(raw.readUInt32LE(i+4)>=8);
