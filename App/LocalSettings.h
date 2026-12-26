@@ -65,3 +65,19 @@ static NSString *readBackup(void) {
     NSData *data=(__bridge_transfer NSData*)value;
     return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 }
+
+// Background work uses only captured strings and local Foundation objects.
+static BOOL removeStore(NSString *name) {
+    NSURL *file=localURL(name);
+    NSFileManager *manager=[NSFileManager defaultManager];
+    return file && (![manager fileExistsAtPath:file.path] || [manager removeItemAtURL:file error:0]);
+}
+static BOOL writeSnapshot(NSString *name, NSString *data) {
+    if([name isEqualToString:@"keychain"])return writeBackup(data.length?data:nil);
+    if([name isEqualToString:@"playback-position.json"] && !data.length)return removeStore(name);
+    if(!persist(localURL(name),data))return NO;
+    if([name isEqualToString:@"library.json"])return persist(localURL(@"library-copy.json"),data);
+    if([name isEqualToString:@"settings.json"])
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
+    return YES;
+}

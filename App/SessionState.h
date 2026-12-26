@@ -1,0 +1,26 @@
+// Pure rules shared with the host-side native tests. The coordinator owns resources.
+typedef enum { KadrIdle, KadrPreparing, KadrBrowsing, KadrPlaying, KadrClearing } KadrPhase;
+static KadrPhase kadrPhase(int clearing,int player,int site,int waiting) {
+    if(clearing)return KadrClearing;
+    if(player)return KadrPlaying;
+    if(site)return KadrBrowsing;
+    return waiting?KadrPreparing:KadrIdle;
+}
+typedef enum { WriteDiscard, WriteNext, WriteComplete, WriteRetryLater } KadrWriteResult;
+static KadrWriteResult kadrWriteResult(int clearing,int latest,int saved) {
+    if(clearing)return WriteDiscard;
+    if(!latest)return WriteNext;
+    return saved?WriteComplete:WriteRetryLater;
+}
+
+typedef enum { ScopeAlways, ScopeNormal, ScopePlayer, ScopeBrowser, ScopeActive } KadrScope;
+static int kadrAccepts(KadrScope scope,KadrPhase phase) {
+    switch(scope){
+        case ScopeAlways:return 1;
+        case ScopeNormal:return phase!=KadrClearing;
+        case ScopePlayer:return phase==KadrPlaying;
+        case ScopeBrowser:return phase==KadrBrowsing;
+        case ScopeActive:return phase==KadrPlaying || phase==KadrBrowsing;
+    }
+    return 0;
+}

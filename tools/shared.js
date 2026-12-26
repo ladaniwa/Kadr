@@ -13,7 +13,13 @@ for(const [key,values] of Object.entries(strings)){
   assert(!/[а-яё]/i.test(values[1]),key);
   assert.deepEqual(values[0].match(/\{\w+\}/g)?.sort(),values[1].match(/\{\w+\}/g)?.sort(),key);
 }
-const script='"use strict";\nconst buildInfo='+JSON.stringify(buildInfo)+';\nconst strings='+JSON.stringify(strings).replaceAll('<','\\u003c')+';\n'+['sources','playback','library','traffic','updates','navigation','player','usage','posters','panel'].map(n=>file(n+'.js')).join(';\n');
+const commands=file('Bridge.def').trim().split(/\r?\n/).map(row=>{
+  const match=/^KADR_COMMAND\((\w+), (Always|Normal|Player|Browser|Active)\)$/.exec(row);
+  assert(match,'invalid bridge declaration');
+  return match[1];
+});
+assert.equal(new Set(commands).size,commands.length,'duplicate bridge command');
+const script='"use strict";\nconst bridgeCommands='+JSON.stringify(commands)+';\nconst buildInfo='+JSON.stringify(buildInfo)+';\nconst strings='+JSON.stringify(strings).replaceAll('<','\\u003c')+';\n'+['sources','playback','library','traffic','updates','navigation','player','usage','posters','panel'].map(n=>file(n+'.js')).join(';\n');
 assert(!/<\/script[\s/>]/i.test(script),'Unexpected closing script tag in panel source');
 new (require('node:vm').Script)(script);
 const digest=require('node:crypto').createHash('sha256').update(script).digest('base64');

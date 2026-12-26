@@ -49,6 +49,11 @@ if ($Test) {
     & .\.build\gestures.exe
     Assert-KadrExit
     Write-Output 'PASS gesture direction, brightness and volume limits, seekable ranges'
+    & $zig cc -target x86_64-windows-gnu -Oz -g0 tests/session.c -o .build/session.exe
+    Assert-KadrExit
+    & .\.build\session.exe
+    Assert-KadrExit
+    Write-Output 'PASS session phases, command permissions and pending write transitions'
     node tests/player.js
     Assert-KadrExit
     node tests/usage.js

@@ -17,7 +17,8 @@ const episodeLabel=value=>{
 const $=id=>document.getElementById(id);
 // Only this bundled panel is allowed to send commands to the host.
 const post=(op,values={})=>{
-  const message={op,...values};
+  if(!bridgeCommands.includes(op))return;
+  const message={...values,op};
   if(window.webkit?.messageHandlers?.controls)window.webkit.messageHandlers.controls.postMessage(message);
   else window.KadrHost.postMessage(JSON.stringify(message));
 };

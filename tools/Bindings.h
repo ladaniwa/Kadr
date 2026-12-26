@@ -42,6 +42,7 @@ __attribute__((objc_root_class)) @interface NSObject
 - (NSInteger)integerValue;
 @end
 @interface NSDictionary:NSObject
+@property(readonly) NSUInteger count;
 + (instancetype)dictionaryWithObjects:(const id[])v forKeys:(const id[])k count:(NSUInteger)n;
 - (id)objectForKeyedSubscript:(id)key;
 @end
@@ -474,6 +475,8 @@ extern BOOL UIAccessibilityIsVoiceOverRunning(void);
 @property(readonly) NSUInteger length;
 @end
 @interface NSOperationQueue:NSObject
+@property NSInteger maxConcurrentOperationCount;
+- (void)addOperationWithBlock:(void(^)(void))block;
 + (instancetype)mainQueue;
 @end
 @interface NSURLSessionConfiguration:NSObject

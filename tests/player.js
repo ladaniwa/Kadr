@@ -67,7 +67,8 @@ console.log('PASS player preferences, sleep deadlines, seek and rate estimates, 
 
 // Check native gesture wiring. UIKit touch delivery needs an iOS device.
 const playerControls=fs.readFileSync('App/PlayerControls.h','utf8');
-const native=fs.readFileSync('App/main.m','utf8');
+const native=['main.m','PlaybackSession.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
+  .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 const gestures=playerControls+'\n'+native;
 assert.match(playerControls,/skipTap\.numberOfTapsRequired\s*=\s*2/);
 for(const gesture of ['skipTap','wideTap']){
@@ -97,6 +98,6 @@ assert.match(native,/initWithWindowScene:/);
 assert.match(native,/removeTimeObserver:streamObserver/);
 assert.match(native,/addPeriodicTimeObserverForInterval:/);
 assert.match(native,/if\(sceneInactive \|\| !ready\)return;\s*\[self emit:@"streamSample"/);
-assert.match(native,/storageReady && !sceneInactive && !pendingWrites\[@"settings.json"\][\s\S]*?isEqualToString:msg\[@"snapshot"\]/);
+assert.match(native,/storageReady && !sceneInactive && !pendingWrites\[@"settings.json"\][\s\S]*?isEqualToString:acknowledgedCheckpoint/);
 assert.doesNotMatch(fs.readFileSync('App/panel.js','utf8'),/post\('tick'/);
 console.log('PASS native gesture wiring for one-tap controls and double-tap seeking');

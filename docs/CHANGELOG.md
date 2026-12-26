@@ -2,6 +2,7 @@
 
 ## 2.3 · Build 3
 
+- Kadr writes settings, library changes and playback progress on a background queue. If storage is temporarily unavailable, the latest changes stay in memory until the next attempt.
 - The Automatic label fits on one line in the watched threshold controls.
 - The README now links directly to the latest release. New guides cover installation, network settings, and contributing.
 

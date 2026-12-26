@@ -6,12 +6,18 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
 assert.throws(()=>require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8')+(n==='panel.js'?'\n// </ScRiPt>':'')),/closing script/);
 assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
 // Check native storage wiring. The browser bridge cannot lock an iOS device.
-const native=fs.readFileSync('App/main.m','utf8');
+const native=['main.m','PlaybackSession.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
+  .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 const storage=fs.readFileSync('App/LocalSettings.h','utf8');
 assert.match(storage,/NSDataWritingAtomic\s*\|\s*NSDataWritingFileProtectionComplete/);
 assert.match(native,/applicationProtectedDataDidBecomeAvailable:[^{]*\{[\s\S]*?\bflushPendingWrites\b/);
-const store=native.slice(native.indexOf('- (BOOL)storeSnapshot:'),native.indexOf('- (void)initializePanel'));
-assert.match(store,/protectedDataAvailable\)return YES;[\s\S]*?if\(!persist\([^)]+\),data\)\)return NO;[\s\S]*?removeObjectForKey:@"preferences"/);
+const commands=JSON.parse(html.match(/const bridgeCommands=(\[[^\n;]+\]);/)[1]);
+assert.deepEqual([...commands].sort(),[...new Set([...native.matchAll(/command==KadrOp_(\w+)/g)].map(m=>m[1]))].sort());
+assert.throws(()=>require('../tools/shared.js')(n=>n==='Bridge.def'?'KADR_COMMAND(test, Wrong)':fs.readFileSync('App/'+n,'utf8')),/invalid bridge/);
+assert.match(storage,/if\(!persist\(localURL\(name\),data\)\)return NO;[\s\S]*?library-copy.json[\s\S]*?removeObjectForKey:@"preferences"/);
+assert.match(native,/activeWrites\[name\] \|\| !\[UIApplication sharedApplication\].protectedDataAvailable\)return/);
+assert.match(native,/addOperationWithBlock:[\s\S]*?writeSnapshot\(name,data\)[\s\S]*?dispatch_async\(dispatch_get_main_queue\(\)/);
+assert.match(native,/if\(!clearing \|\| activeWrites.count\)return;[\s\S]*?removeStore\(files\[i\]\)/);
 assert.match(native,/removeScriptMessageHandlerForName:@"sensor" contentWorld:\[WKContentWorld defaultClientWorld\]/);
 assert.match(native,/isValidJSONObject:payload/);
 assert.match(native,/privateMode\?\[WKWebsiteDataStore nonPersistentDataStore\]:\[WKWebsiteDataStore defaultDataStore\]/);
@@ -28,6 +34,14 @@ assert.match(native,/\[pendingWrites removeAllObjects\]/);
       await page.evaluate(()=>{window.log=[];window.KadrHost={postMessage:s=>log.push(JSON.parse(s))}});
       await page.setContent(html);
       assert.equal(await page.evaluate(()=>log[0].op),'ready');
+      assert.equal(await page.evaluate(()=>{
+        const count=log.length;
+        post('unknownOp',{op:'clear'});
+        post('haptic',{op:'clear'});
+        const valid=log.length===count+1 && log.at(-1).op==='haptic';
+        log.length=count;
+        return valid;
+      }),true);
       await page.evaluate(({en,preview})=>{
         const titles=en?['Northern Lights','The Last Train','Across the Pacific','Winter Sun','Open Water']:['Северное сияние','Последний поезд','Через Тихий океан','Зимнее солнце','Открытая вода'];
         const history=titles.map((title,i)=>({kind:'site',url:'https://example.org/movie-'+i+'.html',title,pos:1340-i*192,duration:2910,episode:i%2?'':'S1E'+(i+1)}));
