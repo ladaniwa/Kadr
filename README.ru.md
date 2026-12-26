@@ -156,20 +156,24 @@
 
 Скрипт загрузит Zig 0.13.0 и rust-lld из Rust 1.83.0, сверит SHA-256 архивов и поместит инструменты в `.build`. При кросс-сборке используются минимальные объявления из `tools/Bindings.h` и системные библиотеки iOS. Параметр `-Test` запускает проверки медиатеки, трафика, обновлений, команд плеера и фильтра рекламы, затем тесты обоих языков интерфейса в Edge через Playwright. Можно указать путь к браузеру в переменной EDGE.
 
-Для дополнительного прогона в WebKit после сборки с тестами выполните
+В GitHub Actions за тестами Edge следуют проверки ввода, хранения данных, медиатеки и навигации в WebKit. Для локального прогона после сборки с тестами выполните
 
 ```powershell
 node .build/node_modules/playwright-core/cli.js install webkit
+node tests/inputs.js --webkit
 node tests/navigation.js --shots
 node tests/player.js
 node tests/usage.js
 node tests/updates.js --webkit
 node tests/library.js --webkit
+node tests/collections.js --webkit
 node tests/shared.js --webkit
 node tests/ads.js --webkit
 node tests/ui.js --webkit
 node tests/ui.js --webkit --en
 ```
+
+Для сравнения сборок запустите `node tests/panel-benchmark.js` после каждой сборки на одном компьютере с одной версией WebKit. Тест загружает 280 записей и измеряет инициализацию панели, переходы между вкладками и поиск в каждой коллекции. После трёх прогревочных запусков он выводит 15 замеров и медианы в миллисекундах. Замеры охватывают выполнение JavaScript и расчёт разметки. Запуск iOS и вывод кадра на экран в них не входят.
 
 ### macOS
 

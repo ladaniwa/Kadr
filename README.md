@@ -156,20 +156,24 @@ Use Node.js 22.15 or newer, PowerShell, curl and bsdtar. From the project root, 
 
 The script downloads Zig 0.13.0 and rust-lld from Rust 1.83.0, verifies the archive hashes and extracts the tools under `.build`. The cross-build uses declarations in `tools/Bindings.h` and links against iOS system libraries. The `-Test` switch checks the library, traffic, playback, update handling, sensor replies and ad filtering, then runs both UI languages in Edge through Playwright. Set the EDGE environment variable to select a different executable.
 
-To run both languages in WebKit after the test build, use
+On GitHub Actions, WebKit checks for input handling, persistence, the library and navigation follow the Edge tests. To run WebKit locally after the test build, use
 
 ```powershell
 node .build/node_modules/playwright-core/cli.js install webkit
+node tests/inputs.js --webkit
 node tests/navigation.js --shots
 node tests/player.js
 node tests/usage.js
 node tests/updates.js --webkit
 node tests/library.js --webkit
+node tests/collections.js --webkit
 node tests/shared.js --webkit
 node tests/ads.js --webkit
 node tests/ui.js --webkit
 node tests/ui.js --webkit --en
 ```
+
+To compare builds, run `node tests/panel-benchmark.js` after each build on the same machine and WebKit version. It loads 280 records and measures panel initialization, tab changes and searches in each collection. After three warm-ups it reports 15 samples and medians in milliseconds. Measurements cover JavaScript and layout, excluding iOS startup and painting.
 
 ### macOS
 

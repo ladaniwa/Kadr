@@ -22,6 +22,16 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./build.ps1 -Test
+      - name: Test the panel in WebKit
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node .build/node_modules/playwright-core/cli.js install webkit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation') {
+            node "tests/$suite.js" --webkit
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Compile with the iPhoneOS SDK
         if: runner.os == 'macOS'
         run: sh build-mac.sh
