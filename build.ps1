@@ -60,6 +60,10 @@ if ($Test) {
     Assert-KadrExit
     node tests/updates.js
     Assert-KadrExit
+    node tests/validation.js
+    Assert-KadrExit
+    node tests/inputs.js
+    Assert-KadrExit
     node tests/shared.js
     Assert-KadrExit
     node tests/library.js

@@ -1,0 +1,271 @@
+// The native player session owns timing, bitrate adaptation and checkpoint restoration.
+const NativeStream = (() => {
+  let lastTick = 0,
+    waitSeconds = 0,
+    playerTotal = 0;
+  function sameVideoOptions(v, u) {
+    if (!Array.isArray(v?.choices)) return [];
+    const valid = v.choices
+      .slice(0, 12)
+      .filter(
+        (opt) =>
+          Number.isInteger(opt?.height) &&
+          opt.height >= 144 &&
+          opt.height <= 4320 &&
+          Address.https(opt.url)?.origin === u.origin &&
+          opt.url.length <= 2048
+      );
+    return valid.length > 1 && valid.some((opt) => opt.url === u.href) ? valid : [];
+  }
+  function forgetStream() {
+    if (prefs.pinned) {
+      delete prefs.pinned;
+      save();
+    }
+  }
+  function switchPlayer(url, fromPage) {
+    Library.begin();
+    const u = Address.https(url);
+    if (!u) return;
+    u.hash = '';
+    if (prefs.pinned?.url !== u.href) forgetStream();
+    const choices = fromPage ? sameVideoOptions(media, u) : [];
+    if (!fromPage) Usage.start();
+    direct = {
+      url: u.href,
+      host: u.hostname,
+      title: fromPage ? pageTitle : '',
+      time: fromPage ? seconds(media.pos) : 0,
+      fromPage,
+      episode,
+      failed: false,
+      choices
+    };
+    requestedHeight = 0;
+    startStream();
+  }
+  // Use only an existing, permanent bookmark. Signed stream URLs stay in memory.
+  function checkpointForStream() {
+    if (!prefs.remember || direct?.noProgress || libraryNotice === 'libraryDamaged') return;
+    const entry = currentLibraryEntry();
+    if (!entry || Library.suppressed(entry)) return;
+    const { kind, url, episode = '' } = entry;
+    if (kind === 'site' && (!direct.fromPage || last()?.url !== url || last().episode !== episode)) return;
+    return { kind, url, episode };
+  }
+  function restorePosition(raw) {
+    if (typeof raw !== 'string' || !raw || raw.length > 4096 || libraryNotice === 'libraryDamaged') return;
+    try {
+      const data = JSON.parse(raw);
+      const url = Address.https(data?.url);
+      if (
+        !prefs.remember ||
+        !url ||
+        !seconds(data.pos) ||
+        !seconds(data.duration) ||
+        data.pos > data.duration ||
+        !Number.isFinite(data.time) ||
+        data.time <= 0 ||
+        data.episode !== episodeID(data.episode)
+      )
+        return;
+      const video = data.kind === 'video';
+      const saved = video ? prefs.pinned : prefs.last[url.hostname];
+      if (
+        !saved ||
+        saved.url !== data.url ||
+        (!video && (data.kind !== 'site' || saved.episode !== data.episode))
+      )
+        return;
+      const watched = finished(data.pos, data.duration, video ? 10 : 15);
+      const pos = watched ? 0 : Math.floor(data.pos);
+      if (!Library.restorePosition(data, pos, watched)) return;
+      if (video) saved.time = pos;
+      else {
+        saved.pos = pos;
+        saved.duration = Math.floor(data.duration);
+      }
+      save(true);
+    } catch {
+      // An unreadable transient checkpoint must not reset the library.
+    } finally {
+      post('checkpointConsumed', { snapshot: raw });
+    }
+  }
+  function reconnectStream(state) {
+    const u = Address.https(state?.url);
+    if (!u || u.hostname !== state.host || !Number.isSafeInteger(state.id) || state.id <= 0) return false;
+    const page = Address.https(state.pageURL);
+    const fromPage = !!(
+      state.fromPage &&
+      page &&
+      page.hostname === state.siteHost &&
+      prefs.hosts.includes(state.siteHost)
+    );
+    if (fromPage) {
+      prefs.host = state.siteHost;
+      openURL = page.href;
+    }
+    streamID = state.id;
+    direct = {
+      url: u.href,
+      host: u.hostname,
+      time: seconds(state.time),
+      fromPage,
+      failed: false,
+      episode: episodeID(state.episode),
+      choices: [],
+      noProgress: !!state.noProgress
+    };
+    opened = true;
+    loading = false;
+    requestedHeight = Number.isInteger(state.quality) ? state.quality : prefs.player.height;
+    playerTotal = Number.isFinite(state.bytes) ? Math.max(0, state.bytes) : 0;
+    Adaptive.reset();
+    show('watch');
+    refresh();
+    return true;
+  }
+  function startStream() {
+    resumeRequest = null;
+    const stream = direct;
+    if (!stream) return;
+    reset();
+    opened = false;
+    loading = false;
+    if (!net.allowed) {
+      post('stop');
+      show('gate');
+      return;
+    }
+    stream.failed = false;
+    opened = loading = true;
+    heights = null;
+    pipSupport = null;
+    Adaptive.reset();
+    bufferGoal = playerTotal = 0;
+    waitSeconds = lastTick = 0;
+    post('pip', { auto: prefs.pipAuto });
+    const preload =
+      prefs.wifi !== 'save' && net.kind === 'wifi' && !net.costly && !net.limited ? prefs.comfort.preload : 0;
+    const checkpoint = checkpointForStream();
+    const source = stream.fromPage
+      ? {
+          fromPage: true,
+          siteHost: prefs.host,
+          pageURL: Address.bookmark(pageURL(openURL)) || home(),
+          episode: stream.episode || ''
+        }
+      : {};
+    post('stream', {
+      ...source,
+      ...(stream.noProgress ? { noProgress: true } : {}),
+      ...(checkpoint ? { checkpoint } : {}),
+      ...(preload ? { preload } : {}),
+      url: stream.url,
+      host: stream.host,
+      id: ++streamID,
+      time: stream.time,
+      limit: prefs.limit,
+      wifi: prefs.wifi
+    });
+    PlayerTools.start();
+    Diagnostics.record(() => t('playerOpened'));
+    show('watch');
+    refresh();
+  }
+  function streamFailure() {
+    if (!direct) return;
+    direct.failed = true;
+    loading = false;
+    opened = false;
+    failure = () => t('streamFailure');
+    Diagnostics.record(() => t('streamUnavailable'));
+    show('error');
+  }
+  function streamSample(v) {
+    if (!direct || v.id !== streamID || !opened) return;
+    loading = false;
+    const now = Date.now();
+    if (lastTick && media?.stalled) waitSeconds += Math.min(2, (now - lastTick) / 1000);
+    if (media && !media.stalled && v.stalled) Diagnostics.record(() => t('waiting'));
+    if (Number.isFinite(v.bytes) && v.bytes > playerTotal) {
+      Traffic.player(v.bytes - playerTotal);
+      Usage.bytes(v.bytes - playerTotal, true);
+      playerTotal = v.bytes;
+    }
+    const goal = Adaptive.update(v, net, prefs.wifi, now);
+    const cap = Adaptive.cap();
+    if (goal !== bufferGoal || cap !== direct.cap) {
+      bufferGoal = goal;
+      direct.cap = cap;
+      post('buffer', { id: streamID, seconds: goal, cap });
+    }
+    lastTick = updated = now;
+    media = { ...v, wait: Math.round(waitSeconds * 10) / 10 };
+    PlayerTools.sample(media);
+    Usage.sample(media, true);
+    samples.push(v.buffer);
+    if (samples.length > 60) samples.shift();
+    if (v.pos > 0) direct.time = v.pos;
+    let changed = false;
+    const current = currentLibraryEntry();
+    if (direct.noProgress || (current && Library.suppressed(current))) {
+      refresh();
+      return;
+    }
+    if (prefs.pinned && prefs.pinned.url === direct.url && v.duration > 0 && v.pos > 0) {
+      const position = !finished(v.pos, v.duration, 10) ? Math.floor(v.pos) : 0;
+      if (Math.abs(prefs.pinned.time - position) >= 5) {
+        prefs.pinned.time = position;
+        changed = true;
+      }
+    }
+    if (
+      direct.fromPage &&
+      prefs.remember &&
+      last() &&
+      pageURL(openURL)?.pathname === pageURL(last().url)?.pathname &&
+      (!last().episode || last().episode === direct.episode) &&
+      v.duration > 300 &&
+      v.pos >= 10
+    ) {
+      const pos = !finished(v.pos, v.duration, 15) ? Math.floor(v.pos) : 0;
+      if (Math.abs(last().pos - pos) >= 5) {
+        last().pos = pos;
+        last().duration = v.duration;
+        changed = true;
+      }
+    }
+    if (changed) {
+      save(true);
+      saveProgress();
+    }
+    refresh();
+  }
+  function returnToSite() {
+    PlayerTools.stop();
+    forgetStream();
+    if (direct?.fromPage) {
+      openPage(openURL || resume(), queueResume(last()));
+      return;
+    }
+    post('stop');
+    direct = null;
+    opened = loading = false;
+    reset();
+    show('sites');
+    refresh();
+  }
+  return {
+    checkpoint: checkpointForStream,
+    forget: forgetStream,
+    open: switchPlayer,
+    restorePosition,
+    reconnect: reconnectStream,
+    start: startStream,
+    failure: streamFailure,
+    sample: streamSample,
+    returnToSite
+  };
+})();

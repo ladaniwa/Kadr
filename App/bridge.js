@@ -1,0 +1,482 @@
+// Only this bundled panel is allowed to send commands to the host.
+const post = (op, values = {}) => {
+  if (!bridgeCommands.includes(op)) return;
+  const message = { ...values, op };
+  if (window.webkit?.messageHandlers?.controls) window.webkit.messageHandlers.controls.postMessage(message);
+  else window.KadrHost.postMessage(JSON.stringify(message));
+};
+
+// A restart sends the stored data and any active player before the init message.
+window.receive = (() => {
+  let storedPosition = '',
+    libraryCopy = '',
+    libraryUnavailable = false;
+  let recoveredStream = null,
+    libraryState = '',
+    trafficState = '',
+    updateState = '';
+  function onSample({ frame: v, top, url }) {
+    if (top && !pageURL(url)) return;
+    if (direct || !opened || !committed || !v || typeof v.id !== 'string' || v.id.length > 48) return;
+    for (const key of [
+      'bytes',
+      'hiddenSizes',
+      'resources',
+      'height',
+      'wait',
+      'buffer',
+      'duration',
+      'pos',
+      'stalls',
+      'mediaError'
+    ]) {
+      if (v[key] !== undefined && !metric(v[key])) return;
+    }
+    if (v.note !== undefined && typeof v.note !== 'string') return;
+    if (v.target !== undefined && !metric(v.target)) return;
+    if (v.video && !['pos', 'buffer', 'duration', 'stalls', 'wait'].every((k) => Number.isFinite(v[k])))
+      return;
+    if (
+      prefs.block &&
+      Number.isSafeInteger(v.ads) &&
+      v.ads > 0 &&
+      typeof v.frame === 'string' &&
+      v.frame.length <= 48 &&
+      (hiddenByFrame.has(v.frame) || hiddenByFrame.size < 128)
+    )
+      hiddenByFrame.set(v.frame, v.ads);
+    if (
+      prefs.block &&
+      Number.isSafeInteger(v.adAttempts) &&
+      v.adAttempts > 0 &&
+      typeof v.frame === 'string' &&
+      v.frame.length <= 48 &&
+      (attemptsByFrame.has(v.frame) || attemptsByFrame.size < 128)
+    )
+      attemptsByFrame.set(v.frame, v.adAttempts);
+    if (v.bytes > 0) {
+      Traffic.web(v.bytes);
+      Usage.bytes(v.bytes, false);
+    }
+    bytes += v.bytes ?? 0;
+    if (net.costly) cellBytes += v.bytes ?? 0;
+    count += v.resources ?? 0;
+    missing += v.hiddenSizes ?? 0;
+    if (top) {
+      if (typeof v.title === 'string')
+        pageTitle = v.title
+          .slice(0, 120)
+          .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ')
+          .trim();
+      pagePoster = Posters.clean(v.poster, url);
+      pageType = ['movie', 'series'].includes(v.kind) ? v.kind : '';
+      if (Array.isArray(v.timing) && v.timing.length === 4 && v.timing.every(Number.isFinite))
+        timing = v.timing;
+      if (episode && episodeID(v.episode) !== episode) {
+        media = null;
+        samples = [];
+      }
+      episode = episodeID(v.episode);
+      openURL = url;
+    }
+    if (
+      v.video &&
+      (!media ||
+        media.id === v.id ||
+        Date.now() - updated > 3200 ||
+        (!v.paused && (media.paused || v.duration > media.duration)))
+    ) {
+      if (media?.id !== v.id) {
+        samples = [];
+        Diagnostics.record(() => t('found'));
+      }
+      if (v.stalled && !media?.stalled) Diagnostics.record(() => t('stalled') + v.buffer + t('sec'));
+      if (!v.stalled && media?.stalled) Diagnostics.record(() => t('resumed'));
+      if (v.mediaError && !media?.mediaError) Diagnostics.record(() => t('videoError') + v.mediaError);
+      media = v;
+      Usage.sample(v, false);
+      updated = Date.now();
+      samples.push(v.buffer);
+      if (samples.length > 60) samples.shift();
+    }
+    if (resumeRequest && media && !media.paused && media.duration > 0) {
+      const req = resumeRequest,
+        url = Address.bookmark(pageURL(openURL));
+      if (Date.now() > req.until || !prefs.remember) resumeRequest = null;
+      else if (
+        url &&
+        entryKey(url, episode) === entryKey(req.url, req.episode) &&
+        Math.abs(media.duration - req.duration) < 4
+      ) {
+        resumeRequest = null;
+        if (media.pos < req.pos - 3 && req.pos < media.duration - 1)
+          post('command', {
+            action: 'seek',
+            id: media.id,
+            time: Math.max(1, req.pos - prefs.comfort.rewind)
+          });
+      }
+    }
+    if (top || media?.id === v.id) remember(openURL);
+    if (top || media === v || mode === 'stats') refresh();
+  }
+  function onPath(v) {
+    const old = net;
+    net = v;
+    Updates.path();
+    Posters.schedule();
+    if (old.kind !== net.kind || old.limited !== net.limited || old.costly !== net.costly) {
+      Adaptive.reset();
+      bufferGoal = 0;
+      if (direct && opened) post('buffer', { id: streamID, seconds: 0 });
+    }
+    if (old.kind !== v.kind || old.allowed !== v.allowed) {
+      Diagnostics.resetCounters();
+      Diagnostics.record(() => networkName(v.kind));
+    }
+    if (v.kind === 'wait') return;
+    if (!direct && !prefs.host) {
+      if (mode === 'wait') show('library');
+      return;
+    }
+    if (mode === 'wait' && !prefs.auto) {
+      show('library');
+      return;
+    }
+    if (v.costly && !v.allowed) {
+      if (opened) {
+        if (!direct) {
+          const entry = currentLibraryEntry();
+          if (entry && media && media.duration > 300 && media.pos >= 10 && media.pos < media.duration - 15) {
+            entry.pos = media.pos;
+            entry.duration = media.duration;
+          }
+          if (!resumeRequest) resumeRequest = queueResume(entry);
+          openURL = entry?.url || Address.bookmark(pageURL(openURL)) || home();
+        }
+        opened = loading = false;
+        reset();
+      }
+      if (
+        !['sites', 'library', 'traffic', 'updates'].includes(mode) &&
+        !(mode === 'settings' && !v.loaded && !old.allowed)
+      )
+        show('gate');
+      else refresh();
+    } else if (!v.allowed) {
+      // A disconnect during rule preparation leaves no live web view to resume.
+      if (opened && loading && (v.loaded === false || v.loaded === 0)) {
+        opened = loading = false;
+        reset();
+      }
+      if (!opened && !['sites', 'settings', 'library', 'traffic', 'updates'].includes(mode)) show('gate');
+      else refresh();
+    } else if (!opened && ['wait', 'stay', 'gate'].includes(mode)) {
+      reopen();
+    } else refresh();
+  }
+  const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const flag = (value) => [0, 1, false, true].includes(value);
+  const metric = (value) => Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+  const messagesWithData = new Set([
+    'stores',
+    'path',
+    'sample',
+    'streamSample',
+    'streamRecovered',
+    'variants',
+    'installation',
+    'error',
+    'sleepEnded',
+    'counters',
+    'posterResult',
+    'probeResult',
+    'updateResult'
+  ]);
+
+  // Ignore incomplete events before they can change connection or playback state.
+  function accepts(type, v) {
+    if (messagesWithData.has(type) && !object(v)) return false;
+    switch (type) {
+      case 'path':
+        return (
+          ['wait', 'wifi', 'cell', 'other', 'off'].includes(v.kind) &&
+          flag(v.allowed) &&
+          ['costly', 'loaded', 'limited'].every((k) => v[k] === undefined || flag(v[k]))
+        );
+      case 'counters':
+        return (
+          object(v.stats) &&
+          ['rx', 'tx', 'in', 'out', 'drops', 'errors', 'found'].every((k) => metric(v.stats[k]))
+        );
+      case 'streamSample':
+        return (
+          Number.isSafeInteger(v.id) &&
+          ['pos', 'buffer', 'duration'].every((k) => metric(v[k])) &&
+          ['bytes', 'height', 'stalls', 'peak', 'rate', 'speed', 'quality', 'sleepUntil'].every(
+            (k) => v[k] === undefined || metric(v[k])
+          )
+        );
+      case 'sample':
+        return object(v.frame) && (v.top === undefined || flag(v.top));
+      case 'variants':
+        return Array.isArray(v.sizes) && v.sizes.length <= 256 && v.sizes.every(object);
+      case 'http':
+        return Number.isInteger(v) && v >= 100 && v <= 599;
+      case 'error':
+        return Number.isInteger(v.code);
+      case 'init':
+      case 'blocked':
+      case 'playbackPosition':
+      case 'page':
+      case 'finish':
+        return typeof v === 'string';
+      case 'installation':
+        return typeof v.bundle === 'string';
+      default:
+        return true;
+    }
+  }
+  return (event) => {
+    if (!object(event) || typeof event.type !== 'string') return;
+    const { type, value: v } = event;
+    if (!accepts(type, v)) return;
+    if (clearing && !['cleared', 'clearUnavailable', 'path', 'init'].includes(type)) return;
+    if (direct && ['start', 'page', 'finish', 'http', 'blocked', 'error', 'sample', 'filter'].includes(type))
+      return;
+    switch (type) {
+      case 'posterResult':
+        Posters.receive(v);
+        return;
+      case 'probeResult':
+        Sources.receive(v);
+        return;
+      case 'updateResult':
+        Updates.receive(v);
+        return;
+      case 'streamRecovered':
+        recoveredStream = v;
+        return;
+      case 'playbackPosition':
+        NativeStream.restorePosition(v);
+        return;
+      case 'stores':
+        storedPosition = v.playbackPosition || '';
+        libraryCopy = v.mirrored ? v.library : v.libraryCopy || '';
+        libraryUnavailable = v.libraryUnavailable === true;
+        updateState = v.updates || '';
+        libraryState = v.library;
+        trafficState = v.traffic;
+        return;
+      case 'init':
+        const stored = Preferences.parse(v);
+        prefs = Preferences.read(stored);
+        Preferences.resetBackup();
+        language = prefs.language;
+        Sources.init(stored);
+        Posters.reset();
+        PlayerTools.init(stored);
+        Usage.init(stored);
+        Updates.init(updateState);
+        updateState = '';
+        libraryNotice = Library.init(libraryState, libraryCopy, libraryUnavailable) || '';
+        libraryCopy = '';
+        libraryUnavailable = false;
+        Traffic.init(trafficState);
+        libraryState = trafficState = '';
+        post('zoom', { enabled: prefs.zoom });
+        renderChrome();
+        NativeStream.restorePosition(storedPosition);
+        storedPosition = '';
+        const live = recoveredStream;
+        recoveredStream = null;
+        if (NativeStream.reconnect(live)) return;
+        const primary = Sources.primary();
+        if (primary) prefs.host = primary;
+        openURL = primary ? home() : resume();
+        if (prefs.remember && prefs.pinned && Address.stableVideo(prefs.pinned.url)) {
+          const saved = prefs.pinned;
+          direct = {
+            url: saved.url,
+            host: Address.https(saved.url).hostname,
+            time: saved.time || 0,
+            fromPage: !!(saved.fromPage && prefs.host && last()),
+            episode: last()?.episode || '',
+            failed: false
+          };
+        }
+        if ((!prefs.host && !direct) || !prefs.auto) show('library');
+        return;
+      case 'sleepEnded':
+        PlayerTools.receive(v);
+        return;
+      case 'variants':
+        if (!opened || !direct || v.id !== streamID || !Array.isArray(v.sizes)) return;
+        heights = [
+          ...new Set(
+            v.sizes.map((size) => size.height).filter((h) => Number.isInteger(h) && h >= 144 && h <= 4320)
+          )
+        ].sort((a, b) => a - b);
+        if (requestedHeight && heights.length > 1) {
+          requestedHeight = heights.filter((h) => h <= requestedHeight).at(-1) || heights[0];
+          post('quality', { id: streamID, height: requestedHeight });
+        } else requestedHeight = 0;
+        if (mode === 'quality') render();
+        refresh();
+        return;
+      case 'pipSupport':
+        pipSupport = !!v;
+        return;
+      case 'restore':
+        if (direct && v === streamID && opened) show('watch');
+        return;
+      case 'installation':
+        installation = v;
+        if (mode === 'settings') render();
+        return;
+      case 'backupResult':
+        if (!v) Preferences.resetBackup();
+        if (backupError !== !v) {
+          backupError = !v;
+          if (mode === 'settings') render();
+        }
+        return;
+      case 'storageError':
+        storageError = true;
+        if (mode === 'settings') render();
+        return;
+      case 'clearUnavailable':
+        if (clearing) {
+          clearing = false;
+          storageError = true;
+          show('settings');
+        }
+        return;
+      case 'cleared':
+        if (!clearing) return;
+        resumeRequest = null;
+        clearing = false;
+        storageError = !v;
+        backupError = false;
+        if (installation) installation = { bundle: installation.bundle };
+        Preferences.resetBackup();
+        libraryNotice = '';
+        prefs = Preferences.defaults();
+        language = prefs.language;
+        inputMode = 'site';
+        direct = null;
+        opened = loading = false;
+        openURL = '';
+        Diagnostics.reset();
+        filter = null;
+        bytes = cellBytes = count = missing = 0;
+        requestedHeight = 0;
+        heights = null;
+        pipSupport = null;
+        Sources.init({});
+        Posters.reset();
+        PlayerTools.stop();
+        PlayerTools.init({});
+        Usage.reset();
+        resetNavigation();
+        Updates.reset();
+        Library.reset();
+        Traffic.reset();
+        reset();
+        renderChrome();
+        show('library');
+        return;
+      case 'streamSample':
+        NativeStream.sample(v);
+        return;
+      case 'streamError':
+        if (opened && v === streamID) NativeStream.failure();
+        return;
+      case 'path':
+        if (clearing) {
+          net = v;
+          return;
+        }
+        onPath(v);
+        return;
+      case 'counters':
+        Diagnostics.counters(v);
+        if (mode === 'stats') render();
+        return;
+      case 'filter':
+        filter = typeof v === 'object' && v ? v : { core: !!v, hosts: !!v };
+        if (mode === 'settings') render();
+        break;
+      case 'popup':
+        if (!direct && prefs.block) popups++;
+        break;
+      case 'start':
+        Library.begin();
+        pagePoster = pageType = pageTitle = ignoredEntry = '';
+        reset();
+        loading = true;
+        break;
+      case 'page':
+        if (!opened) return;
+        committed = true;
+        if (pageURL(v)) openURL = v;
+        remember(v);
+        break;
+      case 'finish':
+        loading = false;
+        remember(v);
+        break;
+      case 'http':
+        pageStatus = v;
+        Diagnostics.record(() => t('http') + v);
+        if (v >= 400) {
+          failure = () =>
+            'HTTP ' +
+            v +
+            ' · ' +
+            (v === 403
+              ? t('denied')
+              : v === 404
+                ? t('missing')
+                : v >= 500
+                  ? t('serverError')
+                  : t('pageFailure'));
+          show('error');
+        }
+        break;
+      case 'blocked':
+        warning = () => t('blocked') + (v ? ' · ' + v : '');
+        Diagnostics.record(warning);
+        if (!committed) {
+          failure = warning;
+          show('error');
+        }
+        break;
+      case 'error':
+        if (!net.allowed && v.code === -1009) {
+          opened = loading = false;
+          post('stop');
+          show('gate');
+          return;
+        }
+        loading = false;
+        failure = () =>
+          ({
+            0: t('tabClosed'),
+            [-1001]: t('timeout'),
+            [-1003]: t('dnsError'),
+            [-1009]: t('noInternet'),
+            [-1200]: t('tlsError')
+          })[v.code] || t('pageFailure') + ' (' + v.code + ')';
+        Diagnostics.record(() => t('error') + v.code);
+        if (mode === 'watch') show('error');
+        break;
+      case 'sample':
+        onSample(v);
+        return;
+      default:
+        return;
+    }
+    refresh();
+  };
+})();

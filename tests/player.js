@@ -8,7 +8,9 @@ const view={Date:Clock,prefs:{},mode:'playerTools',language:'en',opened:true,dir
   requestedHeight:0,media:{pos:200,duration:3200,paused:false},
   post:(op,v)=>events.push({op,...v}),save:()=>writes++,refresh(){},render(){},
   show:name=>view.mode=name,$:id=>fields[id],document:{querySelector:()=>null},
-  actualQuality:()=>'480p',clock:sec=>String(sec),t:k=>k,item:()=>'',row:()=>'',button:()=>''};
+  actualQuality:()=>'480p',clock:sec=>String(sec),item:()=>'',row:()=>'',button:()=>''};
+view.strings=require('../App/strings.json');
+vm.runInNewContext(fs.readFileSync('App/i18n.js','utf8'),view);
 const p=vm.runInNewContext(fs.readFileSync('App/player.js','utf8')+';PlayerTools',view);
 const last=op=>events.filter(e=>e.op===op).at(-1);
 p.init({player:{rate:3,height:9000,step:-1,token:'private'}});

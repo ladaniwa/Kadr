@@ -338,7 +338,7 @@ const url='https://rezka.fi/series/test/111-demo.html';
   for(let i=0;i<60;i++)await emit('streamSample',{...native,pos:237+i,buffer:Math.round(24+Math.sin(i*.26)*6+i%4),duration:2400});
   assert.equal(JSON.parse((await get('save')).at(-1).data).last['rezka.fi'].pos,292);
   assert(!(await get('save')).some(s=>s.data.includes('PRIVATE')));
-  await tap('stats');assert.match(await page.innerText('#content'),english?/5.00 MB/:/5.00 МБ/);await shot('native');
+  await tap('stats');assert.match(await page.innerText('#content'),english?/5\.00 MB/:/5,00 МБ/);await shot('native');
   assert.match(await page.innerText('#content'),english?/Automatic/:/Автоматически/);
   await tap('settings');await tap('wifi');await tap('set-adsl');await tap('stats');
   assert.match(await page.innerText('#content'),english?/45 s/:/45 с/);

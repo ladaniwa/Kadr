@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3 · Build 4
+
+- Date and number formatting follows the language selected in Kadr.
+- Kadr checks website, home page and video addresses before saving them. You can play video links with temporary query parameters without adding them to the library.
+- If individual entries fail validation, you can still browse the rest of your library. Saving pauses to protect the original data.
+- The panel ignores incomplete network and playback reports.
+
 ## 2.3 · Build 3
 
 - Kadr writes settings, library changes and playback progress on a background queue. If storage is temporarily unavailable, the latest changes stay in memory until the next attempt.

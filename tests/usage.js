@@ -9,11 +9,13 @@ class Clock extends Date{
 const messages=[];
 const c={Date:Clock,performance:{now:()=>now},language:'en',mode:'watch',streamID:20,
   net:{kind:'wifi',allowed:true},prefs:{},direct:{speed:1},opened:true,
-  row:(key,val)=>key+' '+val,clock:String,size:String,t:String,safe:String,networkName:String,icon:String,button:String,
+  row:(key,val)=>key+' '+val,clock:String,size:String,safe:String,networkName:String,icon:String,button:String,
   setTimeout:()=>1,clearTimeout:()=>{},innerHeight:600,
   document:{getElementById:()=>box,body:{append:b=>box=b},addEventListener:()=>{},
     createElement:()=>({setAttribute(){},getBoundingClientRect:()=>({top:488}),remove(){box=null}})},
   window:{addEventListener(){}},post:(op,v)=>messages.push({op,...v})};
+c.strings=require('../App/strings.json');
+vm.runInNewContext(fs.readFileSync('App/i18n.js','utf8'),c);
 const context=vm.createContext(c);
 const [u,t,a]=vm.runInContext(['traffic','playback','usage'].map(f=>fs.readFileSync('App/'+f+'.js','utf8')).join('\n')+';[Usage,Traffic,Adaptive]',context);
 const get=op=>messages.filter(x=>x.op===op);

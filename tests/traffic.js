@@ -12,6 +12,8 @@ const ctx={Date:Clock,language:'en',mode:'watch',net:{kind:'wifi'},
   window:{addEventListener:listen},document:{addEventListener:listen,getElementById:()=>sheet},
   render:()=>paints++,post:(op,{data})=>{assert.equal(op,'traffic');assert(data.length<512000);saved.push(data)},
   setTimeout:fn=>{assert.equal(timer,null);timer=fn;return 1},clearTimeout:()=>timer=null};
+ctx.strings=require('../App/strings.json');
+vm.runInNewContext(fs.readFileSync('App/i18n.js','utf8'),ctx);
 const t=vm.runInNewContext(fs.readFileSync('App/traffic.js','utf8')+';Traffic',ctx);
 const diff={rx:2000000,tx:1000000,in:150,out:75,errors:2,drops:1};
 t.init('');
