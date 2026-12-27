@@ -290,6 +290,7 @@ function updateCandidate() {
   }
 }
 function refresh() {
+  document.documentElement.classList.toggle('playback-active', !!opened);
   document.body.classList.toggle('loading', !!loading);
   if (media && Date.now() - updated > 4200) {
     media = null;
@@ -514,6 +515,14 @@ function render() {
           button('startPlayer', t('continue'), 'primary', 'play') + button('close', t('staySite'))
         )
       : message('globe', t('noLink'), t('replay'), button('close', t('goBack')));
+  } else if (mode === 'themes') {
+    const selected = currentTheme();
+    html = '<h1>' + t('themes') + '</h1><div class="card list theme-list">' +
+      [['classicTheme','classicHint'], ['winter','winterHint'], ['holidayTheme','holidayHint']]
+        .map(([name, hint]) => button('theme-' + name,
+          `<i aria-hidden="true" class="swatch swatch-${name}"></i><span>${t(name)}<small>${t(hint)}</small></span>` +
+          (name === selected ? icon('check') : ''), 'row', '', ' aria-pressed="' + (name === selected) + '"'))
+        .join('') + '</div>';
   } else if (mode === 'language' || mode === 'wifi') {
     const picker = mode === 'language';
     const choices = picker
@@ -561,7 +570,7 @@ function render() {
     ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
     ${PlayerTools.settings()}
     <div class="card list">${item('language', 'globe', t('language'), t('languageNames'))}
-    ${item('winter', 'snow', t('winter'), t('winterHint'), prefs.winter)}
+    ${item('themes', 'snow', t('themes'), t(currentTheme()))}
     ${item('wifi', 'wifi', t('wifiProfile'), profiles().find((row) => row[0] === prefs.wifi)[1])}</div>
     <div class="card list">${item('sites', 'globe', t('sources'), sourceHost() || t('chooseVideo'))}${item('stats', 'other', t('stats'), networkName(net.kind))}
     ${recent ? item('resume', 'play', t('recent'), [episodeLabel(recent.episode), elapsed].filter(Boolean).join(' · ') || prefs.host) : ''}
@@ -624,7 +633,7 @@ function leave() {
     else show('sites');
     return;
   }
-  if (['limit', 'wifi', 'language', 'erase', 'updates', 'playerTools', 'usage'].includes(mode)) {
+  if (['limit', 'wifi', 'language', 'themes', 'erase', 'updates', 'playerTools', 'usage'].includes(mode)) {
     show('settings');
     return;
   }
@@ -732,8 +741,9 @@ function action(a) {
     openLibraryEntry(entry, true);
     return;
   }
-  if (a === 'winter' && mode === 'settings') {
-    prefs.winter = !prefs.winter;
+  if (mode === 'themes' && ['theme-classicTheme','theme-winter','theme-holidayTheme'].includes(a)) {
+    prefs.winter = a === 'theme-winter';
+    prefs.newYear = a === 'theme-holidayTheme';
     save();
     paintSeason();
     render();
@@ -831,7 +841,7 @@ function action(a) {
     requestedHeight = 0;
     NativeStream.start();
   } else if (a === 'sites') show('sites');
-  else if (['settings', 'stats', 'stay', 'player', 'limit', 'language', 'wifi'].includes(a)) show(a);
+  else if (['settings', 'stats', 'stay', 'player', 'limit', 'language', 'themes', 'wifi'].includes(a)) show(a);
   else if (mode === 'language' && ['set-ru', 'set-en'].includes(a)) {
     prefs.language = language = a.slice(4);
     if (direct && opened)
@@ -929,7 +939,11 @@ function action(a) {
     if (mode === 'sites' && h && !Sources.hidden(h)) choose(h);
   } else if (a.startsWith('site-')) choose(prefs.hosts[Number(a.slice(5))]);
 }
+function currentTheme() {
+  return prefs.newYear ? 'holidayTheme' : prefs.winter ? 'winter' : 'classicTheme';
+}
 function paintSeason() {
+  document.documentElement.classList.toggle('new-year', prefs.newYear);
   document.documentElement.classList.toggle('winter', prefs.winter);
 }
 function renderChrome() {

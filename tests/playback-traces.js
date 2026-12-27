@@ -1,10 +1,11 @@
 'use strict';
 // Deterministic segmented queue. No network, device counters, transport retries or cache.
-// Run from a tree containing App/playback.js, including an extracted reference tag.
+// Run from the candidate tree. Archived builds have their own policy harness.
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const code = new vm.Script(fs.readFileSync('App/playback.js','utf8') + ';Adaptive');
+const source = ['adaptive','playback'].map(name => fs.readFileSync('App/'+name+'.js','utf8')).join('\n') + ';Adaptive';
+const code = new vm.Script(source);
 const step = 0.25, duration = 600, segment = 2;
 const stable = () => 6;
 const traces = {
@@ -16,7 +17,7 @@ const traces = {
   switch: stable, limited: stable, missing: stable, controls: stable
 };
 function run(name, path, multi) {
-  const policy = code.runInNewContext({prefs:{comfort:{adapt:true}}});
+  const policy = code.runInNewContext({direct:null,prefs:{comfort:{adapt:true}}});
   const queue = [];
   let pos=0, played=0, buffer=0, target=45, request=null, bytes=0;
   let first=null, wait=0, stops=0, stalled=false, recovering=false;
@@ -45,7 +46,7 @@ function run(name, path, multi) {
     const rate=path(t);
     if(tick%4===0){
       const missing=name==='missing' && t%20<10;
-      const sample={pos,buffer,paused,stalls:stops,stalled,speed,
+      const sample={pos,buffer,duration,paused,stalls:stops,stalled,speed,
         rate:missing?0:rate*1e6,peak:missing?0:(queue[0]?.peak||lastPeak)*1e6};
       const goal=policy.update(sample,net,'adsl',t*1000);
       target=cell||limited?8:goal;
@@ -87,6 +88,7 @@ function run(name, path, multi) {
       if(!item.seconds)queue.shift();
     }
   }
+  assert.equal(atEnd,0,'No buffer warnings with the entire remainder loaded');
   if(name==='switch')assert.equal(gate,10);
   if(['stable','controls','missing'].includes(name))assert.equal(wait,0);
   if(!multi && name!=='controls')assert.equal(Math.round(bytes),150000000);

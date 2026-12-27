@@ -9,6 +9,47 @@
 }
 main {background:radial-gradient(ellipse 115% 330px at 90% 0,var(--glow),transparent),var(--bg)}
 header {background:linear-gradient(105deg,transparent,var(--glow)),var(--bg)}
+#sheet.scrolled:not([data-mode=intro]) header {
+  background:linear-gradient(105deg,#0d1027e8,#1c2035ee);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  box-shadow:0 1px #ffffff12;
+}
+#sheet.header-away header:not(:focus-within) {transform:translateY(-102%);pointer-events:none}
+@media(prefers-reduced-motion:no-preference) {
+  #sheet header {transition:transform .21s ease-out}
+}
+.festive {display:none}
+.new-year {
+  --bg:#081918;--card:#102b28;--raised:#20453c;--a:#ffda91;
+  --mint-bg:#39402f;--glow:#46c59830;--muted:#aac7bf;
+}
+.new-year .brand {flex:none}
+.new-year .solstice {display:block;flex:0 1 166px;width:100%;min-width:0;height:44px}
+.new-year .solstice .winter-scene {display:none}
+.new-year .festive {display:inline}
+.new-year #sheet.scrolled:not([data-mode=intro]) header {background:#0c2522ed}
+.new-year #tabs {background:#0a211e;border-color:#d9c07833}
+.new-year .card:is(.source,.guide-link,.hero,.tr-hero) {
+  background:radial-gradient(ellipse at top right,#ba844539,transparent 76%),linear-gradient(130deg,#1b4139,#102623);
+  border-color:#ebcf8c38;
+}
+.new-year :is(.primary,.lib-play) {background:linear-gradient(108deg,#ffd17b,#ffeac3)}
+.new-year .segmented {background:#05141188}
+.new-year .segmented .active {background:#285144}
+.theme-list .row {min-height:82px}
+.theme-list .swatch {
+  flex:none;width:50px;height:50px;border-radius:15px;box-shadow:inset 0 0 0 1px #ffffff20;
+  background:radial-gradient(circle at 65% 40%,#ffdfa1 0 12%,transparent 14%),linear-gradient(165deg,#6a538c,#ed927f 61%,#262248 62%);
+}
+.theme-list .swatch-winter {background:linear-gradient(140deg,transparent 50%,#81b9da 51% 63%,#254366 64%),linear-gradient(45deg,#41769d 43%,#182547 44%)}
+.theme-list .swatch-holidayTheme {background:radial-gradient(circle at 50% 23%,#ffe38a 0 7%,transparent 9%),conic-gradient(from 155deg at 50% 23%,#52be93 0 50deg,transparent 51deg),#122d2c}
+@media(prefers-reduced-motion:no-preference) {
+  .new-year:not(.season-inactive):not(.playback-active) #sheet:not([hidden]):not(.header-away):not([data-mode=intro]) .lights {
+    animation:festive-lights 2.8s ease-in-out var(--phase,0s) infinite alternate;
+  }
+  .new-year .lights.alternate {--phase:-2.8s}
+}
+@keyframes festive-lights {from{opacity:.52}to{opacity:1}}
 .brand {letter-spacing:-.8px;font-weight:800}
 .brand svg {filter:drop-shadow(0 0 9px var(--glow))}
 h1 {font-weight:780;letter-spacing:-1.25px}

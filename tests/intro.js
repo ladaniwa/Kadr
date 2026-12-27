@@ -140,13 +140,37 @@ const html = process.argv.includes('--source')
       await page.locator('.lib-top button').click();
       assert.equal(await mode(), 'sites');
       await neutral();
+      await start({existing:true},settings);
+      await page.evaluate(() => show('settings'));
+      await tap('themes');
+      await tap('theme-holidayTheme');
+      const persisted = await page.evaluate(() => calls.filter(m => m.op === 'save').at(-1).data);
+      assert.equal(JSON.parse(persisted).newYear,true);
+      await start({existing:true},persisted);
+      await page.evaluate(() => show('themes'));
+      const lights = () => page.evaluate(() => document.querySelector('.lights').getAnimations().length);
+      assert.equal(await lights(),0);
+      assert.equal(await page.locator('.festive').isVisible(),true);
+      assert.equal(await page.locator('.winter-library').isVisible(),false);
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      assert.equal(await lights(),1);
+      if (process.argv.includes('--shots')) await page.screenshot({path:'.build/' + locale + '-holiday.png'});
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await lights(),0);
+      await tap('theme-winter');
+      assert.equal(await page.locator('.festive').isVisible(),false);
+      await tap('theme-classicTheme');
+      assert.equal(await page.locator('.solstice').isVisible(),false);
       for (const native of [false, true]) {
-        await start({existing: true}, settings);
+        await start({existing: true}, persisted);
         await page.evaluate((native) => {
           if (native) NativeStream.open('https://example.org/demo.mp4', false);
           else choose('example.org', 'https://example.org/');
           show('settings');
         }, native);
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        assert.equal(await lights(),0);
+        await page.emulateMedia({reducedMotion:'reduce'});
         const guide = page.locator('[data-do="intro-open"]');
         assert(await guide.isVisible());
         const version = await page.evaluate(() => buildInfo.version + '.' + buildInfo.build);
@@ -156,14 +180,21 @@ const html = process.argv.includes('--source')
           await page.setViewportSize({width,height});
           const bounds = await page.evaluate(async () => {
             const sheet = document.getElementById('sheet');
+            const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            sheet.scrollTop = 0;
+            await settle();
             sheet.scrollTop = 230;
-            await new Promise(requestAnimationFrame);
+            await settle();
             const header = sheet.querySelector('header');
+            const hidden = header.getBoundingClientRect().bottom <= 0;
+            sheet.scrollTop -= 44;
+            await settle();
             const box = header.getBoundingClientRect();
+            if (!hidden || box.height < 44) throw Error('Header did not hide and return');
             return [box.left, box.right - sheet.clientWidth, box.top, getComputedStyle(header).backgroundColor];
           });
           assert.deepEqual(bounds.slice(0,3), [0,0,0]);
-          assert.match(bounds[3], /^rgb\(/);
+          assert.match(bounds[3], /^rgba?\(/);
         }
         await page.evaluate(() => { document.getElementById('sheet').scrollTop = 0; calls.length = 0; });
         if (process.argv.includes('--shots') && native)

@@ -1,7 +1,7 @@
 // Keep tab state in memory only. Never retain an input URL after opening playback.
 const kadrNavigation = (() => {
   const sections = ['library', 'sites', 'traffic', 'settings'];
-  const settingsPages = ['language', 'wifi', 'limit', 'erase', 'updates', 'playerTools', 'usage'];
+  const settingsPages = ['language', 'themes', 'wifi', 'limit', 'erase', 'updates', 'playerTools', 'usage'];
   const positions = new Map();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ease = 'cubic-bezier(.22,.74,.2,1)';
@@ -102,6 +102,8 @@ const kadrNavigation = (() => {
     if (watch && animate) dismiss(sheet);
     mode = where;
     sheet.dataset.mode = where;
+    document.documentElement.classList.toggle('playback-active', !!opened);
+    sheet.classList.remove('header-away');
     if (where !== 'player') selectedVideo = null;
     $('nav').hidden = !watch;
     sheet.hidden = watch;
@@ -128,6 +130,8 @@ const kadrNavigation = (() => {
     );
     if (where === 'sites' && $('domain')) $('domain').value = draft;
     sheet.scrollTop = positions.get(where) || 0;
+    scrollAnchor = sheet.scrollTop;
+    sheet.classList.toggle('scrolled', scrollAnchor > 8);
     if (!animate) return;
     if (old === 'watch') {
       sheet.animate(
@@ -179,6 +183,17 @@ const kadrNavigation = (() => {
   document.addEventListener('visibilitychange', syncSeasonActivity);
   syncSeasonActivity();
   const sheet = document.getElementById('sheet');
+  let scrollAnchor = 0;
+  // Clamp elastic overscroll. Use cumulative movement so slow swipes still work.
+  sheet.addEventListener('scroll', () => {
+    const y = Math.max(0, Math.min(sheet.scrollTop, sheet.scrollHeight - sheet.clientHeight));
+    sheet.classList.toggle('scrolled', y > 8);
+    if (y < 60 || y < scrollAnchor - 9 || y > scrollAnchor + 16) {
+      sheet.classList.toggle('header-away', y >= 60 && y > scrollAnchor && sections.includes(mode));
+      scrollAnchor = y;
+    }
+  }, { passive: true });
+  sheet.querySelector('header').addEventListener('focusin', () => sheet.classList.remove('header-away'));
   sheet.addEventListener(
     'touchstart',
     (e) => {

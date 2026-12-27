@@ -11,6 +11,7 @@ const Preferences = (() => {
     language: systemLanguage(),
     wifi: 'fast',
     winter: true,
+    newYear: false,
     pipAuto: false,
     zoom: false
   });
@@ -41,6 +42,7 @@ const Preferences = (() => {
       'winter'
     ])
       if (typeof p[k] === 'boolean') out[k] = p[k];
+    out.newYear = p.newYear === true && !out.winter;
     // Legacy settings predate language and network profiles.
     if (p.language === undefined || ['ru', 'en'].includes(p.language)) out.language = p.language || 'ru';
     if (p.wifi === undefined || ['adsl', 'fast', 'normal', 'unstable', 'save'].includes(p.wifi))

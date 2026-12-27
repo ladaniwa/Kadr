@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4 · Build 2
+
+- When the entire remainder of a video is buffered, Kadr clears the adaptive bitrate cap and stops predicting a stall as the buffer drains.
+- In the main tabs, scroll down to hide the header and up to bring it back.
+- Choose Default, Winter or New Year in Settings → Appearance. New Year lights stay still during playback and with Reduce Motion enabled.
+
 ## 2.4 · Build 1
 
 - Hiding additional sites now hides saved entries too, preserving their addresses and settings. Confirming Show additional sites also restores removed suggestions. Use Restore default list to bring back regular suggestions.

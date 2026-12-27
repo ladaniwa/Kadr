@@ -1,7 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs');
-const adaptive=vm.runInNewContext(fs.readFileSync('App/playback.js','utf8')+';Adaptive');
+const source = ['adaptive','playback'].map(name => fs.readFileSync('App/'+name+'.js','utf8')).join('\n') + ';Adaptive';
+const adaptive=vm.runInNewContext(source,{prefs:{},direct:null});
 const net={kind:'wifi',allowed:true};
 const sample={rate:5e6,peak:2e6,pos:25,buffer:18};
 assert.equal(adaptive.update(sample,net,'fast',0),0);
@@ -12,7 +13,7 @@ assert.equal(adaptive.update(sample,net,'adsl',22000),45);
 assert.equal(adaptive.update({...sample,stalled:true},net,'adsl',23000),90);
 for(const limits of [{limited:true},{costly:true},{kind:'cell'},{allowed:false}])
   assert.equal(adaptive.update(sample,{...net,...limits},'adsl',24000),0);
-const managed=vm.runInNewContext(fs.readFileSync('App/playback.js','utf8')+';Adaptive',{prefs:{comfort:{adapt:true}}});
+const managed=vm.runInNewContext(source,{direct:null,prefs:{comfort:{adapt:true}}});
 for(let i=0;i<5;i++)managed.update({...sample,pos:25+i,buffer:14-i},net,'unstable',1000*i);
 assert.equal(managed.risk(),10);
 assert.equal(managed.cap(),1600000);
@@ -22,3 +23,31 @@ managed.update(sample,{...net,costly:true},'unstable',33000);
 assert.equal(managed.cap(),0);
 assert.equal(managed.update(sample,net,'save',34000),5);
 console.log('PASS adaptive Wi-Fi buffer, recovery, low-data and metered paths');
+
+// The core runs with no browser, preferences, global player or clock.
+const create = vm.runInNewContext(fs.readFileSync('App/adaptive.js','utf8')+';createAdaptive');
+const a = create(), b = create();
+const preferences = { profile:'adsl', adapt:true };
+const frame = { duration:100, rate:1e6, peak:2e6, pos:84, buffer:14, stalls:0 };
+let decision;
+for(let i=0;i<=3;i++)decision=a.update({...frame,pos:84+i,buffer:14-i},net,preferences,1000*i);
+assert.equal(decision.confidence,'corroborated');
+assert.equal(decision.risk,11);
+assert(decision.cap>0);
+assert.equal(b.update({...frame,rate:6e6,buffer:20,duration:0},net,preferences,3000).cap,0);
+for(let pos=88;pos<=100;pos++){
+  const end=a.update({...frame,pos,buffer:100-pos},net,preferences,pos*1000);
+  assert.deepEqual({...end},{goal:45,cap:0,risk:0,reason:'complete',confidence:'none'});
+}
+assert.equal(a.update({...frame,buffer:16},net,{...preferences,buffer:70},110000).goal,70);
+for(const duration of [undefined,0,Infinity,100]){
+  const partial=a.update({...frame,duration,buffer:15.8},net,preferences,111000);
+  assert.equal(partial.goal,90);
+  assert(partial.cap>0);
+  a.reset();
+}
+const trace=Array.from({length:6},(_,i)=>({...frame,pos:84+i,buffer:14-i,rate:0}));
+const replay=()=>{const p=create();return trace.map((v,i)=>p.update(v,net,preferences,1000*i))};
+assert.deepEqual(replay(),replay());
+assert.equal(replay().at(-1).confidence,'trend');
+console.log('PASS isolated decisions, completed range, partial range, live video and repeatable replay');

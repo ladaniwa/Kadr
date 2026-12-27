@@ -17,7 +17,7 @@ const c={Date:Clock,performance:{now:()=>now},language:'en',mode:'watch',streamI
 c.strings=require('../App/strings.json');
 vm.runInNewContext(fs.readFileSync('App/i18n.js','utf8'),c);
 const context=vm.createContext(c);
-const [u,t,a]=vm.runInContext(['traffic','playback','usage'].map(f=>fs.readFileSync('App/'+f+'.js','utf8')).join('\n')+';[Usage,Traffic,Adaptive]',context);
+const [u,t,a]=vm.runInContext(['traffic','adaptive','playback','usage'].map(f=>fs.readFileSync('App/'+f+'.js','utf8')).join('\n')+';[Usage,Traffic,Adaptive]',context);
 const get=op=>messages.filter(x=>x.op===op);
 const charge=n=>{t.player(n);u.bytes(n,true)};
 t.init('');u.init({usage:{wifi:{action:'unknown',limits:[-1,1.2,'99']}}});

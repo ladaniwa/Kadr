@@ -9,6 +9,7 @@ const modules = [
   'addresses',
   'preferences',
   'sources',
+  'adaptive',
   'playback',
   'coastline',
   'intro',

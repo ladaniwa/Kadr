@@ -3,7 +3,8 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const policy = new vm.Script(fs.readFileSync('App/playback.js', 'utf8') + ';Adaptive');
+const source = ['adaptive','playback'].map(name => fs.readFileSync('App/'+name+'.js','utf8')).join('\n') + ';Adaptive';
+const policy = new vm.Script(source);
 const paths = {
   stable: () => 6,
   adsl: () => 1.6,
@@ -11,7 +12,7 @@ const paths = {
   outage: t => t >= 30 && t < 44 ? 0 : 2.6
 };
 function run(path, variants) {
-  const controller = policy.runInNewContext({ prefs: { comfort: { adapt: true } } });
+  const controller = policy.runInNewContext({ direct:null, prefs: { comfort: { adapt: true } } });
   const net = { kind: 'wifi', allowed: true };
   // One second per tick. Instant variant changes, no protocol overhead or transport retries.
   let pos = 0, waiting = 0, stalls = 0, stalled = false, buffer = 0, megabits = 0;
@@ -34,7 +35,7 @@ function run(path, variants) {
       pos++;
     }
     stalled = blocked && firstPlay !== null;
-    target = controller.update({ rate: rate * 1e6, peak: peak * 1e6, pos, buffer, stalls, stalled },
+    target = controller.update({ duration:600, rate: rate * 1e6, peak: peak * 1e6, pos, buffer, stalls, stalled },
       net, 'adsl', t * 1000);
     if (controller.risk()) warnings++;
   }
@@ -47,5 +48,6 @@ for (const [name, path] of Object.entries(paths)) {
   assert.equal(results[name].fixed.payloadMB, 150);
 }
 assert.equal(results.stable.fixed.waiting, 0);
+assert.equal(results.stable.fixed.warningTicks, 0);
 assert(results.adsl.fixed.waiting > 0 && results.outage.fixed.waiting > 0);
 console.log(JSON.stringify({ model: 'Synthetic 600 s, ADSL profile, 2 Mbps or 0.6/1.2/2 Mbps', results }, null, 2));
