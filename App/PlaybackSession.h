@@ -13,7 +13,7 @@
     logTicks=0;bufferGoal=adaptiveCap=0;
     [networkNotice removeFromSuperview];networkNotice=nil;
     [self detachControls];
-    if (wide) [self leaveWide];
+    if (wideActive) [self leaveWide];
     if (screen) {
         screen.delegate=nil;
         [screen.player pause];
@@ -204,9 +204,9 @@
     if (!item) return;
     if(UIAccessibilityIsVoiceOverRunning()){
         if(lockShield && unlockPill.alpha<1)[self revealUnlock];
-        if(wide && !lockShield && exitWide.alpha<1)[self setExitVisible:YES];
+        if(wideActive && !lockShield && exitWide.alpha<1)[self setExitVisible:YES];
     }
-    if(wide && playingWide!=(p.timeControlStatus==2)){
+    if(wideActive && playingWide!=(p.timeControlStatus==2)){
         playingWide=p.timeControlStatus==2;
         [self setExitVisible:YES];
     }

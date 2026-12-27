@@ -124,7 +124,7 @@
     if(lockShield || expanded || UIAccessibilityIsVoiceOverRunning())return NO;
     for(UIView *view=touch.view;view && view!=stage;view=view.superview)
         if([view isKindOfClass:[UIControl class]])return NO;
-    if(gesture==wideTap)return wide;
+    if(gesture==wideTap)return wideActive;
     if(preloadGoal)return NO;
     CGSize size=stage.bounds.size;
     CGPoint point=[touch locationInView:stage];
@@ -319,7 +319,7 @@
         if(!pinch.enabled)screen.videoGravity=AVLayerVideoGravityResizeAspect;
         if(!brightnessEnabled)[self restoreBrightness];
         if(!volumeEnabled)screen.player.volume=1;
-        if(wide)[self setExitVisible:YES];
+        if(wideActive)[self setExitVisible:YES];
     }else if([op isEqualToString:@"lock"]){
         [self lockTouches];
     }else if([op isEqualToString:@"sleep"] && numberValue(msg[@"until"]) && numberValue(msg[@"end"])){

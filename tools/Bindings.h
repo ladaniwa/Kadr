@@ -1,6 +1,9 @@
 // Minimal declarations used only by the cross-build. Apple builds use the SDK.
 typedef _Bool BOOL;
 typedef long NSInteger;
+typedef NSInteger UIStatusBarStyle;
+// Mirror the SDK type name so ambiguous uses also fail in the cross-build.
+typedef struct wide wide;
 typedef unsigned long NSUInteger;
 typedef struct CGPoint { double x,y; } CGPoint;
 typedef struct CGSize { double width,height; } CGSize;

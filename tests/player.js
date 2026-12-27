@@ -72,6 +72,9 @@ const playerControls=fs.readFileSync('App/PlayerControls.h','utf8');
 const native=['main.m','PlaybackSession.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 const gestures=playerControls+'\n'+native;
+// Apple declares wide as a type. The cross-build must catch this name collision too.
+assert.match(fs.readFileSync('tools/Bindings.h','utf8'),/typedef struct wide wide;/);
+assert.match(native,/- \(UIStatusBarStyle\)preferredStatusBarStyle/);
 assert.match(playerControls,/skipTap\.numberOfTapsRequired\s*=\s*2/);
 for(const gesture of ['skipTap','wideTap']){
   for(const property of ['cancelsTouchesInView','delaysTouchesBegan','delaysTouchesEnded']){

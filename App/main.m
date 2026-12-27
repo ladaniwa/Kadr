@@ -100,7 +100,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL dataSaver;
     UIButton *startButton,*undoButton;
     NSURL *preferencesFile;
-    BOOL wide, pipAutomatic, clearing, audioActive, storageReady, trafficReady;
+    BOOL wideActive, pipAutomatic, clearing, audioActive, storageReady, trafficReady;
     NSArray *resolutions;
     CGSize quality;
     double startPosition, cellularLimit;
@@ -127,9 +127,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (void)clearPlaybackCheckpoint;
 @end
 @implementation Cinema
-- (NSInteger)preferredStatusBarStyle { return 1; }
-- (BOOL)prefersStatusBarHidden { return wide; }
-- (BOOL)prefersHomeIndicatorAutoHidden { return wide; }
+- (UIStatusBarStyle)preferredStatusBarStyle { return 1; }
+- (BOOL)prefersStatusBarHidden { return wideActive; }
+- (BOOL)prefersHomeIndicatorAutoHidden { return wideActive; }
 #import "PlayerControls.h"
 - (void)layoutPlayer {
     [self.view setNeedsLayout];
@@ -141,7 +141,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 // Mirror video taps and playback state without inspecting AVKit subviews.
 - (void)setExitVisible:(BOOL)visible {
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
-    if(!wide || !exitWide)return;
+    if(!wideActive || !exitWide)return;
     BOOL voice=UIAccessibilityIsVoiceOverRunning();
     if(voice || !autoHide)visible=YES;
     if(lockShield)visible=NO;
@@ -174,7 +174,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     wideTap=nil;
     [wideLock removeFromSuperview];wideLock=nil;
     [self endInteraction];
-    wide=NO;
+    wideActive=NO;
     [exitWide removeFromSuperview];
     exitWide=nil;
     [self layoutPlayer];
@@ -182,8 +182,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 }
 - (void)showWide:(BOOL)russian {
-    if (!screen || wide) return;
-    wide=YES;
+    if (!screen || wideActive) return;
+    wideActive=YES;
     expanded=NO;
     exitWide=[UIButton buttonWithType:0];
     [exitWide setImage:[UIImage systemImageNamed:@"xmark"] forState:0];
@@ -268,11 +268,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     site.frame = (CGRect){{s.left,s.top},{w,h-56}};
     if (screen) {
         // Rotate the player surface independently of the system orientation lock.
-        BOOL turn=wide && b.height>b.width;
-        CGSize size=wide?(turn?(CGSize){b.height,b.width}:b):(CGSize){w,h-56};
+        BOOL turn=wideActive && b.height>b.width;
+        CGSize size=wideActive?(turn?(CGSize){b.height,b.width}:b):(CGSize){w,h-56};
         stage.transform=turn?(CGAffineTransform){0,1,-1,0,0,0}:(CGAffineTransform){1,0,0,1,0,0};
         [stage setBounds:(CGRect){{0,0},size}];
-        stage.center=wide?(CGPoint){b.width/2,b.height/2}:(CGPoint){s.left+w/2,s.top+(h-56)/2};
+        stage.center=wideActive?(CGPoint){b.width/2,b.height/2}:(CGPoint){s.left+w/2,s.top+(h-56)/2};
         screen.view.frame=stage.bounds;
         // Reserve the trailing AVKit audio control and respect rotated insets.
         double right=turn?s.bottom:s.right;
@@ -282,11 +282,11 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         startButton.frame=(CGRect){{size.width/2-125,size.height*0.65},{250,46}};
         undoButton.frame=(CGRect){{size.width/2-102,size.height*0.64},{204,46}};
         lockShield.frame=stage.bounds;
-        double bottom=wide?(turn?s.right:s.bottom):0;
+        double bottom=wideActive?(turn?s.right:s.bottom):0;
         unlockPill.frame=(CGRect){{size.width/2-104,size.height-bottom-76},{208,48}};
         unlockButton.frame=unlockPill.bounds;
         seekIndicator.frame=(CGRect){{size.width/2-88,size.height*0.32-23},{176,46}};
-        if (!wide) [self.view bringSubviewToFront:panel];
+        if (!wideActive) [self.view bringSubviewToFront:panel];
     }
     panel.frame=(CGRect){{s.left,s.top},{w,h}};
     panel.toolbarOnly=!expanded;
@@ -309,7 +309,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self applyPageZoom];
     if(sleepUntil>0 && sleepUntil<=[self milliseconds])[self finishSleep];
     if(lockShield)[self revealUnlock];
-    if(wide)[self setExitVisible:YES];
+    if(wideActive)[self setExitVisible:YES];
     if(ready)[self reportNetwork];
 }
 #import "SiteBrowser.h"
@@ -356,7 +356,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         double height=positive([msg[@"height"] doubleValue]);
         panel.alertHeight=height<=230?height:230;
         [networkNotice removeFromSuperview];networkNotice=nil;
-        if(height && (wide || lockShield) && textValue(msg[@"text"],160)){
+        if(height && (wideActive || lockShield) && textValue(msg[@"text"],160)){
             networkNotice=[UIButton buttonWithType:0];
             networkNotice.userInteractionEnabled=NO;
             networkNotice.backgroundColor=[UIColor colorWithRed:0.13 green:0.12 blue:0.09 alpha:0.88];
@@ -367,7 +367,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         pausePending=YES;[self cancelPreload];
         [screen.player pause];[site pauseAllMediaPlaybackWithCompletionHandler:nil];
         [self unlockTouches];
-        if(wide)[self leaveWide];
+        if(wideActive)[self leaveWide];
     } else if (command==KadrOp_resumeUsage && screen && online && (!costly || permission)) {
         pausePending=NO;[screen.player play];
     } else if ((command==KadrOp_gestures || command==KadrOp_lock || command==KadrOp_sleep) &&
@@ -411,7 +411,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         panel.toolbarOnly=!expanded;
         [self normalizePanel];
         if(expanded)[self suspendGestures];
-        if (expanded && wide) [self leaveWide];
+        if (expanded && wideActive) [self leaveWide];
         [self.view setNeedsLayout];
     } else if (command==KadrOp_stream) {
         [self playStream:msg];
