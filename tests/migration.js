@@ -11,6 +11,8 @@ function panel(version,build){
     '29dfd01aa4129de72fca64ae32a60435e4949ff006456f6a81df9ccc2d2968ee','Unexpected 2.0 baseline');
   if(version==='2.3'&&build===3)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
     'd8944cb933fbadf396700de88fd7eff917a744cc8dc550e27633197e079c1dea','Use the published Build 3 IPA for migration');
+  if(version==='2.3'&&build===4)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
+    'f79f37e6d2b5954de665cf08050c8565b888e207427667350a8a9c0e7edf48b9','Use the published Build 4 IPA for migration');
   const read=file=>execFileSync(process.platform==='linux'?'unzip':'tar',
     [process.platform==='linux'?'-p':'-xOf',path,'Payload/Kadr.app/'+file],{encoding:'utf8'});
   const info=read('Info.plist');
@@ -155,13 +157,14 @@ async function launch(browser,html,stores,seed=false){
     const first23=await launch(browser,panel('2.3',1),third22);
     const second23=await launch(browser,panel('2.3',2),first23);
     const third23=await launch(browser,panel('2.3',3),second23);
-    const candidate=panel('2.3',4);
-    for(const state of [original,migrated,chain,upgraded,prior,second22,third22,first23,second23,third23]){
+    const fourth23=await launch(browser,panel('2.3',4),third23);
+    const candidate=panel('2.3',5);
+    for(const state of [original,migrated,chain,upgraded,prior,second22,third22,first23,second23,third23,fourth23]){
       const next=await launch(browser,candidate,state);
       await launch(browser,candidate,next);
     }
     await launch(browser,candidate,{...original,save:upgraded.save,library:chain.library});
-    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) and 2.3 (1, 2, 3) to 2.3 (4), restart and mixed-generation files');
+    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) and 2.3 (1, 2, 3, 4) to 2.3 (5), restart and mixed-generation files');
     console.log('PASS local IPA panels 2.0 (2) -> 2.1 (1), restart, mixed-generation files, pinned link, history, favorites, traffic and settings');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

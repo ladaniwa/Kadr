@@ -72,15 +72,21 @@ window.receive = (() => {
       pageType = ['movie', 'series'].includes(v.kind) ? v.kind : '';
       if (Array.isArray(v.timing) && v.timing.length === 4 && v.timing.every(Number.isFinite))
         timing = v.timing;
-      if (episode && episodeID(v.episode) !== episode) {
+      const next = episodeID(v.episode);
+      if (episode && next !== episode) {
         media = null;
         samples = [];
       }
-      episode = episodeID(v.episode);
+      episode = next;
+      if (episode && media && !videoEpisodes.has(media.id) && videoEpisodes.size < 512)
+        videoEpisodes.set(media.id, episode);
       openURL = url;
     }
+    if (v.video && episode && !videoEpisodes.has(v.id) && videoEpisodes.size < 512)
+      videoEpisodes.set(v.id, episode);
     if (
       v.video &&
+      (videoEpisodes.get(v.id) || '') === episode &&
       (!media ||
         media.id === v.id ||
         Date.now() - updated > 3200 ||
@@ -99,7 +105,7 @@ window.receive = (() => {
       samples.push(v.buffer);
       if (samples.length > 60) samples.shift();
     }
-    if (resumeRequest && media && !media.paused && media.duration > 0) {
+    if (resumeRequest && media === v && !media.paused && media.duration > 0) {
       const req = resumeRequest,
         url = Address.bookmark(pageURL(openURL));
       if (Date.now() > req.until || !prefs.remember) resumeRequest = null;
@@ -117,7 +123,7 @@ window.receive = (() => {
           });
       }
     }
-    if (top || media?.id === v.id) remember(openURL);
+    if (top || media === v) remember(openURL);
     if (top || media === v || mode === 'stats') refresh();
   }
   function onPath(v) {

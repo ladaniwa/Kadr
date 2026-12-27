@@ -76,13 +76,17 @@
     BOOL mirrored=library.length && [library isEqualToString:libraryCopy];
     NSString *updatePrefs=pendingWrites[@"updates.json"] ?: readStore(@"updates.json");
     updatesReady=updatePrefs!=nil;
-    if(!library || !usage)storageReady=NO;
+    if(!library)storageReady=NO;
+    trafficReady=usage!=nil;
     [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),@"playbackPosition":playbackPosition?:@"",
       @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
     if((screen && streamRequest) || failedStreamRequest){
         NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:streamRequest ?: failedStreamRequest];
         if(checkpointEntry)state[@"checkpoint"]=checkpointEntry;
-        if(screen && startPosition<1 && !initialSeekPending)state[@"time"]=@(positive(CMTimeGetSeconds(screen.player.currentTime)));
+        if(screen && startPosition<1 && !initialSeekPending){
+            double current=CMTimeGetSeconds(screen.player.currentTime);
+            if(__builtin_isfinite(current) && current>=0)state[@"time"]=@(current);
+        }
         state[@"bytes"]=@(traffic.bytes);
         state[@"quality"]=@(quality.height);
         [self emit:@"streamRecovered" value:state];
@@ -99,7 +103,7 @@
     }
     [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
         @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
-    if (!storageReady || !updatesReady) [self emit:@"storageError" value:nil];
+    if (!storageReady || !trafficReady || !updatesReady) [self emit:@"storageError" value:nil];
     [self reportNetwork];
 }
 - (void)flushPendingWrites {
@@ -136,6 +140,7 @@
               modifiedSince:[NSDate distantPast] completionHandler:^{
                 self->clearing=NO;
                 self->storageReady=removed;
+                self->trafficReady=removed;
                 self->updatesReady=removed;
                 if(!self->ready){[self initializePanel];return;}
                 [self emit:@"cleared" value:@(removed && backupRemoved)];

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3 · Build 5
+
+- Late progress reports from a previous episode no longer overwrite the next episode's position.
+- The native player respects rewinds to the beginning and retains available MP4 options when the panel reconnects.
+- The initial seek has its own timeout when loading is slow.
+- An unreadable traffic file no longer blocks settings and library saves.
+
 ## 2.3 · Build 4
 
 - Date and number formatting follows the language selected in Kadr.

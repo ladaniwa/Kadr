@@ -9,7 +9,10 @@ const Library = (() => {
   const host = (e) => Address.https(e.url)?.hostname || '';
   const page = (e) => e.kind + '|' + e.url.split('#')[0];
   const key = (e) => page(e) + '|' + (e.episode || '');
-  const indexOf = (list, e) => list.findIndex((item) => key(item) === key(e));
+  function indexOf(list, e) {
+    const target = key(e);
+    return list.findIndex((item) => key(item) === target);
+  }
   const pinned = (e) => e.kind === 'video' && prefs.pinned?.url === e.url;
   const clean = (s) =>
     typeof s === 'string'
@@ -84,12 +87,20 @@ const Library = (() => {
     if (readOnly) return;
     post('library', { data: JSON.stringify({ v: 1, history, favorites, later: queue }) });
   }
-  function entries(raw, max) {
+  function entries(raw, max, state) {
     const list = [];
+    const seen = new Set();
     if (Array.isArray(raw))
       for (const item of raw.slice(0, max)) {
         const e = normalize(item);
-        if (e && indexOf(list, e) < 0) list.push(e);
+        if (!e) {
+          if (state) state.incomplete = true;
+          continue;
+        }
+        const id = key(e);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        list.push(e);
       }
     return list;
   }
@@ -104,18 +115,19 @@ const Library = (() => {
     // Never replace a newer schema with an older recovery copy.
     if (Number.isInteger(data?.v) && data.v > 1) return 'newer';
     if (data?.v !== 1) return null;
-    let incomplete = false;
-    for (const [list, max] of [
-      [data.history, historyLimit],
-      [data.favorites, favoriteLimit],
-      [data.later === undefined ? [] : data.later, favoriteLimit]
+    const snapshot = { data: {}, incomplete: false };
+    for (const [name, max] of [
+      ['history', historyLimit],
+      ['favorites', favoriteLimit],
+      ['later', favoriteLimit]
     ]) {
+      const list = name === 'later' && data.later === undefined ? [] : data[name];
       if (!Array.isArray(list) || list.length > max) return null;
-      if (list.some((e) => !normalize(e))) incomplete = true;
+      snapshot.data[name] = entries(list, max, snapshot);
     }
     // A previously accepted URL may now fail the address policy. Keep valid
     // entries visible without ever replacing the original file with a subset.
-    return { data, incomplete };
+    return snapshot;
   }
   function init(raw, copy = '', unavailable = false) {
     reset();
@@ -141,9 +153,9 @@ const Library = (() => {
     }
     const { data, incomplete } = snapshot;
     readOnly = incomplete;
-    favorites = entries(data.favorites, favoriteLimit);
-    queue = entries(data.later, favoriteLimit);
-    if (prefs.remember) history = entries(data.history, historyLimit);
+    favorites = data.favorites;
+    queue = data.later;
+    if (prefs.remember) history = data.history;
     else {
       favorites = favorites.map((e) => withoutPosition(e, e.watched));
       queue = queue.map((e) => withoutPosition(e, e.watched));

@@ -84,7 +84,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSTimer *streamTimer;
     id streamObserver;
     NSDictionary *streamRequest, *failedStreamRequest;
-    double lastNativeSample, streamStarted, checkpointPosition;
+    double lastNativeSample, streamStarted, seekStarted, checkpointPosition;
     BOOL sceneInactive, initialSeekPending;
     NSDictionary *checkpointEntry;
     NSString *acknowledgedCheckpoint;
@@ -100,7 +100,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL dataSaver;
     UIButton *startButton,*undoButton;
     NSURL *preferencesFile;
-    BOOL wide, pipAutomatic, clearing, audioActive, storageReady;
+    BOOL wide, pipAutomatic, clearing, audioActive, storageReady, trafficReady;
     NSArray *resolutions;
     CGSize quality;
     double startPosition, cellularLimit;
@@ -347,7 +347,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:!UIAccessibilityIsReduceMotionEnabled()];
     } else if (command==KadrOp_library || command==KadrOp_traffic) {
         NSString *file=command==KadrOp_library?@"library.json":@"traffic.json";
-        if(!storageReady || !textValue(msg[@"data"],command==KadrOp_library?1000000:512000) ||
+        if(!(command==KadrOp_library?storageReady:trafficReady) || !textValue(msg[@"data"],command==KadrOp_library?1000000:512000) ||
            ![self storeSnapshot:msg[@"data"] file:file]) [self emit:@"storageError" value:nil];
     } else if (command==KadrOp_zoom && numberValue(msg[@"enabled"])) {
         zoomAllowed=[msg[@"enabled"] boolValue];

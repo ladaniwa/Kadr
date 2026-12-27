@@ -176,7 +176,10 @@ function reopen() {
     openPage(openURL || resume(), request, true);
   } else show('sites');
 }
+// sensor.js assigns a new id when the video element or currentSrc changes.
+const videoEpisodes = new Map();
 function reset() {
+  videoEpisodes.clear();
   popups = 0;
   hiddenByFrame.clear();
   attemptsByFrame.clear();

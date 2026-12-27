@@ -15,7 +15,8 @@ const NativeStream = (() => {
           Address.https(opt.url)?.origin === u.origin &&
           opt.url.length <= 2048
       );
-    return valid.length > 1 && valid.some((opt) => opt.url === u.href) ? valid : [];
+    const options = valid.map(({ url, height }) => ({ url, height }));
+    return options.length > 1 && options.some((opt) => opt.url === u.href) ? options : [];
   }
   function forgetStream() {
     if (prefs.pinned) {
@@ -61,7 +62,7 @@ const NativeStream = (() => {
       if (
         !prefs.remember ||
         !url ||
-        !seconds(data.pos) ||
+        (data.pos !== 0 && !seconds(data.pos)) ||
         !seconds(data.duration) ||
         data.pos > data.duration ||
         !Number.isFinite(data.time) ||
@@ -114,7 +115,7 @@ const NativeStream = (() => {
       fromPage,
       failed: false,
       episode: episodeID(state.episode),
-      choices: [],
+      choices: fromPage ? sameVideoOptions(state, u) : [],
       noProgress: !!state.noProgress
     };
     opened = true;
@@ -152,6 +153,7 @@ const NativeStream = (() => {
     const source = stream.fromPage
       ? {
           fromPage: true,
+          ...(stream.choices?.length ? { choices: stream.choices } : {}),
           siteHost: prefs.host,
           pageURL: Address.bookmark(pageURL(openURL)) || home(),
           episode: stream.episode || ''
@@ -207,16 +209,18 @@ const NativeStream = (() => {
     Usage.sample(media, true);
     samples.push(v.buffer);
     if (samples.length > 60) samples.shift();
-    if (v.pos > 0) direct.time = v.pos;
+    // Native samples are withheld until the initial seek completes.
+    const atStart = v.pos === 0 && v.duration > 0;
+    if (v.pos > 0 || atStart) direct.time = v.pos;
     let changed = false;
     const current = currentLibraryEntry();
     if (direct.noProgress || (current && Library.suppressed(current))) {
       refresh();
       return;
     }
-    if (prefs.pinned && prefs.pinned.url === direct.url && v.duration > 0 && v.pos > 0) {
+    if (prefs.pinned && prefs.pinned.url === direct.url && v.duration > 0) {
       const position = !finished(v.pos, v.duration, 10) ? Math.floor(v.pos) : 0;
-      if (Math.abs(prefs.pinned.time - position) >= 5) {
+      if ((atStart && prefs.pinned.time) || Math.abs(prefs.pinned.time - position) >= 5) {
         prefs.pinned.time = position;
         changed = true;
       }
@@ -228,10 +232,10 @@ const NativeStream = (() => {
       pageURL(openURL)?.pathname === pageURL(last().url)?.pathname &&
       (!last().episode || last().episode === direct.episode) &&
       v.duration > 300 &&
-      v.pos >= 10
+      (atStart || v.pos >= 10)
     ) {
       const pos = !finished(v.pos, v.duration, 15) ? Math.floor(v.pos) : 0;
-      if (Math.abs(last().pos - pos) >= 5) {
+      if ((atStart && last().pos) || Math.abs(last().pos - pos) >= 5) {
         last().pos = pos;
         last().duration = v.duration;
         changed = true;

@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15]
+        os: [windows-2025, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -28,13 +28,16 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation') {
+          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Compile with the iPhoneOS SDK
         if: runner.os == 'macOS'
         run: sh build-mac.sh
+      - name: Cold launch and offline playback in iOS Simulator
+        if: runner.os == 'macOS'
+        run: sh tests/simulator.sh
       - name: Verify unsigned IPA and record SHA-256
         shell: bash
         run: |

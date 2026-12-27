@@ -4,6 +4,11 @@
 #include "../App/Bridge.def"
 #undef KADR_COMMAND
 int main(void) {
+    CHECK(!kadrStartupExpired(0,0,43999,0,0));
+    CHECK(kadrStartupExpired(0,0,45000,0,0));
+    CHECK(!kadrStartupExpired(1,1,46000,0,44000));
+    CHECK(kadrStartupExpired(1,1,89000,0,44000));
+    CHECK(!kadrStartupExpired(1,0,90000,0,44000));
     CHECK(kadrPhase(0,0,0,0)==KadrIdle);
     CHECK(kadrPhase(0,0,0,1)==KadrPreparing);
     CHECK(kadrPhase(0,0,1,0)==KadrBrowsing);

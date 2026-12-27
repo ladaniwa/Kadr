@@ -86,6 +86,18 @@
     if (!allowed(url,msg[@"host"]) || url.absoluteString.length>8192) {
         [self emit:@"streamError" value:msg[@"id"]]; return;
     }
+    // Keep alternative sources only in the live request used for panel recovery.
+    NSArray *choices=msg[@"choices"];
+    if(choices){
+        if(![choices isKindOfClass:[NSArray class]] || choices.count>12)return;
+        for(NSUInteger i=0;i<choices.count;i++){
+            NSDictionary *option=choices[i];
+            if(![option isKindOfClass:[NSDictionary class]] || !textValue(option[@"url"],2048) ||
+               !allowed([NSURL URLWithString:option[@"url"]],msg[@"host"]) || !numberValue(option[@"height"]))return;
+            double h=[option[@"height"] doubleValue];
+            if(!(h>=144 && h<=4320) || h!=(NSInteger)h)return;
+        }
+    }
     [self discard];
     streamID = [msg[@"id"] integerValue];
     streamRequest=msg;
@@ -100,6 +112,9 @@
     if(!costly && !limited && !dataSaver && [link isEqualToString:@"wifi"] &&
        (requested==15 || requested==30 || requested==60 || requested==90))preloadGoal=requested;
     cellularLimit = positive([msg[@"limit"] doubleValue]);
+#ifdef KADR_SIM_TEST
+    url=[[NSBundle mainBundle] URLForResource:@"fixture" withExtension:@"mp4"];
+#endif
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:@{
         AVURLAssetAllowsCellularAccessKey:@(permission && [link isEqualToString:@"cell"]),
         AVURLAssetAllowsExpensiveNetworkAccessKey:@(permission && costly)
@@ -167,7 +182,8 @@
     [self storeSnapshot:@"" file:@"playback-position.json"];
 }
 - (void)savePlaybackCheckpoint:(double)position duration:(double)duration {
-    if(!checkpointEntry || position<1 || duration<position || __builtin_fabs(checkpointPosition-position)<5)return;
+    if(!checkpointEntry || duration<=0 || duration<position)return;
+    if(position==0 ? checkpointPosition==0 : __builtin_fabs(checkpointPosition-position)<5)return;
     NSMutableDictionary *snapshot=[NSMutableDictionary dictionaryWithDictionary:checkpointEntry];
     snapshot[@"pos"]=@(position);
     snapshot[@"duration"]=@(duration);
@@ -194,7 +210,7 @@
         playingWide=p.timeControlStatus==2;
         [self setExitVisible:YES];
     }
-    if (item.status == 2 || ((item.status!=1 || initialSeekPending) && [self milliseconds]-streamStarted>=45000)) {
+    if (item.status == 2 || kadrStartupExpired(item.status==1,initialSeekPending,[self milliseconds],streamStarted,seekStarted)) {
         NSDictionary *failed=streamRequest;
         [self discard];
         if(ready)[self emit:@"streamError" value:@(streamID)];
@@ -207,6 +223,7 @@
         const double target=startPosition;
         startPosition=0;
         if(duration>target+1){
+            seekStarted=[self milliseconds];
             initialSeekPending=YES;
             __weak Cinema *weakSelf=self;
             const NSUInteger expectedGeneration=generation;
@@ -224,7 +241,8 @@
         }
         if(!pausePending && !preloadGoal)[p play];
     }
-    double pos = positive(CMTimeGetSeconds(p.currentTime)), buffer = 0;
+    double pos = CMTimeGetSeconds(p.currentTime), buffer = 0;
+    if(!__builtin_isfinite(pos) || pos<0)return;
     NSArray *ranges = item.loadedTimeRanges;
     for (NSUInteger i=0; i<ranges.count; i++) {
         CMTimeRange r = [(NSValue*)ranges[i] CMTimeRangeValue];

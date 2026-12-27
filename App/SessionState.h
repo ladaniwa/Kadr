@@ -13,6 +13,12 @@ static KadrWriteResult kadrWriteResult(int clearing,int latest,int saved) {
     return saved?WriteComplete:WriteRetryLater;
 }
 
+// A slow connection can consume the whole readiness budget before a seek begins.
+static int kadrStartupExpired(int ready, int seeking, double now, double opened, double seekStarted) {
+    if(seeking)return now-seekStarted>=45000;
+    return !ready && now-opened>=45000;
+}
+
 typedef enum { ScopeAlways, ScopeNormal, ScopePlayer, ScopeBrowser, ScopeActive } KadrScope;
 static int kadrAccepts(KadrScope scope,KadrPhase phase) {
     switch(scope){

@@ -97,6 +97,9 @@ assert.match(playerControls,/finishSleep\s*\{[^]*?sleepEnded[^]*?\[self captureP
 const plist=fs.readFileSync('App/Info.plist','utf8');
 assert.match(plist,/UIApplicationSceneManifest[\s\S]*UISceneDelegateClassName<\/key>\s*<string>SceneDelegate/);
 assert.match(native,/initWithWindowScene:/);
+assert.match(native,/if \(item.status != 1 \|\| initialSeekPending\) return;[\s\S]*?emit:@"streamSample"/);
+assert.match(native,/trafficReady=usage!=nil;/);
+assert.match(native,/command==KadrOp_library\?storageReady:trafficReady/);
 assert.match(native,/removeTimeObserver:streamObserver/);
 assert.match(native,/addPeriodicTimeObserverForInterval:/);
 assert.match(native,/if\(sceneInactive \|\| !ready\)return;\s*\[self emit:@"streamSample"/);
