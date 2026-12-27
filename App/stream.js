@@ -1,8 +1,6 @@
 // The native player session owns timing, bitrate adaptation and checkpoint restoration.
 const NativeStream = (() => {
-  let lastTick = 0,
-    waitSeconds = 0,
-    playerTotal = 0;
+  let playerTotal = 0;
   function sameVideoOptions(v, u) {
     if (!Array.isArray(v?.choices)) return [];
     const valid = v.choices
@@ -145,7 +143,6 @@ const NativeStream = (() => {
     pipSupport = null;
     Adaptive.reset();
     bufferGoal = playerTotal = 0;
-    waitSeconds = lastTick = 0;
     post('pip', { auto: prefs.pipAuto });
     const preload =
       prefs.wifi !== 'save' && net.kind === 'wifi' && !net.costly && !net.limited ? prefs.comfort.preload : 0;
@@ -189,7 +186,6 @@ const NativeStream = (() => {
     if (!direct || v.id !== streamID || !opened) return;
     loading = false;
     const now = Date.now();
-    if (lastTick && media?.stalled) waitSeconds += Math.min(2, (now - lastTick) / 1000);
     if (media && !media.stalled && v.stalled) Diagnostics.record(() => t('waiting'));
     if (Number.isFinite(v.bytes) && v.bytes > playerTotal) {
       Traffic.player(v.bytes - playerTotal);
@@ -203,8 +199,8 @@ const NativeStream = (() => {
       direct.cap = cap;
       post('buffer', { id: streamID, seconds: goal, cap });
     }
-    lastTick = updated = now;
-    media = { ...v, wait: Math.round(waitSeconds * 10) / 10 };
+    updated = now;
+    media = { ...v, wait: v.timing?.wait ?? 0 };
     PlayerTools.sample(media);
     Usage.sample(media, true);
     samples.push(v.buffer);

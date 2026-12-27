@@ -222,6 +222,8 @@ extern int strncmp(const char*, const char*, unsigned long);
 @end
 typedef struct { long long value; int timescale; unsigned int flags; long long epoch; } CMTime;
 typedef struct { CMTime start, duration; } CMTimeRange;
+extern const void *CMClockGetHostTimeClock(void);
+extern CMTime CMClockGetTime(const void *clock);
 extern double CMTimeGetSeconds(CMTime);
 extern CMTime CMTimeMakeWithSeconds(double,int);
 @interface NSValue:NSObject
@@ -274,6 +276,7 @@ extern NSString *const AVURLAssetAllowsExpensiveNetworkAccessKey;
 - (void)replaceCurrentItemWithPlayerItem:(AVPlayerItem*)item;
 @end
 @interface AVPlayerViewController:UIViewController
+@property(readonly,getter=isReadyForDisplay) BOOL readyForDisplay;
 @property(strong) AVPlayer *player;
 @property BOOL allowsPictureInPicturePlayback;
 @property BOOL canStartPictureInPictureAutomaticallyFromInline;
@@ -581,6 +584,7 @@ typedef enum : NSInteger {
 - (void)removeObserver:(id)obj name:(NSString*)name object:(id)subject;
 @end
 extern NSString *const AVPlayerItemDidPlayToEndTimeNotification;
+extern NSString *const AVPlayerItemTimeJumpedNotification;
 
 @interface NSMutableURLRequest:NSURLRequest
 @property(copy) NSString *HTTPMethod;

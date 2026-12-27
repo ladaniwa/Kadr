@@ -1,9 +1,39 @@
 #include "../App/SessionState.h"
+#include "../App/PlaybackMetrics.h"
 #define CHECK(condition) do { if(!(condition))return __LINE__; } while(0)
 #define KADR_COMMAND(name, scope) static const KadrScope op_##name=Scope##scope;
 #include "../App/Bridge.def"
 #undef KADR_COMMAND
 int main(void) {
+    PlaybackMetrics m=beginMetrics(10);
+    // Waiting for the first frame, a preload and an initial seek aren't stalls.
+    metricsSample(&m,11,0,0,1,0,0,600,0);
+    metricsSample(&m,12,0,0,0,1,1,600,720);
+    metricsSample(&m,14,0,0,1,1,0,600,720);
+    metricsSample(&m,15,0,1,2,1,0,600,720);
+    CHECK(m.firstFrame==2 && m.start==5 && m.preload==2 && !m.stops);
+    metricsSample(&m,16,1,0,1,1,0,600,720);
+    metricsPath(&m,16.1,0);
+    metricsSample(&m,17,1,0,1,1,0,600,720);
+    metricsPath(&m,17.5,1);
+    metricsSample(&m,19,1,1,2,1,0,600,480);
+    CHECK(m.played==1 && m.stops==1 && m.wait==3 && m.lastRecovery==3);
+    CHECK(m.networkRecovery==1.5 && m.changes==1);
+    metricsSample(&m,20,2,0,0,1,0,600,480);
+    metricsSample(&m,21,2,0,1,1,0,600,480);
+    metricsSample(&m,22,2,1,2,1,0,600,480);
+    metricsSeek(&m);
+    metricsSample(&m,23,55,0,1,1,0,600,480);
+    metricsSample(&m,24,55,1,2,1,0,600,480);
+    metricsSample(&m,25,22,0,1,1,0,600,480);
+    metricsSample(&m,26,22,1,2,1,0,600,480);
+    metricsSample(&m,36,22,0,1,1,0,600,480);
+    metricsSample(&m,37,598,2,2,1,0,600,480);
+    metricsSample(&m,38,600,0,1,1,0,600,480);
+    CHECK(m.stops==1 && m.wait==3 && m.missing==10 && m.played==4);
+    m=beginMetrics(40);
+    CHECK(!m.wait && !m.stops && m.start<0 && m.networkRecovery<0);
+
     CHECK(!kadrStartupExpired(0,0,43999,0,0));
     CHECK(kadrStartupExpired(0,0,45000,0,0));
     CHECK(!kadrStartupExpired(1,1,46000,0,44000));

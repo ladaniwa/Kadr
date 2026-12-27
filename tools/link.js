@@ -6,7 +6,7 @@ const frameworks = {
   AVKit:'_OBJC_CLASS_$_AVPlayerViewController _OBJC_CLASS_$_AVPictureInPictureController',
   AVFAudio:'_OBJC_CLASS_$_AVAudioSession _AVAudioSessionCategoryPlayback _AVAudioSessionModeMoviePlayback',
   AVFoundation:'_OBJC_CLASS_$_AVPlayer _OBJC_CLASS_$_AVPlayerItem _OBJC_CLASS_$_AVURLAsset _AVURLAssetAllowsCellularAccessKey _AVURLAssetAllowsExpensiveNetworkAccessKey',
-  CoreMedia:'_CMTimeGetSeconds _CMTimeMakeWithSeconds',
+  CoreMedia:'_CMTimeGetSeconds _CMTimeMakeWithSeconds _CMClockGetTime _CMClockGetHostTimeClock',
   Foundation:'_OBJC_CLASS_$_NSBundle _OBJC_CLASS_$_NSDictionary _OBJC_CLASS_$_NSHTTPURLResponse _OBJC_CLASS_$_NSJSONSerialization _OBJC_CLASS_$_NSNumber _OBJC_CLASS_$_NSString _OBJC_CLASS_$_NSURL _OBJC_CLASS_$_NSMutableURLRequest _OBJC_CLASS_$_NSURLRequest _OBJC_CLASS_$_NSUserDefaults',
   CoreFoundation:'___CFConstantStringClassReference',
   UIKit:'_OBJC_CLASS_$_UIWindowScene _OBJC_CLASS_$_UIColor _OBJC_CLASS_$_UIResponder _OBJC_CLASS_$_UIScreen _OBJC_CLASS_$_UIViewController _OBJC_CLASS_$_UIWindow _OBJC_METACLASS_$_UIResponder _OBJC_METACLASS_$_UIViewController _UIApplicationMain',
@@ -19,7 +19,7 @@ const libs=[];
 frameworks.UIKit+=' _OBJC_CLASS_$_UIPanGestureRecognizer _OBJC_CLASS_$_UILongPressGestureRecognizer _OBJC_CLASS_$_UIPinchGestureRecognizer _OBJC_CLASS_$_UIBlurEffect _OBJC_CLASS_$_UIVisualEffectView';
 frameworks.AVFoundation+=' _AVLayerVideoGravityResizeAspect _AVLayerVideoGravityResizeAspectFill';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSNotificationCenter _OBJC_CLASS_$_NSTimer';
-frameworks.AVFoundation+=' _AVPlayerItemDidPlayToEndTimeNotification';
+frameworks.AVFoundation+=' _AVPlayerItemDidPlayToEndTimeNotification _AVPlayerItemTimeJumpedNotification';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSMutableDictionary';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSArray _OBJC_CLASS_$_NSMutableArray _OBJC_CLASS_$_NSDate _OBJC_CLASS_$_NSFileManager _NSURLIsExcludedFromBackupKey';
 frameworks.UIKit+=' _OBJC_CLASS_$_UIImage _OBJC_CLASS_$_UITapGestureRecognizer _OBJC_CLASS_$_UIButton _OBJC_CLASS_$_UIControl _OBJC_CLASS_$_UIView';

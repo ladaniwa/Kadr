@@ -16,6 +16,7 @@
         NSString *kind = !up ? @"off" : cell ? @"cell" : wifi ? @"wifi" : @"other";
         BOOL paid = up && (cell || nw_path_is_expensive(path));
         if (!paid || ![kind isEqualToString:self->link]) self->permission = NO;
+        if(self->screen)metricsPath(&self->metrics,playbackClock(),up);
         self->online = up;
         self->link = kind;
         self->costly = paid;

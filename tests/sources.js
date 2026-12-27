@@ -124,6 +124,33 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
     await tap('extra-sites');
     assert.equal(await page.locator('[data-do="pick-0"]').count(),0);
     assert.equal((await get('open')).length,0);
+    const extras=['rezka.fi','kinogo.luxury','act.hdrezka.inc'];
+    const showSites=()=>page.evaluate(()=>show('sites'));
+    const count=a=>page.locator('[data-do="'+a+'"]').count();
+    await boot();await start({...old,host:'',hosts:[...extras,'example.org'],extraSites:true,
+      sources:{primary:extras[0],items:{[extras[0]]:{name:'Cinema',pinned:true}}}});
+    await showSites();await tap('extra-sites');
+    assert.equal(await count('site-0'),0,'hide saved additional sites');
+    assert.equal(await count('site-3'),1);
+    const hidden=await saved();
+    assert.deepEqual(hidden.hosts,[...extras,'example.org']);
+    await boot();await start({...hidden,auto:true,host:extras[1]});
+    assert.equal((await get('open')).length,0,'hidden primary and last site must not launch');
+    await showSites();await tap('extra-sites');await tap('extra-confirm');
+    assert.match(await page.innerText('[data-do="site-0"]'),/Cinema/);
+    for(const h of extras){await tap('del-0');await tap('src-confirm');assert(!(await saved()).hosts.includes(h))}
+    await tap('extra-sites');await tap('extra-sites');await tap('extra-cancel');
+    assert.equal(await count('pick-0'),0);
+    await tap('extra-sites');await tap('extra-confirm');
+    const restored=await saved();
+    assert.deepEqual(restored.hosts,['example.org']);
+    await boot();await start(restored);await showSites();
+    for(const i of [0,1,3])assert.equal(await count('pick-'+i),1,'restore preset '+i);
+    assert.equal((await get('open')).length,0);
+    await boot();await start({...old,hosts:[],host:'',sources:{hidden:['www.mosfilm.ru']}});
+    await showSites();await tap('restore-sites');
+    assert.equal(await count('pick-2'),1);
+    assert.equal(await count('pick-0'),0);
     await page.evaluate(()=>show('wifi'));await tap('preload-60');await tap('adapt-rate');await tap('set-unstable');
     await tap('pt-open');await tap('pt-rewind-5');await tap('pt-threshold-95');await tap('pt-ask');
     const prefs=await saved();

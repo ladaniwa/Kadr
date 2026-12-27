@@ -36,6 +36,10 @@ static BOOL allowed(NSURL *url, NSString *host) {
 #import "GestureMath.h"
 
 #import "Diagnostics.h"
+#import "PlaybackMetrics.h"
+static double playbackClock(void) {
+    return CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()));
+}
 #import "RuleStore.h"
 
 static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/releases/latest";
@@ -106,6 +110,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double startPosition, cellularLimit;
     NSInteger streamID;
     StreamTraffic traffic;
+    PlaybackMetrics metrics;
     NSUInteger logTicks;
     NSURL *waitingURL;
     BOOL preparingRules;

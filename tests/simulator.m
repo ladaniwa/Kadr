@@ -33,7 +33,7 @@
                 if(!displayMs)displayMs=[app milliseconds]-app->streamStarted;
                 if(!(CMTimeGetSeconds(app->screen.player.currentTime)>=1))return;
                 busy=YES;
-                [app->panel evaluateJavaScript:@"if(media?.pos>0)NativeStream.returnToSite(); !direct"
+                [app->panel evaluateJavaScript:@"if(media?.pos>0 && media.timing?.firstFrame>=0 && media.timing.start>=0)NativeStream.returnToSite(); !direct"
                     completionHandler:^(id value,NSError *error){
                         if([value boolValue])step=2;
                         busy=NO;

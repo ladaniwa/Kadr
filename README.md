@@ -36,6 +36,9 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 
 ## What’s new
 
+- Hiding additional sites now hides saved entries too, preserving their addresses and settings. Confirming Show additional sites also restores removed suggestions. Use Restore default list to bring back regular suggestions.
+- iOS player diagnostics now show startup, preloading, waiting and recovery times. Wait per hour appears after one minute of played video. Measurements are approximate and cover the current session.
+
 - Choose your language, Wi-Fi profile and video source on first launch. The tour is optional.
 - Refreshed the library, sources, traffic and settings screens. The library includes an offline coastal illustration.
 - Tap + next to the library heading to choose a new source when your library has videos.
@@ -150,7 +153,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.3-build6-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.4-build1-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
@@ -193,4 +196,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside 2.3 builds 1–6 in the project root. Use the official release IPA for 2.3 build 3. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside 2.3 builds 1–6 and 2.4 build 1 in the project root. Use the official release IPA for 2.3 build 3. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.

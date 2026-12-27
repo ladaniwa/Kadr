@@ -1,5 +1,7 @@
 // Native playback, observers, quality and progress share a single lifetime.
 - (void)stopPlayback {
+    if(screen)[[NSNotificationCenter defaultCenter] removeObserver:self
+        name:AVPlayerItemTimeJumpedNotification object:screen.player.currentItem];
     [streamTimer invalidate];
     streamTimer=nil;
     if(streamObserver){
@@ -102,6 +104,7 @@
     streamID = [msg[@"id"] integerValue];
     streamRequest=msg;
     streamStarted=[self milliseconds];
+    metrics=beginMetrics(playbackClock());
     checkpointPosition=-1;
     [self clearPlaybackCheckpoint];
     [self setPlaybackCheckpointEntry:msg[@"checkpoint"]];
@@ -134,6 +137,8 @@
     [self.view insertSubview:stage belowSubview:panel];
     [stage addSubview:screen.view];
     [self attachControls:item];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playbackJumped:)
+        name:AVPlayerItemTimeJumpedNotification object:item];
     [screen didMoveToParentViewController:self];
     [self.view setNeedsLayout];
     [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
@@ -147,6 +152,13 @@
     streamTimer=[NSTimer scheduledTimerWithTimeInterval:1 target:self
         selector:@selector(streamTimerFired:) userInfo:nil repeats:YES];
     if (startPosition < 1 && !preloadGoal) [screen.player play];
+}
+- (void)playbackJumped:(NSNotification*)note {
+    // AVKit scrubbing also changes time. Notifications can arrive off the main thread.
+    AVPlayerItem *item=note.object;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if(item && item==self->screen.player.currentItem)metricsSeek(&self->metrics);
+    });
 }
 - (void)streamTimerFired:(NSTimer*)timer {
     if(timer==streamTimer)[self serviceStream];
@@ -256,6 +268,8 @@
             [self startBufferedVideo];
         else [self showPreload:buffer];
     }
+    metricsSample(&metrics,playbackClock(),pos,p.rate,p.timeControlStatus,screen.readyForDisplay,
+                  preloadGoal>0,duration,(unsigned)positive(item.presentationSize.height));
     if(sceneInactive || !ready)[self savePlaybackCheckpoint:pos duration:duration];
     // Keep time and buffer live, sample the full AVFoundation log every five ticks.
     if (logTicks==0) traffic=readTraffic(item);
@@ -266,5 +280,10 @@
         @"paused":@(p.timeControlStatus==0),@"stalled":@(p.timeControlStatus==1),
         @"bytes":@(traffic.bytes),@"stalls":@(traffic.stalls),@"rate":@(traffic.rate),@"peak":@(traffic.peak),
         @"sleepUntil":@(sleepUntil),@"sleepEnd":@(sleepEnd),@"speed":@((double)p.defaultRate),
+        @"timing":@{@"firstFrame":@(metrics.firstFrame),@"start":@(metrics.start),
+            @"preload":@(metrics.preload),@"played":@(metrics.played),@"wait":@(metrics.wait),
+            @"stops":@(metrics.stops),@"recovery":@(metrics.lastRecovery),
+            @"networkRecovery":@(metrics.networkRecovery),@"changes":@(metrics.changes),
+            @"missing":@(metrics.missing)},
         @"quality":@(quality.height)}];
 }

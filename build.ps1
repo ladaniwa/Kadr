@@ -80,6 +80,9 @@ if ($Test) {
     Assert-KadrExit
     node tests/playback.js
     Assert-KadrExit
+    node tests/playback-traces.js > .build/playback-traces.json
+    Assert-KadrExit
+    Write-Output 'PASS segmented playback scenarios and network transitions'
     node tests/sensor.js
     Assert-KadrExit
     node tests/ads.js

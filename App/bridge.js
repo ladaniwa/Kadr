@@ -201,6 +201,12 @@ window.receive = (() => {
     'updateResult'
   ]);
 
+  function validTiming(data) {
+    return object(data) && Object.keys(data).length === 10 &&
+      ['firstFrame', 'start', 'recovery', 'networkRecovery'].every(k => data[k] === -1 || metric(data[k])) &&
+      ['preload', 'played', 'wait', 'missing'].every(k => metric(data[k])) &&
+      ['stops', 'changes'].every(k => Number.isSafeInteger(data[k]) && data[k] >= 0);
+  }
   // Ignore incomplete events before they can change connection or playback state.
   function accepts(type, v) {
     if (messagesWithData.has(type) && !object(v)) return false;
@@ -219,6 +225,7 @@ window.receive = (() => {
       case 'streamSample':
         return (
           Number.isSafeInteger(v.id) &&
+          (v.timing === undefined || validTiming(v.timing)) &&
           ['pos', 'buffer', 'duration'].every((k) => metric(v[k])) &&
           ['bytes', 'height', 'stalls', 'peak', 'rate', 'speed', 'quality', 'sleepUntil'].every(
             (k) => v[k] === undefined || metric(v[k])
@@ -313,7 +320,7 @@ window.receive = (() => {
             failed: false
           };
         }
-        if ((!prefs.host && !direct) || !prefs.auto) show('library');
+        if ((!direct && (!prefs.host || Sources.suppressed(prefs.host))) || !prefs.auto) show('library');
         return;
       case 'sleepEnded':
         PlayerTools.receive(v);

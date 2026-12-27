@@ -91,7 +91,7 @@ assert.match(native,/if\(voice \|\| !autoHide\)visible=YES/);
 assert.match(native,/exitWide\.alpha<0\.5/);
 assert.match(playerControls,/gesture==revealTap\)return lockShield && touch\.view==lockShield/);
 assert.match(playerControls,/if\(heldRate>0 && screen.player.rate==2\)screen.player.rate=heldRate/);
-assert.match(playerControls,/gesture.state==UIGestureRecognizerStateEnded\)\{\s*if\(dragMode==DragTime\)\[player seekToTime:/);
+assert.match(playerControls,/gesture.state==UIGestureRecognizerStateEnded\)\{\s*if\(dragMode==DragTime\)\{\s*metricsSeek\(&metrics\);\s*\[player seekToTime:/);
 assert.match(playerControls,/if\(!pinch.enabled\)screen.videoGravity=AVLayerVideoGravityResizeAspect;/);
 assert.match(playerControls,/if\(!brightnessEnabled\)\[self restoreBrightness\]/);
 assert.match(native,/sceneWillResignActive:[^{]*\{[^}]+suspendGestures/);

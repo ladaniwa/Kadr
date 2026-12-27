@@ -424,6 +424,7 @@ function sources() {
   <p>${video ? t('formats') : t('enterSite')}</p></div>
   ${saved ? `<div class="kicker">${t('saved')}</div><div class="card list">${saved}</div>` : ''}
   ${examples && !video ? `<div class="kicker">${saved ? t('moreSites') : t('pickSite')}</div><div class="card list">${examples}</div>` : ''}
+  ${!video && prefs.sources?.hidden.some((h) => !Sources.suppressed(h) && !prefs.hosts.includes(h)) ? button('restore-sites', t('restoreSites'), 'secondary') : ''}
   ${video ? '' : button('extra-sites', prefs.extraSites ? t('hideExtraSites') : t('showExtraSites'), 'secondary', 'shield')}
   <p class="hint">${video ? t('useSite') : t('sitesHint')}</p>`;
 }
@@ -749,6 +750,12 @@ function action(a) {
     render();
     return;
   }
+  if (a === 'restore-sites' && mode === 'sites') {
+    Sources.restore(false);
+    save();
+    render();
+    return;
+  }
   if (a === 'extra-sites' && mode === 'sites') {
     if (prefs.extraSites) {
       prefs.extraSites = false;
@@ -760,6 +767,7 @@ function action(a) {
   if (mode === 'extraSites' && (a === 'extra-confirm' || a === 'extra-cancel')) {
     if (a === 'extra-confirm') {
       prefs.extraSites = true;
+      Sources.restore(true);
       save();
     }
     show('sites');

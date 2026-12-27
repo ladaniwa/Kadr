@@ -151,8 +151,10 @@
     if(!undoButton || lockShield)return;
     double position=[self seekPosition:undoTime from:positive(CMTimeGetSeconds(screen.player.currentTime))];
     [self clearUndo];[self endInteraction];
-    if(__builtin_fabs(position-undoTime)<0.1 && position>=0)
+    if(__builtin_fabs(position-undoTime)<0.1 && position>=0){
+        metricsSeek(&metrics);
         [screen.player seekToTime:CMTimeMakeWithSeconds(position,600)];
+    }
 }
 - (void)offerUndo:(double)from target:(double)target {
     [self clearUndo];
@@ -173,6 +175,7 @@
     double target=[self seekPosition:from+(right?seekStep:-seekStep) from:from];
     if(target<0)return;
     if(!chain)skipOrigin=from;
+    metricsSeek(&metrics);
     [player seekToTime:CMTimeMakeWithSeconds(target,600)];
     [self offerUndo:skipOrigin target:target];
     seekTarget=target;seekMoment=now;
@@ -262,8 +265,11 @@
             symbol:dragMode==DragBrightness?@"sun.max.fill":(level>0?@"speaker.wave.2.fill":@"speaker.slash.fill")];
     }
     if(gesture.state==UIGestureRecognizerStateEnded){
-        if(dragMode==DragTime)[player seekToTime:CMTimeMakeWithSeconds(dragTarget,600)];
-        if(dragMode==DragTime)[self offerUndo:dragBase target:dragTarget];
+        if(dragMode==DragTime){
+            metricsSeek(&metrics);
+            [player seekToTime:CMTimeMakeWithSeconds(dragTarget,600)];
+            [self offerUndo:dragBase target:dragTarget];
+        }
         dragMode=DragNone;[self gestureFeedback];[self dismissIndicator];
     }
 }

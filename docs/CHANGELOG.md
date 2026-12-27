@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4 · Build 1
+
+- Hiding additional sites now hides saved entries too, preserving their addresses and settings. Confirming Show additional sites also restores removed suggestions. Use Restore default list to bring back regular suggestions.
+- iOS player diagnostics now show startup, preloading, waiting and recovery times. Wait per hour appears after one minute of played video. Measurements are approximate and cover the current session.
+
 ## 2.3 · Build 6
 
 - The version now reads 2.3.6. The header spans the full screen width and the tour is available at the top of Settings during playback.

@@ -86,6 +86,22 @@ const Diagnostics = (() => {
     if (media.buffer < 3) return t('lowBuffer');
     return t('playing');
   }
+  function sessionTiming(data) {
+    if (!data) return '';
+    const secondsLabel = n => n < 0 ? '—' : decimal(n, 1) + t('sec');
+    const perHour = data.played >= 60 ? data.wait * 3600 / data.played : -1;
+    return '<div class="kicker">' + t('sessionTiming') + '</div><div class="card list">' +
+      row(t('frameReady'), secondsLabel(data.firstFrame)) +
+      row(t('playStarted'), secondsLabel(data.start)) +
+      row(t('preloadTime'), secondsLabel(data.preload)) +
+      row(t('observedPlay'), secondsLabel(data.played)) +
+      row(t('waitPerHour'), secondsLabel(perHour)) +
+      row(t('lastRecovery'), secondsLabel(data.recovery)) +
+      row(t('networkRecovery'), secondsLabel(data.networkRecovery)) +
+      row(t('heightChanges'), decimal(data.changes)) +
+      row(t('sampleGaps'), secondsLabel(data.missing)) +
+      '</div><p class="hint">' + t('timingHint') + '</p>';
+  }
   function stats() {
     const m = media,
       times = timing || [];
@@ -97,7 +113,7 @@ const Diagnostics = (() => {
     <div class="spread"><b class="pill">${icon(net.kind, 18)}${networkName(net.kind)}${net.limited ? t('lowData') : ''}</b><span class="small break">${safe(sourceHost())}</span></div>
     <div class="card hero"><div class="spread"><span>${t('buffer')}</span><span class="small">${t('duration')}</span></div>
     <div class="big a">${m ? decimal(m.buffer, 1) + t('sec') : '—'}</div>${chart()}
-    <div class="stats">${metric(m?.height ? m.height + 'p' : '—', t('height'))}${metric(m ? m.stalls : '—', t('stalls'))}${metric(m ? m.wait + t('sec') : '—', t('waitingTime'))}</div></div>
+    <div class="stats">${metric(m?.height ? m.height + 'p' : '—', t('height'))}${metric(m ? (direct && m.timing ? m.timing.stops : m.stalls) : '—', t('stalls'))}${metric(m ? decimal(m.wait, 1) + t('sec') : '—', t('waitingTime'))}</div></div>
     <p class="hint">${safe(diagnosis())}</p>
     ${!direct && m && net.kind === 'wifi' && !net.costly && net.allowed ? button('fill', t('fill', { target: fillTarget() }), 'secondary', 'pause') : ''}
     ${candidate() ? button('player', t('openNative'), 'primary', 'play') : ''}
@@ -119,7 +135,7 @@ const Diagnostics = (() => {
       direct
         ? `<div class="kicker">${t('native')}</div><div class="card list">
     ${row(t('playerBytes'), size(m?.bytes))}${row(t('variant'), bitrate(m?.peak))}${row(t('speed'), bitrate(m?.rate))}${row(t('target'), nativeTarget())}</div>
-    <p class="hint">${t('playerLog')}</p>`
+    <p class="hint">${t('playerLog')}</p>${sessionTiming(m?.timing)}`
         : `<div class="kicker">${t('pageTiming')}</div><div class="card list">
     ${row(t('response'), pageStatus ? 'HTTP ' + pageStatus : '—')}${row('DNS', ms(times[0]))}${row(t('tls'), ms(times[1]))}${row(t('ttfb'), ms(times[2]))}${row(t('fullLoad'), ms(times[3]))}</div>
     <p class="hint">${t('pageHint')}</p>`

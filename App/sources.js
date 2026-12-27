@@ -21,8 +21,12 @@ const Sources = (() => {
   const preset = (h) => catalog.find((s) => s.host === h);
   const metadata = (h) => prefs.sources?.items[h] || {};
   const alias = (h) => metadata(h).name || preset(h)?.name || h;
+  const suppressed = (h) => !!preset(h)?.extra && !prefs.extraSites;
+  function restore(extraOnly) {
+    prefs.sources.hidden = prefs.sources.hidden.filter((h) => extraOnly ? !preset(h)?.extra : suppressed(h));
+  }
   const hidden = (h) =>
-    (preset(h)?.extra && !prefs.extraSites) || prefs.hosts.includes(h) || !!prefs.sources?.hidden.includes(h);
+    suppressed(h) || prefs.hosts.includes(h) || !!prefs.sources?.hidden.includes(h);
   const clean = (value) =>
     typeof value === 'string'
       ? value
@@ -67,7 +71,7 @@ const Sources = (() => {
     ];
   }
   function primary() {
-    return prefs.auto && !prefs.pinned && prefs.hosts.includes(prefs.sources?.primary)
+    return prefs.auto && !prefs.pinned && prefs.hosts.includes(prefs.sources?.primary) && !suppressed(prefs.sources.primary)
       ? prefs.sources.primary
       : '';
   }
@@ -77,6 +81,7 @@ const Sources = (() => {
   function list() {
     return prefs.hosts
       .map((h, i) => {
+        if (suppressed(h)) return '';
         const name = alias(h),
           main = prefs.sources.primary === h;
         const detail = [name === h ? '' : h, main ? t('sourcesPrimary') : ''].filter(Boolean).join(' · ');
@@ -292,7 +297,7 @@ const Sources = (() => {
     else return false;
     return true;
   }
-  return { catalog, adapter, home, init, primary, list, render, action, receive, hidden };
+  return { catalog, adapter, home, init, primary, list, render, action, receive, hidden, suppressed, restore };
 })();
 const catalog = Sources.catalog;
 const home = () => Sources.home(prefs.host);
