@@ -75,8 +75,7 @@ for(const [key,data] of Object.entries(files)){
 const entries=Buffer.concat(central),end=Buffer.alloc(22);
 end.writeUInt32LE(0x06054b50);end.writeUInt16LE(central.length/2,8);end.writeUInt16LE(central.length/2,10);
 end.writeUInt32LE(entries.length,12);end.writeUInt32LE(offset,16);
-const version=info.match(/<key>CFBundleShortVersionString<\/key>\s*<string>(\d+(?:\.\d+){1,2})<\/string>/)[1];
-const build=info.match(/<key>CFBundleVersion<\/key>\s*<string>(\d+)<\/string>/)[1];
+const {version,build}=require('./version.js')(info);
 const output='Kadr-'+version+'-build'+build+'-unsigned.ipa';
 fs.writeFileSync(output,Buffer.concat([...records,entries,end]));
 require('node:child_process').execFileSync(process.execPath,['tools/check-release.js',output],{stdio:'inherit'});

@@ -141,7 +141,7 @@ window.receive = (() => {
       Diagnostics.resetCounters();
       Diagnostics.record(() => networkName(v.kind));
     }
-    if (v.kind === 'wait' || mode === 'intro') return;
+    if (v.kind === 'wait' || (mode === 'intro' && !opened)) return;
     if (!direct && !prefs.host) {
       if (mode === 'wait') show('library');
       return;

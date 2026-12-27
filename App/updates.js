@@ -187,7 +187,7 @@ const Updates = (() => {
     save();
     paint();
   }
-  const label = (info) => info.version + t('updatesBuild') + info.build;
+  const label = (info) => info.version + (info.version.split('.').length === 2 ? '.' : t('updatesBuild')) + info.build;
   const name = () => t('updatesKadrUpdates');
   const tag = () => data.release?.tag_name;
   const skipped = () => !!tag() && data.skip === tag();

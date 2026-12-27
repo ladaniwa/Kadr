@@ -2,6 +2,7 @@
 
 ## 2.3 · Build 6
 
+- The version now reads 2.3.6. The header spans the full screen width and the tour is available at the top of Settings during playback.
 - Choose your language, Wi-Fi profile and video source on first launch. The tour is optional.
 - Refreshed the library, sources, traffic and settings screens. The library includes an offline coastal illustration.
 - Tap + next to the library heading to choose a new source when your library has videos.

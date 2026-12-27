@@ -3,7 +3,7 @@ const Intro = (() => {
   let step = 0,
     replay = false;
   function start(manual = false) {
-    if (opened || (!manual && direct) || clearing || mode !== (manual ? 'settings' : 'library')) return;
+    if ((!manual && (opened || direct)) || clearing || mode !== (manual ? 'settings' : 'library')) return;
     replay = manual;
     step = 0;
     show('intro');
@@ -22,11 +22,15 @@ const Intro = (() => {
     else if (key === 'intro-back' && step) step--;
     else if (!step && ['intro-ru', 'intro-en'].includes(key)) {
       language = prefs.language = key.slice(6);
+      if (direct && opened)
+        post('gestures', { ...prefs.gestures, id: streamID, step: prefs.player.step, ru: language === 'ru' });
       renderChrome();
       if (replay) save();
     } else if (step === 1 && profiles().some(([id]) => key === 'intro-' + id)) {
       prefs.wifi = key.slice(6);
       Adaptive.reset();
+      bufferGoal = 0;
+      if (direct && opened) post('buffer', { id: streamID, seconds: 0 });
       post('wifi', { wifi: prefs.wifi });
       if (replay) save();
       render();

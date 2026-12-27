@@ -134,7 +134,8 @@ function check(file){
       const field=key=>info.split('<key>'+key+'</key>')[1]?.trim().match(/^<string>([^<]+)<\/string>/)?.[1];
       assert.equal(field('CFBundleIdentifier'),'app.ladaniwa.kadr');
       assert.equal(field('MinimumOSVersion'),'16.0');
-      assert.equal(path.basename(file),'Kadr-'+field('CFBundleShortVersionString')+'-build'+field('CFBundleVersion')+'-unsigned.ipa');
+      const {version,build}=require('./version.js')(info);
+      assert.equal(path.basename(file),'Kadr-'+version+'-build'+build+'-unsigned.ipa');
     }
     if(ipa && /\/(rules|hosts)\.json$/.test(name)){
       digests[name.endsWith('/rules.json')?'KadrCoreDigest':'KadrHostsDigest']=crypto.createHash('sha256').update(raw).digest('hex');

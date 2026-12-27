@@ -541,6 +541,7 @@ function render() {
     const elapsed = recent?.pos ? clock(recent.pos) + (progress ? ' / ' + clock(recent.duration) : '') : '';
     html = `<h1>${t('settings')}</h1>${warning ? '<div class="warning">' + safe(warning()) + '</div>' : ''}
     ${storageError ? '<div class="warning">' + t('storageError') + '</div>' : ''}
+    <div class="card list guide-link">${item('intro-open', 'logo', t('introGuide'), t('introGuideHint'))}</div>
     ${
       direct
         ? `<div class="card hero"><h2>${t('native')}</h2><p class="break">${safe(direct.host)}</p>
@@ -557,7 +558,6 @@ function render() {
         : '<div class="card list" id="detected"></div>'
     }
     ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
-    ${!opened ? '<div class="card list guide-link">' + item('intro-open', 'logo', t('introGuide'), t('introGuideHint')) + '</div>' : ''}
     ${PlayerTools.settings()}
     <div class="card list">${item('language', 'globe', t('language'), t('languageNames'))}
     ${item('winter', 'snow', t('winter'), t('winterHint'), prefs.winter)}
@@ -587,7 +587,7 @@ function render() {
     ${backupError ? '<div class="warning">' + t('backupError') + '</div>' : ''}
     <p class="hint">${t('loginHint')}</p>
     <div class="kicker">${t('privacy')}</div><div class="card list">${item('erase', 'trash', t('erase'), t('eraseHint'))}</div>
-    <p style="text-align:center;margin-top:24px">${t('brand')} · ${buildInfo.version} (${buildInfo.build})</p>`;
+    <p style="text-align:center;margin-top:24px">${t('brand')} · ${buildInfo.display}</p>`;
   } else html = '<h1>' + t('checking') + '</h1>';
   const focused = document.activeElement?.dataset?.do;
   if (['settings', 'library', 'sites', 'traffic'].includes(mode)) html = Updates.banner() + html;

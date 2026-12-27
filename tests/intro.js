@@ -140,6 +140,43 @@ const html = process.argv.includes('--source')
       await page.locator('.lib-top button').click();
       assert.equal(await mode(), 'sites');
       await neutral();
+      for (const native of [false, true]) {
+        await start({existing: true}, settings);
+        await page.evaluate((native) => {
+          if (native) NativeStream.open('https://example.org/demo.mp4', false);
+          else choose('example.org', 'https://example.org/');
+          show('settings');
+        }, native);
+        const guide = page.locator('[data-do="intro-open"]');
+        assert(await guide.isVisible());
+        const version = await page.evaluate(() => buildInfo.version + '.' + buildInfo.build);
+        assert((await page.locator('#content').innerText()).includes(version));
+        assert(await page.evaluate(() => Updates.render().includes(buildInfo.display)));
+        for (const [width,height] of [[320,568],[844,390],[390,790]]) {
+          await page.setViewportSize({width,height});
+          const bounds = await page.evaluate(async () => {
+            const sheet = document.getElementById('sheet');
+            sheet.scrollTop = 230;
+            await new Promise(requestAnimationFrame);
+            const header = sheet.querySelector('header');
+            const box = header.getBoundingClientRect();
+            return [box.left, box.right - sheet.clientWidth, box.top, getComputedStyle(header).backgroundColor];
+          });
+          assert.deepEqual(bounds.slice(0,3), [0,0,0]);
+          assert.match(bounds[3], /^rgb\(/);
+        }
+        await page.evaluate(() => { document.getElementById('sheet').scrollTop = 0; calls.length = 0; });
+        if (process.argv.includes('--shots') && native)
+          await page.screenshot({path:'.build/' + locale + '-guide.png'});
+        await guide.click();
+        assert.equal(await mode(),'intro');
+        await tap('intro-skip');
+        assert.equal(await mode(),'settings');
+        assert(await page.evaluate(() => opened && !calls.some(m => ['open','stream','stop'].includes(m.op))));
+        await guide.click();
+        await page.evaluate(() => receive({type:'path',value:{kind:'cell',costly:true,allowed:false}}));
+        assert.equal(await mode(),'gate');
+      }
       await page.close();
     }
     assert.deepEqual(errors, []);

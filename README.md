@@ -24,7 +24,7 @@ The ADSL profile targets a larger buffer. Preloading helps absorb short drops in
   <img src="preview/en/profiles.png" width="29%" alt="Wi-Fi profile selection">
 </p>
 
-On first launch, choose a language and a Wi-Fi profile. Try ADSL on a slow connection. Then add a website, paste a direct link or go to your library. You can skip the tour and revisit it in Settings when playback is closed. Listed websites only open when you select them.
+On first launch, choose a language and a Wi-Fi profile. Try ADSL on a slow connection. Then add a website, paste a direct link or go to your library. You can skip the tour and reopen it at the top of Settings, even during playback. Listed websites only open when you select them.
 
 ## Credits
 

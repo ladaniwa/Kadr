@@ -45,10 +45,11 @@ main{
   background:var(--bg);
 }
 main[hidden],nav[hidden],#tabs[hidden],button[hidden],#detected:empty{display:none}
-.wrap{max-width:640px;margin:auto;padding:0 18px 32px}
+.wrap{--gutter:max(18px,calc(50% - 302px));padding-bottom:32px}
+.wrap>section{margin-inline:var(--gutter)}
 header,.flex,.row,.spread{display:flex;align-items:center;gap:12px}
 .spread{justify-content:space-between}
-header{gap:8px;padding:7px 0;min-height:58px;background:var(--bg);position:sticky;top:0;z-index:3}
+header{gap:8px;padding:7px var(--gutter);min-height:58px;background:var(--bg);position:sticky;top:0;z-index:3}
 .brand{display:flex;align-items:center;gap:8px;font-size:21px;font-weight:720;letter-spacing:-.44px;margin-right:auto}
 .brand svg{color:var(--a);width:28px;height:28px}
 .solstice{display:none;pointer-events:none}
@@ -250,7 +251,7 @@ nav button[data-do="wide"],#playButton{color:var(--a)}
 nav:has(#playButton:not([hidden])) #signal{min-width:76px}
 
 @media(max-width:360px){
-  .wrap{padding-left:13px;padding-right:13px}
+  .wrap{--gutter:13px}
   .card{padding:13px}
   .card.list{padding:0 12px}
   .row{gap:9px}
@@ -265,7 +266,7 @@ nav:has(#playButton:not([hidden])) #signal{min-width:76px}
 @media(max-height:440px){
   .focus{margin:0 auto}
   .emblem{display:none}
-  header{padding:6px 0}
+  header{padding-block:6px}
   h1,.focus h1{font-size:25px}
 }
 @media(prefers-reduced-motion:reduce){

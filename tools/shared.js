@@ -51,10 +51,7 @@ function translations(raw, code) {
 
 function buildPanel(file) {
   const plist = file('Info.plist');
-  const buildInfo = {
-    version: plist.match(/<key>CFBundleShortVersionString<\/key>\s*<string>(\d+(?:\.\d+){1,2})<\/string>/)[1],
-    build: Number(plist.match(/<key>CFBundleVersion<\/key>\s*<string>(\d+)<\/string>/)[1])
-  };
+  const buildInfo = require('./version.js')(plist);
   const commands = file('Bridge.def')
     .trim()
     .split(/\r?\n/)

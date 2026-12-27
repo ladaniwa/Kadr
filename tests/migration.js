@@ -18,7 +18,8 @@ function panel(version,build){
   const read=file=>execFileSync(process.platform==='linux'?'unzip':'tar',
     [process.platform==='linux'?'-p':'-xOf',path,'Payload/Kadr.app/'+file],{encoding:'utf8'});
   const info=read('Info.plist');
-  for(const [k,v] of Object.entries({CFBundleIdentifier:'app.ladaniwa.kadr',CFBundleShortVersionString:version,CFBundleVersion:build}))
+  const display=version==='2.3' && build>=6 ? version+'.'+build : version;
+  for(const [k,v] of Object.entries({CFBundleIdentifier:'app.ladaniwa.kadr',CFBundleShortVersionString:display,CFBundleVersion:build}))
     assert(info.includes('<key>'+k+'</key><string>'+v+'</string>'));
   return read('Panel.html');
 }
