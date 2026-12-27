@@ -11,6 +11,7 @@ window.receive = (() => {
   let storedPosition = '',
     libraryCopy = '',
     libraryUnavailable = false;
+  let emptyInstall = false;
   let recoveredStream = null,
     libraryState = '',
     trafficState = '',
@@ -140,7 +141,7 @@ window.receive = (() => {
       Diagnostics.resetCounters();
       Diagnostics.record(() => networkName(v.kind));
     }
-    if (v.kind === 'wait') return;
+    if (v.kind === 'wait' || mode === 'intro') return;
     if (!direct && !prefs.host) {
       if (mode === 'wait') show('library');
       return;
@@ -275,6 +276,7 @@ window.receive = (() => {
         trafficState = v.traffic;
         return;
       case 'init':
+        emptyInstall = !v && !libraryState && !libraryCopy && !libraryUnavailable && !storedPosition;
         const stored = Preferences.parse(v);
         prefs = Preferences.read(stored);
         Preferences.resetBackup();
@@ -337,7 +339,11 @@ window.receive = (() => {
         if (direct && v === streamID && opened) show('watch');
         return;
       case 'installation':
+        // Objective-C may box a logical expression as an integer instead of a JSON boolean.
+        const first = emptyInstall && !installation && flag(v.existing) && !v.existing &&
+          flag(v.restored) && !v.restored;
         installation = v;
+        if (first && !prefs.host && !libraryNotice) Intro.start();
         if (mode === 'settings') render();
         return;
       case 'backupResult':

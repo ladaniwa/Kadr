@@ -21,16 +21,20 @@ The ADSL profile targets a larger buffer. Preloading helps absorb short drops in
 <p>
   <img src="preview/en/library.png" width="29%" alt="Library">
   <img src="preview/en/traffic.png" width="29%" alt="Data usage">
-  <img src="preview/en/native.png" width="29%" alt="Playback diagnostics">
+  <img src="preview/en/profiles.png" width="29%" alt="Wi-Fi profile selection">
 </p>
 
-You choose your video sources. Kadr waits for your first selection before contacting any listed website.
+On first launch, choose a language and a Wi-Fi profile. Try ADSL on a slow connection. Then add a website, paste a direct link or go to your library. You can skip the tour and revisit it in Settings when playback is closed. Listed websites only open when you select them.
 
 ## Credits
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
 ## What’s new
+
+- Choose your language, Wi-Fi profile and video source on first launch. The tour is optional.
+- Refreshed the library, sources, traffic and settings screens. The library includes an offline coastal illustration.
+- Tap + next to the library heading to choose a new source when your library has videos.
 
 - The player handles startup, seeking and playback errors independently. If the control panel restarts, Kadr reconnects to the current video and restores the quality options.
 - With history enabled, Kadr saves progress for bookmarked videos playing in the background or in Picture in Picture.
@@ -142,7 +146,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.3-build5-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.3-build6-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
@@ -163,6 +167,7 @@ node .build/node_modules/playwright-core/cli.js install webkit
 node tests/inputs.js --webkit
 node tests/navigation.js --shots
 node tests/recovery.js
+node tests/intro.js --webkit
 node tests/player.js
 node tests/usage.js
 node tests/updates.js --webkit
@@ -184,4 +189,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside 2.3 builds 1–5 in the project root. Use the official release IPA for 2.3 build 3. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside 2.3 builds 1–6 in the project root. Use the official release IPA for 2.3 build 3. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.

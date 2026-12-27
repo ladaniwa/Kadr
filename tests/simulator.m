@@ -10,6 +10,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         __block int step=0;
         __block BOOL busy=NO;
+        __block double displayMs=0;
         [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){
             Cinema *app=((AppDelegate *)UIApplication.sharedApplication.delegate).controller;
             if(busy || !app || !app->ready || !app->panel.window)return;
@@ -17,7 +18,9 @@
                 if(!app->online || app->costly)return;
                 busy=YES;
                 [app->panel evaluateJavaScript:
-                    @"(()=>{if(mode!=='library'||!net.allowed||document.querySelectorAll('#tabs button').length!==4)return false;"
+                    @"(()=>{if(!net.allowed || !installation)return false;"
+                     "if(!installation.existing){if(mode!=='intro')return false;action('intro-skip');}"
+                     "if(mode!=='library'||!net.allowed||document.querySelectorAll('#tabs button').length!==4)return false;"
                      "save();post('library',{data:JSON.stringify({v:1,history:[],favorites:[],later:[]})});"
                      "post('traffic',{data:'{}'});NativeStream.open('https://example.org/fixture.mp4',false);return true})()"
                     completionHandler:^(id value,NSError *error){
@@ -26,8 +29,9 @@
                         busy=NO;
                     }];
             }else if(step==1){
-                if(!app->screen.view.window || !app->screen.readyForDisplay ||
-                   !(CMTimeGetSeconds(app->screen.player.currentTime)>=1))return;
+                if(!app->screen.view.window || !app->screen.readyForDisplay)return;
+                if(!displayMs)displayMs=[app milliseconds]-app->streamStarted;
+                if(!(CMTimeGetSeconds(app->screen.player.currentTime)>=1))return;
                 busy=YES;
                 [app->panel evaluateJavaScript:@"if(media?.pos>0)NativeStream.returnToSite(); !direct"
                     completionHandler:^(id value,NSError *error){
@@ -37,7 +41,8 @@
             }else if(!app->screen && !app->streamTimer && !app->streamObserver &&
                      !app->trafficReady && app->storageReady && !app->pendingWrites.count){
                 [timer invalidate];
-                [@"PASS" writeToURL:localURL(@"smoke.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+                NSString *result=[NSString stringWithFormat:@"PASS local AVPlayer readyForDisplay observed after %.0f ms (500 ms polling)",displayMs];
+                [result writeToURL:localURL(@"smoke.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
             }
         }];
     });

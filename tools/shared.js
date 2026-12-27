@@ -10,6 +10,8 @@ const modules = [
   'preferences',
   'sources',
   'playback',
+  'coastline',
+  'intro',
   'library',
   'traffic',
   'updates',
@@ -22,7 +24,7 @@ const modules = [
   'bridge',
   'panel'
 ];
-const themes = ['theme', 'library', 'traffic', 'updates', 'player', 'usage', 'sources'];
+const themes = ['theme', 'library', 'traffic', 'updates', 'player', 'usage', 'sources', 'cinema'];
 
 function translations(raw, code) {
   const strings = JSON.parse(raw);

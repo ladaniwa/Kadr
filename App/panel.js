@@ -428,7 +428,7 @@ function sources() {
   <p class="hint">${video ? t('useSite') : t('sitesHint')}</p>`;
 }
 function render() {
-  const back = clearing || mode === 'gate' || mode === 'wait' || (mode === 'library' && !opened && !direct);
+  const back = mode === 'intro' || clearing || mode === 'gate' || mode === 'wait' || (mode === 'library' && !opened && !direct);
   $('close').style.visibility = back ? 'hidden' : 'visible';
   if (mode !== 'resumeChoice') resumeChoice = null;
   if (mode === 'watch') {
@@ -439,7 +439,8 @@ function render() {
     `<div class="focus"><div class="emblem">${icon(ico, 34)}</div><h1>${safe(title)}</h1><p>${safe(body)}</p>${actions}</div>`;
   const sites = button('sites', t('pick'), 'secondary', 'globe');
   let html = '';
-  if (mode === 'resumeChoice' && resumeChoice)
+  if (mode === 'intro') html = Intro.render();
+  else if (mode === 'resumeChoice' && resumeChoice)
     html = message(
       'play',
       t('resumePrompt'),
@@ -556,6 +557,7 @@ function render() {
         : '<div class="card list" id="detected"></div>'
     }
     ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
+    ${!opened ? '<div class="card list guide-link">' + item('intro-open', 'logo', t('introGuide'), t('introGuideHint')) + '</div>' : ''}
     ${PlayerTools.settings()}
     <div class="card list">${item('language', 'globe', t('language'), t('languageNames'))}
     ${item('winter', 'snow', t('winter'), t('winterHint'), prefs.winter)}
@@ -683,6 +685,8 @@ function addSource() {
 }
 function action(a) {
   if (clearing) return;
+  if (a.startsWith('intro-')) return Intro.action(a);
+  if (mode === 'intro') return;
   if (a === 'later') {
     const entry = currentLibraryEntry();
     if (entry?.kind === 'site') {

@@ -211,7 +211,15 @@ const kadrNavigation = (() => {
     },
     { passive: true }
   );
-  return { chrome, show, reset };
+  function chooseSource(kind) {
+    draft = '';
+    draftMode = kind === 'video' ? 'video' : 'site';
+    positions.delete('sites');
+    show('sites');
+    if (kind === 'list') $('content').querySelector('.kicker')?.scrollIntoView({ block: 'start' });
+    else $('domain').focus();
+  }
+  return { chrome, show, reset, chooseSource };
 })();
 function show(where) {
   kadrNavigation.show(where);

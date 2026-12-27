@@ -31,10 +31,11 @@ for scenario in invalid oversized; do
     cp "$app.bad" "$data/traffic.json"
     if [ "$scenario" = oversized ]; then
         mv "$data/library.json" "$data/first-library.json"
-        mv "$data/settings.json" "$data/first-settings.json"
+        # Preserve first-run preferences to test that onboarding is not repeated.
+        test -s "$data/settings.json"
     fi
     xcrun simctl launch "$device" "$bundle"
-    for i in $(seq 1 90); do
+    for i in $(seq 1 150); do
         test -s "$data/smoke.txt" && break
         sleep 1
     done
@@ -43,6 +44,8 @@ for scenario in invalid oversized; do
         xcrun simctl spawn "$device" log show --last 2m --predicate 'process == "Kadr"' | tail -50
         exit 1
     fi
+    cat "$data/smoke.txt"
+    echo
     cmp "$app.bad" "$data/traffic.json"
     xcrun simctl terminate "$device" "$bundle"
     mv "$data/smoke.txt" "$data/$scenario.txt"
