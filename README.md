@@ -4,6 +4,10 @@
 
 **A video player for imperfect connections**
 
+![Kadr on iPhone — Wi-Fi profiles, gestures, data usage and direct playback](preview/demo.webp)
+
+[Download the full demo · 48 seconds · MP4](https://github.com/ladaniwa/Kadr/raw/refs/heads/demo/Kadr-2.3.6-demo.mp4)
+
 [![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
 
 On the release page, open **Assets** and download the file ending in **`-unsigned.ipa`**. Sign it with your own certificate before installing.
