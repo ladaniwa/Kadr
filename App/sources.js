@@ -43,6 +43,7 @@ const Sources = (() => {
   }
   function init(raw) {
     editor = probe = null;
+    checks.clear();
     prefs.extraSites = raw?.extraSites === true;
     const s = raw?.sources,
       items = {};
@@ -78,22 +79,66 @@ const Sources = (() => {
   function pinMark() {
     return '<svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12l-2 2v5l4 4H4l4-4V6zM12 15v6"/></svg>';
   }
-  function list() {
-    return prefs.hosts
-      .map((h, i) => {
-        if (suppressed(h)) return '';
-        const name = alias(h),
-          main = prefs.sources.primary === h;
-        const detail = [name === h ? '' : h, main ? t('sourcesPrimary') : ''].filter(Boolean).join(' · ');
-        return `<div class="row src-row">
-        <button class="grow" data-do="site-${i}">${icon(h === prefs.host ? 'check' : 'globe', 19)}
-          <span>${safe(name)}${detail ? `<small>${safe(detail)}</small>` : ''}</span>
-          ${metadata(h).pinned ? `<i aria-label="${t('sourcesPinned')}" role="img">${pinMark()}</i>` : ''}</button>
-        <button class="src-edit" data-do="src-edit-${i}" aria-label="${t('sourcesEdit')} · ${safe(name)}">${icon('menu', 18)}</button>
-        <button class="src-remove" data-do="del-${i}" aria-label="${t('remove')} · ${safe(name)}">${icon('trash', 18)}</button>
+  // Results live only for this panel, separately from the persistent settings.
+  const checks = new Map();
+  function connection() {
+    if (net.kind === 'off') return 'offline';
+    if (net.kind === 'wait') return 'checking';
+    if (!net.allowed) return net.costly ? 'srcBlocked' : 'offline';
+    return '';
+  }
+  function outcome(n) {
+    if (!Number.isInteger(n) || n < 100 || n > 599) return 'srcNoAnswer';
+    if (n < 300) return 'sourcesDomainResponded';
+    if (n < 400) return 'sourcesRedirectNotFollowed';
+    if (n === 405) return 'sourcesHEADUnsupported';
+    return n >= 500 ? 'srcUnavailable' : 'sourcesSiteReturnedAnError';
+  }
+  function describe(n) {
+    return t(outcome(n)) + (n >= 100 && n < 600 ? ' · HTTP ' + n : '');
+  }
+  function status(h) {
+    const block = connection();
+    if (block) return t(block);
+    return checks.has(h) ? t('srcLast') + ' · ' + describe(checks.get(h)) : t('srcUnchecked');
+  }
+  function networkChanged(old) {
+    if (old.kind === net.kind && !!old.allowed === !!net.allowed &&
+        !!old.costly === !!net.costly && !!old.limited === !!net.limited) return;
+    if (probe) cancelProbe();
+    if (mode === 'sourceEdit' && editor && $('src-result')) {
+      const host = Address.host($('src-host').value);
+      $('src-result').textContent = connection() ? t(connection()) : host === editor.host ? status(host) : t('srcChanged');
+    }
+    if (mode !== 'sites') return;
+    // Do not re-render the form or drop its insertion point on a path update.
+    for (const el of document.querySelectorAll('#content [data-source-state]')) {
+      const h = prefs.hosts[Number(el.dataset.sourceState)];
+      if (h) el.textContent = status(h);
+    }
+    const note = $('src-network');
+    if (note) note.textContent = connection() ? t(connection()) : '';
+  }
+  function list(featured = false) {
+    return prefs.hosts.map((h, i) => {
+      const main = prefs.sources.primary === h;
+      if (main !== featured || suppressed(h)) return '';
+      const name = alias(h), m = metadata(h);
+      const flag = main ? t('sourcesPrimarySource') : m.pinned ? t('sourcesPinned') : '';
+      return `<div class="card row src-row${main ? ' src-primary' : ''}${m.pinned ? ' src-pinned' : ''}">
+        <button class="grow src-open" aria-current="${h === prefs.host}" data-do="site-${i}">
+          <span>${flag ? `<small class="src-flag">${m.pinned ? pinMark() : ''}${flag}</small>` : ''}
+          <strong dir="auto">${h === prefs.host ? icon('check',16) : ''}<span>${safe(name)}</span></strong>${name === h ? '' : `<small>${safe(h)}</small>`}
+          <small class="src-session">${t(m.privateMode ? 'sourcesTemporarySession' : 'srcDefault')}</small>
+          <small data-source-state="${i}">${safe(status(h))}</small></span>
+          ${main ? icon('next',20) : ''}
+        </button>
+        <div class="src-actions">
+          <button class="src-edit" data-do="src-edit-${i}" aria-label="${t('sourcesEdit')} · ${safe(name)}">${icon('menu', 18)}</button>
+          <button class="src-remove" data-do="del-${i}" aria-label="${t('remove')} · ${safe(name)}">${icon('trash', 18)}</button>
+        </div>
       </div>`;
-      })
-      .join('');
+    }).join('');
   }
   function begin(h, remove) {
     if (!h || !prefs.hosts.includes(h)) return;
@@ -129,19 +174,23 @@ const Sources = (() => {
         <label>${t('sourcesHomePage')}<input id="src-home" type="url" value="${safe(editor.initial)}" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="700"></label>
         <p>${t('sourcesUseAnHTTPSAddressOnThisDomain')}</p>
         ${button('src-probe', t('sourcesCheckDomain'), 'secondary', 'globe')}
-        <p id="src-result" role="status">${t('sourcesOnlyTheSiteRootWithoutLoginData')}</p>
+        <p>${t('srcRoot')}</p><p id="src-result" role="status">${safe(status(h))}</p>
       </div>
+      <h2>${t('srcMode')}</h2>
+      <div class="card list">
+        ${checkbox('private', t('sourcesTemporarySession'), m.privateMode === true)}
+        <p id="src-session-hint" aria-live="polite">${t(m.privateMode ? 'sourcesATemporarySessionStartsSignedOutIts' : 'srcStandardHint')}</p>
+        ${checkbox('login', t('sourcesIOSPasswordHints'), m.loginHints === true)}
+        <p>${t('sourcesForLoginFormsOnThisDomainTap')}</p>
+      </div>
+      <h2>${t('srcLayout')}</h2>
       <div class="card list">
         ${checkbox('primary', t('sourcesPrimarySource'), prefs.sources.primary === h)}
-        ${checkbox('private', t('sourcesTemporarySession'), m.privateMode === true)}
-        ${checkbox('login', t('sourcesIOSPasswordHints'), m.loginHints === true)}
         ${checkbox('pin', t('sourcesPinToTop'), !!m.pinned)}
         <div class="row src-order"><span id="src-position" aria-live="polite">${locationText(at, peers.length + 1)}</span>
         ${button('src-up', icon('back', 18), 'src-arrow', '', ` aria-label="${t('sourcesMoveUp')}"${at ? '' : ' disabled'}`)}
         ${button('src-down', icon('next', 18), 'src-arrow', '', ` aria-label="${t('sourcesMoveDown')}"${at < peers.length ? '' : ' disabled'}`)}</div>
       </div>
-      <p class="hint">${t('sourcesForLoginFormsOnThisDomainTap')}</p>
-      <p class="hint">${t('sourcesATemporarySessionStartsSignedOutIts')}</p>
       <p class="hint">${t('sourcesAutoOpenUsesThePrimaryWebsiteS')}</p>
       <p id="src-error" class="danger" role="alert"></p>
       ${button('src-save', t('usageSave'), 'primary', 'check')}
@@ -214,7 +263,7 @@ const Sources = (() => {
       if (JSON.stringify({ ...prefs, hosts, sources: next }).length > 64000)
         return error('home', t('sourcesTooMuchDataShortenTheAddressOr'));
     }
-    if (old !== h) detach(old);
+    if (old !== h) { checks.delete(old); detach(old); }
     else if (
       prefs.host === h &&
       !direct &&
@@ -231,12 +280,17 @@ const Sources = (() => {
     save();
     finish();
   }
+  function cancelProbe() {
+    probe = null;
+    const button = document.querySelector('#content [data-do="src-probe"]');
+    if (button) button.disabled = false;
+  }
   function check() {
     if (probe) return;
     const host = Address.host($('src-host').value);
     if (!host) return error('host', t('sourcesCheckTheDomain'));
     if (!net.allowed || net.kind === 'off' || net.kind === 'wait') {
-      $('src-result').textContent = net.costly ? t('sourcesAllowMeteredDataFirst') : t('offline');
+      $('src-result').textContent = t(connection());
       return;
     }
     probe = { host, id: ++serial };
@@ -250,27 +304,23 @@ const Sources = (() => {
     if (!editor || editor.remove || mode !== 'sourceEdit' || !$('src-result')) return;
     document.querySelector('[data-do="src-probe"]').disabled = false;
     if (Address.host($('src-host').value) !== v.host) return;
-    const n = v.status;
-    const response =
-      Number.isInteger(n) && n >= 100 && n < 600
-        ? 'HTTP ' +
-          n +
-          ' · ' +
-          (n < 300
-            ? t('sourcesDomainResponded')
-            : n < 400
-              ? t('sourcesRedirectNotFollowed')
-              : n === 405
-                ? t('sourcesHEADUnsupported')
-                : t('sourcesSiteReturnedAnError'))
-        : t('sourcesNoResponse');
-    $('src-result').textContent = v.host + ' · ' + response;
+    if (connection()) return;
+    const n = Number.isInteger(v.status) && v.status >= 100 && v.status < 600 ? v.status : 0;
+    // Network cancellation may precede path. It is not a new observation.
+    if (v.status === 0 && v.reason === 'network') {
+      $('src-result').textContent = t('srcChanged');
+      return;
+    }
+    if (editor.host === v.host) checks.set(v.host, n);
+    $('src-result').textContent = v.host + ' · ' + describe(n);
+    document.querySelector('[data-do="src-probe"]').lastChild.textContent = t('srcRetry');
   }
   document.addEventListener('input', (e) => {
     if (!editor || editor.remove || mode !== 'sourceEdit' || !e.target.id?.startsWith('src-')) return;
     e.target.removeAttribute('aria-invalid');
     $('src-error').textContent = '';
     if (e.target.id === 'src-host') {
+      cancelProbe();
       $('src-login').disabled = Address.host(e.target.value) !== editor.host;
       $('src-result').textContent = '';
       if ($('src-home').value === editor.initial) $('src-home').value = '';
@@ -279,7 +329,10 @@ const Sources = (() => {
     }
   });
   document.addEventListener('change', (e) => {
-    if (mode === 'sourceEdit' && editor && !editor.remove && e.target.id === 'src-pin') move(0);
+    if (mode !== 'sourceEdit' || !editor || editor.remove) return;
+    if (e.target.id === 'src-pin') move(0);
+    if (e.target.id === 'src-private')
+      $('src-session-hint').textContent = t(e.target.checked ? 'sourcesATemporarySessionStartsSignedOutIts' : 'srcStandardHint');
   });
   function action(a) {
     const open = /^(del|src-edit)-(\d+)$/.exec(a);
@@ -297,7 +350,7 @@ const Sources = (() => {
     else return false;
     return true;
   }
-  return { catalog, adapter, home, init, primary, list, render, action, receive, hidden, suppressed, restore };
+  return { networkChanged, connection, catalog, adapter, home, init, primary, list, render, action, receive, hidden, suppressed, restore };
 })();
 const catalog = Sources.catalog;
 const home = () => Sources.home(prefs.host);

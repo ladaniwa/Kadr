@@ -407,7 +407,9 @@ function preloadPanel() {
 }
 function sources() {
   const video = inputMode === 'video';
-  const saved = Sources.list();
+  const saved = video ? '' : Sources.list();
+  const primary = video ? '' : Sources.list(true);
+  const blocked = Sources.connection();
   const examples = catalog
     .map(({ host, name }, i) =>
       Sources.hidden(host)
@@ -422,17 +424,23 @@ function sources() {
   return `<h1>${t('sources')}</h1>
   ${storageError ? '<div class="warning">' + t('storageError') + '</div>' : ''}
   ${prefs.pinned && direct ? `<div class="card list">${item('pinned', 'play', t('resumeStream'), direct.host + ' · ' + clock(direct.time))}</div>` : ''}
-  <div class="card source"><div class="segmented">
-  ${button('webTab', t('site'), video ? '' : 'active', 'globe', ' aria-pressed="' + !video + '"')}${button('videoTab', t('link'), video ? 'active' : '', 'play', ' aria-pressed="' + video + '"')}</div>
+  <div class="src-modes" role="group" aria-label="${t('sources')}">
+    ${button('webTab', t('srcWeb'), video ? '' : 'active', 'globe', ' aria-pressed="' + !video + '"')}
+    ${button('videoTab', t('srcVideo'), video ? 'active' : '', 'play', ' aria-pressed="' + video + '"')}
+  </div>
+  <p id="src-network" role="status">${blocked ? t(blocked) : ''}</p>
+  ${primary}
+  <div class="card source src-entry">
+  <label for="domain">${t(video ? 'videoLink' : 'srcEnter')}</label>
   <input id="domain" maxlength="8192" aria-describedby="invalid" enterkeyhint="go" aria-label="${video ? t('videoLink') : t('siteLink')}" type="url" placeholder="${video ? 'https://…/video.m3u8' : t('address')}" autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false">
   <p id="invalid" role="alert" class="danger"></p>
-  ${button('add', video ? t('openNative') : t('openSite'), 'primary', video ? 'play' : 'next')}
-  <p>${video ? t('formats') : t('enterSite')}</p></div>
-  ${saved ? `<div class="kicker">${t('saved')}</div><div class="card list">${saved}</div>` : ''}
+  ${button('add', video ? t('srcVideoOpen') : t('openSite'), 'primary', video ? 'play' : 'next')}
+  <p>${video ? t('formats') : t('srcLinkHint')}</p></div>
+  ${saved ? `<div class="kicker">${t('saved')}</div><div class="src-saved">${saved}</div>` : ''}
   ${examples && !video ? `<div class="kicker">${saved ? t('moreSites') : t('pickSite')}</div><div class="card list">${examples}</div>` : ''}
   ${!video && prefs.sources?.hidden.some((h) => !Sources.suppressed(h) && !prefs.hosts.includes(h)) ? button('restore-sites', t('restoreSites'), 'secondary') : ''}
   ${video ? '' : button('extra-sites', prefs.extraSites ? t('hideExtraSites') : t('showExtraSites'), 'secondary', 'shield')}
-  <p class="hint">${video ? t('useSite') : t('sitesHint')}</p>`;
+  <p class="hint">${video ? t('srcVideoHint') : t('sitesHint')}</p>`;
 }
 function decorateHeading() {
   const title = $('content').querySelector('h1');
@@ -713,7 +721,7 @@ function addSource() {
   const url = Address.https(raw);
   if (inputMode === 'video' || (url && Address.isVideo(url.pathname))) {
     if (!url || url.pathname === '/' || /\.html?$/i.test(url.pathname)) {
-      return invalidSource('invalidVideo');
+      return invalidSource(url ? 'srcPage' : 'invalidVideo');
     }
     NativeStream.open(url.href, false);
     return;
@@ -724,7 +732,7 @@ function addSource() {
     return;
   }
   if (!url || !Address.publicPath(url.pathname)) {
-    return invalidSource('invalidSite');
+    return invalidSource(url || /^http:|@/i.test(raw) ? 'srcRestricted' : 'invalidSite');
   }
   choose(url.hostname, url.href);
 }
@@ -969,6 +977,8 @@ function action(a) {
     inputMode = a === 'webTab' ? 'site' : 'video';
     render();
     $('domain').value = raw;
+    $('sheet').scrollTop = 0;
+    document.querySelector('#content [data-do="' + a + '"]').focus({preventScroll:true});
   } else if (a === 'add') addSource();
   else if (a.startsWith('cap-')) {
     prefs.limit = Number(a.slice(4));
@@ -978,7 +988,10 @@ function action(a) {
   } else if (a.startsWith('pick-')) {
     const h = catalog[Number(a.slice(5))]?.host;
     if (mode === 'sites' && h && !Sources.hidden(h)) choose(h);
-  } else if (a.startsWith('site-')) choose(prefs.hosts[Number(a.slice(5))]);
+  } else if (mode === 'sites' && inputMode === 'site' && /^site-\d+$/.test(a)) {
+    const h = prefs.hosts[Number(a.slice(5))];
+    if (h && !Sources.suppressed(h)) choose(h);
+  }
 }
 function currentTheme() {
   return prefs.newYear ? 'holidayTheme' : prefs.winter ? 'winter' : 'classicTheme';

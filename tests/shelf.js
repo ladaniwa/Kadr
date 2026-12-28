@@ -3,7 +3,7 @@ const {webkit,chromium}=require('../.build/node_modules/playwright-core');
 const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 const baseline=process.argv.includes('--base'),wk=process.argv.includes('--webkit');
 (async()=>{
- const browser=wk?await webkit.launch():await chromium.launch({executablePath:process.env.EDGE});
+ const browser=wk?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
  for(const locale of ['ru-RU','en-US']){
   const ru=locale==='ru-RU';

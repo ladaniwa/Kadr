@@ -130,6 +130,7 @@ window.receive = (() => {
   function onPath(v) {
     const old = net;
     net = v;
+    Sources.networkChanged(old);
     Updates.path();
     Posters.schedule();
     if (old.allowed !== net.allowed || old.kind !== net.kind || old.limited !== net.limited || old.costly !== net.costly) {
@@ -165,7 +166,7 @@ window.receive = (() => {
         reset();
       }
       if (
-        !['sites', 'library', 'traffic', 'updates'].includes(mode) &&
+        !['sites', 'sourceEdit', 'library', 'traffic', 'updates'].includes(mode) &&
         !(mode === 'settings' && !v.loaded && !old.allowed)
       )
         show('gate');
@@ -176,7 +177,7 @@ window.receive = (() => {
         opened = loading = false;
         reset();
       }
-      if (!opened && !['sites', 'settings', 'library', 'traffic', 'updates'].includes(mode)) show('gate');
+      if (!opened && !['sites', 'sourceEdit', 'settings', 'library', 'traffic', 'updates'].includes(mode)) show('gate');
       else refresh();
     } else if (!opened && ['wait', 'stay', 'gate'].includes(mode)) {
       reopen();
@@ -452,6 +453,7 @@ window.receive = (() => {
         pageStatus = v;
         Diagnostics.record(() => t('http') + v);
         if (v >= 400) {
+          loading = false;
           failure = () =>
             'HTTP ' +
             v +
@@ -470,6 +472,7 @@ window.receive = (() => {
         warning = () => t('blocked') + (v ? ' · ' + v : '');
         Diagnostics.record(warning);
         if (!committed) {
+          loading = false;
           failure = warning;
           show('error');
         }

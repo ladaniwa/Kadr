@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 (async()=>{
  const wk=process.argv.includes('--webkit'),base=process.argv.includes('--base');
- const browser=wk?await webkit.launch():await chromium.launch({executablePath:process.env.EDGE});
+ const browser=wk?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
   for(const locale of ['ru-RU','en-US']){
    const p=await browser.newPage({locale,hasTouch:true,isMobile:true,reducedMotion:'reduce'});

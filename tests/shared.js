@@ -8,6 +8,13 @@ assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
 // Check native storage wiring. The browser bridge cannot lock an iOS device.
 const native=['main.m','PlaybackSession.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
+// The native cancellation result reaches the panel with the previous path.
+const requests=fs.readFileSync('App/SourceRequests.h','utf8');
+assert.match(native,/finishResource:probeSession status:0[\s\S]*?emit:@"path"/);
+assert(requests.includes('status == 0 && ![self canLoadResource:NO] ? @"network"'));
+assert(requests.includes('@"reason":reason'));
+assert(requests.includes('token:probeID status:status'));
+assert(requests.includes('emitProbeForHost:host token:token status:0'));
 const storage=fs.readFileSync('App/LocalSettings.h','utf8');
 assert.match(storage,/NSDataWritingAtomic\s*\|\s*NSDataWritingFileProtectionComplete/);
 assert.match(native,/applicationProtectedDataDidBecomeAvailable:[^{]*\{[\s\S]*?\bflushPendingWrites\b/);

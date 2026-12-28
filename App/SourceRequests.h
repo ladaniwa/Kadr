@@ -3,12 +3,18 @@
 - (BOOL)canLoadResource:(BOOL)wifiOnly {
     return online && (!costly || permission) && (!wifiOnly || (!costly && [link isEqualToString:@"wifi"]));
 }
+// reportNetwork cancels HEAD before sending path. Attach the native decision
+// while it is authoritative, even if the panel still sees the previous Wi-Fi.
+- (void)emitProbeForHost:(NSString*)host token:(NSNumber*)token status:(NSInteger)status {
+    NSString *reason = status == 0 && ![self canLoadResource:NO] ? @"network" : @"";
+    [self emit:@"probeResult" value:@{@"host":host, @"id":token, @"status":@(status), @"reason":reason}];
+}
 - (void)finishResource:(NSURLSession*)session status:(NSInteger)status {
     if(!session)return;
     [session invalidateAndCancel];
     if(session==probeSession){
         probeSession=nil;
-        if(!clearing)[self emit:@"probeResult" value:@{@"host":probeURL.host?:@"",@"id":probeID,@"status":@(status)}];
+        if(!clearing)[self emitProbeForHost:(probeURL.host?:@"") token:probeID status:status];
         probeURL=nil;probeID=nil;
     }else if(session==imageSession){
         imageSession=nil;
@@ -29,7 +35,9 @@
     BOOL wifi=image && [msg[@"wifiOnly"] boolValue];
     NSURL *url=[NSURL URLWithString:image?msg[@"url"]:[NSString stringWithFormat:@"https://%@/",host]];
     if(!allowed(url,host)||url.query||url.fragment||![self canLoadResource:wifi]){
-        [self emit:image?@"posterResult":@"probeResult" value:@{@"id":token,@"status":@0,@"host":host}];return;
+        if(image)[self emit:@"posterResult" value:@{@"id":token,@"status":@0,@"host":host}];
+        else [self emitProbeForHost:host token:token status:0];
+        return;
     }
     [self finishResource:image?imageSession:probeSession status:0];
     NSURLSessionConfiguration *config=[NSURLSessionConfiguration ephemeralSessionConfiguration];
