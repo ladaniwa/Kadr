@@ -37,10 +37,11 @@ const Diagnostics = (() => {
     historyLog.length = Math.min(historyLog.length, 12);
   }
   function chart() {
-    if (samples.length < 2) return '<p>' + t('chartPending') + '</p>';
-    const peak = Math.max(25, ...samples),
-      x = (i) => 300 - ((samples.length - i - 1) * 300) / 59;
-    const d = samples
+    const points = direct ? nativeChart : samples;
+    if (points.length < 2) return '<p>' + t('chartPending') + '</p>';
+    const peak = Math.max(25, ...points),
+      x = (i) => 300 - ((points.length - i - 1) * 300) / 59;
+    const d = points
       .map((s, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + (74 - (70 * s) / peak).toFixed(1))
       .join(' ');
     return `<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#70e6c1" stop-opacity=".35"/><stop offset="1" stop-color="#70e6c1" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${d}L300 78H${x(0)}Z" fill="url(#fill)"/><path d="${d}" stroke="#70e6c1" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;

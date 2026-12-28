@@ -7,6 +7,7 @@ const Intro = (() => {
     replay = manual;
     step = 0;
     show('intro');
+    $('intro-title').focus({preventScroll:true});
   }
   function finish(destination) {
     // An existing settings file also serves as the completion marker on the next launch.
@@ -84,14 +85,15 @@ const Intro = (() => {
         ${item('intro-list', 'menu', t('introList'))}</div>`;
     }
     return `<div class="intro"><div class="intro-rail">
-      ${step ? button('intro-back', t('back'), '', 'back') : '<span></span>'}
+      <strong>${t('introStep')} ${step+1} / 3</strong>
       <div aria-hidden="true">${[0, 1, 2].map((n) => '<i class="' + (step === n ? 'current' : '') + '"></i>').join('')}</div>
       ${button('intro-skip', replay ? t('close') : t('introSkip'), '')}</div>
-      ${body}${
+      ${body}<div class="intro-actions">
+        ${step ? button('intro-back', t('back'), '', 'back') : ''}${
         step < 2
           ? button('intro-next', t('introNext'), 'primary')
           : button('intro-done', replay ? t('settings') : t('introLibrary'), 'secondary')
-      }</div>`;
+      }</div></div>`;
   }
   return { start, action, render: renderStep };
 })();

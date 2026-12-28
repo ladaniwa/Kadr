@@ -276,7 +276,7 @@ window.receive = (() => {
         NativeStream.restorePosition(v);
         return;
       case 'stores':
-        WifiHistory.load(v.learning);
+        WifiHistory.load(v.learning, !!v.learningUnavailable);
         storedPosition = v.playbackPosition || '';
         libraryCopy = v.mirrored ? v.library : v.libraryCopy || '';
         libraryUnavailable = v.libraryUnavailable === true;
@@ -402,7 +402,7 @@ window.receive = (() => {
         resetNavigation();
         Updates.reset();
         Library.reset();
-        WifiHistory.load();
+        WifiHistory.load(undefined, !v);
         Traffic.reset();
         reset();
         renderChrome();

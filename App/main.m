@@ -95,7 +95,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double sleepUntil,seekTarget,seekMoment;
     NSInteger seekStep;
     BOOL sleepEnd,playerRU,pausePending;
-    BOOL zoomAllowed, privateMode, playingWide, updatesReady;
+    BOOL zoomAllowed, privateMode, playingWide, updatesReady, learningReady;
     NSMutableDictionary *pendingWrites;
     BOOL waitingForUnlock;
     NSOperationQueue *writer;
@@ -348,6 +348,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     } else if (command==KadrOp_releaseLink && numberValue(msg[@"download"])) {
         [self releaseLink:msg[@"tag"] download:[msg[@"download"] boolValue]];
     } else if (command==KadrOp_learning) {
+        if(!learningReady){[self emit:@"storageError" value:nil];return;}
         NSArray *scores=msg[@"scores"];
         if(![scores isKindOfClass:[NSArray class]] || (scores.count && scores.count!=5))return;
         unsigned values[5]={0};

@@ -67,6 +67,11 @@ int main(void) {
     CHECK(!kadrAccepts(op_command,KadrPlaying));
     CHECK(!kadrAccepts(op_lock,KadrBrowsing));
     CHECK(kadrAccepts(op_lock,KadrPlaying));
+    CHECK(!kadrLearningReady(0,0)); // Failed read, including protected data.
+    CHECK(!kadrLearningReady(1,65));
+    CHECK(kadrLearningReady(1,0)); // Missing or pending explicit deletion.
+    CHECK(kadrLearningReady(1,64));
+    CHECK(kadrLearningReady(1,15)); // Subsequent successful read.
     for(int saved=0;saved<2;saved++){
         CHECK(kadrWriteResult(1,1,saved)==WriteDiscard);
         CHECK(kadrWriteResult(1,0,saved)==WriteDiscard);

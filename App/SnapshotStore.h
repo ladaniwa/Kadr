@@ -76,11 +76,12 @@
     BOOL mirrored=library.length && [library isEqualToString:libraryCopy];
     NSString *learning=pendingWrites[@"learning.json"] ?: readStore(@"learning.json");
     NSString *updatePrefs=pendingWrites[@"updates.json"] ?: readStore(@"updates.json");
+    learningReady=kadrLearningReady(learning!=nil,learning.length);
     updatesReady=updatePrefs!=nil;
     if(!library)storageReady=NO;
     trafficReady=usage!=nil;
     [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),@"playbackPosition":playbackPosition?:@"",
-      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"learning":learning && learning.length<=64?learning:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
+      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"learningUnavailable":@(!learningReady),@"learning":learningReady?learning:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
     if((screen && streamRequest) || failedStreamRequest){
         NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:streamRequest ?: failedStreamRequest];
         if(checkpointEntry)state[@"checkpoint"]=checkpointEntry;
@@ -104,7 +105,7 @@
     }
     [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
         @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
-    if (!storageReady || !trafficReady || !updatesReady) [self emit:@"storageError" value:nil];
+    if (!storageReady || !trafficReady || !updatesReady || !learningReady) [self emit:@"storageError" value:nil];
     [self reportNetwork];
 }
 - (void)flushPendingWrites {
@@ -143,6 +144,7 @@
                 self->storageReady=removed;
                 self->trafficReady=removed;
                 self->updatesReady=removed;
+                self->learningReady=removed;
                 if(!self->ready){[self initializePanel];return;}
                 [self emit:@"cleared" value:@(removed && backupRemoved)];
                 [self reportNetwork];

@@ -3,10 +3,11 @@
 // The previous score loses 25% of its weight per new observation.
 const WifiHistory = (() => {
   const profiles = ['fast', 'normal', 'adsl', 'unstable', 'save'];
-  let scores, last;
-  function load(raw) {
+  let scores, last, available = true;
+  function load(raw, unavailable = false) {
+    available = !unavailable;
     scores = last = null;
-    if (typeof raw !== 'string' || !raw || raw.length > 64) return;
+    if (!available || typeof raw !== 'string' || !raw || raw.length > 64) return;
     try {
       const data = JSON.parse(raw);
       if (Array.isArray(data) && data.length === 6 && data[0] === 1)
@@ -15,6 +16,7 @@ const WifiHistory = (() => {
   }
   function saveScores() { post('learning', { scores: scores ? [...scores] : [] }); }
   function clear(enabled) {
+    if (!available) return;
     last = null;
     scores = enabled ? profiles.map(() => 0) : null;
     saveScores();
@@ -40,7 +42,7 @@ const WifiHistory = (() => {
     const next = Math.round(.75 * (scores[i] || 51) + .25 * stress);
     if (next !== scores[i]) { scores[i] = next; saveScores(); }
   }
-  return { load, clear, observe, reset: () => { last = null; }, enabled: () => !!scores,
+  return { load, clear, observe, available: () => available, reset: () => { last = null; }, enabled: () => !!scores,
     score: profile => scores?.[profiles.indexOf(profile)] || 0 };
 })();
 

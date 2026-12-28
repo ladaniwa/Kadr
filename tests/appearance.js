@@ -42,14 +42,14 @@ const {pathToFileURL}=require('node:url');
        [...art.querySelectorAll('.holiday-view')].filter(n=>getComputedStyle(n).display!=='none').map(n=>n.id)];
      });
      assert.deepEqual(state.slice(0,4),[tab,true,'none',0],label);
-     if(!baseline&&theme==='holidayTheme')assert.deepEqual(state[4],['ny-'+(tab==='themes'?'library':tab)],label);
+     if(!baseline&&theme==='holidayTheme')assert.deepEqual(state[4],['ny-'+(tab==='themes'?'settings':tab)],label);
      if(process.argv.includes('--shots'))await page.screenshot({path:'.build/views/'+label+'.png'});
      assert.deepEqual(errors,[]);
     }
    }
    console.log('PASS',locale,theme);
   }
-  await start(await page.evaluate(()=>JSON.stringify(prefs)));
+  // Keep the same document through the last rotation.
   // A short landscape viewport makes even the empty library scrollable.
   await page.setViewportSize({width:740,height:275});
   await page.evaluate(()=>show('settings'));
@@ -62,7 +62,16 @@ const {pathToFileURL}=require('node:url');
      // Scroll listeners update the direction anchor on the next frame.
      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
     },top);
-    await page.waitForFunction(h=>document.querySelector('#sheet').classList.contains('header-away')===h,hidden,{timeout:2000});
+    try {
+     await page.waitForFunction(h=>document.querySelector('#sheet').classList.contains('header-away')===h,hidden,{timeout:2000});
+    } catch(error) {
+     console.error(tab,top,await page.evaluate(()=>{
+      const s=document.querySelector('#sheet');
+      return {maxScroll:s.scrollHeight-s.clientHeight,scrollTop:s.scrollTop,clientHeight:s.clientHeight,
+       scrollHeight:s.scrollHeight,away:s.classList.contains('header-away')};
+     }));
+     throw error;
+    }
    };
    await move(0,false);
    await move(100,true);

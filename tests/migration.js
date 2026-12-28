@@ -146,11 +146,15 @@ async function learningRoundTrip(browser,html,raw,op){
   await page.setContent(html);
   const result=await page.evaluate(({profile,raw,op})=>{
     const emit=(type,value)=>receive({type,value});
-    emit('stores',{library:'',traffic:'',learning:raw});
+    emit('stores',{library:'',traffic:'',learning:raw,learningUnavailable:op==='unavailable'});
     emit('init',JSON.stringify(profile));
     emit('path',{kind:'wifi',allowed:true,costly:false});
     const before=WifiHistory.score('adsl');
     show('wifi');
+    if(op==='unavailable'){
+      if(WifiHistory.available() || document.querySelector('[data-do="learn-wifi"]'))throw Error('unreadable learning offered');
+      action('learn-wifi');action('forget-wifi');
+    }
     if(op==='enable'){
       action('learn-wifi');
       for(let t=0;t<=30;t++)WifiHistory.observe({id:9,epoch:2,pos:t,buffer:12,duration:500,
@@ -178,6 +182,8 @@ async function learningChecks(browser,html){
   const writes=r=>r.log.filter(m=>m.op==='learning');
   assert(first.enabled && first.after>60 && writes(first).length===3);
   const stored=JSON.stringify([1,...writes(first).at(-1).scores]);
+  const blocked=await learningRoundTrip(browser,html,stored,'unavailable');
+  assert(!blocked.enabled && !writes(blocked).length);
   const restart=await learningRoundTrip(browser,html,stored,'read');
   assert.equal(restart.before,first.after);
   assert.equal(writes(restart).length,0);

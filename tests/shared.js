@@ -11,6 +11,12 @@ const native=['main.m','PlaybackSession.h','SiteBrowser.h','NetworkMonitor.h','S
 const storage=fs.readFileSync('App/LocalSettings.h','utf8');
 assert.match(storage,/NSDataWritingAtomic\s*\|\s*NSDataWritingFileProtectionComplete/);
 assert.match(native,/applicationProtectedDataDidBecomeAvailable:[^{]*\{[\s\S]*?\bflushPendingWrites\b/);
+assert(native.includes('learningReady=kadrLearningReady(learning!=nil,learning.length)'));
+assert(native.includes('pendingWrites[@"learning.json"] ?: readStore(@"learning.json")'));
+assert(native.includes('command==KadrOp_learning) {\n        if(!learningReady)'));
+assert(native.includes('self->learningReady=removed'));
+assert(native.includes('[msg[@"epoch"] doubleValue]==policyEpoch'));
+assert(native.includes('current || (!goal && !msg[@"epoch"])'));
 const commands=JSON.parse(html.match(/const bridgeCommands=(\[[^\n;]+\]);/)[1]);
 assert.deepEqual([...commands].sort(),[...new Set([...native.matchAll(/command==KadrOp_(\w+)/g)].map(m=>m[1]))].sort());
 assert.throws(()=>require('../tools/shared.js')(n=>n==='Bridge.def'?'KADR_COMMAND(test, Wrong)':fs.readFileSync('App/'+n,'utf8')),/invalid bridge/);

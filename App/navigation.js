@@ -65,7 +65,7 @@ const kadrNavigation = (() => {
         { transform: 'none', opacity: 1 },
         { transform: 'translateY(32%)', opacity: 0 }
       ],
-      { duration: 305, easing: 'cubic-bezier(.38,0,.42,1)' }
+      { duration: 210, easing: 'cubic-bezier(.38,0,.42,1)' }
     );
     const finish = () => {
       layer.remove();
@@ -98,10 +98,12 @@ const kadrNavigation = (() => {
     }
     if (where === 'sites') inputMode = draftMode;
     if (old === 'library' && where !== old) Library.cancelDialog();
-    for (const node of [sheet, $('content')]) node.getAnimations().forEach((a) => a.cancel());
+    for (const node of [sheet, tabs, $('content')]) node.getAnimations().forEach((a) => a.cancel());
     if (watch && animate) dismiss(sheet);
     mode = where;
     sheet.dataset.mode = where;
+    sheet.dataset.art = settingsPages.includes(where) ? 'settings' :
+      ['sourceEdit','extraSites'].includes(where) ? 'sites' : where;
     document.documentElement.classList.toggle('playback-active', !!opened);
     sheet.classList.remove('header-away');
     if (where !== 'player') selectedVideo = null;
@@ -120,17 +122,26 @@ const kadrNavigation = (() => {
     if (watch) return;
     const close = $('close'),
       resume = opened && next >= 0;
+    const back = settingsPages.includes(where) || ['sourceEdit','extraSites'].includes(where) ||
+      (!opened && !direct && next > 0);
     close.classList.toggle('resume', resume);
     close.innerHTML = resume
       ? icon('play', 17) + t('toVideo')
-      : icon(settingsPages.includes(where) || where === 'sourceEdit' ? 'back' : 'close', 21);
+      : icon(back ? 'back' : 'close', 21);
     close.setAttribute(
       'aria-label',
-      resume ? t('toVideo') : settingsPages.includes(where) || where === 'sourceEdit' ? t('back') : t('close')
+      resume ? t('toVideo') : back ? t('back') : t('close')
     );
     if (where === 'sites' && $('domain')) $('domain').value = draft;
     sheet.scrollTop = positions.get(where) || 0;
     scrollAnchor = sheet.scrollTop;
+    // Restore the invoking control after returning from an auxiliary page.
+    if (where === 'settings' && (settingsPages.includes(old) || old === 'intro')) {
+      const action = old === 'intro' ? 'intro-open' : old;
+      $('content').querySelector('[data-do="' + action + '"]')?.focus({preventScroll:true});
+    } else if (settingsPages.includes(where) && old !== where) {
+      close.focus({preventScroll:true});
+    }
     sheet.classList.toggle('scrolled', scrollAnchor > 8);
     if (!animate) return;
     if (old === 'watch') {
@@ -139,11 +150,11 @@ const kadrNavigation = (() => {
           { transform: 'translateY(24%)', opacity: 0.5 },
           { transform: 'none', opacity: 1 }
         ],
-        { duration: 365, easing: ease }
+        { duration: 230, easing: ease }
       );
       if (next >= 0)
         tabs.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], {
-          duration: 350,
+          duration: 215,
           easing: ease
         });
     } else {
@@ -158,7 +169,7 @@ const kadrNavigation = (() => {
           { transform: start, opacity: 0.5 },
           { transform: 'none', opacity: 1 }
         ],
-        { duration: horizontal ? 285 : 320, easing: ease }
+        { duration: horizontal ? 175 : 210, easing: ease }
       );
     }
   }
@@ -193,6 +204,23 @@ const kadrNavigation = (() => {
       scrollAnchor = y;
     }
   }, { passive: true });
+  // The host owns safe areas. Only adjust the scroll position of the active field.
+  function revealField() {
+    const field = document.activeElement;
+    if (!field || !['domain','lib-search'].includes(field.id) || sheet.hidden) return;
+    const view = window.visualViewport;
+    const top = (view?.offsetTop || 0) + sheet.querySelector('header').offsetHeight + 6;
+    const bottom = Math.min(sheet.getBoundingClientRect().bottom,
+      (view?.offsetTop || 0) + (view?.height || innerHeight)) - 8;
+    const rect = field.getBoundingClientRect();
+    const action = field.id === 'domain' && sheet.querySelector('[data-do="add"]');
+    const end = action ? action.getBoundingClientRect().bottom : rect.bottom;
+    const last = end - rect.top <= bottom - top ? end : rect.bottom;
+    if (rect.top < top) sheet.scrollTop += rect.top - top;
+    else if (last > bottom) sheet.scrollTop += last - bottom;
+  }
+  sheet.addEventListener('focusin', () => requestAnimationFrame(revealField));
+  window.visualViewport?.addEventListener('resize', revealField);
   sheet.querySelector('header').addEventListener('focusin', () => sheet.classList.remove('header-away'));
   sheet.addEventListener(
     'touchstart',

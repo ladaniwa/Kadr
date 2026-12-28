@@ -141,6 +141,7 @@ let prefs = Preferences.defaults(),
   failure = '',
   warning = '',
   samples = [],
+  nativeChart = [],
   media = null,
   timing = null,
   episode = '',
@@ -190,6 +191,7 @@ function reset() {
   failure = warning = episode = tracked = '';
   previous = null;
   samples = [];
+  nativeChart = [];
   updated = 0;
 }
 function queueResume(entry) {
@@ -396,7 +398,8 @@ function preloadPanel() {
     '</div><p class="hint">' +
     t('preloadHint') +
     '</p><div class="card list">' +
-    item('learn-wifi', 'wifi', t('learnWifi'), t('learnHint'), WifiHistory.enabled()) +
+    (WifiHistory.available() ? item('learn-wifi', 'wifi', t('learnWifi'), t('learnHint'), WifiHistory.enabled())
+      : '<p class="warning" role="status">' + t('learningUnavailable') + '</p>') +
     (WifiHistory.enabled() ? item('forget-wifi', 'trash', t('forgetWifi'), '') : '') +
     item('adapt-rate', 'quality', t('adaptiveHls'), t('adaptiveHlsHint'), prefs.comfort.adapt) +
     '</div>'
@@ -621,6 +624,16 @@ function render() {
     statsSnapshot = html;
   }
   $('content').innerHTML = html;
+  const title = $('content').querySelector('h1');
+  if (title && !title.closest('.intro,.focus')) {
+    const mark = document.createElement('span'), text = document.createElement('span');
+    mark.className = 'title-mark';
+    mark.setAttribute('aria-hidden','true');
+    text.className = 'title-text';
+    text.append(...title.childNodes);
+    title.classList.add('section-title');
+    title.append(mark,text);
+  }
   if (expanded && $('sessionDetails')) $('sessionDetails').open = true;
   if (refocus) $('sessionDetails')?.firstElementChild.focus({ preventScroll:true });
   updateCandidate();

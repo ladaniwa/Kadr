@@ -26,9 +26,9 @@ header {background:linear-gradient(105deg,transparent,var(--glow)),var(--bg)}
 .new-year .festive {display:inline}
 /* Each silhouette fits the same header including the compact resume state. */
 .holiday-view {display:none}
-#ny-library,[data-mode=sites] #ny-sites,[data-mode=traffic] #ny-traffic,
-[data-mode=settings] #ny-settings {display:inline}
-:is([data-mode=sites],[data-mode=traffic],[data-mode=settings]) #ny-library {display:none}
+#ny-library,[data-art=sites] #ny-sites,[data-art=traffic] #ny-traffic,
+[data-art=settings] #ny-settings {display:inline}
+:is([data-art=sites],[data-art=traffic],[data-art=settings]) #ny-library {display:none}
 .theme-list.card {background:none;padding:0;border:0;box-shadow:none}
 .theme-list .row {
   min-height:88px;padding:14px 12px;margin-bottom:12px;border-radius:18px;
@@ -47,7 +47,16 @@ header {background:linear-gradient(105deg,transparent,var(--glow)),var(--bg)}
 @keyframes festive-lights {from{opacity:.52}to{opacity:1}}
 .brand {letter-spacing:-.8px;font-weight:800}
 h1 {font-size:clamp(28px,8vw,34px);font-weight:780;letter-spacing:-1px;margin:12px 0 16px}
-#content>h1:before,.lib-top h1:before,.traf>h1:before {content:"";display:inline-block;background:var(--a);width:5px;height:.76em;border-radius:4px;margin-right:10px}
+/* Keep the accent out of the text line breaker, including balanced WebKit titles. */
+h1.section-title {
+  display:grid;grid-template-columns:5px minmax(0,1fr);column-gap:10px;
+  align-items:start;min-width:0;line-height:1.13;
+}
+.section-title .title-mark {
+  width:100%;height:.76em;margin-block-start:.185em;border-radius:4px;
+  background:var(--a);pointer-events:none;
+}
+.section-title .title-text {min-width:0;overflow-wrap:anywhere}
 .kicker {color:var(--a);letter-spacing:1.35px;font-size:12px}
 .card {border-color:var(--line);box-shadow:inset 0 1px #ffffff05}
 .card.source,.guide-link,.traf .tr-hero,.card.hero {
@@ -129,3 +138,38 @@ input:focus-visible,.lib-tools select:focus-visible {outline:2px solid var(--a);
 
 #sessionDetails summary { padding:14px 0; cursor:pointer; font-weight:600; }
 #qualityAdvice .hint { margin:6px 0 0; overflow-wrap:anywhere; }
+
+/* Thumb navigation and short screens. Safe area insets are applied by UIKit. */
+#sheet header {min-height:52px;padding-block:4px}
+#sheet .brand {gap:6px;font-size:19px}
+#sheet .brand svg {width:25px;height:25px}
+#sheet #close.resume {padding-inline:12px;gap:6px}
+#tabs {padding:4px;background:var(--bg);gap:0}
+#tabs i {display:none}
+#tabs button {border-radius:16px;gap:3px}
+#tabs [aria-pressed=true] {background:var(--mint-bg);box-shadow:inset 0 0 0 1px var(--line)}
+#tabs [aria-pressed=true] svg {background:none;box-shadow:none;border-radius:0}
+#tabs button:focus-visible {outline-offset:-2px}
+@media(max-height:440px) {
+  #tabs {padding-block:2px}
+  #sheet header {padding-block:2px;min-height:48px}
+}
+@media(max-width:360px) {
+  #sheet #close.resume {padding-inline:9px;font-size:13px}
+}
+#sheet[data-mode=intro] {scroll-padding-bottom:82px}
+.intro-rail {grid-template-columns:1fr auto 1fr}
+.intro-rail strong {justify-self:start;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.intro-rail i {height:5px;width:12px}
+.intro-rail i.current {width:26px}
+.intro-actions {
+  display:flex;gap:12px;align-items:center;position:sticky;bottom:0;
+  padding:12px 0;background:var(--bg);z-index:1;
+}
+.intro-actions button {margin:0;min-height:48px;overflow-wrap:anywhere}
+.intro-actions [data-do=intro-back] {flex:none;padding-inline:8px;color:var(--a)}
+.intro-actions :is(.primary,.secondary) {flex:1;min-width:0;padding:12px 8px}
+.intro .row[aria-pressed=true] {background:linear-gradient(90deg,transparent,var(--mint-bg));border-radius:12px}
+@media(max-height:360px) {
+  .intro-actions {position:static}
+}

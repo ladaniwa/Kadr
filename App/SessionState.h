@@ -6,6 +6,10 @@ static KadrPhase kadrPhase(int clearing,int player,int site,int waiting) {
     if(site)return KadrBrowsing;
     return waiting?KadrPreparing:KadrIdle;
 }
+// Missing file is a successful empty read. An unreadable file is not.
+static int kadrLearningReady(int readable, unsigned long length) {
+    return readable && length<=64;
+}
 typedef enum { WriteDiscard, WriteNext, WriteComplete, WriteRetryLater } KadrWriteResult;
 static KadrWriteResult kadrWriteResult(int clearing,int latest,int saved) {
     if(clearing)return WriteDiscard;

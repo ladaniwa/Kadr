@@ -57,10 +57,10 @@ header{gap:8px;padding:7px var(--gutter);min-height:58px;background:var(--bg);po
 .winter .solstice{display:block;flex:0 1 166px;width:100%;min-width:0;height:44px}
 .winter-scene,.winter-snow{display:none}
 .winter-library,
-[data-mode="sites"] .winter-sites,
-[data-mode="traffic"] .winter-traffic,
-[data-mode="settings"] .winter-settings{display:inline}
-:is([data-mode="sites"],[data-mode="traffic"],[data-mode="settings"]) .winter-library{display:none}
+[data-art="sites"] .winter-sites,
+[data-art="traffic"] .winter-traffic,
+[data-art="settings"] .winter-settings{display:inline}
+:is([data-art="sites"],[data-art="traffic"],[data-art="settings"]) .winter-library{display:none}
 .winter #sheet:not([hidden]) .winter-snow{display:inline}
 @media(prefers-reduced-motion:no-preference){
   .winter:not(.season-inactive) #sheet:not([hidden]) .winter-snow{

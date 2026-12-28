@@ -106,6 +106,7 @@ const NativeStream = (() => {
       openURL = page.href;
     }
     streamID = state.id;
+    nativeChart = [];
     direct = {
       url: u.href,
       host: u.hostname,
@@ -213,6 +214,9 @@ const NativeStream = (() => {
     media = { ...v, wait: v.timing?.wait ?? 0 };
     PlayerTools.sample(media);
     Usage.sample(media, true);
+    // Epoch changes invalidate trend evidence, not the visible session timeline.
+    nativeChart.push(v.buffer);
+    if (nativeChart.length > 60) nativeChart.shift();
     samples.push(v.buffer);
     if (samples.length > 60) samples.shift();
     // Native samples are withheld until the initial seek completes.
