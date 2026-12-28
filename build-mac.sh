@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p .build
+for script in App/*.js; do node --check "$script"; done
 xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -fobjc-arc -fblocks -Oz \
   -framework Foundation -framework Network -framework UIKit -framework WebKit -framework Security \
   -framework AVFoundation -framework AVFAudio -framework AVKit -framework CoreMedia \

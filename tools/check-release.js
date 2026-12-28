@@ -105,7 +105,7 @@ function check(file){
     if(ipa){
       assert(name.startsWith('Payload/Kadr.app/') && ipaFiles.has(name.slice(17)),'unexpected IPA file');
     }else{
-      assert(/^(?:\.github\/(?:workflows\/(?:build\.yml)?)?$|App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|LICENSE$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name) ||
+      assert(/^(?:\.github\/(?:workflows\/(?:build\.yml)?)?$|source\.json$|App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|LICENSE$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name) ||
         /^(?:\.github\/(?:ISSUE_TEMPLATE\/(?:(?:bug|feature)\.md)?|PULL_REQUEST_TEMPLATE\.md)|(?:CONTRIBUTING|ROADMAP|SECURITY)(?:\.ru)?\.md)$/.test(name),'unexpected source file');
     }
     const at=start+30+short(start+26)+short(start+28);

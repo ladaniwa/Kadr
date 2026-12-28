@@ -302,7 +302,7 @@ const Traffic = (() => {
       </div>
       ${
         custom
-          ? '<div class="tr-range">' +
+          ? '<div class="tr-dates">' +
             [
               ['from', offset + period - 1, t('trafficFrom')],
               ['to', offset, t('trafficTo')]
@@ -311,7 +311,7 @@ const Traffic = (() => {
                 ([id, value, label]) =>
                   '<label>' +
                   label +
-                  ' <select id="tr-' +
+                  ' <span class="tr-picker"><select id="tr-' +
                   id +
                   '">' +
                   dates
@@ -326,7 +326,7 @@ const Traffic = (() => {
                         '</option>'
                     )
                     .join('') +
-                  '</select></label>'
+                  '</select></span></label>'
               )
               .join('') +
             '<button data-do="traffic-apply">' +

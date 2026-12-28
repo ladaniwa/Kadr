@@ -14,6 +14,12 @@ const Diagnostics = (() => {
     if (kind !== net.kind || !net.allowed) return;
     const now = performance.now(),
       dt = now - (baseline?.now ?? now);
+    rate = null;
+    if (!['rx','tx','in','out','errors','drops','found'].every(k =>
+      Number.isInteger(stats?.[k]) && stats[k] >= 0 && stats[k] <= 0xffffffff) || !stats.found) {
+      baseline = null;
+      return;
+    }
     if (baseline && dt > 500 && dt < 6500 && baseline.found === stats.found) {
       const diff = {};
       for (const key of ['rx', 'tx', 'in', 'out', 'errors', 'drops']) {
@@ -31,6 +37,11 @@ const Diagnostics = (() => {
     }
     baseline = { ...stats, now };
   }
+  function expire() {
+    if (!baseline || performance.now() - baseline.now < 6500) return false;
+    baseline = rate = null;
+    return true;
+  }
   const stamp = () => new Date().toTimeString().slice(0, 8);
   function record(s) {
     historyLog.unshift([stamp(), s]);
@@ -44,7 +55,7 @@ const Diagnostics = (() => {
     const d = points
       .map((s, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + (74 - (70 * s) / peak).toFixed(1))
       .join(' ');
-    return `<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#70e6c1" stop-opacity=".35"/><stop offset="1" stop-color="#70e6c1" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${d}L300 78H${x(0)}Z" fill="url(#fill)"/><path d="${d}" stroke="#70e6c1" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;
+    return `<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="var(--a)" stop-opacity=".35"/><stop offset="1" stop-color="var(--a)" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${d}L300 78H${x(0)}Z" fill="url(#fill)"/><path d="${d}" stroke="var(--a)" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;
   }
   const nativeTarget = () =>
     bufferGoal && !net.costly && !net.limited
@@ -128,7 +139,7 @@ const Diagnostics = (() => {
     if (net.kind === 'off') return 'offline';
     if (failure || m?.mediaError) return 'dxError';
     if (!net.allowed) return net.costly ? 'dxMetered' : 'dxLoading';
-    if (!m) return loading ? 'dxLoading' : 'dxIdle';
+    if (!m) return loading || (direct && opened) ? 'dxLoading' : 'dxIdle';
     if (m.stalled) return 'dxWaiting';
     if (m.paused) return 'dxPaused';
     if (completeRange(m) || reason === t('playing')) return 'dxGood';
@@ -210,7 +221,7 @@ const Diagnostics = (() => {
     <details id="sessionDetails"${direct ? "" : " open"}><summary>${t('diagDetails')}</summary>
     ${slot('timing',direct ? sessionTiming(m?.timing) : '')}
     ${slot('interface',`<div class="kicker">${t('interface')} · ${networkName(net.kind)}</div>
-    <div class="card list">${row(t('rx'), p ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? p.in + ' / ' + p.out : '—')}${row(t('errors'), p ? p.errors + ' / ' + p.drops : '—')}</div>
+    <div class="card list">${row(t('rx'), p && rate != null ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? p.in + ' / ' + p.out : '—')}${row(t('errors'), p ? p.errors + ' / ' + p.drops : '—')}</div>
     <p class="hint">${t('deviceHint')}</p>
     ${
       direct
@@ -237,5 +248,5 @@ const Diagnostics = (() => {
     ${item('traffic', 'other', trafficName())}
     ${button('settings', t('settings'), 'secondary', 'menu')}`;
   }
-  return { render: stats, filterStatus, counters, record, reset, resetCounters };
+  return { render: stats, filterStatus, counters, record, reset, resetCounters, expire };
 })();

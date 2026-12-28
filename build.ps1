@@ -27,12 +27,10 @@ if (-not (Test-Path $lld)) {
 }
 if ((Get-FileHash -LiteralPath $zig).Hash -ne '2E44AF5BBF7A72EF8CBDAE370284687C95D65A19AFFA469D2AD0364D905B8E84') { throw 'Unexpected Zig binary' }
 if ((Get-FileHash -LiteralPath $lld).Hash -ne '8BB19AD2E4C8D8149D647793517627E00A6B1F8DFF791FAEA798977A8BFD0F58') { throw 'Unexpected rust-lld binary' }
-node --check App/panel.js
-Assert-KadrExit
-node --check App/sensor.js
-Assert-KadrExit
-node --check App/ads.js
-Assert-KadrExit
+Get-ChildItem -Path App -Filter '*.js' -File | ForEach-Object {
+    node --check $_.FullName
+    if ($LASTEXITCODE -ne 0) { throw "Invalid JavaScript in $($_.Name)" }
+}
 & $zig cc -target aarch64-ios.16.0 -fobjc-arc -fblocks -DKADR_CROSS -Wall -Werror -Oz -g0 -c App/main.m -o .build/main.o
 Assert-KadrExit
 node tools/link.js $lld
@@ -101,7 +99,7 @@ if ($Test) {
     Assert-KadrExit
     node tests/ads.js
     Assert-KadrExit
-    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'insights') {
+    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'insights', 'cinema', 'traffic-dates') {
         node "tests/$suite.js"
         Assert-KadrExit
     }

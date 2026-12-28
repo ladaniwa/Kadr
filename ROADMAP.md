@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**[2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.6) is available now; 2.5 is in progress.** The goal for 2.4 is to reduce the time viewers spend waiting for video to load on unstable connections while preserving picture quality, quick startup and control over data usage.
+**2.5.7** completes this series of interface changes. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -22,6 +22,7 @@
 | [2.5.4](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.4) | Faster source launch, site and direct video paths, session and network status. |
 | [2.5.5](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.5) | Improved iOS player controls and diagnostics; private Windows/macOS CI including iOS Simulator passed. |
 | [2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.6) | Grouped settings, clearer diagnostics and separate traffic observations. |
+| 2.5.7 | Themes, one-handed controls, fresh measurements and Classic source installation. |
 
 ## 2.4 results
 
@@ -35,8 +36,8 @@ We’ll repeat tests on the same iPhone with the same videos and cache condition
 
 The source matters. If a video has only one quality level and the connection stays slower than its bitrate, the buffer will eventually run out. Websites control playback in their own players. [More about networks and playback](docs/NETWORK.md).
 
-## Beyond 2.4
+## After 2.5
 
-**2.5** is a visual and usability update in progress. Builds 1–6 are available. Build 7 focuses on visual and motion consistency, accessibility, theme distinction, stale diagnostic states, final testing and updated real interface demonstrations. Icon consistency, complete theme previews, physical-device checks and contrast still need work.
+The next iPhone checks cover VoiceOver, text size, site sign-in, rotation, PiP and in-place updates. Future audio track and subtitle work keeps AVPlayer as the playback engine.
 
 We’re considering library improvements, broader source compatibility and sharing playback logic with a future Android app. There is no Android release date yet. A movie catalog and media server are outside the scope of 2.x.

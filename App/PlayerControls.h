@@ -7,9 +7,20 @@
     sleepUntil=0;sleepEnd=NO;
 }
 - (void)stylePlayerPill:(UIButton*)button {
-    button.backgroundColor=[UIColor colorWithRed:0.055 green:0.085 blue:0.10 alpha:0.94];
-    button.tintColor=[UIColor colorWithRed:0.46 green:0.93 blue:0.80 alpha:1];
+    button.backgroundColor=[UIColor colorWithRed:0.055 green:0.085 blue:0.10 alpha:(UIAccessibilityIsReduceTransparencyEnabled()?1:0.85)];
+    button.tintColor=[UIColor colorWithRed:1 green:1 blue:1 alpha:1];
+    [button setTitleColor:button.tintColor forState:0];
     button.layer.cornerRadius=22;
+}
+// These are the only owned buttons that can survive a transparency change.
+// Restyling never replaces a view, changes its hit area or resets a fade.
+- (void)refreshPlayerPills {
+    if(exitWide)[self stylePlayerPill:exitWide];
+    if(wideLock)[self stylePlayerPill:wideLock];
+    if(startButton)[self stylePlayerPill:startButton];
+    if(undoButton)[self stylePlayerPill:undoButton];
+    if(unlockButton)[self stylePlayerPill:unlockButton];
+    if(seekIndicator)[self stylePlayerPill:seekIndicator];
 }
 - (UIButton*)playbackAction:(SEL)action {
     UIButton *button=[UIButton buttonWithType:0];

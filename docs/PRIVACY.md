@@ -1,5 +1,13 @@
 # Privacy in Kadr
 
+## Local Wi-Fi learning
+
+Optional Wi-Fi learning stores one local pressure score per profile without addresses, network names, timestamps or video details. New observations reduce the weight of older ones. Reset clears scores and switching it off also stops collection.
+
+## Website data
+
+Standard sessions use the app’s persistent WebKit store. Temporary sessions use separate non-persistent stores. Closing a page, including a handoff to the player, can end a tab session. The website controls domain rules and expiry. The controls panel uses a separate store. Confirming a full reset also removes website data. Your installer fetches the app source from GitHub.
+
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
 ## Background playback progress
@@ -65,5 +73,3 @@ Clearing app data removes local history and signs you out of websites.
 ## Reporting an issue
 
 Redact private URLs, account names, tokens and device IDs from reports. Provide the build number, iOS version, source type and steps to reproduce.
-
-Optional Wi-Fi learning stores one local pressure score per profile without addresses, network names, timestamps or video details. New observations reduce the weight of older ones. Reset clears scores and switching it off also stops collection.

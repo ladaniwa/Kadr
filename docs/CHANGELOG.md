@@ -1,8 +1,14 @@
 # Changelog
 
+## 2.5 · Build 7
+
+- Distinct theme accents, smooth section jumps respecting Reduce Motion, a website Home button, consistent player controls and outward full-screen arrows.
+- Expired rate and chart samples clear. An active stream waiting for data stays distinguishable from an idle player. Connection settings return to Diagnostics.
+- Refreshed screenshots and [app source instructions](INSTALLATION.md).
+
 ## 2.5 · Build 6
 
-- Grouped settings into six sections with current values and contextual navigation. Diagnostic summary and incremental updates preserve focus and expanded details. Separate traffic observations distinguish measured zero from missing data. Two stale-rate and chart states remain under review for Build 7.
+- Grouped settings into six sections with current values and contextual navigation. Diagnostic summary and incremental updates preserve focus and expanded details. Separate traffic observations distinguish measured zero from missing data. Build 7 addresses the stale rate and chart.
 
 ## 2.5 · Build 5
 

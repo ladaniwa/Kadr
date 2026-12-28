@@ -40,8 +40,18 @@ const base=process.argv.includes('--base'),wk=process.argv.includes('--webkit');
   };
   const frame={id:'A',video:true,paused:false,buffer:20,pos:96,duration:3600,height:480,stalls:0,wait:0};
   const sample=change=>send('sample',{top:true,url,frame:{...frame,...change}});
+  if(!base){
+   await init({sources:{primary:host,items:{[host]:{path:'/archive/'}}}});
+   await send('page',url+'archive/title');
+   assert.equal(await p.evaluate(()=>openURL),url+'archive/title');
+   const count=(await get('open')).length;
+   await tap('home');
+   const calls=await get('open');
+   assert.equal(calls.length,count+1);assert.equal(calls.at(-1).url,url+'archive/');
+  }
   await init();
   if(!base){
+   await gap(false);
    await tap('settings');
    for(const reason of ['unknown','local','protected','insecure']){
     await sample({direct:'',unavailable:reason});
@@ -52,6 +62,30 @@ const base=process.argv.includes('--base'),wk=process.argv.includes('--webkit');
    assert.match(await p.innerText('#content'),/HTTPS/);
    await tap('close');
   }
+  // One synchronous task per sequence: no timer may expire history before the next receipt.
+  async function gap(native){
+   const result=await p.evaluate(({native,frame,url})=>{
+    const real=Date.now,mono=performance.now.bind(performance);
+    let elapsed=0;const wall=real(),start=mono();
+    Date.now=()=>wall+elapsed;performance.now=()=>start+elapsed;
+    try{
+     const add=(buffer,epoch=8)=>{
+      const value={...frame,id:native?1:frame.id,epoch,buffer};
+      receive(native?{type:'streamSample',value}:{type:'sample',value:{top:true,url,frame:value}});
+     };
+     const points=()=>[...(native?nativeChart:samples)];
+     add(11);elapsed+=1000;add(12);
+     const before=points();
+     elapsed+=12000;
+     if(native)add(77,7);
+     const stale=points();add(88);
+     const first=points(),short=[...samples];elapsed+=1000;add(89);
+     return [before,stale,first,short,points()];
+    }finally{Date.now=real;performance.now=mono}
+   },{native,frame,url});
+   assert.deepEqual(result,[[11,12],[11,12],[88],[88],[88,89]],JSON.stringify(result));
+   console.log('PASS',language,native?'native':'web','gap before timer');
+  }
   await sample({direct:link});
   if(!base)await bounds();
   await shot('web');await tap('player');
@@ -60,6 +94,13 @@ const base=process.argv.includes('--base'),wk=process.argv.includes('--webkit');
   assert(!(await p.innerText('#content')).includes('SECRET'));
   await shot('reconfirm');await tap('startPlayer');
   const tick={id:1,epoch:8,quality:0,pos:100,duration:3600,height:480,buffer:22,stalls:0,bytes:10,paused:true,speed:1};
+  if(!base){
+   await gap(true);
+   assert(!await p.locator('#nav [data-do=home]').isVisible());
+   await send('streamSample',{...tick,speed:1.5});
+   const quick=p.locator('#nav [data-do=pt-quick]');
+   assert((await quick.getAttribute('aria-label')).includes(language==='ru'?'Скорость 1,5×':'Speed 1.5×'));
+  }
   await send('streamSample',tick);
   await send('variants',{id:1,sizes:[{height:480},{height:720},{height:1080}]});
   if(!base)await bounds();

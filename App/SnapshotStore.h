@@ -129,6 +129,11 @@
     [self finishClearWhenIdle];
 }
 // Only the last outstanding completion can start deletion. No writes enter while clearing.
+// Only the confirmed reset and the disposable simulator fixture call this primitive.
++ (void)purgeWebsiteData:(void (^)(void))done {
+    [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:[WKWebsiteDataStore allWebsiteDataTypes]
+        modifiedSince:[NSDate distantPast] completionHandler:done];
+}
 - (void)finishClearWhenIdle {
     if(!clearing || activeWrites.count)return;
     [[self snapshotWriter] addOperationWithBlock:^{
@@ -138,8 +143,7 @@
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
         BOOL backupRemoved=writeBackup(nil);
         dispatch_async(dispatch_get_main_queue(),^{
-            [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:[WKWebsiteDataStore allWebsiteDataTypes]
-              modifiedSince:[NSDate distantPast] completionHandler:^{
+            [Cinema purgeWebsiteData:^{
                 self->clearing=NO;
                 self->storageReady=removed;
                 self->trafficReady=removed;

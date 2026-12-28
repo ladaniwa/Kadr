@@ -81,10 +81,10 @@ const kadrNavigation = (() => {
     if (old !== where) {
       if (settingsPages.includes(where) && !settingsPages.includes(old)) {
         returnPage = old === 'traffic' ? 'traffic' :
-          opened && ['quick','stats','watch'].includes(old) ? 'watch' : null;
+          old === 'stats' ? 'stats' : opened && ['quick','watch'].includes(old) ? 'watch' : null;
       } else if (!settingsPages.includes(where)) {
         if (returnPage && where === 'settings' && settingsPages.includes(old))
-          where = returnPage === 'watch' && !opened ? 'settings' : returnPage;
+          where = ['stats','watch'].includes(returnPage) && !opened ? 'settings' : returnPage;
         returnPage = null;
       }
     }

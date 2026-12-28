@@ -90,7 +90,7 @@ window.receive = (() => {
       (videoEpisodes.get(v.id) || '') === episode &&
       (!media ||
         media.id === v.id ||
-        Date.now() - updated > 3200 ||
+        sampleAge() > 3200 ||
         (!v.paused && (media.paused || v.duration > media.duration)))
     ) {
       if (media?.id !== v.id) {
@@ -102,7 +102,7 @@ window.receive = (() => {
       if (v.mediaError && !media?.mediaError) Diagnostics.record(() => t('videoError') + v.mediaError);
       media = v;
       Usage.sample(v, false);
-      updated = Date.now();
+      acceptSampleTime(Date.now());
       samples.push(v.buffer);
       if (samples.length > 60) samples.shift();
     }

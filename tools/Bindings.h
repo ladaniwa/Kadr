@@ -454,6 +454,7 @@ extern int SecItemUpdate(CFDictionaryRef,CFDictionaryRef);
 @end
 #define UIViewAnimationOptionBeginFromCurrentState (1UL<<2)
 #define UIViewAnimationOptionAllowUserInteraction (1UL<<1)
+extern BOOL UIAccessibilityIsReduceTransparencyEnabled(void);
 extern BOOL UIAccessibilityIsReduceMotionEnabled(void);
 extern BOOL UIAccessibilityIsVoiceOverRunning(void);
 @interface UISelectionFeedbackGenerator:NSObject

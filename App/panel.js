@@ -146,7 +146,7 @@ let prefs = Preferences.defaults(),
   timing = null,
   episode = '',
   previous = null,
-  updated = 0,
+  updated = 0, receivedAt = 0,
   tracked = '',
   bytes = 0,
   cellBytes = 0,
@@ -169,7 +169,22 @@ const attemptsByFrame = new Map();
 let installation = null,
   backupError = false;
 let selectedVideo = null;
-const candidate = () => !direct && media && Date.now() - updated < 4200 && Address.https(media.direct);
+// Monotonic time covers clock adjustments. Wall time also catches suspended clocks.
+function sampleAge(now = Date.now(), receipt = performance.now()) {
+  if (now < updated || receipt < receivedAt) return Infinity;
+  return Math.max(now - updated, receipt - receivedAt);
+}
+function acceptSampleTime(now) {
+  const receipt = performance.now();
+  // A suspended panel can receive the next sample before its expiry timer runs.
+  if (sampleAge(now, receipt) > 4200) {
+    samples = [];
+    if (direct) nativeChart = [];
+  }
+  updated = now;
+  receivedAt = receipt;
+}
+const candidate = () => !direct && media && sampleAge() < 4200 && Address.https(media.direct);
 function reopen() {
   if (direct) NativeStream.start();
   else if (prefs.host) {
@@ -192,7 +207,7 @@ function reset() {
   previous = null;
   samples = [];
   nativeChart = [];
-  updated = 0;
+  updated = receivedAt = 0;
 }
 function queueResume(entry) {
   if (!prefs.remember || !entry || entry.pos <= 10 || !entry.duration) return null;
@@ -280,7 +295,7 @@ function remember(raw) {
   }
 }
 function unavailableReason() {
-  if (direct || !opened || !media || Date.now() - updated >= 4200) return '';
+  if (direct || !opened || !media || sampleAge() >= 4200) return '';
   const key = { local:'watchLocal', insecure:'watchSecure', protected:'watchKeys' };
   return Object.hasOwn(key, media.unavailable) ? t(key[media.unavailable]) : '';
 }
@@ -303,21 +318,27 @@ function updateCandidate() {
 function refresh() {
   document.documentElement.classList.toggle('playback-active', !!opened);
   document.body.classList.toggle('loading', !!loading);
-  if (media && Date.now() - updated > 4200) {
+  if (media && sampleAge() > 4200) {
     media = null;
     samples = [];
+    if (direct) nativeChart = [];
   }
   updateCandidate();
   const nav = $('nav'),
     player = direct ? 'native' : 'web';
   if (nav.dataset.player !== player) {
     nav.dataset.player = player;
-    nav.querySelector('[data-do="reload"]').hidden = !!direct;
+    nav.querySelector('[data-do="home"]').hidden = nav.querySelector('[data-do="reload"]').hidden = !!direct;
     for (const id of ['wide', 'quality', 'pt-quick']) nav.querySelector('[data-do="' + id + '"]').hidden = !direct;
   }
   if (direct) {
     const speed = PlayerTools.currentSpeed();
-    if ($('quickRate').textContent !== speed) $('quickRate').textContent = speed;
+    const quickRate = $('quickRate');
+    if (quickRate.textContent !== speed) {
+      quickRate.textContent = speed;
+      quickRate.parentElement.setAttribute('aria-label',
+        t('watchQuick') + ' · ' + t('watchSpeed') + ' ' + speed + ' · ' + t('playerSleepTimer'));
+    }
     for (const id of ['watchPolicy','watchEconomy']) {
       const node = $(id);
       if (!node) continue;
@@ -612,7 +633,7 @@ function render() {
     html = '<h1>' + t('themes') + '</h1><div class="card list theme-list">' +
       [['classicTheme','classicHint'], ['winter','winterHint'], ['holidayTheme','holidayHint']]
         .map(([name, hint]) => button('theme-' + name,
-          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name]}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="${name === 'winter' ? '#a6dfff' : '#76efc4'}"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(hint)}</small></span>` +
+          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name]}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="${name === 'winter' ? '#a6dfff' : name === 'holidayTheme' ? '#f5ce80' : '#76efc4'}"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(hint)}</small></span>` +
           (name === selected ? icon('check') : ''), 'row', '', ' aria-pressed="' + (name === selected) + '"'))
         .join('') + '</div>';
   } else if (mode === 'language' || mode === 'wifi') {
@@ -813,9 +834,10 @@ function action(a) {
   if (mode === 'settings' && (a === 'sections' || /^section-[0-5]$/.test(a))) {
     const target = a === 'sections' ? document.querySelector('.sg-jump') : $('sg-'+a.slice(-1));
     const sheet = $('sheet');
-    sheet.scrollTop = a === 'sections' ? 0 :
+    const top = a === 'sections' ? 0 :
       sheet.scrollTop + target.getBoundingClientRect().top - sheet.getBoundingClientRect().top - sheet.querySelector('header').offsetHeight - 12;
     target.focus({preventScroll:true});
+    sheet.scrollTo({top,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
     return;
   }
   if (a.startsWith('cover-')) {
@@ -1089,12 +1111,13 @@ function renderChrome() {
     ['player', 'play', t('native')],
     ['why-player', 'play', t('noLink')],
     ['wide', 'wide', t('wide')],
+    ['home', 'home', t('home')],
     ['reload', 'reload', t('reload')],
     ['settings', 'menu', t('settings')]
   ]
     .map(
       ([op, ico, title]) =>
-        `<button data-do="${op}" aria-label="${title}" ${op === 'stats' ? 'id="signal"' : op === 'player' ? 'id="playButton" hidden' : op === 'why-player' ? 'id="whyPlayer" hidden' : ''}>${op === 'quality' ? '<span id="qualityLabel"></span>' : op === 'pt-quick' ? icon(ico,16) + '<span id="quickRate"></span>' : op === 'player' ? icon(ico,16) + t('native') : op === 'why-player' ? t('watchWhy') : icon(ico)}</button>`
+        `<button data-do="${op}" aria-label="${title}" ${op === 'wide' ? 'title="' + t('wideHint') + '"' : ''} ${op === 'stats' ? 'id="signal"' : op === 'player' ? 'id="playButton" hidden' : op === 'why-player' ? 'id="whyPlayer" hidden' : ''}>${op === 'quality' ? '<span id="qualityLabel"></span>' : op === 'pt-quick' ? icon(ico,16) + '<span id="quickRate"></span>' : op === 'player' ? icon(ico,16) + t('native') : op === 'why-player' ? t('watchWhy') : icon(ico)}</button>`
     )
     .join('');
   refresh();
@@ -1115,7 +1138,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'domain') action('add');
 });
 setInterval(() => {
-  if (media && Date.now() - updated > 4200) refresh();
+  const expired = Diagnostics.expire();
+  if (media && sampleAge() > 4200) refresh();
+  else if (expired && mode === 'stats') render();
 }, 1000);
 setInterval(() => {
   if (opened && net.allowed && !document.hidden) post('counters');

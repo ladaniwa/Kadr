@@ -9,8 +9,8 @@
   --mint-bg:#193952;--glow:#648bfc30;
 }
 .new-year {
-  --bg:#0a1617;--card:#152728;--raised:#243d3e;--a:#88f2c9;
-  --mint-bg:#205044;--glow:#74efbf24;
+  --bg:#180f17;--card:#29191f;--raised:#423139;--a:#f5ce80;--warn:#ffab91;--danger:#ffb5c8;--text:#fff3e2;--muted:#cfc0b6;
+  --mint-bg:#253731;--glow:#f5ce8024;
 }
 main {background:radial-gradient(ellipse 110% 310px at 94% 0,var(--glow),transparent),var(--bg)}
 header {background:linear-gradient(105deg,transparent,var(--glow)),var(--bg)}
@@ -38,7 +38,7 @@ header {background:linear-gradient(105deg,transparent,var(--glow)),var(--bg)}
 .theme-list .row[aria-pressed=true]>svg {color:var(--a)}
 .theme-list .swatch {flex:none;width:56px;border-radius:12px;overflow:hidden;background:#101519;pointer-events:none}
 .theme-list .swatch-winter {background:#142947}
-.theme-list .swatch-holidayTheme {background:#0c2021}
+.theme-list .swatch-holidayTheme {background:#253731}
 @media(prefers-reduced-motion:no-preference) {
   .new-year:not(.season-inactive):not(.playback-active) #sheet:not([hidden]):not(.header-away):not([data-mode=intro]) .lights {
     animation:festive-lights 650ms ease-out;
@@ -70,7 +70,7 @@ h1.section-title {
 .segmented {background:#080d10;border:1px solid var(--line);border-radius:16px}
 .segmented .active {background:var(--mint-bg);color:var(--a);box-shadow:inset 0 0 0 1px #ffffff14}
 .primary,.lib-play {color:#08231d;background:var(--a);font-weight:720;border-radius:14px}
-input,.lib-tools select {background:#090f13;border-color:#93b1ac66}
+input,.lib-tools select {background:#090f13;border-color:var(--muted)}
 input:focus-visible,.lib-tools select:focus-visible {outline:2px solid var(--a);outline-offset:1px}
 .warning {border-inline-start:4px solid var(--warn);background:#30261c}
 #tabs {background:var(--card);border-top-color:var(--line)}
@@ -86,7 +86,7 @@ input:focus-visible,.lib-tools select:focus-visible {outline:2px solid var(--a);
 .lib-hero p,.lib-info,.tr-hero small,.tr-hero p {color:#e3e4f6}
 .lib-hero>.lib-cover {transform:rotate(5deg);right:21px;top:24px;box-shadow:0 6px 24px #07041880,0 0 0 1px #ffffff40}
 .lib-hero .lib-progress {margin-top:15px}
-.lib-progress i {background:linear-gradient(90deg,#459c89,var(--a))}
+.lib-progress i {background:linear-gradient(90deg,var(--muted),var(--a))}
 .lib-cover {box-shadow:inset 0 0 0 1px #ffffff20;background:linear-gradient(145deg,#614991,#242347)}
 .lib-item:nth-child(3n+2) .lib-cover {background:linear-gradient(145deg,#a1565b,#49223e);color:#ffe3ca}
 .lib-item:nth-child(3n+3) .lib-cover {background:linear-gradient(145deg,#29658a,#1c2a53);color:#ceecff}
@@ -107,7 +107,7 @@ input:focus-visible,.lib-tools select:focus-visible {outline:2px solid var(--a);
 .lib-top .circle {color:var(--a);background:var(--raised)}
 .lib-hero:has(.lib-cover) .lib-sky {opacity:.65}
 .tr-bin div,.tr-key div+div small:before {background:#af91ff}
-.tr-hero .tr-bin i,.tr-key div:first-child small:before {background:#7de4cd}
+.tr-hero .tr-bin i,.tr-key div:first-child small:before {background:var(--a)}
 .intro-rail {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;margin-bottom:12px}
 .intro-rail button {font-size:14px;color:var(--muted);justify-self:start}
 .intro-rail button:last-child {justify-self:end;color:var(--a)}
@@ -188,7 +188,7 @@ input:focus-visible,.lib-tools select:focus-visible {outline:2px solid var(--a);
 }
 .lib-feature {
   padding:16px;margin-bottom:12px;border:1px solid var(--line);
-  background:linear-gradient(130deg,#102426,var(--card));
+  background:linear-gradient(130deg,var(--mint-bg),var(--card));
 }
 .lib-feature:before {
   background:linear-gradient(90deg,#0c171cf7,#0c171caa 58%,transparent),
@@ -266,3 +266,33 @@ input:focus-visible,.lib-tools select:focus-visible {outline:2px solid var(--a);
 .theme-list.card .swatch{width:100%;grid-column:1/-1}
 .theme-list .swatch svg{display:block;width:100%;height:96px}
 @media(max-width:360px){.sg-jump{padding:10px;font-size:15px}}
+
+/* Touch feedback never gates the command. Keep video actions in UIKit's 56pt band. */
+:root{--ink:#08231d}
+.winter{--ink:#071a2a;--text:#f2f8ff;--muted:#bfd0e1;--line:#a6dfff38}
+.new-year{--ink:#231a10;--line:#f5ce8038}
+.primary,.lib-play,#nav[data-player] #playButton{color:var(--ink)}
+.toggle{background:#778490}
+button,summary,select{transition:transform .2s ease-out,opacity .2s ease-out,background-color .2s ease-out}
+button:active,summary:active,select:active{transform:scale(.985);opacity:.86;transition-duration:.1s}
+details[open]>summary{color:var(--a)}
+#nav[data-player=native] :is(button[data-do],#signal){
+  border:1px solid #ffffff38;border-radius:22px;background:rgba(14,22,26,.85);
+  color:white;font-weight:600;box-shadow:none
+}
+#nav[data-player=native] #qualityLabel{border:0;color:inherit}
+#nav[data-player] #signal.amber{background:#39281e;color:var(--warn);border-color:var(--warn)}
+#nav[data-player=web]:is(nav) #signal{flex:1 0 44px;min-width:44px}
+#nav[data-player=web] :is(#playButton,#whyPlayer){flex:2 0 94px}
+#nav button:focus-visible{outline-offset:-3px}
+@media(max-width:360px){
+  #nav[data-player=web] #signal svg,#nav[data-player=web] #playButton svg{display:none}
+  #nav[data-player=web] :is(#playButton,#whyPlayer){flex:1 0 78px;font-size:12px}
+}
+@media(prefers-reduced-transparency:reduce){
+  #nav[data-player=native] :is(button[data-do],#signal){background:#0e161a}
+}
+@media(prefers-reduced-motion:reduce){
+  button,summary,select{transition:none}
+  button:active,summary:active,select:active{transform:none}
+}

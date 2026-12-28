@@ -9,8 +9,10 @@ plutil -remove UIRequiredDeviceCapabilities "$app/Info.plist"
 xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=16.0 \
     -fobjc-arc -fblocks -framework Foundation -framework Network -framework UIKit \
     -framework WebKit -framework Security -framework AVFoundation -framework AVFAudio \
-    -framework AVKit -framework CoreMedia tests/simulator.m -o "$app/Kadr"
+    -framework AVKit -framework CoreGraphics -framework CoreMedia tests/simulator.m -o "$app/Kadr"
 xcrun swift tests/fixture.swift "$app/fixture.mp4"
+# Test container only. No ATS changes to the shipping application.
+plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$app/Info.plist"
 codesign --force --sign - "$app"
 runtime=$(xcrun simctl list runtimes -j | node -e '
 const ios=JSON.parse(require("fs").readFileSync(0)).runtimes.filter(r=>r.isAvailable && r.identifier.includes(".iOS-"));
@@ -22,6 +24,24 @@ bundle=app.ladaniwa.kadr
 xcrun simctl install "$device" "$app"
 data="$(xcrun simctl get_app_container "$device" "$bundle" data)/Library/Application Support/KadrLocal"
 mkdir -p "$data"
+node tests/session-fixture.js "$data/port.txt" &
+fixture=$!
+trap 'kill "$fixture" 2>/dev/null || true; xcrun simctl delete "$device"' EXIT
+for i in $(seq 1 15); do test -s "$data/port.txt" && break; sleep 1; done
+test -s "$data/port.txt"
+# Only dump known test markers, never the underlying library, settings or cookies.
+diagnose() {
+    echo "Failed simulator scenario: $scenario ($1)"
+    for name in smoke.txt library.json settings.json session.txt; do
+        if test -s "$data/$name"; then echo "present: $name"; else echo "MISSING: $name"; fi
+    done
+    for name in player-stage.json surface.json fixture-stage.json smoke-failure.json fixture-failure.json session.txt smoke.txt; do
+        if test -s "$data/$name"; then printf '%s: ' "$name"; cat "$data/$name"; echo; fi
+    done
+    if kill -0 "$fixture" 2>/dev/null; then echo "loopback server: running"; else echo "loopback server: stopped"; fi
+    xcrun simctl spawn "$device" log show --last 2m --predicate 'process == "Kadr"' | tail -50 || true
+    exit 1
+}
 for scenario in invalid oversized; do
     if [ "$scenario" = invalid ]; then
         printf '\377\376\377' > "$app.bad"
@@ -36,18 +56,28 @@ for scenario in invalid oversized; do
     fi
     xcrun simctl launch "$device" "$bundle"
     for i in $(seq 1 150); do
-        test -s "$data/smoke.txt" && break
+        if test -s "$data/smoke-failure.json" || test -s "$data/fixture-failure.json"; then diagnose "explicit failure"; fi
+        test -s "$data/smoke.txt" && test -s "$data/session.txt" && break
         sleep 1
     done
-    if ! test -s "$data/smoke.txt" || ! test -s "$data/library.json" || ! test -s "$data/settings.json"; then
-        echo "Failed simulator scenario: $scenario"
-        xcrun simctl spawn "$device" log show --last 2m --predicate 'process == "Kadr"' | tail -50
-        exit 1
-    fi
+    for name in smoke.txt library.json settings.json session.txt; do
+        test -s "$data/$name" || diagnose "missing $name"
+    done
+    expected=seeded
+    if [ "$scenario" = oversized ]; then expected=cleared; fi
+    test "$(cat "$data/session.txt")" = "$expected" || diagnose "wrong session result"
+    mv "$data/session.txt" "$data/session-$scenario.txt"
+    echo "PASS local website data $expected"
     cat "$data/smoke.txt"
     echo
-    cmp "$app.bad" "$data/traffic.json"
+    cmp "$app.bad" "$data/traffic.json" || diagnose "traffic evidence changed"
     xcrun simctl terminate "$device" "$bundle"
     mv "$data/smoke.txt" "$data/$scenario.txt"
+    for name in player-stage.json surface.json fixture-stage.json; do
+        if test -s "$data/$name"; then
+            printf '%s %s: ' "$scenario" "$name"; cat "$data/$name"; echo
+            mv "$data/$name" "$data/$scenario-$name"
+        fi
+    done
     echo "PASS $runtime: panel, playback, close and isolated writes ($scenario traffic)"
 done

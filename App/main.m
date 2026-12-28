@@ -218,7 +218,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     playingWide=screen.player.timeControlStatus==2;
     [self setExitVisible:YES];
     [exitWide setTitleColor:[UIColor colorWithRed:1 green:1 blue:1 alpha:1] forState:0];
-    exitWide.accessibilityLabel=russian?@"Выйти из полноэкранного режима":@"Exit landscape";
+    exitWide.accessibilityLabel=russian?@"Выйти из полноэкранного режима":@"Exit full screen";
     [exitWide addTarget:self action:@selector(leaveWide) forControlEvents:UIControlEventTouchUpInside];
     [stage addSubview:exitWide];
     [self.view bringSubviewToFront:stage];
@@ -322,6 +322,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if(screen && startPosition<1 && screen.player.currentItem.status==1)[self sampleStream];
 }
 - (void)foreground {
+    [self refreshPlayerPills];
     [self flushPendingWrites];
     [self capturePosition];
     [self normalizePanel];

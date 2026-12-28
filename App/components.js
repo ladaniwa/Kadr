@@ -12,7 +12,7 @@ const iconPath = (() => {
     sound: 'M3 9h4l5-4v14l-5-4H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
     scrub: 'M3 12h18M7 8l-4 4 4 4m10-8 4 4-4 4',
     feedback: 'M8 5h8v14H8ZM5 9v6m14-6v6M2 11v2m20-2v2',
-    wide: 'M3 9V5h5m8 0h5v4m0 6v4h-5m-8 0H3v-4M9 12h6',
+    wide: 'M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7',
     pip: 'M20 11V5H3v14h6m3-6h9v7h-9ZM7 8l3 3m0-3v3H7',
     quality: 'M3 17h4v3H3zm7-6h4v9h-4zm7-7h4v16h-4z',
     logo: 'M8 3H5a2 2 0 0 0-2 2v4m18 0V5a2 2 0 0 0-2-2h-3M3 15v4a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-4M9 7l8 5-8 5Z',

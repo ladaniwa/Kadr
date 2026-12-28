@@ -4,11 +4,13 @@
 
 **A video player for imperfect connections**
 
-Current release: [2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.6). The 2.5 redesign is in progress; screenshots and demo below show earlier builds.
+**Kadr 2.5.7** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
-![Kadr on iPhone — Wi-Fi profiles, gestures, data usage and direct playback](preview/demo.webp)
+![Standard, winter and festive themes](preview/en/demo.webp)
 
-[Download the full demo · 48 seconds · MP4](https://github.com/ladaniwa/Kadr/releases/download/v2.3-build.6/Kadr-2.3.6-demo.mp4)
+Screenshots of the local control panel with sample data. System AVKit controls depend on iOS.
+
+[Archived 2.3.6 demo · 48 seconds · MP4](https://github.com/ladaniwa/Kadr/releases/download/v2.3-build.6/Kadr-2.3.6-demo.mp4)
 
 [![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
 
@@ -30,13 +32,20 @@ The ADSL profile targets a larger buffer. Preloading helps absorb short drops in
   <img src="preview/en/profiles.png" width="29%" alt="Wi-Fi profile selection">
 </p>
 
-On first launch, choose a language and a Wi-Fi profile. Try ADSL on a slow connection. Then add a website, paste a direct link or go to your library. You can skip the tour and reopen it at the top of Settings, even during playback. Listed websites only open when you select them.
+On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an unstable connection. Skip the guide or reopen it at the bottom of Settings.
 
 ## Credits
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
-## What’s new in 2.5.1–2.5.6
+## Changes in 2.5.7
+
+- Tap a Settings card to jump to a section. The up arrow returns to the index. Reduce Motion makes the jump immediate.
+- Tap Home to return to the website’s starting page. Check the host before switching to the iOS player. Confirm again if the stream changes.
+- Tap the speed in the player to change it or set a timer. Back from a connection profile opened through Diagnostics returns to the measurements. A dash indicates missing or expired data.
+- Choose a [theme](preview/en/themes.png). Standard pairs mint with graphite, Winter uses ice blue and Holiday uses gold. All illustrations work offline.
+
+## Builds 2.5.1–2.5.6
 
 - Graphite/mint styling and four New Year header scenes; the design system is still being refined.
 - Improved tab selection, onboarding, compact header and navigation. Buffer-chart history survives pausing and Wi-Fi learning protects unreadable data.
@@ -91,7 +100,7 @@ An explicit tap opens the release or IPA link in your browser. Kadr does not ins
 Kadr gestures work in the native player. Start in the middle band of the video. Repeated double taps show the cumulative skip time. Video volume is relative to iPhone system volume. Brightness resets when you leave playback. Filling the screen may crop the picture. With VoiceOver on, the controls stay visible and custom gestures are disabled.
 
 - **Picture in Picture** is enabled for supported videos. Tap the system PiP icon while playing, or enable **Settings → Automatic Picture in Picture** for the iOS player. Automatic start is off by default. Website players may restrict PiP.
-- **Landscape full screen** is the four-corner button in the Kadr toolbar during native playback. It rotates the player inside the app, including when the iPhone is locked to portrait. Tap **✕** to return. The standard iOS fullscreen button is separate.
+- **Full screen** uses the outward arrows in the iOS player toolbar. The player rotates inside Kadr. Tap the video, then ✕ to exit.
 - **Video quality** opens from the resolution label in the toolbar. For HLS, Kadr lists distinct variant heights reported by AVFoundation and requests a preferred maximum. Automatic selection, bandwidth, the metered bitrate preference and buffered segments affect actual playback. A direct file may have only one resolution. For labeled alternatives on the same host, Kadr can open another file and seek to the current position. File switching removes any previously pinned link.
 
 [Quality menu](preview/en/quality.png) · [Playback settings](preview/en/playback.png) · [Clear data](preview/en/erase.png) · [Privacy](docs/PRIVACY.md)
@@ -120,11 +129,11 @@ The player decides how much data it can actually buffer. See [Apple’s buffer d
 
 1. **Direct link** opens an HTTPS URL in AVPlayer without loading a website. Support depends on the format and codecs available in iOS. Examples include HLS (`.m3u8`) and MP4.
 2. In the **Website** tab, choose a source from the list or enter a domain or HTTPS page URL. Use trusted sites and only watch content you have permission to access.
-3. Start the video on the site. When **▶** appears in the bottom toolbar, tap it, check the video host and confirm. Kadr closes the page and tries to resume at the current position if seeking is supported. **Back** reloads the page. You may need to select the episode or audio track again.
+3. Start the video on the site. When **iOS player** appears in the bottom toolbar, tap it, check the video host and confirm. Kadr closes the page and tries to resume at the current position if seeking is supported. **Back** reloads the page. You may need to select the episode or audio track again.
 4. **Settings → Last source** opens the last website or saved stream at launch. Turn it off to pick a source each time. Kadr remembers one last page per website.
 5. **Resume without the website** saves one permanent public MP4, M4V, MOV or M3U8 URL without query parameters. On the next launch, Kadr opens the video at its saved position. Closing playback removes the startup pin. Saved entries can remain in History or Favorites until removed there.
 
-### Why the ▶ button may be missing
+### Why the iOS player button may be missing
 
 Kadr reads the selected HTML5 video element’s `currentSrc`, including video in embedded frames. A site using `blob:`, MediaSource, DRM or its own authentication may require its web player. Temporary URLs can expire. Kadr does not copy WebKit cookies to the iOS player or bypass access controls. If a transferred stream fails, use **Return to website**.
 
@@ -157,7 +166,7 @@ The bundled host list is adapted from [AdAway](https://github.com/AdAway/adaway.
 
 ## Updating without losing data
 
-Install over the current app with the same signed bundle identifier, signing team and website domain. Avoid any installer option that deletes the app or its data first. [Settings → Updates and data](preview/en/backup.png) shows the installed bundle ID and whether settings were found on launch. A fresh data container can result in a new website login.
+Install over the current app with the same signed bundle identifier, signing team and website domain. Avoid any installer option that deletes the app or its data first. [Settings → Library and data](preview/en/backup.png) shows the installed bundle ID and whether settings were found on launch. A fresh data container can result in a new website login.
 
 Enable the optional local backup before a later update to save preferences, sites and the last saved page per site to this iPhone's Keychain. It excludes library history, favorites, Watch Later, Wi-Fi scores, pinned stream links, passwords and website cookies. Kadr attempts recovery only if no local preferences exist and the signed app still has access. A backup cannot restore a website login. Persistent sign-in depends on the site and its WebKit data. Use the site's remember-me option if available.
 
@@ -169,7 +178,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.5-build3-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.5-build7-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
@@ -197,6 +206,8 @@ node tests/updates.js --webkit
 node tests/library.js --webkit
 node tests/collections.js --webkit
 node tests/shared.js --webkit
+node tests/insights.js --webkit
+node tests/cinema.js --webkit
 node tests/ads.js --webkit
 node tests/ui.js --webkit
 node tests/ui.js --webkit --en
@@ -212,4 +223,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside 2.3 builds 1–6 and 2.4 builds 1–7 in the project root. Use the official release IPA for 2.3 build 3. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+Place the earlier and current unsigned IPAs in the project root. For available builds from 2.0 through 2.5 run `node tests/migration.js --available` and `node tests/migration.js --available --webkit`. These tests use sample records and packaged panels. The full historical chain also requires Build 1 of 2.1 and 2.2.

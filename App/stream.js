@@ -210,7 +210,7 @@ const NativeStream = (() => {
       direct.cap = cap;
       post('buffer', { id: streamID, seconds: goal, cap, manual, ...(v.epoch === undefined ? {} : { epoch:v.epoch }) });
     }
-    updated = now;
+    acceptSampleTime(now);
     media = { ...v, wait: v.timing?.wait ?? 0 };
     PlayerTools.sample(media);
     Usage.sample(media, true);

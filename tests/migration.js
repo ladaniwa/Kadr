@@ -211,6 +211,23 @@ async function learningChecks(browser,html){
       await launch(browser,legacy,original);
       console.log('PASS 2.0 (2) fixture round trip');return;
     }
+    if(process.argv.includes('--available')){
+      const version=fs.readFileSync('App/Info.plist','utf8').match(/<key>CFBundleVersion<\/key><string>(\d+)</)[1];
+      const candidate=panel('2.5',+version);
+      await learningChecks(browser,candidate);
+      let state=original;
+      for(const name of fs.readdirSync('.').sort()){
+        const m=/^Kadr-(2\.[0-5])-build(\d+)-unsigned\.ipa$/.exec(name);
+        if(!m || (m[1]==='2.5' && +m[2]>=+version) || name==='Kadr-2.0-build1-unsigned.ipa')continue;
+        if(m[1]!=='2.0')state=await launch(browser,panel(m[1],+m[2]),state);
+        const next=await launch(browser,candidate,state);
+        await launch(browser,candidate,next);
+        console.log('PASS migration and restart',name);
+      }
+      await launch(browser,candidate,{...original,save:state.save,library:state.library});
+      console.log('PASS mixed state');
+      return;
+    }
     const first=panel('2.1',1);
     const migrated=await launch(browser,first,original);
     await launch(browser,first,migrated);

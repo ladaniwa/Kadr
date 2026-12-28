@@ -86,9 +86,37 @@ const base=process.argv.includes('--base'),wk=process.argv.includes('--webkit');
       await tick(data);assert.equal(await status(),expected);
     }
     assert.equal(await p.locator('.dx-tip').count(),0);
+    // Preserve a real timer tick while advancing measurement clocks only.
+    await p.evaluate(()=>{window.realNow=Date.now;window.mono=performance.now.bind(performance);
+      const origin=mono();window.ms=0;performance.now=()=>origin+window.ms;});
+    const rate=()=>p.locator('#dx-interface .row b').first().innerText();
+    const counter=async(ms,rx,found=1)=>{
+      await p.evaluate(v=>window.ms=v,ms);
+      await send('counters',{kind:'wifi',stats:{found,rx,tx:0,in:0,out:0,drops:0,errors:0}});
+    };
+    await counter(0,0);await counter(2000,2000000);assert.match(await rate(),/^8/);
+    await counter(14000,3000000);assert.equal(await rate(),'—');
+    await counter(15000,4000000);assert.match(await rate(),/^8/);
+    await counter(16000,4100000,2);assert.equal(await rate(),'—');
+    await counter(17000,5100000,2);assert.match(await rate(),/^8/);
+    await counter(18000,10,2);assert.equal(await rate(),'—');
+    await counter(19000,1000010,2);assert.match(await rate(),/^8/);
+    await p.evaluate(()=>{window.ms=25500;Date.now=()=>realNow()+6000});
+    await p.waitForFunction(()=>document.querySelector('#dx-interface .row b').textContent==='—' &&
+      !document.querySelector('svg.chart'));
+    assert.equal(await status(),'dxLoading');
+    assert(await p.evaluate(()=>kept[0].open && kept[0]===document.getElementById('sessionDetails')));
+    await p.evaluate(()=>{Date.now=realNow;performance.now=mono});
+    await tick({epoch:2});assert.equal(await status(),'dxLoading');
+    await tick();await tick();assert.equal(await p.locator('svg.chart').count(),1);
+    console.log('PASS',language,'gap, interface count, reset, silent expiry, active stream, stale epoch and recovery');
     await send('path',{kind:'off',allowed:false});assert.equal(await status(),'offline');
     await send('path',wifi);
-    await tap('wifi');await tap('close');assert(await p.locator('#nav').isVisible());
+    await tap('wifi');await tap('close');assert.equal(await p.getAttribute('#sheet','data-mode'),'stats');await tap('close');assert(await p.locator('#nav').isVisible());
+    await send('path',{kind:'cell',allowed:true,costly:true});
+    await tap('stats');await tap('limit');await tap('close');
+    assert.equal(await p.getAttribute('#sheet','data-mode'),'stats');
+    await tap('close');await send('path',wifi);
     await tap('pt-quick');await tap('pt-open');await tap('close');assert(await p.locator('#nav').isVisible());
     assert.equal(await p.evaluate(()=>calls.filter(m=>m.op==='stream').length),1);
     console.log('PASS',language,'six sections, independent totals, zero vs missing, state priority, live chart, focus, details, scroll, stale epoch and return');
