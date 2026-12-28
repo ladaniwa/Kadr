@@ -156,6 +156,16 @@ assert.match(native,/\[pendingWrites removeAllObjects\]/);
         send('streamSample',{...sample,timing:{...timing,missing:null}});
         const invalidTiming=last().pos===180;
         send('streamSample',{...sample,timing});
+        show('stats');
+        const details=$('sessionDetails');
+        details.open=true;
+        details.firstElementChild.focus();
+        for(let i=0;i<30;i++)refresh();
+        const retained=details===$('sessionDetails') && $('qualityAdvice').textContent.includes('720p');
+        send('streamSample',{...sample,timing,stalled:true,buffer:1,peak:2e6,rate:1e6});
+        const priority=$('playbackReason').textContent===t('lowStall') &&
+          $('sessionDetails').open && document.activeElement===$('sessionDetails').firstElementChild;
+        send('streamSample',{...sample,timing});
         const measured=media.wait===4 && media.stalls===0 && Diagnostics.render().includes(t('waitPerHour')) &&
           Diagnostics.render().includes(decimal(120,1)+t('sec'));
         send('playbackPosition',JSON.stringify({...entry,episode:'S2E1',pos:408,time:Date.now()}));
@@ -165,13 +175,14 @@ assert.match(native,/\[pendingWrites removeAllObjects\]/);
         send('streamSample',{...sample,pos:300});
         const blocked=last().pos===222&&log.some(m=>m.op==='checkpointOff'&&m.id===41);
         const isolated=!log.some(m=>['open','stream','stop'].includes(m.op)||JSON.stringify(m).includes('TEMP'));
-        return {invalidTiming,measured,restored,ordered,attached,stale,progress,blocked,isolated,delta:increments.length===1&&increments[0]===400,identity:identity?.url===url&&identity.episode===episode};
+        return {retained,priority,invalidTiming,measured,restored,ordered,attached,stale,progress,blocked,isolated,delta:increments.length===1&&increments[0]===400,identity:identity?.url===url&&identity.episode===episode};
       });
       for(const [test,passed] of Object.entries(recovery))assert(passed,test);
       assert.deepEqual(errors,[]);
       await page.close();
     }
     console.log('PASS recovery, write protection, winter toggle, settings validation and backup limits');
+    console.log('PASS diagnostic priority, disclosure, focus and 30 unchanged refreshes');
     console.log('PASS shared panel, JSON bridge, persisted collections, matching episode resume');
   }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

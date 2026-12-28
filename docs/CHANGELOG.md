@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4 · Build 6
+
+- Statistics explain likely stall causes and quality limits. Expand startup and recovery details separately. Identical updates keep the current statistics view intact.
+
 ## 2.4 · Build 5
 
 - On unmetered Wi-Fi, a severe shortfall triggers a quick bitrate reduction. Mild deficits need confirmation. Sustained recovery releases the cap in stages. Seeking, pausing or changing networks clears the previous estimate. Manual resolution and Data Saver retain priority.

@@ -17,10 +17,12 @@ const managed=vm.runInNewContext(source,{direct:null,prefs:{comfort:{adapt:true}
 for(let i=0;i<5;i++)managed.update({...sample,pos:25+i,buffer:14-i},net,'unstable',1000*i);
 assert.equal(managed.risk(),10);
 assert.equal(managed.cap(),1600000);
+assert.equal(managed.limitReason(),'falling');
 for(let i=5;i<32;i++)managed.update({...sample,pos:25+i},net,'unstable',1000*i);
 assert(managed.cap()>1600000||managed.cap()===0);
 managed.update(sample,{...net,costly:true},'unstable',33000);
 assert.equal(managed.cap(),0);
+assert.equal(managed.limitReason(),null);
 assert.equal(managed.update(sample,net,'save',34000),5);
 console.log('PASS adaptive Wi-Fi buffer, recovery, low-data and metered paths');
 

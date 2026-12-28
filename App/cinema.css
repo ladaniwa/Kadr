@@ -126,3 +126,6 @@ input,.lib-tools select {background:#101426;border-color:#939dc138}
   .intro-art {display:none}
   .intro {max-width:560px}
 }
+
+#sessionDetails summary { padding:14px 0; cursor:pointer; font-weight:600; }
+#qualityAdvice .hint { margin:6px 0 0; overflow-wrap:anywhere; }

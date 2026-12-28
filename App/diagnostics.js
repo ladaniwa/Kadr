@@ -66,8 +66,7 @@ const Diagnostics = (() => {
   function diagnosis() {
     if (net.kind === 'off') return t('disconnected');
     if (failure) return failure();
-    const reason = Usage.diagnosis();
-    if (reason) return reason;
+    if (!net.allowed) return Usage.diagnosis() || t('disconnected');
     if (direct && !media) return loading ? t('connecting') : t('waitNative');
     if (media?.mediaError)
       return ['', t('interrupted'), t('mediaNetwork'), t('decode'), t('unsupported')][media.mediaError];
@@ -78,14 +77,35 @@ const Diagnostics = (() => {
       )
     )
       return t(media.note, { buffer: media.buffer, target: media.target });
-    const risk = direct && Adaptive.risk();
-    if (risk) return t('bufferRisk', { seconds: risk });
     if (media.stalled) return media.buffer < 2 ? t('lowStall') : t('fullStall');
     if (media.paused) return t('paused');
     if (direct && completeRange(media)) return t('playing');
+    const risk = direct && Adaptive.risk();
+    if (risk) return t('bufferRisk', { seconds: risk });
+    const reason = Usage.diagnosis();
+    if (reason) return reason;
     if (samples.length >= 6 && samples.at(-6) - media.buffer >= 3 && media.buffer < 10) return t('shrinking');
     if (media.buffer < 3) return t('lowBuffer');
     return t('playing');
+  }
+  function qualityAdvice() {
+    if (!direct || !media || !net.allowed || media.mediaError) return '';
+    const manual = requestedHeight || media.quality;
+    const adaptive = manual ? 0 : Adaptive.cap();
+    const saver = net.kind === 'wifi' && !net.costly && !net.limited && prefs.wifi === 'save';
+    const notes = [];
+    if (manual) notes.push(t('diagHeight', { height:manual }));
+    if (net.costly && prefs.limit) notes.push(t('diagPaid', { rate:bitrate(prefs.limit) }));
+    else if (saver && (!adaptive || adaptive >= 1500000)) notes.push(t('diagSave', { rate:bitrate(1500000) }));
+    else if (adaptive && !net.costly && !net.limited && net.kind === 'wifi') {
+      const key = { stall:'diagStall', falling:'diagFall', recovery:'diagRecovery' }[Adaptive.limitReason()];
+      notes.push(t(key || 'diagRate', { rate:bitrate(adaptive) }));
+    }
+    if (net.limited || net.costly) notes.push(t('diagLimited'));
+    else if (net.kind === 'wifi' && prefs.usage?.buffer) notes.push(t('diagFixed'));
+    if (!notes.length) notes.push(t('diagAuto'));
+    return '<div class="card" id="qualityAdvice"><b>' + t('quality') +
+      '</b><p class="hint">' + safe(notes.join(' ')) + '</p></div>';
   }
   function sessionTiming(data) {
     if (!data) return '';
@@ -115,7 +135,7 @@ const Diagnostics = (() => {
     <div class="card hero"><div class="spread"><span>${t('buffer')}</span><span class="small">${t('duration')}</span></div>
     <div class="big a">${m ? decimal(m.buffer, 1) + t('sec') : '—'}</div>${chart()}
     <div class="stats">${metric(m?.height ? m.height + 'p' : '—', t('height'))}${metric(m ? (direct && m.timing ? m.timing.stops : m.stalls) : '—', t('stalls'))}${metric(m ? decimal(m.wait, 1) + t('sec') : '—', t('waitingTime'))}</div></div>
-    <p class="hint">${safe(diagnosis())}</p>
+    <p id="playbackReason" class="hint">${safe(diagnosis())}</p>${qualityAdvice()}
     ${!direct && m && net.kind === 'wifi' && !net.costly && net.allowed ? button('fill', t('fill', { target: fillTarget() }), 'secondary', 'pause') : ''}
     ${candidate() ? button('player', t('openNative'), 'primary', 'play') : ''}
     ${canSeek ? button('seek', t('resumeAt') + clock(previous.pos), 'primary', 'clock') : ''}
@@ -136,7 +156,7 @@ const Diagnostics = (() => {
       direct
         ? `<div class="kicker">${t('native')}</div><div class="card list">
     ${row(t('playerBytes'), size(m?.bytes))}${row(t('variant'), bitrate(m?.peak))}${row(t('speed'), bitrate(m?.rate))}${row(t('target'), nativeTarget())}</div>
-    <p class="hint">${t('playerLog')}</p>${sessionTiming(m?.timing)}`
+    <p class="hint">${t('playerLog')}</p>${m?.timing ? '<details id="sessionDetails"><summary>' + t('diagDetails') + '</summary>' + sessionTiming(m.timing) + '</details>' : ''}`
         : `<div class="kicker">${t('pageTiming')}</div><div class="card list">
     ${row(t('response'), pageStatus ? 'HTTP ' + pageStatus : '—')}${row('DNS', ms(times[0]))}${row(t('tls'), ms(times[1]))}${row(t('ttfb'), ms(times[2]))}${row(t('fullLoad'), ms(times[3]))}</div>
     <p class="hint">${t('pageHint')}</p>`

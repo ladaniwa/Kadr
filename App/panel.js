@@ -431,7 +431,10 @@ function sources() {
   ${video ? '' : button('extra-sites', prefs.extraSites ? t('hideExtraSites') : t('showExtraSites'), 'secondary', 'shield')}
   <p class="hint">${video ? t('useSite') : t('sitesHint')}</p>`;
 }
+// Retain only the current statistics snapshot. Other screens can contain editable forms.
+let statsSnapshot = null;
 function render() {
+  if (mode !== 'stats') statsSnapshot = null;
   const back = mode === 'intro' || clearing || mode === 'gate' || mode === 'wait' || (mode === 'library' && !opened && !direct);
   $('close').style.visibility = back ? 'hidden' : 'visible';
   if (mode !== 'resumeChoice') resumeChoice = null;
@@ -605,7 +608,16 @@ function render() {
   if (['settings', 'library', 'sites', 'traffic'].includes(mode)) html = Updates.banner() + html;
   if (libraryNotice && mode === 'settings')
     html = '<p class="warning" role="status">' + t(libraryNotice) + '</p>' + html;
+  const details = $('sessionDetails');
+  const expanded = details?.open;
+  const refocus = details && details.firstElementChild === document.activeElement;
+  if (mode === 'stats') {
+    if (statsSnapshot === html && $('playbackReason')) return;
+    statsSnapshot = html;
+  }
   $('content').innerHTML = html;
+  if (expanded && $('sessionDetails')) $('sessionDetails').open = true;
+  if (refocus) $('sessionDetails')?.firstElementChild.focus({ preventScroll:true });
   updateCandidate();
   if (focused && document.activeElement === document.body) {
     for (const control of $('content').querySelectorAll('button[data-do]')) {
