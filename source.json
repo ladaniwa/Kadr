@@ -1,0 +1,56 @@
+{
+  "name": "Kadr",
+  "identifier": "app.ladaniwa.kadr.source",
+  "iconURL": "https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/icon.png",
+  "sourceURL": "https://raw.githubusercontent.com/ladaniwa/Kadr/main/source.json",
+  "website": "https://github.com/ladaniwa/Kadr",
+  "apps": [
+    {
+      "name": "Kadr",
+      "bundleIdentifier": "app.ladaniwa.kadr",
+      "developerName": "ladaniwa",
+      "iconURL": "https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/icon.png",
+      "localizedDescription": "Video player for iPhone with local history, connection profiles and data estimates. Bring your own authorized HTTPS sources.",
+      "subtitle": "Personal video player",
+      "tintColor": "76EFC4",
+      "versions": [
+        {
+          "version": "2.5.7",
+          "buildVersion": "7",
+          "date": "2026-12-28T17:13:10Z",
+          "minOSVersion": "16.0",
+          "size": 242740,
+          "sha256": "bb0a2ce0e0b2da65ad554adbb429e0a2f4bf8e7660fc779a30560d129100c07d",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.5-build.7/Kadr-2.5-build7-unsigned.ipa",
+          "localizedDescription": "Themes, control accessibility and fresh diagnostic data."
+        },
+        {
+          "version": "2.5.6",
+          "buildVersion": "6",
+          "date": "2026-12-28T11:48:48Z",
+          "minOSVersion": "16.0",
+          "size": 241277,
+          "sha256": "21ff20fd68d1f518f23ae2b41fe121552e88f13f3236275bc22e073d28299cf8",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.5-build.6/Kadr-2.5-build6-unsigned.ipa",
+          "localizedDescription": "Settings, diagnostics and traffic."
+        }
+      ],
+      "screenshotURLs": [
+        "https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/library.png",
+        "https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/sites.png",
+        "https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/settings.png",
+        "https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/traffic.png"
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versionDate": "2026-12-28T17:13:10Z",
+      "version": "2.5.7",
+      "size": 242740,
+      "sha256": "bb0a2ce0e0b2da65ad554adbb429e0a2f4bf8e7660fc779a30560d129100c07d",
+      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.5-build.7/Kadr-2.5-build7-unsigned.ipa"
+    }
+  ],
+  "news": []
+}
