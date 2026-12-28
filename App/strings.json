@@ -518,7 +518,7 @@
   "dataSaver": ["Экономия трафика","Data saver"],
   "dataSaverTarget": ["Короткий буфер, до 1,5 Мбит/с для HLS","Short buffer, 1.5 Mbps HLS target"],
   "preloadTitle": ["Запас перед стартом","Buffer before playback"],
-  "preloadHint": ["При следующем запуске видео по обычному Wi-Fi. Ожидание до 30 секунд. Фактический запас зависит от плеера.","Next video on unmetered Wi-Fi. Waits up to 30 seconds. The player may buffer less."],
+  "preloadHint": ["При следующем запуске видео по обычному Wi-Fi. До 30 секунд, при отсутствии прогресса — до 8 секунд. Фактический запас зависит от плеера.","Next video on unmetered Wi-Fi. Up to 30 seconds, or 8 seconds without progress. The player may buffer less."],
   "adaptiveHls": ["Адаптация HLS","Adaptive HLS"],
   "adaptiveHlsHint": ["Снижать битрейт при нехватке запаса","Lower bitrate when the buffer runs low"],
   "bufferRisk": ["Буфер сокращается. Возможна остановка через {seconds} с","Buffer shrinking. Playback may stall in {seconds} s"],

@@ -71,3 +71,23 @@ assert.equal(sent.at(-1).length,0);
 history.load('[2,1,1,1,1,1]');
 assert(!history.enabled());
 console.log('PASS decay, repeated samples, schema, clear and opt-out');
+const forecast=create();
+function predict(i,buffer,extra={}) {
+  return forecast.update({...frame,duration:800,pos:30+i,buffer,rate:0,peak:0,...extra},net,preferences,i*1000);
+}
+[16,15,14.5].forEach((n,i)=>assert.equal(predict(i,n).risk,0));
+assert.equal(predict(3,13.5).risk,16);
+assert.equal(predict(4,18).risk,0);
+assert.equal(predict(5,15,{pos:600}).risk,0);
+assert.equal(predict(6,14,{speed:2}).risk,0);
+forecast.reset();
+assert.equal(predict(0,24,{rate:2e6,peak:2e6}).goal,68);
+for(const profile of ['adsl','normal','unstable','fast','save']){
+  const policy=create();
+  for(const [i,buffer] of [25,23,21,19].entries()){
+    const output=policy.update({...frame,buffer,pos:10+i,speed:2,rate:0},net,{profile,buffer:70},i*1000);
+    assert.equal(output.goal,70);
+    if(i===3)assert.equal(output.risk,10);
+  }
+}
+console.log('PASS smoothed forecast, refill, seek, speed and manual target');

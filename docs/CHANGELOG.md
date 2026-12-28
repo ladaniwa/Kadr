@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4 · Build 4
+
+- The buffer forecast uses a smoothed drain rate. Targets move in steps within the selected profile. Manual settings take priority. On unmetered Wi-Fi, preload waits at most 30 seconds or 8 seconds without meaningful progress. The player decides how much to load.
+
 ## 2.4 · Build 3
 
 - Optional Wi-Fi learning stores one local pressure score per profile without addresses, network names, timestamps or video details. New observations reduce the weight of older ones. Reset clears scores and switching it off also stops collection. Fully buffered video no longer triggers low speed or short buffer warnings.

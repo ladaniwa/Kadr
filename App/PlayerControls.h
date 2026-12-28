@@ -15,7 +15,7 @@
     return button;
 }
 - (void)cancelPreload {
-    preloadGoal=preloadSince=0;
+    preloadGoal=0;preloadState=(KadrPreload){0};
     [startButton removeFromSuperview];startButton=nil;
 }
 - (void)startBufferedVideo {

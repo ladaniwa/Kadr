@@ -262,9 +262,9 @@
         if (begin<=pos+0.05 && end>pos) { buffer = end-pos; break; }
     }
     if(preloadGoal){
-        if(!preloadSince)preloadSince=[self milliseconds];
-        if(p.timeControlStatus!=0 || pausePending || costly || limited || ![link isEqualToString:@"wifi"] ||
-           duration<=0 || buffer>=preloadGoal || buffer+pos>=duration-0.5 || [self milliseconds]-preloadSince>=30000)
+        if(p.timeControlStatus!=0 || pausePending || !online || costly || limited || dataSaver ||
+           ![link isEqualToString:@"wifi"] ||
+           kadrPreloadDone(&preloadState,playbackClock(),buffer,preloadGoal,duration-pos))
             [self startBufferedVideo];
         else [self showPreload:buffer];
     }

@@ -352,6 +352,12 @@ const url='https://rezka.fi/series/test/111-demo.html';
   console.log('PASS first launch, presets, manual stream, direct handoff, traffic limit, stalled link, return to page');
   const variants={id:1,sizes:[{width:1920,height:1080},{width:1280,height:720},{width:640,height:360},{width:854,height:480},{width:1280,height:720}]};
   await init(wifi);await page.fill('#domain',permanent);await tap('add');
+  const tail={...native,pos:599,buffer:1,rate:100000};
+  for(const [change,amber] of [[{},false],[{duration:0},true],[{pos:200},true],[{stalled:true},true],[{mediaError:true},true]]){
+    await emit('streamSample',{...tail,...change});
+    assert.equal(await page.locator('#signal').evaluate(el=>el.classList.contains('amber')),amber);
+  }
+  console.log('PASS buffered tail, live, seek, stall and error signal');
   await emit('streamSample',native);await emit('variants',{id:1,sizes:[]});
   await tap('quality');assert.equal(await page.locator('[data-do^="height-"]').count(),0);
   await emit('variants',{...variants,id:0});assert.equal(await page.locator('[data-do^="height-"]').count(),0);

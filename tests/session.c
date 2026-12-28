@@ -5,6 +5,17 @@
 #include "../App/Bridge.def"
 #undef KADR_COMMAND
 int main(void) {
+    KadrPreload start={0};
+    CHECK(!kadrPreloadDone(&start,0,0,30,120));
+    CHECK(!kadrPreloadDone(&start,7,1,30,120));
+    CHECK(!kadrPreloadDone(&start,14,1.1,30,120));
+    CHECK(kadrPreloadDone(&start,15,1.1,30,120));
+    start=(KadrPreload){0};
+    for(int i=0;i<30;i++)CHECK(!kadrPreloadDone(&start,i,i,60,120));
+    CHECK(kadrPreloadDone(&start,30,30,60,120));
+    CHECK(kadrPreloadDone(&start,0,0,60,0));
+    CHECK(kadrPreloadDone(&start,0,10,60,10));
+    CHECK(kadrPreloadDone(&start,0,15,15,100));
     PlaybackMetrics m=beginMetrics(10);
     // Waiting for the first frame, a preload and an initial seek aren't stalls.
     metricsSample(&m,11,0,0,1,0,0,600,0);

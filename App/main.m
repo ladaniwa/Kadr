@@ -100,7 +100,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL waitingForUnlock;
     NSOperationQueue *writer;
     NSMutableDictionary *activeWrites;
-    double bufferGoal,adaptiveCap,preloadGoal,preloadSince,undoTime;
+    double bufferGoal,adaptiveCap,preloadGoal,undoTime;
+    KadrPreload preloadState;
     BOOL dataSaver;
     UIButton *startButton,*undoButton;
     NSURL *preferencesFile;
