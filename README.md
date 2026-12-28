@@ -6,11 +6,13 @@
 
 **Kadr 2.5.7** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
+![Kadr demonstration on iPhone](https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.6/preview/demo.webp)
+
+*iPhone demo · version 2.3.6*
+
 ![Standard, winter and festive themes](preview/en/demo.webp)
 
 Screenshots of the local control panel with sample data. System AVKit controls depend on iOS.
-
-[Archived 2.3.6 demo · 48 seconds · MP4](https://github.com/ladaniwa/Kadr/releases/download/v2.3-build.6/Kadr-2.3.6-demo.mp4)
 
 [![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
 
@@ -27,9 +29,9 @@ The ADSL profile targets a larger buffer. Preloading helps absorb short drops in
 [Network and playback](docs/NETWORK.md) · [Privacy](docs/PRIVACY.md) · [Report a security issue](SECURITY.md)
 
 <p>
-  <img src="preview/en/library.png" width="29%" alt="Library">
   <img src="preview/en/traffic.png" width="29%" alt="Data usage">
   <img src="preview/en/profiles.png" width="29%" alt="Wi-Fi profile selection">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/native.png" width="29%" alt="Native buffer diagnostics">
 </p>
 
 On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an unstable connection. Skip the guide or reopen it at the bottom of Settings.
@@ -44,6 +46,11 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 - Tap Home to return to the website’s starting page. Check the host before switching to the iOS player. Confirm again if the stream changes.
 - Tap the speed in the player to change it or set a timer. Back from a connection profile opened through Diagnostics returns to the measurements. A dash indicates missing or expired data.
 - Choose a [theme](preview/en/themes.png). Standard pairs mint with graphite, Winter uses ice blue and Holiday uses gold. All illustrations work offline.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/themes.png" width="29%" alt="Theme selection">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/holiday-settings.png" width="29%" alt="Festive settings">
+</p>
 
 ## Builds 2.5.1–2.5.6
 
@@ -81,11 +88,19 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 - The control panel keeps its full viewport while the 56-point playback toolbar is active. Page zoom and Reset page zoom apply to the website only. Transitions respect Reduce Motion.
 - Choosing a source opens its home page. Resume retains the selected episode and position while waiting for Wi-Fi or permission to use a metered connection. Websites decide when sign-in is required.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/settings.png" width="29%" alt="Settings overview">
+</p>
+
 ### Updates
 
 Open [Settings → Kadr updates](preview/en/updates.png) to check manually or change automatic checks. By default, Kadr requests [the latest public release](https://github.com/ladaniwa/Kadr/releases/latest) on launch when unmetered Wi-Fi is available, at most once per 24 hours. Wi-Fi only also applies to manual checks. An in-app notice offers release details, a 24-hour reminder or skipping that specific build. It does not cover playback. No push service is configured.
 
 An explicit tap opens the release or IPA link in your browser. Kadr does not install the update. Check the file against the SHA-256 published for that release before signing it.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/updates.png" width="29%" alt="Update checks">
+</p>
 
 ## Library and playback
 
@@ -94,6 +109,11 @@ An explicit tap opens the release or IPA link in your browser. Kadr does not ins
 - Open Settings → Player controls to choose a speed from 0.75× to 2×, change the double-tap interval, turn off individual gestures or auto-hide, or enable haptic feedback.
 - In Sources, edit a site and select Temporary session to open it without saved cookies. The default mode uses persistent WebKit storage. The site decides when your login expires.
 - Open the Traffic tab for [data usage](preview/en/traffic.png) for up to 90 days. Device totals can overlap with player and web observations. Records stay local.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/library.png" width="29%" alt="Personal library">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/source-edit.png" width="29%" alt="Website session settings">
+</p>
 
 ## Player controls
 
@@ -104,6 +124,11 @@ Kadr gestures work in the native player. Start in the middle band of the video. 
 - **Video quality** opens from the resolution label in the toolbar. For HLS, Kadr lists distinct variant heights reported by AVFoundation and requests a preferred maximum. Automatic selection, bandwidth, the metered bitrate preference and buffered segments affect actual playback. A direct file may have only one resolution. For labeled alternatives on the same host, Kadr can open another file and seek to the current position. File switching removes any previously pinned link.
 
 [Quality menu](preview/en/quality.png) · [Playback settings](preview/en/playback.png) · [Clear data](preview/en/erase.png) · [Privacy](docs/PRIVACY.md)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/player-tools.png" width="29%" alt="Playback gestures and controls">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/quality.png" width="29%" alt="Video quality selection">
+</p>
 
 ## Language and Wi-Fi
 
@@ -125,6 +150,11 @@ The player decides how much data it can actually buffer. See [Apple’s buffer d
 
 [Wi-Fi profile](preview/en/wifi.png) · [Metered bitrate](preview/en/limit.png)
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/wifi.png" width="29%" alt="Wi-Fi profiles and buffer settings">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/limit.png" width="29%" alt="Metered bitrate limit">
+</p>
+
 ## Watching a video
 
 1. **Direct link** opens an HTTPS URL in AVPlayer without loading a website. Support depends on the format and codecs available in iOS. Examples include HLS (`.m3u8`) and MP4.
@@ -132,6 +162,12 @@ The player decides how much data it can actually buffer. See [Apple’s buffer d
 3. Start the video on the site. When **iOS player** appears in the bottom toolbar, tap it, check the video host and confirm. Kadr closes the page and tries to resume at the current position if seeking is supported. **Back** reloads the page. You may need to select the episode or audio track again.
 4. **Settings → Last source** opens the last website or saved stream at launch. Turn it off to pick a source each time. Kadr remembers one last page per website.
 5. **Resume without the website** saves one permanent public MP4, M4V, MOV or M3U8 URL without query parameters. On the next launch, Kadr opens the video at its saved position. Closing playback removes the startup pin. Saved entries can remain in History or Favorites until removed there.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/sites.png" width="29%" alt="Website sources">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/video.png" width="29%" alt="Direct video link">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/transfer.png" width="29%" alt="Transfer to iOS player">
+</p>
 
 ### Why the iOS player button may be missing
 
@@ -156,6 +192,12 @@ Tap the network indicator in the bottom bar to see the buffer chart and event hi
 
 Phone queue drops do not measure packet loss on the ADSL line. A shrinking buffer may mean that data arrives more slowly than the stream consumes it. Direct links skip the website while video still uses bandwidth. Switching from a web player can download some video data twice.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/stats.png" width="29%" alt="Playback diagnostics">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/usage.png" width="29%" alt="Data usage alerts">
+  <img src="preview/en/cell.png" width="29%" alt="Cellular data permission">
+</p>
+
 ## Ad filtering
 
 **Settings → Ad blocking** reloads the current website. Kadr blocks known advertising hosts, common video ad requests and new browser windows. The page filter also hides recognized banners and overlays that appear after loading. If a legitimate link or player stops working, turn off filtering for the session and try again. The switch is saved for all sites.
@@ -164,17 +206,29 @@ Phone queue drops do not measure packet loss on the ADSL line. A shrinking buffe
 
 The bundled host list is adapted from [AdAway](https://github.com/AdAway/adaway.github.io) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See [credits and changes](App/AdAway.txt). No filter updates are fetched during playback.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/adblock.png" width="29%" alt="Ad filtering diagnostics">
+</p>
+
 ## Updating without losing data
 
 Install over the current app with the same signed bundle identifier, signing team and website domain. Avoid any installer option that deletes the app or its data first. [Settings → Library and data](preview/en/backup.png) shows the installed bundle ID and whether settings were found on launch. A fresh data container can result in a new website login.
 
 Enable the optional local backup before a later update to save preferences, sites and the last saved page per site to this iPhone's Keychain. It excludes library history, favorites, Watch Later, Wi-Fi scores, pinned stream links, passwords and website cookies. Kadr attempts recovery only if no local preferences exist and the signed app still has access. A backup cannot restore a website login. Persistent sign-in depends on the site and its WebKit data. Use the site's remember-me option if available.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/backup.png" width="29%" alt="Local backup and data settings">
+</p>
+
 ## Local data
 
 Kadr migrates its preferences, saved URLs and history from UserDefaults into a local file using iOS Complete File Protection and marks the directory for backup exclusion. Saved pages keep their path and recognized episode fragment, without query parameters. Stream URLs stay in memory unless you choose to save a permanent link. Avoid saving private links containing secrets in their path. Turning off **Remember playback** clears bookmarks. WebKit keeps website data separately. To delete app settings, history and website sessions, use **Settings → Clear app data** and confirm. This also stops playback.
 
 Kadr has no analytics server. Websites and media hosts receive normal network requests. The app reads interface counters without inspecting packet contents.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/v2.5-build.7/preview/en/erase.png" width="29%" alt="Clear app data confirmation">
+</p>
 
 ## Build and install
 
