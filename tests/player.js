@@ -109,3 +109,16 @@ assert.match(native,/if\(sceneInactive \|\| !ready\)return;\s*\[self emit:@"stre
 assert.match(native,/storageReady && !sceneInactive && !pendingWrites\[@"settings.json"\][\s\S]*?isEqualToString:acknowledgedCheckpoint/);
 assert.doesNotMatch(fs.readFileSync('App/panel.js','utf8'),/post\('tick'/);
 console.log('PASS native gesture wiring for one-tap controls and double-tap seeking');
+
+const lockBody=playerControls.slice(playerControls.indexOf('- (void)lockTouches'),playerControls.indexOf('- (void)clearSeek'));
+assert(!lockBody.includes('startBufferedVideo'));
+assert.match(lockBody,/startButton.hidden=YES/);
+assert.match(playerControls,/sender==startButton && !lockShield && !expanded/);
+assert.match(playerControls,/unlockTouches \{[^}]*startButton.hidden=NO/);
+assert.match(playerControls,/if\(timer==sleepTimer\)/);
+assert.match(playerControls,/detachControls \{[^}]*cancelSleep[^}]*suspendGestures/);
+assert.match(native,/if\(controller==screen\)\{\[self unlockTouches\];\[self suspendGestures\]/);
+assert.match(native,/if \(controller==screen\) \{ \[self unlockTouches\];\[self emit:@"restore"/);
+assert.match(native,/owner->generation!=expectedGeneration/);
+assert.match(native,/toolbarOnly && !kadrPanelReceives/);
+console.log('PASS static native guards for preload, lock, teardown, stale PiP, seek and timer');

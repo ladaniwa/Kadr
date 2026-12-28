@@ -279,15 +279,24 @@ function remember(raw) {
     saveProgress();
   }
 }
+function unavailableReason() {
+  if (direct || !opened || !media || Date.now() - updated >= 4200) return '';
+  const key = { local:'watchLocal', insecure:'watchSecure', protected:'watchKeys' };
+  return Object.hasOwn(key, media.unavailable) ? t(key[media.unavailable]) : '';
+}
 function updateCandidate() {
   const u = candidate();
   if ($('playButton').hidden !== !u) $('playButton').hidden = !u;
+  const reason = u ? '' : unavailableReason();
+  $('whyPlayer').hidden = !reason;
   const node = $('detected');
   if (node && mode === 'settings') {
     const host = u?.hostname || '';
-    if (node.dataset.host !== host) {
-      node.dataset.host = host;
-      node.innerHTML = u ? item('player', 'play', t('openNative'), host) : '';
+    const detail = host || reason;
+    if (node.dataset.host !== detail) {
+      node.dataset.host = detail;
+      node.innerHTML = u ? item('player', 'play', t('openNative'), host) :
+        detail ? '<p class="hint">' + safe(detail) + '</p>' : '';
     }
   }
 }
@@ -303,8 +312,18 @@ function refresh() {
     player = direct ? 'native' : 'web';
   if (nav.dataset.player !== player) {
     nav.dataset.player = player;
-    for (const id of ['home', 'reload']) nav.querySelector('[data-do="' + id + '"]').hidden = !!direct;
-    for (const id of ['wide', 'quality']) nav.querySelector('[data-do="' + id + '"]').hidden = !direct;
+    nav.querySelector('[data-do="reload"]').hidden = !!direct;
+    for (const id of ['wide', 'quality', 'pt-quick']) nav.querySelector('[data-do="' + id + '"]').hidden = !direct;
+  }
+  if (direct) {
+    const speed = PlayerTools.currentSpeed();
+    if ($('quickRate').textContent !== speed) $('quickRate').textContent = speed;
+    for (const id of ['watchPolicy','watchEconomy']) {
+      const node = $(id);
+      if (!node) continue;
+      const value = id === 'watchPolicy' ? watchPolicy() : watchEconomy();
+      if (node.textContent !== value) node.textContent = value;
+    }
   }
   const label = qualityLabel();
   if ($('qualityLabel').textContent !== label) {
@@ -344,11 +363,28 @@ function qualityLabel() {
   if (!direct) return t('auto');
   const exact = direct.choices?.find((opt) => opt.url === direct.url);
   if (heights?.length > 1) return requestedHeight ? requestedHeight + 'p' : t('autoShort');
-  return exact ? exact.height + 'p' : media?.height ? actualQuality() : t('autoShort');
+  return exact ? exact.height + 'p' : t('autoShort');
+}
+function watchPolicy() {
+  if (heights?.length > 1) return requestedHeight ? t('watchManual', {height:requestedHeight}) : t('auto');
+  const file = direct?.choices?.find(opt => opt.url === direct.url);
+  return file ? t('watchFile', {height:file.height}) : !heights && loading ? t('readingQuality') : t('auto');
+}
+function watchEconomy() {
+  if (!net.allowed) return '';
+  if (net.costly && prefs.limit) return t('diagPaid', {rate:bitrate(prefs.limit)});
+  if (net.limited || net.costly) return t('diagLimited');
+  if (net.kind !== 'wifi') return '';
+  const cap = requestedHeight ? 0 : Adaptive.cap();
+  if (prefs.wifi === 'save') return t('watchSave', {rate:bitrate(Math.min(cap || 1500000,1500000))});
+  return cap ? t('diagRate',{rate:bitrate(cap)}) : '';
+}
+function watchSummary() {
+  return `<div class="watch-policy"><small>${t('watchCap')}</small><strong id="watchPolicy">${watchPolicy()}</strong><small id="watchEconomy">${watchEconomy()}</small></div>`;
 }
 function qualityPanel() {
   const choices = direct?.choices || [];
-  const now = `<div class="card hero"><div class="spread"><span>${t('actual')}</span><strong id="actual" class="big a">${actualQuality()}</strong></div><p class="break">${safe(sourceHost())}</p></div>`;
+  const now = `<div class="card hero"><div class="spread"><span>${t('actual')}</span><strong id="actual" class="big a">${actualQuality()}</strong></div>${watchSummary()}<p class="break">${safe(sourceHost())}</p></div>`;
   let list = '',
     hint = t('oneQuality');
   if (heights?.length > 1) {
@@ -373,7 +409,6 @@ function qualityPanel() {
       .join('');
   } else if (!heights && loading) hint = t('readingQuality');
   return `<h1>${t('quality')}</h1>${now}${list ? '<div class="card list">' + list + '</div>' : ''}<p class="hint">${hint}</p>
-    ${net.costly && prefs.limit ? '<p class="warning">' + t('meteredLimit') + bitrate(prefs.limit) + '</p>' : ''}
     ${button('close', t('goBack'), 'secondary', 'back')}`;
 }
 function profiles() {
@@ -480,6 +515,7 @@ function render() {
         button('close', t('cancel'))
     );
   else if (mode === 'sourceEdit') html = Sources.render();
+  else if (mode === 'quick' && direct && opened) html = PlayerTools.quick();
   else if (mode === 'playerTools') html = PlayerTools.render();
   else if (mode === 'usage') html = Usage.render();
   else if (mode === 'updates') html = Updates.render();
@@ -534,15 +570,16 @@ function render() {
     );
   else if (mode === 'player') {
     const u = candidate();
+    const changed = selectedVideo && u && (u.href !== selectedVideo.url || selectedVideo.id !== media.id);
     selectedVideo = u ? { url: u.href, id: media.id } : null;
     html = u
       ? message(
           'play',
-          t('confirm'),
+          changed ? t('watchChanged') : t('confirm'),
           u.hostname + ' · ' + clock(media.pos) + t('handoff'),
           button('startPlayer', t('continue'), 'primary', 'play') + button('close', t('staySite'))
         )
-      : message('globe', t('noLink'), t('replay'), button('close', t('goBack')));
+      : message('globe', t('noLink'), unavailableReason() || t('replay'), button('close', t('goBack')));
   } else if (mode === 'themes') {
     const selected = currentTheme();
     const samples = {
@@ -598,7 +635,8 @@ function render() {
       }
       ${button('reload', t('reload'), 'secondary', 'reload')}
       ${button('return', direct.fromPage ? t('return') : t('closeVideo'), 'secondary', 'back')}</div>`
-        : '<div class="card list" id="detected"></div>'
+        : '<div class="card list" id="detected"></div>' +
+          (opened ? button('home', t('home') + ' · ' + safe(prefs.host), 'secondary', 'home') : '')
     }
     ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
     ${PlayerTools.settings()}
@@ -907,7 +945,8 @@ function action(a) {
     save();
     post('wifi', { wifi: prefs.wifi });
     show('settings');
-  } else if (a === 'startPlayer') {
+  } else if (a === 'why-player' && !direct) show('player');
+  else if (a === 'startPlayer') {
     const u = candidate();
     if (u && u.href === selectedVideo?.url && media.id === selectedVideo.id) NativeStream.open(u.href, true);
     else render();
@@ -1012,17 +1051,18 @@ function renderChrome() {
   delete $('nav').dataset.player;
   $('nav').innerHTML = [
     ['back', 'back', t('back')],
-    ['home', 'home', t('home')],
+    ['pt-quick', 'clock', t('watchQuick') + ' · ' + t('watchSpeed') + ' · ' + t('playerSleepTimer')],
     ['quality', 'quality', t('quality')],
     ['stats', 'other', t('stats')],
     ['player', 'play', t('native')],
+    ['why-player', 'play', t('noLink')],
     ['wide', 'wide', t('wide')],
     ['reload', 'reload', t('reload')],
     ['settings', 'menu', t('settings')]
   ]
     .map(
       ([op, ico, title]) =>
-        `<button data-do="${op}" aria-label="${title}" ${op === 'stats' ? 'id="signal"' : op === 'player' ? 'id="playButton" hidden' : ''}>${op === 'quality' ? '<span id="qualityLabel"></span>' : icon(ico)}</button>`
+        `<button data-do="${op}" aria-label="${title}" ${op === 'stats' ? 'id="signal"' : op === 'player' ? 'id="playButton" hidden' : op === 'why-player' ? 'id="whyPlayer" hidden' : ''}>${op === 'quality' ? '<span id="qualityLabel"></span>' : op === 'pt-quick' ? icon(ico,16) + '<span id="quickRate"></span>' : op === 'player' ? icon(ico,16) + t('native') : op === 'why-player' ? t('watchWhy') : icon(ico)}</button>`
     )
     .join('');
   refresh();

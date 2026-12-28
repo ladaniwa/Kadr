@@ -101,7 +101,7 @@ if ($Test) {
     Assert-KadrExit
     node tests/ads.js
     Assert-KadrExit
-    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch') {
+    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch') {
         node "tests/$suite.js"
         Assert-KadrExit
     }

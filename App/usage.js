@@ -6,8 +6,10 @@ const Usage = (() => {
   const title = () => t('usageDataAlerts');
   const labels = () => [t('usageSession'), t('usageDay'), t('usageMonth')];
   const valid = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
-  let state, alarm, timer;
+  let state, alarm, timer, observer;
   function dismiss() {
+    observer?.disconnect();
+    observer = null;
     if (alarm) post('alertArea', { height: 0, text: '' });
     clearTimeout(timer);
     alarm = null;
@@ -113,7 +115,22 @@ const Usage = (() => {
       (native && action === 'ask' ? button('usage-resume', t('usageYes'), 'usage-yes') : '') +
       button('usage-dismiss', icon('close', 17), '', '', ` aria-label="${t('close')}"`);
     document.body.append(box);
-    post('alertArea', { height: Math.ceil(innerHeight - box.getBoundingClientRect().top), text });
+    // The host only catches the bottom strip. Re-measure when a rotation
+    // wraps the alert, without restarting the notification deadline.
+    observer?.disconnect();
+    let previous = -1;
+    const measure = () => {
+      if (!alarm || alarm !== owner) return;
+      const height = Math.ceil(innerHeight - box.getBoundingClientRect().top);
+      if (height !== previous) post('alertArea', { height, text });
+      previous = height;
+    };
+    const owner = alarm;
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      observer.observe(box);
+    }
     if (action === 'notify') timer = setTimeout(dismiss, 8000);
   }
   function diagnosis() {

@@ -159,7 +159,11 @@
         }else note='filling';
       }
       const direct=directSource(v);
-      Object.assign(message,{video:true,direct,choices:alternatives(v,direct),buffer,stalls,wait:finite((lost+(waiting?performance.now()-waiting:0))/1000),
+      // Report only a known local constraint. Never forward the rejected URL.
+      const unavailable=direct ? '' : v.mediaKeys || v.webkitKeys ? 'protected' :
+        v.srcObject || v.currentSrc?.startsWith('blob:') ? 'local' :
+        v.currentSrc?.startsWith('http:') ? 'insecure' : '';
+      Object.assign(message,{video:true,direct,unavailable,choices:alternatives(v,direct),buffer,stalls,wait:finite((lost+(waiting?performance.now()-waiting:0))/1000),
         stalled:!!waiting,paused:v.paused,pos:finite(v.currentTime),duration:finite(v.duration),
         height:v.videoHeight,mediaError:v.error?.code||0,note,target:bufferJob?.target||0});
     }

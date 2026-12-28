@@ -18,3 +18,20 @@ static double seekInRange(double target, double from, double start, double end, 
         return target<start?start:(target>end?end:target);
     return -1;
 }
+
+// Stage coordinates. A clockwise quarter-turn puts the device top at stage left.
+typedef struct { double left,top,width,height; } KadrStageArea;
+static KadrStageArea kadrStageArea(double w,double h,int full,int turn,
+                                    double left,double top,double right,double bottom) {
+    if(!full)return (KadrStageArea){0,0,w,h};
+    if(turn)return (KadrStageArea){top,right,w-top-bottom,h-left-right};
+    return (KadrStageArea){left,top,w-left-right,h-top-bottom};
+}
+static KadrStageArea kadrPill(KadrStageArea area,double width,double fraction) {
+    if(width>area.width-16)width=area.width-16;
+    double y=(area.height-48)*fraction;
+    return (KadrStageArea){area.left+(area.width-width)/2,area.top+y,width,48};
+}
+static int kadrPanelReceives(double y,double height,double alert) {
+    return y>=height-(alert>56?alert:56);
+}
