@@ -8,7 +8,7 @@
 
 ![Кадр на iPhone — профили Wi-Fi, жесты, статистика и прямые ссылки](preview/demo.webp)
 
-[Скачать полную демонстрацию · 48 секунд · MP4](https://github.com/ladaniwa/Kadr/raw/refs/heads/demo/Kadr-2.3.6-demo.mp4)
+[Скачать полную демонстрацию · 48 секунд · MP4](https://github.com/ladaniwa/Kadr/releases/download/v2.3-build.6/Kadr-2.3.6-demo.mp4)
 
 [![Скачать IPA](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
 

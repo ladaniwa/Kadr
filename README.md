@@ -8,7 +8,7 @@ Current release: [2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-buil
 
 ![Kadr on iPhone — Wi-Fi profiles, gestures, data usage and direct playback](preview/demo.webp)
 
-[Download the full demo · 48 seconds · MP4](https://github.com/ladaniwa/Kadr/raw/refs/heads/demo/Kadr-2.3.6-demo.mp4)
+[Download the full demo · 48 seconds · MP4](https://github.com/ladaniwa/Kadr/releases/download/v2.3-build.6/Kadr-2.3.6-demo.mp4)
 
 [![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
 
