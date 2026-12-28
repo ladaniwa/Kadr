@@ -112,7 +112,14 @@ const PlayerTools = (() => {
   }
   function paint() {
     if (mode === 'settings') update('#ptSummary small', summary());
-    if (mode !== 'playerTools') return;
+    if (mode !== 'playerTools' && mode !== 'quick') return;
+    if (mode === 'quick') {
+      for (const el of document.querySelectorAll('.watch-quick [data-do^="speed-"]')) {
+        const selected = el.dataset.do === 'speed-' + rate;
+        el.classList.toggle('active',selected);
+        el.setAttribute('aria-pressed',String(selected));
+      }
+    }
     const left = remaining();
     update('#ptRemaining', left === null ? '—' : clock(left));
     update('#ptFinish', finishTime());
@@ -184,6 +191,20 @@ const PlayerTools = (() => {
       </div>
     </div>`;
   }
+  function quick() {
+    return `<section class="pt watch-quick"><h1>${t('watchTitle')}</h1>
+      <div class="card">
+        <div class="spread"><h2>${t('watchSpeed')}</h2>${button('pt-lock',t('playerLockTouchControls'),'pt-value','shield')}</div>
+        <div class="segmented">${rates.map(n => choice('speed-' + n,speedLabel(n),n === rate)).join('')}</div>
+        <div class="watch-links">
+          ${button('quality',t('quality'),'pt-value','quality')}
+          ${button('stats',t('watchInspect'),'pt-value','other')}
+        </div>${watchSummary()}
+      </div>
+      ${timer()}
+      ${button('pt-open', t('watchMore'), 'secondary','menu')}
+    </section>`;
+  }
   function screen() {
     const p = prefs.player;
     return `<section class="pt"><h1>${title()}</h1>
@@ -229,6 +250,10 @@ const PlayerTools = (() => {
     render();
   }
   function action(a) {
+    if (a === 'pt-quick') {
+      if (active() && mode === 'watch') show('quick');
+      return;
+    }
     if (a === 'pt-open') {
       show('playerTools');
       return;
@@ -243,7 +268,7 @@ const PlayerTools = (() => {
       render();
       return;
     }
-    if (mode !== 'playerTools') return;
+    if (mode !== 'playerTools' && mode !== 'quick') return;
     if (a === 'pt-ask') {
       prefs.comfort.ask = !prefs.comfort.ask;
       save();
@@ -315,5 +340,5 @@ const PlayerTools = (() => {
       if (minutes.includes(m)) setSleep(now + m * 60000);
     }
   }
-  return { init, start, settings, render: screen, action, sample, receive, stop, quality };
+  return { init, start, settings, quick, currentSpeed: () => speedLabel(rate || prefs.player.rate), render: screen, action, sample, receive, stop, quality };
 })();

@@ -35,3 +35,18 @@
   .tr-bin div{transform-origin:bottom;animation:trafficRise .32s var(--ease)}
   @keyframes trafficRise{from{transform:scaleY(.5);opacity:.55}}
 }
+
+.tr-select{background:var(--card);padding:12px;border-radius:var(--radius);margin-bottom:12px}
+.tr-select h2{font-size:14px;margin:0 0 8px;color:var(--muted)}
+.tr-select .segmented{background:var(--bg);gap:3px}
+.tr-select .segmented:last-child{margin-bottom:0}
+.tr-select .segmented button.active{background:var(--a);color:#0c221b}
+.tr-select .tr-range button{padding:0 4px}
+.tr-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tr-split .card{margin:0;padding:14px 11px;display:flex;flex-direction:column;gap:10px;border-top:3px solid var(--a)}
+.tr-split .card+div{border-color:#a6bcff}
+.tr-split strong{font-size:clamp(19px,5.3vw,26px);margin-top:auto}
+.tr-note{color:var(--text);font-weight:600;font-size:14px}
+.traf .tr-hero .spread{flex-wrap:wrap}
+.traf .tr-date{max-width:100%;white-space:normal}
+@media(max-width:360px){.tr-split{grid-template-columns:1fr}.tr-select{padding:9px}}

@@ -6,8 +6,10 @@ const Usage = (() => {
   const title = () => t('usageDataAlerts');
   const labels = () => [t('usageSession'), t('usageDay'), t('usageMonth')];
   const valid = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
-  let state, alarm, timer;
+  let state, alarm, timer, observer;
   function dismiss() {
+    observer?.disconnect();
+    observer = null;
     if (alarm) post('alertArea', { height: 0, text: '' });
     clearTimeout(timer);
     alarm = null;
@@ -113,7 +115,22 @@ const Usage = (() => {
       (native && action === 'ask' ? button('usage-resume', t('usageYes'), 'usage-yes') : '') +
       button('usage-dismiss', icon('close', 17), '', '', ` aria-label="${t('close')}"`);
     document.body.append(box);
-    post('alertArea', { height: Math.ceil(innerHeight - box.getBoundingClientRect().top), text });
+    // The host only catches the bottom strip. Re-measure when a rotation
+    // wraps the alert, without restarting the notification deadline.
+    observer?.disconnect();
+    let previous = -1;
+    const measure = () => {
+      if (!alarm || alarm !== owner) return;
+      const height = Math.ceil(innerHeight - box.getBoundingClientRect().top);
+      if (height !== previous) post('alertArea', { height, text });
+      previous = height;
+    };
+    const owner = alarm;
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      observer.observe(box);
+    }
     if (action === 'notify') timer = setTimeout(dismiss, 8000);
   }
   function diagnosis() {
@@ -143,8 +160,14 @@ const Usage = (() => {
       ${row(t('usageUntilTheEnd'), amount(end))}
       </div><p class="hint">${t('usageEstimatesUseTheVariantBitrateBufferingSeeking')}</p>`;
   }
-  function settings() {
-    return `<div class="card list">${item('usage-open', 'cell', title(), t('usageAlertsAndBuffer'))}</div>`;
+  function settings(filter = 'all') {
+    const summary = kinds.filter(k => filter === 'all' || k === filter).map(k => {
+      const cfg = prefs.usage[k];
+      const limits = cfg.limits.map((n,i) => n ? labels()[i] + ' ' + size(n*1e6) : '').filter(Boolean);
+      const action = [t('usageNotify'),t('usagePause'),t('usageAsk')][actions.indexOf(cfg.action)];
+      return networkName(k) + ' · ' + (limits.length ? limits.join(', ') + ' · ' + action : t('usageOff'));
+    });
+    return `<div class="card list">${item('usage-open', 'cell', title(), summary.join(' / '))}</div>`;
   }
   function render() {
     const cfg = prefs.usage;

@@ -6,6 +6,32 @@
 #endif
 
 @implementation Cinema (SimulatorChecks)
+// Exercise only Kadr-owned views, never AVKit's private control hierarchy.
+- (BOOL)checkPlayerSurface {
+    if(!screen || expanded || !panel.toolbarOnly || lockShield || preloadGoal)return NO;
+    CGFloat h=panel.bounds.size.height;
+    CGPoint p=CGPointMake(24,h-72);
+    if([panel pointInside:p withEvent:nil])return NO;
+    panel.alertHeight=112;
+    BOOL catchesAlert=[panel pointInside:p withEvent:nil];
+    panel.alertHeight=0;
+    if(!catchesAlert || [panel pointInside:p withEvent:nil] ||
+       ![panel pointInside:CGPointMake(24,h-24) withEvent:nil])return NO;
+    // Fixture-only pending preload. Lock and unlock must leave it pending.
+    preloadGoal=30;
+    [self showPreload:2];
+    [self.view layoutIfNeeded];
+    BOOL playHit=[stage hitTest:startButton.center withEvent:nil]==startButton;
+    [self lockTouches];
+    [self.view layoutIfNeeded];
+    [self playerViewControllerWillStartPictureInPicture:[AVPlayerViewController new]];
+    BOOL locked=lockShield && startButton.hidden && preloadGoal==30;
+    BOOL unlockHit=unlockButton && [stage hitTest:unlockPill.center withEvent:nil]==unlockButton;
+    [self unlockTouches];
+    BOOL restored=startButton && !startButton.hidden && preloadGoal==30;
+    [self cancelPreload];
+    return playHit && locked && unlockHit && restored;
+}
 + (void)load {
     dispatch_async(dispatch_get_main_queue(), ^{
         __block int step=0;
@@ -32,6 +58,10 @@
                 if(!app->screen.view.window || !app->screen.readyForDisplay)return;
                 if(!displayMs)displayMs=[app milliseconds]-app->streamStarted;
                 if(!(CMTimeGetSeconds(app->screen.player.currentTime)>=1))return;
+                if(![app checkPlayerSurface]){
+                    NSLog(@"FAIL toolbar region, preload or unlock hit testing");
+                    [timer invalidate];return;
+                }
                 busy=YES;
                 [app->panel evaluateJavaScript:@"if(media?.pos>0 && media.timing?.firstFrame>=0 && media.timing.start>=0)NativeStream.returnToSite(); !direct"
                     completionHandler:^(id value,NSError *error){

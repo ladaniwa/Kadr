@@ -279,15 +279,24 @@ function remember(raw) {
     saveProgress();
   }
 }
+function unavailableReason() {
+  if (direct || !opened || !media || Date.now() - updated >= 4200) return '';
+  const key = { local:'watchLocal', insecure:'watchSecure', protected:'watchKeys' };
+  return Object.hasOwn(key, media.unavailable) ? t(key[media.unavailable]) : '';
+}
 function updateCandidate() {
   const u = candidate();
   if ($('playButton').hidden !== !u) $('playButton').hidden = !u;
+  const reason = u ? '' : unavailableReason();
+  $('whyPlayer').hidden = !reason;
   const node = $('detected');
   if (node && mode === 'settings') {
     const host = u?.hostname || '';
-    if (node.dataset.host !== host) {
-      node.dataset.host = host;
-      node.innerHTML = u ? item('player', 'play', t('openNative'), host) : '';
+    const detail = host || reason;
+    if (node.dataset.host !== detail) {
+      node.dataset.host = detail;
+      node.innerHTML = u ? item('player', 'play', t('openNative'), host) :
+        detail ? '<p class="hint">' + safe(detail) + '</p>' : '';
     }
   }
 }
@@ -303,8 +312,18 @@ function refresh() {
     player = direct ? 'native' : 'web';
   if (nav.dataset.player !== player) {
     nav.dataset.player = player;
-    for (const id of ['home', 'reload']) nav.querySelector('[data-do="' + id + '"]').hidden = !!direct;
-    for (const id of ['wide', 'quality']) nav.querySelector('[data-do="' + id + '"]').hidden = !direct;
+    nav.querySelector('[data-do="reload"]').hidden = !!direct;
+    for (const id of ['wide', 'quality', 'pt-quick']) nav.querySelector('[data-do="' + id + '"]').hidden = !direct;
+  }
+  if (direct) {
+    const speed = PlayerTools.currentSpeed();
+    if ($('quickRate').textContent !== speed) $('quickRate').textContent = speed;
+    for (const id of ['watchPolicy','watchEconomy']) {
+      const node = $(id);
+      if (!node) continue;
+      const value = id === 'watchPolicy' ? watchPolicy() : watchEconomy();
+      if (node.textContent !== value) node.textContent = value;
+    }
   }
   const label = qualityLabel();
   if ($('qualityLabel').textContent !== label) {
@@ -344,11 +363,28 @@ function qualityLabel() {
   if (!direct) return t('auto');
   const exact = direct.choices?.find((opt) => opt.url === direct.url);
   if (heights?.length > 1) return requestedHeight ? requestedHeight + 'p' : t('autoShort');
-  return exact ? exact.height + 'p' : media?.height ? actualQuality() : t('autoShort');
+  return exact ? exact.height + 'p' : t('autoShort');
+}
+function watchPolicy() {
+  if (heights?.length > 1) return requestedHeight ? t('watchManual', {height:requestedHeight}) : t('auto');
+  const file = direct?.choices?.find(opt => opt.url === direct.url);
+  return file ? t('watchFile', {height:file.height}) : !heights && loading ? t('readingQuality') : t('auto');
+}
+function watchEconomy() {
+  if (!net.allowed) return '';
+  if (net.costly && prefs.limit) return t('diagPaid', {rate:bitrate(prefs.limit)});
+  if (net.limited || net.costly) return t('diagLimited');
+  if (net.kind !== 'wifi') return '';
+  const cap = requestedHeight ? 0 : Adaptive.cap();
+  if (prefs.wifi === 'save') return t('watchSave', {rate:bitrate(Math.min(cap || 1500000,1500000))});
+  return cap ? t('diagRate',{rate:bitrate(cap)}) : '';
+}
+function watchSummary() {
+  return `<div class="watch-policy"><small>${t('watchCap')}</small><strong id="watchPolicy">${watchPolicy()}</strong><small id="watchEconomy">${watchEconomy()}</small></div>`;
 }
 function qualityPanel() {
   const choices = direct?.choices || [];
-  const now = `<div class="card hero"><div class="spread"><span>${t('actual')}</span><strong id="actual" class="big a">${actualQuality()}</strong></div><p class="break">${safe(sourceHost())}</p></div>`;
+  const now = `<div class="card hero"><div class="spread"><span>${t('actual')}</span><strong id="actual" class="big a">${actualQuality()}</strong></div>${watchSummary()}<p class="break">${safe(sourceHost())}</p></div>`;
   let list = '',
     hint = t('oneQuality');
   if (heights?.length > 1) {
@@ -373,7 +409,6 @@ function qualityPanel() {
       .join('');
   } else if (!heights && loading) hint = t('readingQuality');
   return `<h1>${t('quality')}</h1>${now}${list ? '<div class="card list">' + list + '</div>' : ''}<p class="hint">${hint}</p>
-    ${net.costly && prefs.limit ? '<p class="warning">' + t('meteredLimit') + bitrate(prefs.limit) + '</p>' : ''}
     ${button('close', t('goBack'), 'secondary', 'back')}`;
 }
 function profiles() {
@@ -407,7 +442,9 @@ function preloadPanel() {
 }
 function sources() {
   const video = inputMode === 'video';
-  const saved = Sources.list();
+  const saved = video ? '' : Sources.list();
+  const primary = video ? '' : Sources.list(true);
+  const blocked = Sources.connection();
   const examples = catalog
     .map(({ host, name }, i) =>
       Sources.hidden(host)
@@ -422,17 +459,23 @@ function sources() {
   return `<h1>${t('sources')}</h1>
   ${storageError ? '<div class="warning">' + t('storageError') + '</div>' : ''}
   ${prefs.pinned && direct ? `<div class="card list">${item('pinned', 'play', t('resumeStream'), direct.host + ' · ' + clock(direct.time))}</div>` : ''}
-  <div class="card source"><div class="segmented">
-  ${button('webTab', t('site'), video ? '' : 'active', 'globe', ' aria-pressed="' + !video + '"')}${button('videoTab', t('link'), video ? 'active' : '', 'play', ' aria-pressed="' + video + '"')}</div>
+  <div class="src-modes" role="group" aria-label="${t('sources')}">
+    ${button('webTab', t('srcWeb'), video ? '' : 'active', 'globe', ' aria-pressed="' + !video + '"')}
+    ${button('videoTab', t('srcVideo'), video ? 'active' : '', 'play', ' aria-pressed="' + video + '"')}
+  </div>
+  <p id="src-network" role="status">${blocked ? t(blocked) : ''}</p>
+  ${primary}
+  <div class="card source src-entry">
+  <label for="domain">${t(video ? 'videoLink' : 'srcEnter')}</label>
   <input id="domain" maxlength="8192" aria-describedby="invalid" enterkeyhint="go" aria-label="${video ? t('videoLink') : t('siteLink')}" type="url" placeholder="${video ? 'https://…/video.m3u8' : t('address')}" autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false">
   <p id="invalid" role="alert" class="danger"></p>
-  ${button('add', video ? t('openNative') : t('openSite'), 'primary', video ? 'play' : 'next')}
-  <p>${video ? t('formats') : t('enterSite')}</p></div>
-  ${saved ? `<div class="kicker">${t('saved')}</div><div class="card list">${saved}</div>` : ''}
+  ${button('add', video ? t('srcVideoOpen') : t('openSite'), 'primary', video ? 'play' : 'next')}
+  <p>${video ? t('formats') : t('srcLinkHint')}</p></div>
+  ${saved ? `<div class="kicker">${t('saved')}</div><div class="src-saved">${saved}</div>` : ''}
   ${examples && !video ? `<div class="kicker">${saved ? t('moreSites') : t('pickSite')}</div><div class="card list">${examples}</div>` : ''}
   ${!video && prefs.sources?.hidden.some((h) => !Sources.suppressed(h) && !prefs.hosts.includes(h)) ? button('restore-sites', t('restoreSites'), 'secondary') : ''}
   ${video ? '' : button('extra-sites', prefs.extraSites ? t('hideExtraSites') : t('showExtraSites'), 'secondary', 'shield')}
-  <p class="hint">${video ? t('useSite') : t('sitesHint')}</p>`;
+  <p class="hint">${video ? t('srcVideoHint') : t('sitesHint')}</p>`;
 }
 function decorateHeading() {
   const title = $('content').querySelector('h1');
@@ -446,10 +489,32 @@ function decorateHeading() {
     title.append(mark,text);
   }
 }
-// Retain only the current statistics snapshot. Other screens can contain editable forms.
-let statsSnapshot = null;
+const settingTitles = ['sg0','sg1','sg2','sg3','sg4','sg5'];
+const settingIcons = ['sun','play','wifi','shield','library','reload'];
+function groupHeading(i) {
+  return `<div class="sg-head"><h2 tabindex="-1" id="sg-${i}">${t(settingTitles[i])}</h2>
+    ${button('sections',icon('up',18),'sg-up','',' aria-label="'+t('sgIndex')+'"')}</div>`;
+}
+function settingsIndex() {
+  const flag = value => t(value ? 'sgOn' : 'sgOff');
+  const values = [
+    languageNames[language] + ' · ' + t(currentTheme()),
+    speedLabel(prefs.player.rate) + ' · ' + (prefs.player.height ? prefs.player.height+'p' : t('autoShort')),
+    profiles().find(row=>row[0]===prefs.wifi)[1] + ' · ' + (prefs.limit ? bitrate(prefs.limit) : t('autoShort')),
+    t('sgRules') + ' · ' + flag(prefs.block),
+    t('sgHistory') + ' · ' + flag(prefs.remember),
+    buildInfo.display
+  ];
+  return '<div class="sg-index">'+settingIcons.map((key,i)=>button('section-'+i,
+    icon(key,19)+'<span>'+t(settingTitles[i])+'</span><small>'+safe(values[i])+'</small>','sg-jump')).join('')+'</div>';
+}
 function render() {
-  if (mode !== 'stats') statsSnapshot = null;
+  if (mode === 'stats' && $('dx-status')) {
+    const y = $('sheet').scrollTop;
+    Diagnostics.render(true);
+    if ($('sheet').scrollTop !== y) $('sheet').scrollTop = y;
+    return;
+  }
   const back = mode === 'intro' || clearing || mode === 'gate' || mode === 'wait' || (mode === 'library' && !opened && !direct);
   $('close').style.visibility = back ? 'hidden' : 'visible';
   if (mode !== 'resumeChoice') resumeChoice = null;
@@ -472,6 +537,7 @@ function render() {
         button('close', t('cancel'))
     );
   else if (mode === 'sourceEdit') html = Sources.render();
+  else if (mode === 'quick' && direct && opened) html = PlayerTools.quick();
   else if (mode === 'playerTools') html = PlayerTools.render();
   else if (mode === 'usage') html = Usage.render();
   else if (mode === 'updates') html = Updates.render();
@@ -526,26 +592,27 @@ function render() {
     );
   else if (mode === 'player') {
     const u = candidate();
+    const changed = selectedVideo && u && (u.href !== selectedVideo.url || selectedVideo.id !== media.id);
     selectedVideo = u ? { url: u.href, id: media.id } : null;
     html = u
       ? message(
           'play',
-          t('confirm'),
+          changed ? t('watchChanged') : t('confirm'),
           u.hostname + ' · ' + clock(media.pos) + t('handoff'),
           button('startPlayer', t('continue'), 'primary', 'play') + button('close', t('staySite'))
         )
-      : message('globe', t('noLink'), t('replay'), button('close', t('goBack')));
+      : message('globe', t('noLink'), unavailableReason() || t('replay'), button('close', t('goBack')));
   } else if (mode === 'themes') {
     const selected = currentTheme();
     const samples = {
-      classicTheme: '<path fill="#74efc4" d="M18 8v26l21-13Z"/>',
-      winter: '<use href="#snow-peaks" x="-60"/>',
-      holidayTheme: '<use href="#home-screen" x="-86"/>'
+      classicTheme: '<path fill="#74efc4" d="M68 8v28l24-14Z"/>',
+      winter: '<use href="#snow-peaks" />',
+      holidayTheme: '<use href="#home-screen" />'
     };
     html = '<h1>' + t('themes') + '</h1><div class="card list theme-list">' +
       [['classicTheme','classicHint'], ['winter','winterHint'], ['holidayTheme','holidayHint']]
         .map(([name, hint]) => button('theme-' + name,
-          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 56 44" focusable="false">${samples[name]}</svg></i><span>${t(name)}<small>${t(hint)}</small></span>` +
+          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name]}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="${name === 'winter' ? '#a6dfff' : '#76efc4'}"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(hint)}</small></span>` +
           (name === selected ? icon('check') : ''), 'row', '', ' aria-pressed="' + (name === selected) + '"'))
         .join('') + '</div>';
   } else if (mode === 'language' || mode === 'wifi') {
@@ -576,7 +643,12 @@ function render() {
     const elapsed = recent?.pos ? clock(recent.pos) + (progress ? ' / ' + clock(recent.duration) : '') : '';
     html = `<h1>${t('settings')}</h1>${warning ? '<div class="warning">' + safe(warning()) + '</div>' : ''}
     ${storageError ? '<div class="warning">' + t('storageError') + '</div>' : ''}
-    <div class="card list guide-link">${item('intro-open', 'logo', t('introGuide'), t('introGuideHint'))}</div>
+    ${settingsIndex()}
+    ${groupHeading(0)}
+    <div class="card list">${item('themes', 'snow', t('themes'), t(currentTheme()))}
+    ${item('language', 'globe', t('language'), languageNames[language])}</div>
+    ${groupHeading(1)}
+    ${PlayerTools.settings()}
     ${
       direct
         ? `<div class="card hero"><h2>${t('native')}</h2><p class="break">${safe(direct.host)}</p>
@@ -590,55 +662,53 @@ function render() {
       }
       ${button('reload', t('reload'), 'secondary', 'reload')}
       ${button('return', direct.fromPage ? t('return') : t('closeVideo'), 'secondary', 'back')}</div>`
-        : '<div class="card list" id="detected"></div>'
+        : '<div class="card list" id="detected"></div>' +
+          (opened ? button('home', t('home') + ' · ' + safe(prefs.host), 'secondary', 'home') : '')
     }
-    ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
-    ${PlayerTools.settings()}
-    <div class="card list">${item('language', 'globe', t('language'), t('languageNames'))}
-    ${item('themes', 'snow', t('themes'), t(currentTheme()))}
-    ${item('wifi', 'wifi', t('wifiProfile'), profiles().find((row) => row[0] === prefs.wifi)[1])}</div>
-    <div class="card list">${item('sites', 'globe', t('sources'), sourceHost() || t('chooseVideo'))}${item('stats', 'other', t('stats'), networkName(net.kind))}
-    ${recent ? item('resume', 'play', t('recent'), [episodeLabel(recent.episode), elapsed].filter(Boolean).join(' · ') || prefs.host) : ''}
-    ${progress ? `<div class="progress" aria-hidden="true"><div style="width:${(100 * recent.pos) / recent.duration}%"></div></div>` : ''}</div>
-    <div class="kicker">${t('playback')}</div><div class="card list">
-    ${item('zoom', 'wide', t('pageZoom'), t('pageZoomHint'), prefs.zoom)}
-    ${opened && !direct ? item('resetZoom', 'reload', t('resetPageZoom'), '100%') : ''}
+    <div class="card list">
     ${item('pip', 'pip', t('pip'), t('pipHint'), prefs.pipAuto)}
-    ${item('auto', 'home', t('lastSource'), t('onLaunch'), prefs.auto)}
-    ${item('ad', 'shield', t('ads'), Diagnostics.filterStatus(), prefs.block)}
-    ${item('remember', 'clock', t('remember'), t('rememberHint'), prefs.remember)}</div>
-    <p class="hint">${t('adHint')}</p>
-    <div class="kicker">${t('data')}</div><div class="card list">
+    ${item('zoom', 'wide', t('pageZoom'), t('pageZoomHint'), prefs.zoom)}
+    ${opened && !direct ? item('resetZoom', 'reload', t('resetPageZoom'), '100%') : ''}</div>
+    ${groupHeading(2)}
+    <div class="card list">
+    ${item('wifi', 'wifi', t('wifiProfile'), profiles().find((row) => row[0] === prefs.wifi)[1])}
+    ${item('stats', 'other', t('stats'), networkName(net.kind))}
     ${item('limit', 'cell', t('limit'), prefs.limit ? bitrate(prefs.limit) : t('automaticPlayer'))}
     ${item('mobile', net.kind, t('metered'), net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
     <p class="hint">${t('disableHint')}</p>
     ${Usage.settings()}
-    ${Posters.settings()}
-    ${Updates.settings()}
-    <div class="kicker">${t('updates')}</div><div class="card list">
-      ${row('Bundle ID', installation?.bundle || '—')}
-      ${row(t('onStart'), installation ? t(installation.restored ? 'fromBackup' : installation.existing ? 'dataFound' : 'newData') : '—')}
-      ${item('backup', 'shield', t('backup'), t('backupHint'), !!prefs.backup)}</div>
-    ${backupError ? '<div class="warning">' + t('backupError') + '</div>' : ''}
+    ${groupHeading(3)}
+    <div class="card list">
+    ${item('sites', 'globe', t('sources'), prefs.sources?.primary && !Sources.suppressed(prefs.sources.primary) ? prefs.sources.primary : prefs.host && !Sources.suppressed(prefs.host) ? prefs.host : t('chooseVideo'))}
+    ${item('auto', 'home', t('lastSource'), t('onLaunch'), prefs.auto)}
+    ${item('ad', 'shield', t('ads'), Diagnostics.filterStatus(), prefs.block)}</div>
+    <p class="hint">${t('adHint')}</p>
     <p class="hint">${t('loginHint')}</p>
-    <div class="kicker">${t('privacy')}</div><div class="card list">${item('erase', 'trash', t('erase'), t('eraseHint'))}</div>
+    ${groupHeading(4)}
+    ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
+    <div class="card list">
+    ${recent ? item('resume', 'play', t('recent'), [episodeLabel(recent.episode), elapsed].filter(Boolean).join(' · ') || prefs.host) : ''}
+    ${progress ? `<div class="progress" aria-hidden="true"><div style="width:${(100 * recent.pos) / recent.duration}%"></div></div>` : ''}
+    ${item('remember', 'clock', t('remember'), t('rememberHint'), prefs.remember)}</div>
+    ${Posters.settings()}
+    <div class="card list">
+    ${item('backup', 'shield', t('backup'), t('backupHint'), !!prefs.backup)}</div>
+    ${backupError ? '<div class="warning">' + t('backupError') + '</div>' : ''}
+    <div class="card list">${item('erase', 'trash', t('erase'), t('eraseHint'))}</div>
+    ${groupHeading(5)}
+    ${Updates.settings()}
+    <div class="card list guide-link">${item('intro-open', 'logo', t('introGuide'), t('introGuideHint'))}</div>
+    <div class="card list">
+    ${row('Bundle ID', installation?.bundle || '—')}
+    ${row(t('onStart'), installation ? t(installation.restored ? 'fromBackup' : installation.existing ? 'dataFound' : 'newData') : '—')}</div>
     <p style="text-align:center;margin-top:24px">${t('brand')} · ${buildInfo.display}</p>`;
   } else html = '<h1>' + t('checking') + '</h1>';
   const focused = document.activeElement?.dataset?.do;
   if (['settings', 'library', 'sites', 'traffic'].includes(mode)) html = Updates.banner() + html;
   if (libraryNotice && mode === 'settings')
     html = '<p class="warning" role="status">' + t(libraryNotice) + '</p>' + html;
-  const details = $('sessionDetails');
-  const expanded = details?.open;
-  const refocus = details && details.firstElementChild === document.activeElement;
-  if (mode === 'stats') {
-    if (statsSnapshot === html && $('playbackReason')) return;
-    statsSnapshot = html;
-  }
   $('content').innerHTML = html;
   decorateHeading();
-  if (expanded && $('sessionDetails')) $('sessionDetails').open = true;
-  if (refocus) $('sessionDetails')?.firstElementChild.focus({ preventScroll:true });
   updateCandidate();
   if (focused && document.activeElement === document.body) {
     for (const control of $('content').querySelectorAll('button[data-do]')) {
@@ -713,7 +783,7 @@ function addSource() {
   const url = Address.https(raw);
   if (inputMode === 'video' || (url && Address.isVideo(url.pathname))) {
     if (!url || url.pathname === '/' || /\.html?$/i.test(url.pathname)) {
-      return invalidSource('invalidVideo');
+      return invalidSource(url ? 'srcPage' : 'invalidVideo');
     }
     NativeStream.open(url.href, false);
     return;
@@ -724,7 +794,7 @@ function addSource() {
     return;
   }
   if (!url || !Address.publicPath(url.pathname)) {
-    return invalidSource('invalidSite');
+    return invalidSource(url || /^http:|@/i.test(raw) ? 'srcRestricted' : 'invalidSite');
   }
   choose(url.hostname, url.href);
 }
@@ -738,6 +808,14 @@ function action(a) {
       if (!Library.later(entry)) warning = () => t('laterFull');
       render();
     }
+    return;
+  }
+  if (mode === 'settings' && (a === 'sections' || /^section-[0-5]$/.test(a))) {
+    const target = a === 'sections' ? document.querySelector('.sg-jump') : $('sg-'+a.slice(-1));
+    const sheet = $('sheet');
+    sheet.scrollTop = a === 'sections' ? 0 :
+      sheet.scrollTop + target.getBoundingClientRect().top - sheet.getBoundingClientRect().top - sheet.querySelector('header').offsetHeight - 12;
+    target.focus({preventScroll:true});
     return;
   }
   if (a.startsWith('cover-')) {
@@ -899,7 +977,8 @@ function action(a) {
     save();
     post('wifi', { wifi: prefs.wifi });
     show('settings');
-  } else if (a === 'startPlayer') {
+  } else if (a === 'why-player' && !direct) show('player');
+  else if (a === 'startPlayer') {
     const u = candidate();
     if (u && u.href === selectedVideo?.url && media.id === selectedVideo.id) NativeStream.open(u.href, true);
     else render();
@@ -969,6 +1048,8 @@ function action(a) {
     inputMode = a === 'webTab' ? 'site' : 'video';
     render();
     $('domain').value = raw;
+    $('sheet').scrollTop = 0;
+    document.querySelector('#content [data-do="' + a + '"]').focus({preventScroll:true});
   } else if (a === 'add') addSource();
   else if (a.startsWith('cap-')) {
     prefs.limit = Number(a.slice(4));
@@ -978,7 +1059,10 @@ function action(a) {
   } else if (a.startsWith('pick-')) {
     const h = catalog[Number(a.slice(5))]?.host;
     if (mode === 'sites' && h && !Sources.hidden(h)) choose(h);
-  } else if (a.startsWith('site-')) choose(prefs.hosts[Number(a.slice(5))]);
+  } else if (mode === 'sites' && inputMode === 'site' && /^site-\d+$/.test(a)) {
+    const h = prefs.hosts[Number(a.slice(5))];
+    if (h && !Sources.suppressed(h)) choose(h);
+  }
 }
 function currentTheme() {
   return prefs.newYear ? 'holidayTheme' : prefs.winter ? 'winter' : 'classicTheme';
@@ -999,17 +1083,18 @@ function renderChrome() {
   delete $('nav').dataset.player;
   $('nav').innerHTML = [
     ['back', 'back', t('back')],
-    ['home', 'home', t('home')],
+    ['pt-quick', 'clock', t('watchQuick') + ' · ' + t('watchSpeed') + ' · ' + t('playerSleepTimer')],
     ['quality', 'quality', t('quality')],
     ['stats', 'other', t('stats')],
     ['player', 'play', t('native')],
+    ['why-player', 'play', t('noLink')],
     ['wide', 'wide', t('wide')],
     ['reload', 'reload', t('reload')],
     ['settings', 'menu', t('settings')]
   ]
     .map(
       ([op, ico, title]) =>
-        `<button data-do="${op}" aria-label="${title}" ${op === 'stats' ? 'id="signal"' : op === 'player' ? 'id="playButton" hidden' : ''}>${op === 'quality' ? '<span id="qualityLabel"></span>' : icon(ico)}</button>`
+        `<button data-do="${op}" aria-label="${title}" ${op === 'stats' ? 'id="signal"' : op === 'player' ? 'id="playButton" hidden' : op === 'why-player' ? 'id="whyPlayer" hidden' : ''}>${op === 'quality' ? '<span id="qualityLabel"></span>' : op === 'pt-quick' ? icon(ico,16) + '<span id="quickRate"></span>' : op === 'player' ? icon(ico,16) + t('native') : op === 'why-player' ? t('watchWhy') : icon(ico)}</button>`
     )
     .join('');
   refresh();

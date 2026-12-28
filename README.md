@@ -4,7 +4,7 @@
 
 **A video player for imperfect connections**
 
-Current release: [2.5.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.3). The 2.5 redesign is in progress; screenshots and demo below show earlier builds.
+Current release: [2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.6). The 2.5 redesign is in progress; screenshots and demo below show earlier builds.
 
 ![Kadr on iPhone — Wi-Fi profiles, gestures, data usage and direct playback](preview/demo.webp)
 
@@ -36,11 +36,15 @@ On first launch, choose a language and a Wi-Fi profile. Try ADSL on a slow conne
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
-## What’s new in 2.5.1–2.5.3
+## What’s new in 2.5.1–2.5.6
 
 - Graphite/mint styling and four New Year header scenes; the design system is still being refined.
 - Improved tab selection, onboarding, compact header and navigation. Buffer-chart history survives pausing and Wi-Fi learning protects unreadable data.
 - A compact Continue Watching card, easier search and filters, improved episode presentation and empty-library illustration.
+
+- Separate website and direct video inputs, prominent primary source, distinct network and session status; fixed stale probe cancellation.
+- Simplified web and native player controls, quicker speed/quality/timer access and clearer actual versus capped resolution. Locking while preloading no longer starts playback early.
+- Six settings groups, clearer diagnostic summary and incremental updates, distinct device/player/web traffic observations. Some stale measurement states and final visual polish remain for Build 7.
 
 ## Previous changes
 

@@ -37,7 +37,7 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'ui') {
+          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'insights', 'ui') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

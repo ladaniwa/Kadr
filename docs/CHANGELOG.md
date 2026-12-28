@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5 · Build 6
+
+- Grouped settings into six sections with current values and contextual navigation. Diagnostic summary and incremental updates preserve focus and expanded details. Separate traffic observations distinguish measured zero from missing data. Two stale-rate and chart states remain under review for Build 7.
+
+## 2.5 · Build 5
+
+- Refined web-to-native transfer, quick player controls, actual versus capped quality, indicators, lock and landscape behavior. Fixed unintended early playback on locking during preloading. Private Windows/macOS CI including iOS Simulator passed; physical-device controls still require testing.
+
+## 2.5 · Build 4
+
+- Reworked source launch cards, website versus direct video inputs, session and network states, error explanations. Fixed loading indicator and probe cancellation preserving the previous result. Added the previously omitted UI suites to CI.
+
 ## 2.5 · Build 3
 
 - Compact Continue Watching card, search and filters, episode presentation, local cover fallback and empty-library illustration. Corrected isolated title wrapping at large text sizes.

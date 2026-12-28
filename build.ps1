@@ -40,6 +40,20 @@ Assert-KadrExit
 node tools/package.js
 Assert-KadrExit
 if ($Test) {
+    # Use the same installed browser for all Edge tests, including on clean runners.
+    if (-not $env:EDGE) {
+        foreach ($root in ${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA) {
+            if (-not $root) { continue }
+            $candidate = Join-Path $root 'Microsoft\Edge\Application\msedge.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $env:EDGE = $candidate
+                break
+            }
+        }
+    }
+    if (-not $env:EDGE -or -not (Test-Path -LiteralPath $env:EDGE -PathType Leaf)) {
+        throw 'Microsoft Edge is required for -Test. Set EDGE to the installed executable.'
+    }
     if (-not (Test-Path '.build/node_modules/playwright-core')) {
         npm.cmd install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
         Assert-KadrExit
@@ -87,6 +101,10 @@ if ($Test) {
     Assert-KadrExit
     node tests/ads.js
     Assert-KadrExit
+    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'insights') {
+        node "tests/$suite.js"
+        Assert-KadrExit
+    }
     node tests/ui.js
     Assert-KadrExit
     node tests/ui.js --en

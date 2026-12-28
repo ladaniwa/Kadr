@@ -34,6 +34,10 @@ static BOOL allowed(NSURL *url, NSString *host) {
 #import "LocalSettings.h"
 #import "Bridge.h"
 #import "GestureMath.h"
+static CGRect playerPill(KadrStageArea area,double width,double fraction) {
+    KadrStageArea box=kadrPill(area,width,fraction);
+    return (CGRect){{box.left,box.top},{box.width,box.height}};
+}
 
 #import "Diagnostics.h"
 #import "PlaybackMetrics.h"
@@ -52,7 +56,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 @end
 @implementation KadrPanel
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event {
-    if(self.toolbarOnly && point.y<self.bounds.size.height-(self.alertHeight>56?self.alertHeight:56))return NO;
+    if(self.toolbarOnly && !kadrPanelReceives(point.y,self.bounds.size.height,self.alertHeight))return NO;
     return [super pointInside:point withEvent:event];
 }
 @end
@@ -183,7 +187,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if(wideTap) [stage removeGestureRecognizer:wideTap];
     wideTap=nil;
     [wideLock removeFromSuperview];wideLock=nil;
-    [self endInteraction];
+    [self endInteraction];[self clearUndo];
     wideActive=NO;
     [exitWide removeFromSuperview];
     exitWide=nil;
@@ -197,7 +201,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     expanded=NO;
     exitWide=[UIButton buttonWithType:0];
     [exitWide setImage:[UIImage systemImageNamed:@"xmark"] forState:0];
-    exitWide.tintColor=[UIColor colorWithRed:1 green:1 blue:1 alpha:1];
+    [self stylePlayerPill:exitWide];
     wideTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleExit)];
     wideTap.cancelsTouchesInView=NO;
     wideTap.delaysTouchesBegan=NO;wideTap.delaysTouchesEnded=NO;
@@ -207,7 +211,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     playerRU=russian;
     wideLock=[UIButton buttonWithType:0];
     [wideLock setImage:[UIImage systemImageNamed:@"lock"] forState:0];
-    wideLock.tintColor=exitWide.tintColor;
+    [self stylePlayerPill:wideLock];
     wideLock.accessibilityLabel=russian?@"Блокировка касаний":@"Lock touches";
     [wideLock addTarget:self action:@selector(lockTouches) forControlEvents:UIControlEventTouchUpInside];
     [stage addSubview:wideLock];
@@ -223,7 +227,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 }
 - (void)playerViewControllerWillStartPictureInPicture:(AVPlayerViewController*)controller {
-    if(controller==screen){[self unlockTouches];[self suspendGestures];}
+    if(controller==screen){[self unlockTouches];[self suspendGestures];if(wideActive)[self leaveWide];}
 }
 - (void)playerViewController:(AVPlayerViewController*)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void(^)(BOOL))completion {
@@ -280,22 +284,27 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         // Rotate the player surface independently of the system orientation lock.
         BOOL turn=wideActive && b.height>b.width;
         CGSize size=wideActive?(turn?(CGSize){b.height,b.width}:b):(CGSize){w,h-56};
+        if(stage.bounds.size.width!=size.width || stage.bounds.size.height!=size.height){
+            [self endInteraction];[self clearUndo];
+            if(lockShield)[self revealUnlock];
+            else if(wideActive)[self setExitVisible:YES];
+        }
         stage.transform=turn?(CGAffineTransform){0,1,-1,0,0,0}:(CGAffineTransform){1,0,0,1,0,0};
         [stage setBounds:(CGRect){{0,0},size}];
         stage.center=wideActive?(CGPoint){b.width/2,b.height/2}:(CGPoint){s.left+w/2,s.top+(h-56)/2};
         screen.view.frame=stage.bounds;
         // Reserve the trailing AVKit audio control and respect rotated insets.
-        double right=turn?s.bottom:s.right;
-        exitWide.frame=(CGRect){{size.width-right-112,(turn?s.left:s.top)+16},{44,44}};
-        wideLock.frame=(CGRect){{size.width-right-162,(turn?s.left:s.top)+16},{44,44}};
-        networkNotice.frame=(CGRect){{0,68},{size.width,42}};
-        startButton.frame=(CGRect){{size.width/2-125,size.height*0.65},{250,46}};
-        undoButton.frame=(CGRect){{size.width/2-102,size.height*0.64},{204,46}};
+        KadrStageArea area=kadrStageArea(size.width,size.height,wideActive,turn,s.left,s.top,s.right,s.bottom);
+        double edge=area.left+area.width;
+        exitWide.frame=(CGRect){{edge-112,area.top+16},{44,44}};
+        wideLock.frame=(CGRect){{edge-162,area.top+16},{44,44}};
+        networkNotice.frame=(CGRect){{area.left,area.top+68},{area.width,42}};
+        startButton.frame=playerPill(area,254,0.69);
+        undoButton.frame=playerPill(area,208,0.62);
         lockShield.frame=stage.bounds;
-        double bottom=wideActive?(turn?s.right:s.bottom):0;
-        unlockPill.frame=(CGRect){{size.width/2-104,size.height-bottom-76},{208,48}};
+        unlockPill.frame=playerPill(area,224,0.83);
         unlockButton.frame=unlockPill.bounds;
-        seekIndicator.frame=(CGRect){{size.width/2-88,size.height*0.32-23},{176,46}};
+        seekIndicator.frame=playerPill(area,254,0.28);
         if (!wideActive) [self.view bringSubviewToFront:panel];
     }
     panel.frame=(CGRect){{s.left,s.top},{w,h}};
@@ -537,7 +546,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 }
 - (void)sceneWillResignActive:(UIScene*)scene {
     Cinema *controller=(Cinema*)self.window.rootViewController;
-    [controller suspendGestures];
+    [controller unlockTouches];[controller suspendGestures];
     [controller setSceneInactive:YES];
     if(!self.window || self.privacyCover)return;
     self.privacyCover=[[UIView alloc] initWithFrame:self.window.bounds];

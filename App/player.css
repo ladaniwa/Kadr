@@ -26,3 +26,31 @@
  .pt .segmented button{font-size:12px}
  .pt-timer h2{font-size:16px}
 }
+
+/* KadrPanel routes exactly the bottom 56 points in watch mode. */
+#nav[data-player]{height:56px;padding:0 4px;gap:2px;background:#12191e}
+#nav[data-player] button{padding:0;gap:4px;min-height:44px}
+#nav[data-player]:is(nav) #signal{min-width:0;flex:1.5 0 56px;font-size:12px}
+#nav[data-player] #signal span{min-width:0}
+#nav[data-player] #playButton{flex:2 0 108px;font-size:14px;background:var(--a);color:#0e2421;border-radius:22px}
+#nav[data-player] [data-do="pt-quick"]{flex-direction:column;gap:1px;background:var(--a);color:#10251e;font-size:12px;flex:1 0 48px}
+#nav[data-player=native] button:not(#signal):not([data-do="pt-quick"]){flex:1 0 44px}
+#nav[data-player=native] button[data-do="quality"]{min-width:53px}
+#nav #qualityLabel{padding:5px 2px}
+.watch-policy{border-top:1px solid var(--line);padding-top:10px;margin-top:12px;display:grid;gap:4px;overflow-wrap:anywhere}
+.watch-policy strong{font-size:16px}
+.watch-policy small{color:var(--muted)}
+#watchEconomy{color:var(--a)}
+#watchEconomy:empty{display:none}
+.watch-quick .spread{gap:8px}
+.watch-quick .spread button{font-size:13px;max-width:65%;line-height:1.25}
+.watch-quick .segmented{margin-top:12px}
+.watch-quick .segmented button{min-width:44px;padding-inline:0}
+.watch-links{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.watch-links button{font-size:13px;gap:4px}
+@media(max-width:360px){
+ #nav[data-player=native] #signal svg,.watch-links svg{display:none}
+ .watch-quick .card{padding:11px}
+ .watch-quick .segmented{gap:2px}
+}
+#nav #whyPlayer{flex:2 0 104px;border:1px solid var(--line);background:var(--raised);font-size:13px;color:var(--text)}

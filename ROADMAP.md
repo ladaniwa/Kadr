@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**[2.5.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.3) is available now; 2.5 is in progress.** The goal for 2.4 is to reduce the time viewers spend waiting for video to load on unstable connections while preserving picture quality, quick startup and control over data usage.
+**[2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.6) is available now; 2.5 is in progress.** The goal for 2.4 is to reduce the time viewers spend waiting for video to load on unstable connections while preserving picture quality, quick startup and control over data usage.
 
 ## Available now
 
@@ -19,6 +19,9 @@
 | [2.5.1](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.1) | Visual foundation and four New Year scenes. |
 | [2.5.2](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.2) | Navigation, onboarding, header fix, chart and Wi-Fi learning fixes. |
 | [2.5.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.3) | Compact library, search, filters and episode presentation. |
+| [2.5.4](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.4) | Faster source launch, site and direct video paths, session and network status. |
+| [2.5.5](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.5) | Improved iOS player controls and diagnostics; private Windows/macOS CI including iOS Simulator passed. |
+| [2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.6) | Grouped settings, clearer diagnostics and separate traffic observations. |
 
 ## 2.4 results
 
@@ -34,6 +37,6 @@ The source matters. If a video has only one quality level and the connection sta
 
 ## Beyond 2.4
 
-**2.5** is a visual and usability update in progress. Builds 1–3 are available; sources, player controls, settings, accessibility, final polish and updated real interface demonstrations remain planned. Icon consistency, complete theme previews and contrast checks still need work.
+**2.5** is a visual and usability update in progress. Builds 1–6 are available. Build 7 focuses on visual and motion consistency, accessibility, theme distinction, stale diagnostic states, final testing and updated real interface demonstrations. Icon consistency, complete theme previews, physical-device checks and contrast still need work.
 
 We’re considering library improvements, broader source compatibility and sharing playback logic with a future Android app. There is no Android release date yet. A movie catalog and media server are outside the scope of 2.x.

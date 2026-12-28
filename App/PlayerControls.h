@@ -6,10 +6,14 @@
     [sleepTimer invalidate];sleepTimer=nil;
     sleepUntil=0;sleepEnd=NO;
 }
+- (void)stylePlayerPill:(UIButton*)button {
+    button.backgroundColor=[UIColor colorWithRed:0.055 green:0.085 blue:0.10 alpha:0.94];
+    button.tintColor=[UIColor colorWithRed:0.46 green:0.93 blue:0.80 alpha:1];
+    button.layer.cornerRadius=22;
+}
 - (UIButton*)playbackAction:(SEL)action {
     UIButton *button=[UIButton buttonWithType:0];
-    button.backgroundColor=[UIColor colorWithRed:0.025 green:0.06 blue:0.09 alpha:0.88];
-    button.layer.cornerRadius=23;
+    [self stylePlayerPill:button];
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     [stage addSubview:button];[self.view setNeedsLayout];
     return button;
@@ -24,8 +28,12 @@
     if(!pausePending && online && (!costly || permission) && screen.player.timeControlStatus==0)
         [screen.player play];
 }
+- (void)playNow:(UIButton*)sender {
+    if(sender==startButton && !lockShield && !expanded)[self startBufferedVideo];
+}
 - (void)showPreload:(double)buffer {
-    if(!startButton)startButton=[self playbackAction:@selector(startBufferedVideo)];
+    if(!startButton)startButton=[self playbackAction:@selector(playNow:)];
+    startButton.hidden=lockShield!=nil;
     [startButton setTitle:[NSString stringWithFormat:playerRU?@"%.0f / %.0f с  ·  Смотреть":@"%.0f / %.0f s  ·  Play now",buffer,preloadGoal] forState:0];
 }
 - (void)clearUndo {
@@ -67,6 +75,7 @@
     if(!lockShield)return;
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideUnlock) object:nil];
     [lockShield removeFromSuperview];lockShield=nil;unlockButton=nil;unlockPill=nil;revealTap=nil;
+    startButton.hidden=NO;
     panel.hidden=NO;screen.view.accessibilityElementsHidden=NO;
     [self setExitVisible:YES];
 }
@@ -74,7 +83,8 @@
     if(!screen || lockShield || expanded)return;
     [self endInteraction];
     [self clearUndo];
-    if(preloadGoal)[self startBufferedVideo];
+    // Lock changes access to controls, never the preload decision.
+    startButton.hidden=YES;
     lockShield=[[UIView alloc] initWithFrame:stage.bounds];
     lockShield.accessibilityViewIsModal=YES;
     screen.view.accessibilityElementsHidden=YES;
@@ -86,9 +96,9 @@
     unlockPill=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
     unlockPill.layer.cornerRadius=24;unlockPill.clipsToBounds=YES;
     unlockButton=[UIButton buttonWithType:0];
-    unlockButton.backgroundColor=[UIColor colorWithRed:0.02 green:0.09 blue:0.12 alpha:0.46];
+    [self stylePlayerPill:unlockButton];
     [unlockButton setImage:[UIImage systemImageNamed:@"lock.open.fill"] forState:0];
-    unlockButton.tintColor=[UIColor colorWithRed:0.46 green:0.93 blue:0.84 alpha:1];
+    unlockButton.accessibilityLabel=playerRU?@"Разблокировать":@"Unlock";
     [unlockButton setTitle:playerRU?@"  Разблокировать":@"  Unlock" forState:0];
     [unlockButton addTarget:self action:@selector(unlockTouches) forControlEvents:UIControlEventTouchUpInside];
     [unlockPill.contentView addSubview:unlockButton];[lockShield addSubview:unlockPill];[stage addSubview:lockShield];
@@ -102,9 +112,7 @@
     if(!seekIndicator){
         seekIndicator=[UIButton buttonWithType:0];
         seekIndicator.userInteractionEnabled=NO;
-        seekIndicator.layer.cornerRadius=23;
-        seekIndicator.backgroundColor=[UIColor colorWithRed:0.025 green:0.06 blue:0.09 alpha:0.83];
-        seekIndicator.tintColor=[UIColor colorWithRed:0.46 green:0.93 blue:0.84 alpha:1];
+        [self stylePlayerPill:seekIndicator];
         [stage addSubview:seekIndicator];[self.view setNeedsLayout];
         seekIndicator.alpha=0;[self fade:seekIndicator visible:YES];
     }
@@ -179,7 +187,7 @@
     [player seekToTime:CMTimeMakeWithSeconds(target,600)];
     [self offerUndo:skipOrigin target:target];
     seekTarget=target;seekMoment=now;
-    [self indicator:[NSString stringWithFormat:@"%+.0f %@",target-skipOrigin,playerRU?@"с":@"s"]
+    [self indicator:[NSString stringWithFormat:@"%ld:%02ld  ·  %+.0f %@",(long)target/60,(long)target%60,target-skipOrigin,playerRU?@"с":@"s"]
         symbol:target>=skipOrigin?@"goforward":@"gobackward"];
     [self gestureFeedback];[self dismissIndicator];
 }
@@ -197,7 +205,7 @@
     brightnessChanged=NO;
 }
 - (void)suspendGestures {
-    [self endInteraction];[self restoreBrightness];
+    [self endInteraction];[self clearUndo];[self restoreBrightness];
 }
 - (void)boostPlayback:(UILongPressGestureRecognizer*)gesture {
     if(gesture.state==UIGestureRecognizerStateBegan){
@@ -254,14 +262,15 @@
         dragTarget=[self seekPosition:dragBase+delta.x*120/size.width from:dragBase];
         if(dragTarget<0){[self endInteraction];return;}
         NSInteger t=(NSInteger)dragTarget;
-        [self indicator:[NSString stringWithFormat:@"%ld:%02ld  %+.0f %@",(long)(t/60),(long)(t%60),
+        [self indicator:[NSString stringWithFormat:@"%ld:%02ld  ·  %+.0f %@",(long)(t/60),(long)(t%60),
             dragTarget-dragBase,playerRU?@"с":@"s"] symbol:@"arrow.left.and.right"];
     }else{
         double level=dragLevel(dragBase,delta.y,size.height,dragMode);
         if(dragMode==DragBrightness){
             display.brightness=level;brightnessChanged=YES;lastBrightness=display.brightness;
         }else player.volume=(float)level;
-        [self indicator:[NSString stringWithFormat:@"%.0f%%",level*100]
+        NSString *name=dragMode==DragBrightness?(playerRU?@"Яркость":@"Brightness"):(playerRU?@"Громкость":@"Video volume");
+        [self indicator:[NSString stringWithFormat:@"%@  ·  %.0f%%",name,level*100]
             symbol:dragMode==DragBrightness?@"sun.max.fill":(level>0?@"speaker.wave.2.fill":@"speaker.slash.fill")];
     }
     if(gesture.state==UIGestureRecognizerStateEnded){

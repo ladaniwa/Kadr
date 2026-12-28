@@ -7,10 +7,12 @@ const kadrNavigation = (() => {
   const ease = 'cubic-bezier(.22,.74,.2,1)';
   let draft = '',
     draftMode = 'site',
+    returnPage,
     outgoing,
     gesture;
   function reset() {
     positions.clear();
+    returnPage = null;
     draft = '';
     draftMode = 'site';
     gesture = null;
@@ -75,8 +77,18 @@ const kadrNavigation = (() => {
     setTimeout(finish, 420);
   }
   function show(where) {
-    const old = mode,
-      watch = where === 'watch',
+    const old = mode;
+    if (old !== where) {
+      if (settingsPages.includes(where) && !settingsPages.includes(old)) {
+        returnPage = old === 'traffic' ? 'traffic' :
+          opened && ['quick','stats','watch'].includes(old) ? 'watch' : null;
+      } else if (!settingsPages.includes(where)) {
+        if (returnPage && where === 'settings' && settingsPages.includes(old))
+          where = returnPage === 'watch' && !opened ? 'settings' : returnPage;
+        returnPage = null;
+      }
+    }
+    const watch = where === 'watch',
       sheet = $('sheet'),
       tabs = $('tabs');
     post('panel', { full: !watch });
@@ -137,7 +149,7 @@ const kadrNavigation = (() => {
     scrollAnchor = sheet.scrollTop;
     // Restore the invoking control after returning from an auxiliary page.
     if (where === 'settings' && (settingsPages.includes(old) || old === 'intro')) {
-      const action = old === 'intro' ? 'intro-open' : old;
+      const action = ({intro:'intro-open',playerTools:'pt-open',usage:'usage-open',updates:'update-open'})[old] || old;
       $('content').querySelector('[data-do="' + action + '"]')?.focus({preventScroll:true});
     } else if (settingsPages.includes(where) && old !== where) {
       close.focus({preventScroll:true});
