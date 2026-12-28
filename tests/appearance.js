@@ -49,13 +49,19 @@ const {pathToFileURL}=require('node:url');
    }
    console.log('PASS',locale,theme);
   }
+  await start(await page.evaluate(()=>JSON.stringify(prefs)));
   // A short landscape viewport makes even the empty library scrollable.
   await page.setViewportSize({width:740,height:275});
   await page.evaluate(()=>show('settings'));
   for(const tab of ['library','sites','traffic','settings']){
    await page.locator('#tabs [data-do='+tab+']').tap();
+   await page.waitForFunction(t=>document.querySelector('#sheet').dataset.mode===t,tab);
    const move=async (top,hidden)=>{
-    await page.evaluate(y=>{document.querySelector('#sheet').scrollTop=y},top);
+    await page.evaluate(async y=>{
+     document.querySelector('#sheet').scrollTop=y;
+     // Scroll listeners update the direction anchor on the next frame.
+     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+    },top);
     await page.waitForFunction(h=>document.querySelector('#sheet').classList.contains('header-away')===h,hidden,{timeout:2000});
    };
    await move(0,false);
