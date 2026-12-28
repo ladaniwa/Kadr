@@ -489,10 +489,32 @@ function decorateHeading() {
     title.append(mark,text);
   }
 }
-// Retain only the current statistics snapshot. Other screens can contain editable forms.
-let statsSnapshot = null;
+const settingTitles = ['sg0','sg1','sg2','sg3','sg4','sg5'];
+const settingIcons = ['sun','play','wifi','shield','library','reload'];
+function groupHeading(i) {
+  return `<div class="sg-head"><h2 tabindex="-1" id="sg-${i}">${t(settingTitles[i])}</h2>
+    ${button('sections',icon('up',18),'sg-up','',' aria-label="'+t('sgIndex')+'"')}</div>`;
+}
+function settingsIndex() {
+  const flag = value => t(value ? 'sgOn' : 'sgOff');
+  const values = [
+    languageNames[language] + ' · ' + t(currentTheme()),
+    speedLabel(prefs.player.rate) + ' · ' + (prefs.player.height ? prefs.player.height+'p' : t('autoShort')),
+    profiles().find(row=>row[0]===prefs.wifi)[1] + ' · ' + (prefs.limit ? bitrate(prefs.limit) : t('autoShort')),
+    t('sgRules') + ' · ' + flag(prefs.block),
+    t('sgHistory') + ' · ' + flag(prefs.remember),
+    buildInfo.display
+  ];
+  return '<div class="sg-index">'+settingIcons.map((key,i)=>button('section-'+i,
+    icon(key,19)+'<span>'+t(settingTitles[i])+'</span><small>'+safe(values[i])+'</small>','sg-jump')).join('')+'</div>';
+}
 function render() {
-  if (mode !== 'stats') statsSnapshot = null;
+  if (mode === 'stats' && $('dx-status')) {
+    const y = $('sheet').scrollTop;
+    Diagnostics.render(true);
+    if ($('sheet').scrollTop !== y) $('sheet').scrollTop = y;
+    return;
+  }
   const back = mode === 'intro' || clearing || mode === 'gate' || mode === 'wait' || (mode === 'library' && !opened && !direct);
   $('close').style.visibility = back ? 'hidden' : 'visible';
   if (mode !== 'resumeChoice') resumeChoice = null;
@@ -583,14 +605,14 @@ function render() {
   } else if (mode === 'themes') {
     const selected = currentTheme();
     const samples = {
-      classicTheme: '<path fill="#74efc4" d="M18 8v26l21-13Z"/>',
-      winter: '<use href="#snow-peaks" x="-60"/>',
-      holidayTheme: '<use href="#home-screen" x="-86"/>'
+      classicTheme: '<path fill="#74efc4" d="M68 8v28l24-14Z"/>',
+      winter: '<use href="#snow-peaks" />',
+      holidayTheme: '<use href="#home-screen" />'
     };
     html = '<h1>' + t('themes') + '</h1><div class="card list theme-list">' +
       [['classicTheme','classicHint'], ['winter','winterHint'], ['holidayTheme','holidayHint']]
         .map(([name, hint]) => button('theme-' + name,
-          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 56 44" focusable="false">${samples[name]}</svg></i><span>${t(name)}<small>${t(hint)}</small></span>` +
+          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name]}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="${name === 'winter' ? '#a6dfff' : '#76efc4'}"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(hint)}</small></span>` +
           (name === selected ? icon('check') : ''), 'row', '', ' aria-pressed="' + (name === selected) + '"'))
         .join('') + '</div>';
   } else if (mode === 'language' || mode === 'wifi') {
@@ -621,7 +643,12 @@ function render() {
     const elapsed = recent?.pos ? clock(recent.pos) + (progress ? ' / ' + clock(recent.duration) : '') : '';
     html = `<h1>${t('settings')}</h1>${warning ? '<div class="warning">' + safe(warning()) + '</div>' : ''}
     ${storageError ? '<div class="warning">' + t('storageError') + '</div>' : ''}
-    <div class="card list guide-link">${item('intro-open', 'logo', t('introGuide'), t('introGuideHint'))}</div>
+    ${settingsIndex()}
+    ${groupHeading(0)}
+    <div class="card list">${item('themes', 'snow', t('themes'), t(currentTheme()))}
+    ${item('language', 'globe', t('language'), languageNames[language])}</div>
+    ${groupHeading(1)}
+    ${PlayerTools.settings()}
     ${
       direct
         ? `<div class="card hero"><h2>${t('native')}</h2><p class="break">${safe(direct.host)}</p>
@@ -638,53 +665,50 @@ function render() {
         : '<div class="card list" id="detected"></div>' +
           (opened ? button('home', t('home') + ' · ' + safe(prefs.host), 'secondary', 'home') : '')
     }
-    ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
-    ${PlayerTools.settings()}
-    <div class="card list">${item('language', 'globe', t('language'), t('languageNames'))}
-    ${item('themes', 'snow', t('themes'), t(currentTheme()))}
-    ${item('wifi', 'wifi', t('wifiProfile'), profiles().find((row) => row[0] === prefs.wifi)[1])}</div>
-    <div class="card list">${item('sites', 'globe', t('sources'), sourceHost() || t('chooseVideo'))}${item('stats', 'other', t('stats'), networkName(net.kind))}
-    ${recent ? item('resume', 'play', t('recent'), [episodeLabel(recent.episode), elapsed].filter(Boolean).join(' · ') || prefs.host) : ''}
-    ${progress ? `<div class="progress" aria-hidden="true"><div style="width:${(100 * recent.pos) / recent.duration}%"></div></div>` : ''}</div>
-    <div class="kicker">${t('playback')}</div><div class="card list">
-    ${item('zoom', 'wide', t('pageZoom'), t('pageZoomHint'), prefs.zoom)}
-    ${opened && !direct ? item('resetZoom', 'reload', t('resetPageZoom'), '100%') : ''}
+    <div class="card list">
     ${item('pip', 'pip', t('pip'), t('pipHint'), prefs.pipAuto)}
-    ${item('auto', 'home', t('lastSource'), t('onLaunch'), prefs.auto)}
-    ${item('ad', 'shield', t('ads'), Diagnostics.filterStatus(), prefs.block)}
-    ${item('remember', 'clock', t('remember'), t('rememberHint'), prefs.remember)}</div>
-    <p class="hint">${t('adHint')}</p>
-    <div class="kicker">${t('data')}</div><div class="card list">
+    ${item('zoom', 'wide', t('pageZoom'), t('pageZoomHint'), prefs.zoom)}
+    ${opened && !direct ? item('resetZoom', 'reload', t('resetPageZoom'), '100%') : ''}</div>
+    ${groupHeading(2)}
+    <div class="card list">
+    ${item('wifi', 'wifi', t('wifiProfile'), profiles().find((row) => row[0] === prefs.wifi)[1])}
+    ${item('stats', 'other', t('stats'), networkName(net.kind))}
     ${item('limit', 'cell', t('limit'), prefs.limit ? bitrate(prefs.limit) : t('automaticPlayer'))}
     ${item('mobile', net.kind, t('metered'), net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
     <p class="hint">${t('disableHint')}</p>
     ${Usage.settings()}
-    ${Posters.settings()}
-    ${Updates.settings()}
-    <div class="kicker">${t('updates')}</div><div class="card list">
-      ${row('Bundle ID', installation?.bundle || '—')}
-      ${row(t('onStart'), installation ? t(installation.restored ? 'fromBackup' : installation.existing ? 'dataFound' : 'newData') : '—')}
-      ${item('backup', 'shield', t('backup'), t('backupHint'), !!prefs.backup)}</div>
-    ${backupError ? '<div class="warning">' + t('backupError') + '</div>' : ''}
+    ${groupHeading(3)}
+    <div class="card list">
+    ${item('sites', 'globe', t('sources'), prefs.sources?.primary && !Sources.suppressed(prefs.sources.primary) ? prefs.sources.primary : prefs.host && !Sources.suppressed(prefs.host) ? prefs.host : t('chooseVideo'))}
+    ${item('auto', 'home', t('lastSource'), t('onLaunch'), prefs.auto)}
+    ${item('ad', 'shield', t('ads'), Diagnostics.filterStatus(), prefs.block)}</div>
+    <p class="hint">${t('adHint')}</p>
     <p class="hint">${t('loginHint')}</p>
-    <div class="kicker">${t('privacy')}</div><div class="card list">${item('erase', 'trash', t('erase'), t('eraseHint'))}</div>
+    ${groupHeading(4)}
+    ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
+    <div class="card list">
+    ${recent ? item('resume', 'play', t('recent'), [episodeLabel(recent.episode), elapsed].filter(Boolean).join(' · ') || prefs.host) : ''}
+    ${progress ? `<div class="progress" aria-hidden="true"><div style="width:${(100 * recent.pos) / recent.duration}%"></div></div>` : ''}
+    ${item('remember', 'clock', t('remember'), t('rememberHint'), prefs.remember)}</div>
+    ${Posters.settings()}
+    <div class="card list">
+    ${item('backup', 'shield', t('backup'), t('backupHint'), !!prefs.backup)}</div>
+    ${backupError ? '<div class="warning">' + t('backupError') + '</div>' : ''}
+    <div class="card list">${item('erase', 'trash', t('erase'), t('eraseHint'))}</div>
+    ${groupHeading(5)}
+    ${Updates.settings()}
+    <div class="card list guide-link">${item('intro-open', 'logo', t('introGuide'), t('introGuideHint'))}</div>
+    <div class="card list">
+    ${row('Bundle ID', installation?.bundle || '—')}
+    ${row(t('onStart'), installation ? t(installation.restored ? 'fromBackup' : installation.existing ? 'dataFound' : 'newData') : '—')}</div>
     <p style="text-align:center;margin-top:24px">${t('brand')} · ${buildInfo.display}</p>`;
   } else html = '<h1>' + t('checking') + '</h1>';
   const focused = document.activeElement?.dataset?.do;
   if (['settings', 'library', 'sites', 'traffic'].includes(mode)) html = Updates.banner() + html;
   if (libraryNotice && mode === 'settings')
     html = '<p class="warning" role="status">' + t(libraryNotice) + '</p>' + html;
-  const details = $('sessionDetails');
-  const expanded = details?.open;
-  const refocus = details && details.firstElementChild === document.activeElement;
-  if (mode === 'stats') {
-    if (statsSnapshot === html && $('playbackReason')) return;
-    statsSnapshot = html;
-  }
   $('content').innerHTML = html;
   decorateHeading();
-  if (expanded && $('sessionDetails')) $('sessionDetails').open = true;
-  if (refocus) $('sessionDetails')?.firstElementChild.focus({ preventScroll:true });
   updateCandidate();
   if (focused && document.activeElement === document.body) {
     for (const control of $('content').querySelectorAll('button[data-do]')) {
@@ -784,6 +808,14 @@ function action(a) {
       if (!Library.later(entry)) warning = () => t('laterFull');
       render();
     }
+    return;
+  }
+  if (mode === 'settings' && (a === 'sections' || /^section-[0-5]$/.test(a))) {
+    const target = a === 'sections' ? document.querySelector('.sg-jump') : $('sg-'+a.slice(-1));
+    const sheet = $('sheet');
+    sheet.scrollTop = a === 'sections' ? 0 :
+      sheet.scrollTop + target.getBoundingClientRect().top - sheet.getBoundingClientRect().top - sheet.querySelector('header').offsetHeight - 12;
+    target.focus({preventScroll:true});
     return;
   }
   if (a.startsWith('cover-')) {

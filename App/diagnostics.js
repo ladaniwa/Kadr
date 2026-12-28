@@ -70,7 +70,7 @@ const Diagnostics = (() => {
     if (!net.allowed) return Usage.diagnosis() || t('disconnected');
     if (direct && !media) return loading ? t('connecting') : t('waitNative');
     if (media?.mediaError)
-      return ['', t('interrupted'), t('mediaNetwork'), t('decode'), t('unsupported')][media.mediaError];
+      return ['', t('interrupted'), t('mediaNetwork'), t('decode'), t('unsupported')][media.mediaError] || t('pageFailure');
     if (!media) return loading ? t('waitPage') : t('noVideo');
     if (
       ['bufferReady', 'bufferTimeout', 'filling', 'enough', 'seekDone', 'seekFailed', 'waitPlayer'].includes(
@@ -80,7 +80,7 @@ const Diagnostics = (() => {
       return t(media.note, { buffer: media.buffer, target: media.target });
     if (media.stalled) return media.buffer < 2 ? t('lowStall') : t('fullStall');
     if (media.paused) return t('paused');
-    if (direct && completeRange(media)) return t('playing');
+    if (completeRange(media)) return t('dxFull');
     const risk = direct && Adaptive.risk();
     if (risk) return t('bufferRisk', { seconds: risk });
     const reason = Usage.diagnosis();
@@ -92,7 +92,7 @@ const Diagnostics = (() => {
   function qualityAdvice() {
     if (!direct || !media || !net.allowed || media.mediaError) return '';
     const manual = requestedHeight || media.quality;
-    const adaptive = manual ? 0 : Adaptive.cap();
+    const adaptive = manual || completeRange(media) ? 0 : Adaptive.cap();
     const saver = net.kind === 'wifi' && !net.costly && !net.limited && prefs.wifi === 'save';
     const notes = [];
     if (manual) notes.push(t('diagHeight', { height:manual }));
@@ -124,23 +124,101 @@ const Diagnostics = (() => {
       row(t('sampleGaps'), secondsLabel(data.missing)) +
       '</div><p class="hint">' + t('timingHint') + '</p>';
   }
-  function stats() {
+  function state(m,reason) {
+    if (net.kind === 'off') return 'offline';
+    if (failure || m?.mediaError) return 'dxError';
+    if (!net.allowed) return net.costly ? 'dxMetered' : 'dxLoading';
+    if (!m) return loading ? 'dxLoading' : 'dxIdle';
+    if (m.stalled) return 'dxWaiting';
+    if (m.paused) return 'dxPaused';
+    if (completeRange(m) || reason === t('playing')) return 'dxGood';
+    return m.note ? 'dxNow' : 'dxLow';
+  }
+  // Keep the live controls and SVG in place. Only changed fragments are parsed.
+  const snapshots = new Map();
+  function sync(node, next) {
+    if (node.isEqualNode(next)) return;
+    if (node.nodeName !== next.nodeName || node.nodeType !== next.nodeType ||
+        node.dataset?.do !== next.dataset?.do) {
+      node.replaceWith(next);
+      return;
+    }
+    if (node.nodeType === 3) { node.data = next.data; return; }
+    for (const attr of [...node.attributes]) {
+      if (!next.hasAttribute(attr.name)) node.removeAttribute(attr.name);
+    }
+    for (const attr of next.attributes) {
+      if (node.getAttribute(attr.name) !== attr.value) node.setAttribute(attr.name,attr.value);
+    }
+    const children = [...next.childNodes];
+    children.forEach((child,i) => {
+      if (node.childNodes[i]) sync(node.childNodes[i],child);
+      else node.append(child);
+    });
+    while (node.childNodes.length > children.length) node.lastChild.remove();
+  }
+  function stats(update = false) {
+    if (!update) snapshots.clear();
+    const slot = (id, html) => {
+      if (!update) {
+        snapshots.set(id,html);
+        return `<div id="dx-${id}">${html}</div>`;
+      }
+      if (snapshots.get(id) !== html) {
+        const fragment = document.createElement('template');
+        fragment.innerHTML = html;
+        const next = document.createElement('div');
+        next.id = 'dx-' + id;
+        next.append(fragment.content);
+        sync($(next.id),next);
+        snapshots.set(id,html);
+      }
+      return '';
+    };
     const m = media,
       times = timing || [];
     const p = baseline && performance.now() - baseline.now < 6500 ? packetTotals : null;
     const metric = (value, title) =>
       `<div><span class="num">${safe(value)}</span><small>${title}</small></div>`;
     const canSeek = previous && m && Math.abs(m.duration - previous.duration) < 4 && m.pos < previous.pos - 3;
+    const reason = diagnosis(), status = state(m,reason);
+    const advice = status === 'dxLow' || (status === 'dxWaiting' && m.buffer < 2 && !completeRange(m)) ?
+      t('dxTip') : ['offline','dxError'].includes(status) ? t('dxCheck') : '';
     return `<h1>${t('stats')}</h1>
-    <div class="spread"><b class="pill">${icon(net.kind, 18)}${networkName(net.kind)}${net.limited ? t('lowData') : ''}</b><span class="small break">${safe(sourceHost())}</span></div>
-    <div class="card hero"><div class="spread"><span>${t('buffer')}</span><span class="small">${t('duration')}</span></div>
+    ${slot('network', `<div class="spread"><b class="pill">${icon(net.kind, 18)}${networkName(net.kind)}${net.limited ? t('lowData') : ''}</b><span class="small break">${safe(sourceHost())}</span></div>`)}
+    ${slot('status', `<div class="card dx-state" data-state="${status}">
+      <h2 role="status">${t(status)}</h2><p id="playbackReason">${safe(reason)}</p>
+      ${advice ? '<p class="dx-tip">'+advice+'</p>' : ''}</div>`)}
+    ${slot('policy',qualityAdvice())}
+    ${slot('fill',!direct && m && net.kind === 'wifi' && !net.costly && net.allowed ? button('fill', t('fill', { target: fillTarget() }), 'secondary', 'pause') : '')}
+    ${slot('player',candidate() ? button('player', t('openNative'), 'primary', 'play') : '')}
+    ${slot('seek',canSeek ? button('seek', t('resumeAt') + clock(previous.pos), 'primary', 'clock') : '')}
+    <div class="kicker">${t('dxDetails')}</div>
+    ${slot('link',opened ? button(net.costly ? 'limit' : 'wifi',t('sgEntry'),'secondary',net.costly ? 'cell' : 'wifi') : '')}
+    ${slot('graph',`<div class="card hero"><div class="spread"><span>${t('buffer')}</span><span class="small">${t('duration')}</span></div>
     <div class="big a">${m ? decimal(m.buffer, 1) + t('sec') : '—'}</div>${chart()}
-    <div class="stats">${metric(m?.height ? m.height + 'p' : '—', t('height'))}${metric(m ? (direct && m.timing ? m.timing.stops : m.stalls) : '—', t('stalls'))}${metric(m ? decimal(m.wait, 1) + t('sec') : '—', t('waitingTime'))}</div></div>
-    <p id="playbackReason" class="hint">${safe(diagnosis())}</p>${qualityAdvice()}
-    ${!direct && m && net.kind === 'wifi' && !net.costly && net.allowed ? button('fill', t('fill', { target: fillTarget() }), 'secondary', 'pause') : ''}
-    ${candidate() ? button('player', t('openNative'), 'primary', 'play') : ''}
-    ${canSeek ? button('seek', t('resumeAt') + clock(previous.pos), 'primary', 'clock') : ''}
+    <div class="stats">${metric(m?.height ? m.height + 'p' : '—', t('height'))}${metric(m ? (direct && m.timing ? m.timing.stops : m.stalls) : '—', t('stalls'))}${metric(m ? decimal(m.wait, 1) + t('sec') : '—', t('waitingTime'))}</div></div>`)}
+    ${slot('source',`${
+      direct
+        ? `<div class="kicker">${t('native')}</div><div class="card list">
+    ${row(t('playerBytes'), size(m?.bytes))}${row(t('variant'), bitrate(m?.peak))}${row(t('speed'), bitrate(m?.rate))}${row(t('target'), nativeTarget())}</div>
+    <p class="hint">${t('playerLog')}</p>`
+        : `<div class="kicker">${t('pageTiming')}</div><div class="card list">
+    ${row(t('response'), pageStatus ? 'HTTP ' + pageStatus : '—')}${row('DNS', ms(times[0]))}${row(t('tls'), ms(times[1]))}${row(t('ttfb'), ms(times[2]))}${row(t('fullLoad'), ms(times[3]))}</div>
+    <p class="hint">${t('pageHint')}</p>`
+    }`)}
+    <details id="sessionDetails"${direct ? "" : " open"}><summary>${t('diagDetails')}</summary>
+    ${slot('timing',direct ? sessionTiming(m?.timing) : '')}
+    ${slot('interface',`<div class="kicker">${t('interface')} · ${networkName(net.kind)}</div>
+    <div class="card list">${row(t('rx'), p ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? p.in + ' / ' + p.out : '—')}${row(t('errors'), p ? p.errors + ' / ' + p.drops : '—')}</div>
+    <p class="hint">${t('deviceHint')}</p>
     ${
+      direct
+        ? ''
+        : `<div class="kicker">${t('pages')}</div><div class="card list">${row(t('visible'), size(bytes))}${row(t('meteredBytes'), size(cellBytes))}${row(t('unknownSize'), missing + t('of') + count)}</div>
+    <p class="hint">${t('webHint')}</p>`
+    }`)}
+    ${slot('extra',`${
       direct
         ? ''
         : `<div class="kicker">${t('ads')}</div><div class="card list">
@@ -152,28 +230,11 @@ const Diagnostics = (() => {
         t('adAttempts'),
         [...attemptsByFrame.values()].reduce((a, b) => a + b, 0)
       )}</div><p class="hint">${t('adStatsHint')}</p>`
-    }
-    ${
-      direct
-        ? `<div class="kicker">${t('native')}</div><div class="card list">
-    ${row(t('playerBytes'), size(m?.bytes))}${row(t('variant'), bitrate(m?.peak))}${row(t('speed'), bitrate(m?.rate))}${row(t('target'), nativeTarget())}</div>
-    <p class="hint">${t('playerLog')}</p>${m?.timing ? '<details id="sessionDetails"><summary>' + t('diagDetails') + '</summary>' + sessionTiming(m.timing) + '</details>' : ''}`
-        : `<div class="kicker">${t('pageTiming')}</div><div class="card list">
-    ${row(t('response'), pageStatus ? 'HTTP ' + pageStatus : '—')}${row('DNS', ms(times[0]))}${row(t('tls'), ms(times[1]))}${row(t('ttfb'), ms(times[2]))}${row(t('fullLoad'), ms(times[3]))}</div>
-    <p class="hint">${t('pageHint')}</p>`
-    }
-    <div class="kicker">${t('interface')} · ${networkName(net.kind)}</div>
-    <div class="card list">${row(t('rx'), p ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? p.in + ' / ' + p.out : '—')}${row(t('errors'), p ? p.errors + ' / ' + p.drops : '—')}</div>
-    <p class="hint">${t('deviceHint')}</p>
-    ${
-      direct
-        ? ''
-        : `<div class="kicker">${t('pages')}</div><div class="card list">${row(t('visible'), size(bytes))}${row(t('meteredBytes'), size(cellBytes))}${row(t('unknownSize'), missing + t('of') + count)}</div>
-    <p class="hint">${t('webHint')}</p>`
-    }
-    ${Usage.stats()}
+    }`)}
+    ${slot('usage',Usage.stats())}
+    ${slot('events',`<div class="kicker">${t('events')}</div><div class="card list" id="changes">${historyLog.map(([time, s]) => row(safe(s()), time)).join('')}</div>`)}
+    </details>
     ${item('traffic', 'other', trafficName())}
-    <div class="kicker">${t('events')}</div><div class="card list" id="changes">${historyLog.map(([time, s]) => row(safe(s()), time)).join('')}</div>
     ${button('settings', t('settings'), 'secondary', 'menu')}`;
   }
   return { render: stats, filterStatus, counters, record, reset, resetCounters };

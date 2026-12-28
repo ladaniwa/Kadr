@@ -193,7 +193,7 @@ const Traffic = (() => {
     [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60].map(pad).join(':');
   const date = (id) => id.slice(8, 10) + '.' + id.slice(5, 7);
   const volume = (row) => row[0] + row[1];
-  const bytes = (n) => (n ? size(n) : '—');
+  const bytes = (n) => (n ? size(n) : t('sgUnknown'));
   const pair = (name, value) => `<div class="row"><span>${name}</span><b>${value}</b></div>`;
   function segments(label, options, selected) {
     return `<div class="segmented" role="group" aria-label="${label}">${options
@@ -284,6 +284,8 @@ const Traffic = (() => {
       .join('');
     return `<section class="traf">
       <h1>${t('trafficTab')}</h1>
+      <div class="tr-select">
+      <h2>${interval}</h2>
       ${segments(
         interval,
         [
@@ -332,6 +334,7 @@ const Traffic = (() => {
             '</button></div>'
           : ''
       }
+      <h2>${networks}</h2>
       ${segments(
         networks,
         [
@@ -341,7 +344,8 @@ const Traffic = (() => {
         ],
         filter
       )}
-      <div class="card tr-hero">
+      </div>
+      <div class="card tr-hero" id="tr-phone">
         <div class="spread"><small>${t('trafficDeviceInterfaces')}</small>
           <div class="tr-date">${single ? `<button data-do="traffic-prev" aria-label="${t('trafficPreviousDay')}" ${offset >= 89 ? 'disabled' : ''}>‹</button>` : ''}
           <b>${range}</b>${single ? `<button data-do="traffic-next" aria-label="${t('trafficNextDay')}" ${!offset ? 'disabled' : ''}>›</button>` : ''}</div></div>
@@ -349,11 +353,16 @@ const Traffic = (() => {
         ${measured ? chart(points) : `<p>${t('trafficNoSamplesForThisPeriodWatchA')}</p>`}
         <div class="tr-key">${metric(t('trafficReceived'), total[0])}${metric(t('trafficSent'), total[1])}</div>
       </div>
+      ${typeof Usage !== 'undefined' ? Usage.settings(filter) : ''}
       ${comparison || forecast ? '<div class="card list">' + comparison + forecast + '</div>' : ''}
       <p class="hint">${t('trafficIncludesTrafficFromOtherAppsDuringSampling')}</p>
       ${filter === 'all' ? `<div class="card list">${pair('Wi-Fi', wifi[6] ? size(volume(wifi)) : '—')}${pair(mobile, cell[6] ? size(volume(cell)) : '—')}</div>` : ''}
       <div class="kicker">${t('trafficAppObservations')}</div>
-      <div class="card list">${pair(t('trafficPlayer'), bytes(total[8]))}${pair(t('trafficPageResources'), bytes(total[9]))}</div>
+      <div class="tr-split">
+        <div class="card" id="tr-native"><small>${t('trafficPlayer')}</small><strong>${bytes(total[8])}</strong></div>
+        <div class="card" id="tr-web"><small>${t('trafficPageResources')}</small><strong>${bytes(total[9])}</strong></div>
+      </div>
+      <p class="tr-note">${t('sgSeparate')}</p>
       <p class="hint">${t('trafficPlayerReportsCanBeDelayedSomePage')}</p>
       ${
         measured

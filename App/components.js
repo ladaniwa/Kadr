@@ -6,6 +6,8 @@ const safe = (v) =>
   );
 const iconPath = (() => {
   const paths = {
+    library: 'M4 4v16M9 4v16M14 5l5 15M3 7h7M3 17h7',
+    up: 'M5 13l7-7 7 7M12 6v13',
     sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
     sound: 'M3 9h4l5-4v14l-5-4H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
     scrub: 'M3 12h18M7 8l-4 4 4 4m10-8 4 4-4 4',

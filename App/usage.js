@@ -160,8 +160,14 @@ const Usage = (() => {
       ${row(t('usageUntilTheEnd'), amount(end))}
       </div><p class="hint">${t('usageEstimatesUseTheVariantBitrateBufferingSeeking')}</p>`;
   }
-  function settings() {
-    return `<div class="card list">${item('usage-open', 'cell', title(), t('usageAlertsAndBuffer'))}</div>`;
+  function settings(filter = 'all') {
+    const summary = kinds.filter(k => filter === 'all' || k === filter).map(k => {
+      const cfg = prefs.usage[k];
+      const limits = cfg.limits.map((n,i) => n ? labels()[i] + ' ' + size(n*1e6) : '').filter(Boolean);
+      const action = [t('usageNotify'),t('usagePause'),t('usageAsk')][actions.indexOf(cfg.action)];
+      return networkName(k) + ' · ' + (limits.length ? limits.join(', ') + ' · ' + action : t('usageOff'));
+    });
+    return `<div class="card list">${item('usage-open', 'cell', title(), summary.join(' / '))}</div>`;
   }
   function render() {
     const cfg = prefs.usage;

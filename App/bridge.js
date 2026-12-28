@@ -144,6 +144,7 @@ window.receive = (() => {
     }
     if (v.kind === 'wait' || (mode === 'intro' && !opened)) return;
     if (!direct && !prefs.host) {
+      if (mode === 'stats') render();
       if (mode === 'wait') show('library');
       return;
     }
