@@ -91,3 +91,31 @@ for(const profile of ['adsl','normal','unstable','fast','save']){
   }
 }
 console.log('PASS smoothed forecast, refill, seek, speed and manual target');
+const h=create();
+const observe=(t,override={},options={})=>h.update({...sample,bytes:t*100,pos:100+t,epoch:1,id:1,
+  ...override},net,{...preferences,...options},1000*t);
+for(let i=0;i<6;i++)assert.equal(observe(i,{rate:1.9e6,bytes:1}).cap,0);
+assert.equal(observe(6,{rate:1.9e6}).cap,1520000);
+for(let i=7;i<38;i++)assert.equal(observe(i,{bytes:600}).cap,1520000);
+assert.equal(observe(38,{paused:true}).cap,0);
+for(const change of [{id:2},{speed:2},{epoch:2},{pos:300},{quality:720},{mediaError:true}]){
+  h.reset();
+  assert(observe(0,{rate:1e6}).cap>0);
+  assert.equal(observe(1,change).cap,0);
+}
+h.reset();
+assert(observe(0,{rate:1e6}).cap>0);
+assert.equal(observe(9).cap,0);
+assert.equal(observe(10,{rate:1e6},{adapt:false}).cap,0);
+assert.equal(observe(11,{rate:0,stalled:true}).cap,0);
+assert.equal(observe(12,{peak:0,stalled:true}).cap,0);
+assert.equal(observe(13,{peak:1e10,rate:1e9}).cap,100000000);
+h.reset();
+assert.equal(observe(0,{rate:1000}).cap,250000);
+for(let t=1;t<=100;t++){
+  const out=observe(t,{buffer:20+t%2});
+  if(t===24)assert.equal(out.cap,250000);
+  if(t===25)assert.equal(out.cap,312500);
+  if(t===100)assert.equal(out.cap,0);
+}
+console.log('PASS cached transfers, asymmetric thresholds, bounded release and session guards');

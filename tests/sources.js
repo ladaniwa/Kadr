@@ -151,7 +151,17 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
     await showSites();await tap('restore-sites');
     assert.equal(await count('pick-2'),1);
     assert.equal(await count('pick-0'),0);
-    await page.evaluate(()=>show('wifi'));await tap('preload-60');await tap('adapt-rate');await tap('set-unstable');
+    await page.evaluate(()=>show('wifi'));
+    assert.equal(await count('forget-wifi'),0);
+    await tap('learn-wifi');
+    assert.deepEqual((await get('learning')).at(-1),{op:'learning',scores:[0,0,0,0,0]});
+    await tap('forget-wifi');
+    assert.equal((await get('learning')).length,2);
+    await tap('learn-wifi');
+    assert.deepEqual((await get('learning')).at(-1),{op:'learning',scores:[]});
+    assert.equal(await count('forget-wifi'),0);
+    console.log('PASS opt-in, clear and removal of profile scores');
+    await tap('preload-60');await tap('adapt-rate');await tap('set-unstable');
     await tap('pt-open');await tap('pt-rewind-5');await tap('pt-threshold-95');await tap('pt-ask');
     const prefs=await saved();
     assert.deepEqual(prefs.comfort,{rewind:5,threshold:95,ask:true,preload:60,adapt:false});

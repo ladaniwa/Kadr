@@ -17,12 +17,15 @@
         BOOL paid = up && (cell || nw_path_is_expensive(path));
         if (!paid || ![kind isEqualToString:self->link]) self->permission = NO;
         if(self->screen)metricsPath(&self->metrics,playbackClock(),up);
+        BOOL constrained=nw_path_is_constrained(path);
+        BOOL changed=up!=self->online || paid!=self->costly || constrained!=self->limited || ![kind isEqualToString:self->link];
         self->online = up;
         self->link = kind;
         self->costly = paid;
-        self->limited = nw_path_is_constrained(path);
+        self->limited = constrained;
         if ((paid && !self->permission) || (!up && self->waitingURL)) [self discard];
-        if (self->screen) [self configurePlayer];
+        if (self->screen && changed){self->bufferGoal=0;[self invalidatePolicy];}
+        else if (self->screen) [self configurePlayer];
         [self reportNetwork];
     });
     nw_path_monitor_start(monitor);

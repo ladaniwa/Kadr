@@ -22,7 +22,7 @@ const WifiHistory = (() => {
   function observe(v, net, profile, now) {
     const i = profiles.indexOf(profile);
     if (!scores || i < 0 || !net.allowed || net.kind !== 'wifi' || net.limited || net.costly ||
-        v.paused || v.mediaError || completeRange(v) || !(v.duration > 0) ||
+        v.paused || v.stalled || v.quality > 0 || v.mediaError || completeRange(v) || !(v.duration > 0) ||
         !Number.isFinite(v.bytes) || !Number.isFinite(v.pos)) {
       last = null;
       return;
@@ -56,7 +56,7 @@ const Adaptive = (() => {
   function update(sample, network, profile, now) {
     WifiHistory.observe(sample, network, profile, now);
     decision = policy.update(sample, network, {
-      profile, history: WifiHistory.score(profile), buffer: prefs.usage?.buffer, adapt: prefs.comfort?.adapt, speed: direct?.speed
+      profile, history: WifiHistory.score(profile), buffer: prefs.usage?.buffer, adapt: prefs.comfort?.adapt && !(typeof requestedHeight === 'number' && requestedHeight > 0), speed: direct?.speed
     }, now);
     return decision.goal;
   }

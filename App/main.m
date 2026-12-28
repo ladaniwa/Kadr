@@ -102,6 +102,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSMutableDictionary *activeWrites;
     double bufferGoal,adaptiveCap,preloadGoal,undoTime;
     KadrPreload preloadState;
+    NSInteger policyEpoch;
+    BOOL policyPaused;
+    double policyBytes;
     BOOL dataSaver;
     UIButton *startButton,*undoButton;
     NSURL *preferencesFile;
@@ -124,6 +127,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSUInteger generation;
 }
 - (void)configurePlayer;
+- (void)invalidatePolicy;
 - (void)capturePosition;
 - (void)sampleStream;
 - (void)serviceStream;
@@ -395,15 +399,18 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     } else if (command==KadrOp_buffer && screen && numberValue(msg[@"seconds"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         double goal=positive([msg[@"seconds"] doubleValue]);
-        if(goal<=120){
+        BOOL current=numberValue(msg[@"epoch"]) && [msg[@"epoch"] doubleValue]==policyEpoch;
+        if(goal<=120 && (current || (!goal && !msg[@"epoch"]))){
             double cap=numberValue(msg[@"cap"])?positive([msg[@"cap"] doubleValue]):0;
-            adaptiveCap=cap>=250000 && cap<=100000000?cap:0;
+            adaptiveCap=current && !sceneInactive && !policyPaused && !quality.height &&
+                cap>=250000 && cap<=100000000?cap:0;
             bufferGoal=goal;[self configurePlayer];
         }
     } else if (command==KadrOp_speed && screen && numberValue(msg[@"rate"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         double speed=[msg[@"rate"] doubleValue];
         if(speed>=0.5 && speed<=2){
+            if(screen.player.defaultRate!=(float)speed)[self invalidatePolicy];
             screen.player.defaultRate=(float)speed;
             if(screen.player.rate>0)screen.player.rate=(float)speed;
         }
@@ -464,7 +471,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     } else if (command==KadrOp_wifi && textValue(msg[@"wifi"],8)) {
         slowWiFi = [msg[@"wifi"] isEqualToString:@"adsl"];
         dataSaver=[msg[@"wifi"] isEqualToString:@"save"];
-        if (screen) [self configurePlayer];
+        if (screen) [self invalidatePolicy];
     } else if (command==KadrOp_counters && (site || screen) && online &&
                ([link isEqualToString:@"cell"] || [link isEqualToString:@"wifi"])) {
         NSDictionary *stats = readCounters([link isEqualToString:@"cell"]);

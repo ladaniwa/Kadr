@@ -7,8 +7,11 @@ function completeRange(v) {
 }
 function createAdaptive() {
   const profiles = { adsl:[45,90], normal:[20,40], unstable:[60,120], save:[5,15], fast:[0,32] };
+  let weak, steps, strong, reducedAt;
   let drain, target, stable, last, falling, previous, cap, recovery;
   function reset() {
+    weak = steps = strong = 0;
+    reducedAt = -Infinity;
     drain = target = stable = last = falling = cap = recovery = 0;
     previous = null;
   }
@@ -28,16 +31,18 @@ function createAdaptive() {
       reset();
       return result(fixed || base, 'complete');
     }
-    if (v.paused) {
-      previous = null;
-      stable = falling = recovery = 0;
-      return result(fixed || Math.max(target, base), 'paused');
+    if (v.paused || v.mediaError) {
+      reset();
+      return result(fixed || base, v.paused ? 'paused' : 'error');
     }
+    const automatic = !!settings.adapt && !(v.quality > 0);
+    if (!automatic) cap = weak = steps = strong = recovery = 0;
     const speed = v.speed > 0 ? v.speed : settings.speed > 0 ? settings.speed : 1;
     const ratio = Number.isFinite(v.rate) && Number.isFinite(v.peak) && v.rate > 0 && v.peak > 0 ? v.rate / (v.peak * speed) : null;
     const dt = previous ? (now - previous.time) / 1000 : 0;
     const continuous = dt > 0 && dt < 4 && previous.speed === speed &&
-      previous.id === v.id && previous.profile === settings.profile && v.pos >= previous.pos && v.pos - previous.pos < dt * speed + 2;
+      previous.id === v.id && previous.epoch === v.epoch && previous.automatic === automatic &&
+      previous.profile === settings.profile && v.pos >= previous.pos && v.pos - previous.pos < dt * speed + 2;
     if (previous && !continuous) reset();
     const drop = continuous ? previous.buffer - v.buffer : 0;
     falling = continuous && drop > .3 * dt ? falling + dt : 0;
@@ -48,7 +53,11 @@ function createAdaptive() {
     const shrinking = falling >= 3 && (v.buffer < 16 || horizon <= 15);
     const risk = shrinking && horizon <= 45 ? horizon : 0;
     const newStall = continuous && v.stalls > previous.stalls;
-    previous = { id:v.id, speed, profile:settings.profile, time:now, pos:v.pos, buffer:v.buffer, stalls:v.stalls };
+    // The native log is cached between polls. Count changed transfers only.
+    const fresh = !continuous || v.bytes === undefined || v.bytes > previous.bytes;
+    if (ratio === null || ratio >= 1.05) weak = 0;
+    else if (fresh) weak = Math.min(2, weak + 1);
+    previous = { id:v.id, epoch:v.epoch, automatic, bytes:v.bytes, speed, profile:settings.profile, time:now, pos:v.pos, buffer:v.buffer, stalls:v.stalls };
     if (!target && !continuous && settings.history > 60) target = Math.round(base + (high - base) / 4);
     let reason = 'steady';
     if (v.stalled || newStall || shrinking || (ratio !== null && ratio < 1.15) || (v.buffer < 4 && v.pos > 8)) {
@@ -61,19 +70,28 @@ function createAdaptive() {
       const weight = urgent ? 1 : shrinking ? .75 : .5;
       target = Math.max(target, Math.round(base + weight * (high - base)));
       last = now;
-      if (settings.adapt && v.rate > 0 && v.peak > 0 && (risk || newStall || ratio < 1.05)) {
-        const safe = Math.max(250000, Math.floor(Math.min(v.peak, v.rate / speed) * 0.8));
-        cap = cap ? Math.min(safe, cap) : safe;
+      const acute = newStall || (v.stalled && ratio < 1.05) || risk || (ratio !== null && ratio < .85);
+      if (automatic && ratio !== null && (acute || weak >= 2) &&
+          (!cap || newStall || (fresh && now - reducedAt >= 5000))) {
+        const safe = Math.max(250000, Math.min(100000000, Math.floor(Math.min(v.peak, v.rate / speed) * .8)));
+        if (!cap || safe < cap * .9) {
+          cap = safe;
+          reducedAt = now;
+          steps = 0;
+        }
       }
     } else if (v.buffer > 12 && !falling && (ratio === null || ratio > 1.6)) {
       stable += continuous ? dt : 0;
       if (stable >= 12 && now - last >= 20000) target = base;
     } else stable = 0;
     if (cap) {
-      recovery = continuous && v.buffer >= 15 && !falling && !v.stalled && ratio > 1.4 ? recovery + dt : 0;
-      if (recovery >= 25) {
-        cap = cap >= v.rate / speed * 0.65 ? 0 : Math.round(cap * 1.25);
-        recovery = 0;
+      const healthy = continuous && v.buffer >= 15 && falling < 3 && !v.stalled && !newStall && ratio > 1.4;
+      recovery = healthy ? recovery + dt : 0;
+      strong = healthy ? Math.min(2, strong + Number(fresh)) : 0;
+      // A long, healthy refill must eventually hand control back to AVPlayer.
+      if (recovery >= 25 && strong >= 2) {
+        cap = ++steps >= 4 || cap >= v.rate / speed * .65 || cap >= 80000000 ? 0 : Math.round(cap * 1.25);
+        strong = recovery = 0;
       }
     }
     // Qualitative evidence, not a calibrated probability.

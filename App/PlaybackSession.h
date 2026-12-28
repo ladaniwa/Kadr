@@ -57,6 +57,12 @@
         });
     }];
 }
+- (void)invalidatePolicy {
+    policyEpoch++;
+    adaptiveCap=0;
+    policyBytes=traffic.bytes;
+    [self configurePlayer];
+}
 - (void)applyHeight:(NSInteger)height {
     CGSize best={0,0};
     for (NSUInteger i=0;i<resolutions.count;i++) {
@@ -67,7 +73,7 @@
     }
     if (height!=0 && best.height==0) return;
     quality=best;
-    [self configurePlayer];
+    [self invalidatePolicy];
 }
 - (void)configurePlayer {
     AVPlayerItem *item = screen.player.currentItem;
@@ -76,7 +82,7 @@
         ([link isEqualToString:@"wifi"] ? (bufferGoal>0?bufferGoal:(slowWiFi?45:0)) : 0);
     BOOL wifi=!costly && !limited && [link isEqualToString:@"wifi"];
     if(wifi && preloadGoal>item.preferredForwardBufferDuration)item.preferredForwardBufferDuration=preloadGoal;
-    double cap=wifi?adaptiveCap:0;
+    double cap=wifi && quality.height==0?adaptiveCap:0;
     if(wifi && dataSaver && (!cap || cap>1500000))cap=1500000;
     item.preferredPeakBitRate=costly?cellularLimit:cap;
     item.preferredMaximumResolution=quality;
@@ -102,6 +108,8 @@
     }
     [self discard];
     streamID = [msg[@"id"] integerValue];
+    policyEpoch++;policyPaused=NO;
+    traffic=(StreamTraffic){0};policyBytes=0;
     streamRequest=msg;
     streamStarted=[self milliseconds];
     metrics=beginMetrics(playbackClock());
@@ -157,7 +165,10 @@
     // AVKit scrubbing also changes time. Notifications can arrive off the main thread.
     AVPlayerItem *item=note.object;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if(item && item==self->screen.player.currentItem)metricsSeek(&self->metrics);
+        if(item && item==self->screen.player.currentItem){
+            metricsSeek(&self->metrics);
+            [self invalidatePolicy];
+        }
     });
 }
 - (void)streamTimerFired:(NSTimer*)timer {
@@ -207,6 +218,7 @@
     if(snapshotJSON && [self storeSnapshot:snapshotJSON file:@"playback-position.json"])checkpointPosition=position;
 }
 - (void)setSceneInactive:(BOOL)inactive {
+    if(screen && sceneInactive!=inactive)[self invalidatePolicy];
     sceneInactive=inactive;
     if(inactive)[self capturePosition];
 }
@@ -268,6 +280,10 @@
             [self startBufferedVideo];
         else [self showPreload:buffer];
     }
+    if(policyPaused!=(p.timeControlStatus==0)){
+        policyPaused=p.timeControlStatus==0;
+        [self invalidatePolicy];
+    }
     metricsSample(&metrics,playbackClock(),pos,p.rate,p.timeControlStatus,screen.readyForDisplay,
                   preloadGoal>0,duration,(unsigned)positive(item.presentationSize.height));
     if(sceneInactive || !ready)[self savePlaybackCheckpoint:pos duration:duration];
@@ -275,10 +291,11 @@
     if (logTicks==0) traffic=readTraffic(item);
     logTicks=(logTicks+1)%5;
     if(sceneInactive || !ready)return;
-    [self emit:@"streamSample" value:@{@"id":@(streamID),@"buffer":@(positive(buffer)),
+    [self emit:@"streamSample" value:@{@"id":@(streamID),@"buffer":@(positive(buffer)),@"epoch":@(policyEpoch),
         @"pos":@(pos),@"duration":@(duration),@"height":@(positive(item.presentationSize.height)),
         @"paused":@(p.timeControlStatus==0),@"stalled":@(p.timeControlStatus==1),
-        @"bytes":@(traffic.bytes),@"stalls":@(traffic.stalls),@"rate":@(traffic.rate),@"peak":@(traffic.peak),
+        @"bytes":@(traffic.bytes),@"stalls":@(traffic.stalls),@"rate":@(traffic.bytes>policyBytes?traffic.rate:0),
+        @"peak":@(traffic.bytes>policyBytes?traffic.peak:0),
         @"sleepUntil":@(sleepUntil),@"sleepEnd":@(sleepEnd),@"speed":@((double)p.defaultRate),
         @"timing":@{@"firstFrame":@(metrics.firstFrame),@"start":@(metrics.start),
             @"preload":@(metrics.preload),@"played":@(metrics.played),@"wait":@(metrics.wait),

@@ -137,6 +137,7 @@ const NativeStream = (() => {
       show('gate');
       return;
     }
+    stream.epoch = stream.cap = undefined;
     stream.failed = false;
     opened = loading = true;
     heights = null;
@@ -184,6 +185,13 @@ const NativeStream = (() => {
   }
   function streamSample(v) {
     if (!direct || v.id !== streamID || !opened) return;
+    if (direct.epoch !== undefined && !(v.epoch >= direct.epoch)) return;
+    if (v.epoch !== undefined && direct.epoch !== v.epoch) {
+      direct.epoch = v.epoch;
+      direct.cap = undefined;
+      Adaptive.reset();
+      samples = [];
+    }
     loading = false;
     const now = Date.now();
     if (media && !media.stalled && v.stalled) Diagnostics.record(() => t('waiting'));
@@ -197,7 +205,7 @@ const NativeStream = (() => {
     if (goal !== bufferGoal || cap !== direct.cap) {
       bufferGoal = goal;
       direct.cap = cap;
-      post('buffer', { id: streamID, seconds: goal, cap });
+      post('buffer', { id: streamID, seconds: goal, cap, ...(v.epoch === undefined ? {} : { epoch:v.epoch }) });
     }
     updated = now;
     media = { ...v, wait: v.timing?.wait ?? 0 };

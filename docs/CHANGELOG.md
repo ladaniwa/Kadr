@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4 · Build 5
+
+- On unmetered Wi-Fi, a severe shortfall triggers a quick bitrate reduction. Mild deficits need confirmation. Sustained recovery releases the cap in stages. Seeking, pausing or changing networks clears the previous estimate. Manual resolution and Data Saver retain priority.
+
 ## 2.4 · Build 4
 
 - The buffer forecast uses a smoothed drain rate. Targets move in steps within the selected profile. Manual settings take priority. On unmetered Wi-Fi, preload waits at most 30 seconds or 8 seconds without meaningful progress. The player decides how much to load.

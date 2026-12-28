@@ -225,6 +225,7 @@ window.receive = (() => {
       case 'streamSample':
         return (
           Number.isSafeInteger(v.id) &&
+          (v.epoch === undefined || (Number.isSafeInteger(v.epoch) && v.epoch >= 0)) &&
           (v.timing === undefined || validTiming(v.timing)) &&
           ['pos', 'buffer', 'duration'].every((k) => metric(v[k])) &&
           ['bytes', 'height', 'stalls', 'peak', 'rate', 'speed', 'quality', 'sleepUntil'].every(
