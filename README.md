@@ -4,6 +4,8 @@
 
 **A video player for imperfect connections**
 
+Current release: [2.5.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.3). The 2.5 redesign is in progress; screenshots and demo below show earlier builds.
+
 ![Kadr on iPhone — Wi-Fi profiles, gestures, data usage and direct playback](preview/demo.webp)
 
 [Download the full demo · 48 seconds · MP4](https://github.com/ladaniwa/Kadr/raw/refs/heads/demo/Kadr-2.3.6-demo.mp4)
@@ -34,7 +36,13 @@ On first launch, choose a language and a Wi-Fi profile. Try ADSL on a slow conne
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
-## What’s new
+## What’s new in 2.5.1–2.5.3
+
+- Graphite/mint styling and four New Year header scenes; the design system is still being refined.
+- Improved tab selection, onboarding, compact header and navigation. Buffer-chart history survives pausing and Wi-Fi learning protects unreadable data.
+- A compact Continue Watching card, easier search and filters, improved episode presentation and empty-library illustration.
+
+## Previous changes
 
 - When the entire remainder of a video is buffered, Kadr clears the adaptive bitrate cap and stops predicting a stall as the buffer drains.
 - In the main tabs, scroll down to hide the header and up to bring it back.
@@ -157,7 +165,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.4-build7-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.5-build3-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 

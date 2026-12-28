@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5 · Build 3
+
+- Compact Continue Watching card, search and filters, episode presentation, local cover fallback and empty-library illustration. Corrected isolated title wrapping at large text sizes.
+
+## 2.5 · Build 2
+
+- Refined tab selection, compact header, transitions and onboarding; fixed header accent alignment and nested theme art. Preserve the buffer chart across pause/resume and protect unavailable Wi-Fi learning storage.
+
+## 2.5 · Build 1
+
+- Graphite/mint visual foundation, harmonized controls and four distinct New Year scenes with theme previews. Historical header accent issue fixed in Build 2.
+
 ## 2.4 · Build 7
 
 - Wi-Fi scores now account for steady transfers at normal playback speed. The player checks available headroom before returning to the previous quality. Seeking preserves the manual buffer target. Upgrades from earlier versions were tested.
