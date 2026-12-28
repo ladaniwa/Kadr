@@ -522,10 +522,15 @@ function render() {
       : message('globe', t('noLink'), t('replay'), button('close', t('goBack')));
   } else if (mode === 'themes') {
     const selected = currentTheme();
+    const samples = {
+      classicTheme: '<path fill="#74efc4" d="M18 8v26l21-13Z"/>',
+      winter: '<use href="#snow-peaks" x="-60"/>',
+      holidayTheme: '<use href="#home-screen" x="-86"/>'
+    };
     html = '<h1>' + t('themes') + '</h1><div class="card list theme-list">' +
       [['classicTheme','classicHint'], ['winter','winterHint'], ['holidayTheme','holidayHint']]
         .map(([name, hint]) => button('theme-' + name,
-          `<i aria-hidden="true" class="swatch swatch-${name}"></i><span>${t(name)}<small>${t(hint)}</small></span>` +
+          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 56 44" focusable="false">${samples[name]}</svg></i><span>${t(name)}<small>${t(hint)}</small></span>` +
           (name === selected ? icon('check') : ''), 'row', '', ' aria-pressed="' + (name === selected) + '"'))
         .join('') + '</div>';
   } else if (mode === 'language' || mode === 'wifi') {
