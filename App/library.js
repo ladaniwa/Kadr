@@ -4,7 +4,7 @@ const Library = (() => {
     favoriteLimit = 80,
     pageSize = 12;
   let history, favorites, queue, tab, limit, query, confirmation, message, view, sort, filter;
-  let readOnly = false;
+  let readOnly = false, toolsOpen = false;
   const blocked = new Set();
   const host = (e) => Address.https(e.url)?.hostname || '';
   const page = (e) => e.kind + '|' + e.url.split('#')[0];
@@ -77,6 +77,7 @@ const Library = (() => {
     queue = [];
     view = [];
     tab = 'history';
+    toolsOpen = false;
     sort = 'recent';
     filter = 'all';
     query = message = '';
@@ -339,14 +340,17 @@ const Library = (() => {
         : e.pos
           ? clock(e.pos)
           : '';
-    const date = e.lastViewed
+    const date = viewedDate(e);
+    return [episodeLabel(e.episode), watched, date].filter(Boolean).join(' · ');
+  }
+  function viewedDate(e) {
+    return e.lastViewed
       ? new Date(e.lastViewed).toLocaleDateString(t('localeCode'), {
           day: 'numeric',
           month: 'short',
           year: 'numeric'
         })
       : '';
-    return [episodeLabel(e.episode), watched, date].filter(Boolean).join(' · ');
   }
   function cover(e) {
     const label = title(e),
@@ -358,7 +362,7 @@ const Library = (() => {
         .toUpperCase();
     let hue = 0;
     for (const c of label) hue = (hue * 31 + c.codePointAt(0)) % 360;
-    return `<span class="lib-cover" aria-hidden="true" style="background:hsl(${hue},36%,25%)">${safe(initials)}${Posters.image(e)}</span>`;
+    return `<span class="lib-cover" aria-hidden="true" style="--cover-hue:${hue}">${safe(initials)}${Posters.image(e)}</span>`;
   }
   function favoriteButton(e, i) {
     if (readOnly) return '';
@@ -372,6 +376,33 @@ const Library = (() => {
       ` aria-label="${label} · ${safe(title(e))}" aria-pressed="${active}"`
     );
   }
+  // Local illustration. No cover requests for an empty library.
+  const auditorium = `<svg class="lib-sky auditorium" aria-hidden="true" focusable="false"
+      viewBox="0 0 400 260" preserveAspectRatio="xMaxYMid slice">
+    <defs>
+      <linearGradient id="dusk" x2="0" y2="1">
+        <stop stop-color="#173858"/><stop offset=".56" stop-color="#c66978"/><stop offset="1" stop-color="#ffd292"/>
+      </linearGradient>
+      <g id="seat"><rect width="41" height="46" rx="12" fill="#713a54"/><path d="M3 22V12Q3 3 13 3H28Q38 3 38 12V22" stroke="#d37b81" fill="none" stroke-width="2"/></g>
+    </defs>
+    <path fill="#12212d" d="M0 0H400V260H0Z"/>
+    <path fill="#53354a" d="M352 0h48v222h-42l23-87Q351 71 352 0"/>
+    <path fill="#90465a" d="M369 0h13l5 125Q370 58 369 0"/>
+    <path fill="#ffca87" d="M376 123h24v6h-24Z"/>
+    <rect x="152" y="34" width="202" height="128" rx="5" fill="url(#dusk)" stroke="#f9dbab" stroke-width="3"/>
+    <circle cx="301" cy="88" r="26" fill="#ffe7a1"/>
+    <path fill="#6f536f" d="M154 119l71-43 65 49 62-28v63H154Z"/>
+    <path fill="#283c55" d="M154 121l51-23 56 33 65-22 26 9v42H154Z"/>
+    <path fill="#172a3a" d="M155 140l63-13 51 14 83-16v35H155Z"/>
+    <path fill="#fff5cf" d="M260 57l2 5 5 1-5 2-2 5-1-5-5-2 5-1ZM332 67l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
+    <path fill="#fff2bb" opacity=".12" d="M0 0L350 35v126L0 16Z"/>
+    <g transform="translate(171 177)">
+      <use href="#seat"/><use href="#seat" x="45"/><use href="#seat" x="90"/><use href="#seat" x="135"/><use href="#seat" x="180"/>
+    </g>
+    <g transform="translate(196 204) scale(1.24)">
+      <use href="#seat"/><use href="#seat" x="45"/><use href="#seat" x="90"/><use href="#seat" x="135"/>
+    </g>
+  </svg>`;
   function hero(entry) {
     const i = entry ? view.push(entry) - 1 : -1;
     const resume = entry && entry.pos;
@@ -381,10 +412,15 @@ const Library = (() => {
         : t('libraryRecentlyOpened')
       : t('libraryWelcome');
     const name = entry ? safe(title(entry)) : t('libraryWhatSOnTonight');
-    return `<div class="lib-hero">${coastline}${entry ? cover(entry) : ""}
+    const elapsed = entry?.pos ? clock(entry.pos) : '';
+    const total = entry?.duration ? clock(entry.duration) : '';
+    const timing = [elapsed, total].filter(Boolean).join(' / ');
+    const meta = entry ? [episodeLabel(entry.episode), host(entry)].filter(Boolean).join(' · ') : '';
+    return `<div class="lib-hero${entry ? ' lib-feature' : ''}"${query.trim() ? ' hidden' : ''}>
+      ${entry ? coastline + cover(entry) : auditorium}
       <div class="lib-caption">${caption}</div><h2 dir="auto">${name}</h2>
-      <p>${entry ? safe(host(entry)) : t('libraryOpenAWebsiteOrPasteAVideo')}</p>
-      ${entry ? `<div class="lib-info">${safe(info(entry))}</div>${track(entry)}` : ''}
+      <p>${entry ? safe(meta) : t('libraryOpenAWebsiteOrPasteAVideo')}</p>
+      ${entry ? `<div class="lib-timeline">${track(entry)}<span>${entry.watched ? t('libraryWatched') : timing}</span></div>` : ''}
       <div class="lib-actions">${
         entry
           ? button('lib-open-' + i, resume ? t('libraryResume') : t('libraryOpen'), 'lib-play', 'play') +
@@ -397,8 +433,10 @@ const Library = (() => {
     '<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
   function row(e) {
     const i = view.push(e) - 1;
+    const state = e.watched ? t('libraryWatched') : e.pos ? t('libraryStarted') :
+      tab === 'later' ? t('libraryLaterTab') : '';
     const label = `${cover(e)}<span class="lib-meta"><b dir="auto">${safe(title(e))}</b><small>${safe(host(e))}</small>
-      <small>${safe(info(e))}</small>${track(e)}</span>`;
+      <small>${state ? '<strong>'+state+'</strong>' : ''}${safe([episodeLabel(e.episode), e.pos ? clock(e.pos) : '',viewedDate(e)].filter(Boolean).join(' · '))}</small>${track(e)}</span>`;
     return `<div class="lib-item">${button('lib-open-' + i, label, 'lib-open')}${favoriteButton(e, i)}
       ${readOnly ? '' : button('lib-edit-' + i, more, 'muted', '', ` aria-label="${t('sourcesEdit')} · ${safe(title(e))}"`)}</div>`;
   }
@@ -478,6 +516,8 @@ const Library = (() => {
   function select(id, label, options, value) {
     return `<select id="lib-${id}" aria-label="${label}">${options.map(([k, n]) => '<option value="' + k + '"' + (k === value ? ' selected' : '') + '>' + n + '</option>').join('')}</select>`;
   }
+  const custom = () => filter !== 'all' || sort !== 'recent';
+  const toolsLabel = () => t('libraryFilters') + (custom() ? ' · ' + t('libraryFiltered') : '');
   function render() {
     if (confirmation) return dialog();
     view = [];
@@ -505,8 +545,13 @@ const Library = (() => {
       <div class="segmented">${segment('history', t('libraryHistory'))}${segment('favorites', t('libraryFavorites'))}${segment('later', t('libraryLaterTab'))}</div>
       ${
         items.length || query
-          ? `<input id="lib-search" type="search" maxlength="80" autocomplete="off" aria-label="${search}" placeholder="${search}" value="${safe(query)}">
-        <div class="lib-tools">${select(
+          ? `<div class="lib-find"><input id="lib-search" type="search" maxlength="80" autocomplete="off" aria-label="${search}" placeholder="${t('librarySearchShort')}" value="${safe(query)}">
+        <button data-do="lib-filters" id="lib-filters" class="${custom() ? 'lib-filter-on' : ''}" aria-controls="lib-options" aria-expanded="${toolsOpen}" aria-label="${toolsLabel()}">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+          </svg>
+        </button></div>
+        <div class="lib-tools" id="lib-options"${toolsOpen ? '' : ' hidden'}>${select(
           'sort',
           t('librarySort'),
           [
@@ -530,6 +575,7 @@ const Library = (() => {
     const leaving = !!$('content').querySelector('.lib-dialog');
     if (confirmation && !leaving) savedScroll = $('sheet').scrollTop;
     $('content').innerHTML = Updates.banner() + render();
+    decorateHeading();
     if (confirmation) $('sheet').scrollTop = 0;
     else if (leaving) $('sheet').scrollTop = savedScroll;
     if (active)
@@ -544,6 +590,12 @@ const Library = (() => {
     if (mode !== 'library') return true;
     if (readOnly && /^lib-(fav-|edit-|clear$|confirm$)/.test(a)) return true;
     message = '';
+    if (a === 'lib-filters' && $('lib-options')) {
+      toolsOpen = !toolsOpen;
+      $('lib-options').hidden = !toolsOpen;
+      $('lib-filters').setAttribute('aria-expanded', String(toolsOpen));
+      return true;
+    }
     if (a === 'lib-cancel') confirmation = null;
     else if (confirmation?.op === 'edit') {
       const { e: selected, i } = confirmation;
@@ -580,6 +632,7 @@ const Library = (() => {
     } else if (confirmation) return true;
     else if (a === 'lib-clear') confirmation = { op: 'clear' };
     else if (a === 'lib-history' || a === 'lib-favorites' || a === 'lib-later') {
+      toolsOpen = false;
       tab = a.slice(4);
       filter = 'all';
       limit = pageSize;
@@ -611,15 +664,21 @@ const Library = (() => {
     if (event.target.id === 'lib-sort') sort = event.target.value;
     else if (event.target.id === 'lib-filter') filter = event.target.value;
     else return;
-    limit = pageSize;
-    redraw();
+    $('lib-filters').classList.toggle('lib-filter-on', custom());
+    $('lib-filters').setAttribute('aria-label', toolsLabel());
+    updateList();
   });
+  function updateList() {
+    limit = pageSize;
+    const hero = $('content').querySelector('.lib-hero');
+    hero.hidden = !!query.trim();
+    view.length = hero.querySelector('[data-do^="lib-open-"]') ? 1 : 0;
+    $('lib-list').innerHTML = list();
+  }
   document.addEventListener('input', (event) => {
     if (event.target.id !== 'lib-search' || mode !== 'library') return;
     query = event.target.value.slice(0, 80);
-    limit = pageSize;
-    view.length = $('content').querySelector('.lib-hero [data-do^="lib-open-"]') ? 1 : 0;
-    $('lib-list').innerHTML = list();
+    updateList();
   });
   reset();
   return {

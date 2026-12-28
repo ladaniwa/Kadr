@@ -434,6 +434,18 @@ function sources() {
   ${video ? '' : button('extra-sites', prefs.extraSites ? t('hideExtraSites') : t('showExtraSites'), 'secondary', 'shield')}
   <p class="hint">${video ? t('useSite') : t('sitesHint')}</p>`;
 }
+function decorateHeading() {
+  const title = $('content').querySelector('h1');
+  if (title && !title.closest('.intro,.focus')) {
+    const mark = document.createElement('span'), text = document.createElement('span');
+    mark.className = 'title-mark';
+    mark.setAttribute('aria-hidden','true');
+    text.className = 'title-text';
+    text.append(...title.childNodes);
+    title.classList.add('section-title');
+    title.append(mark,text);
+  }
+}
 // Retain only the current statistics snapshot. Other screens can contain editable forms.
 let statsSnapshot = null;
 function render() {
@@ -624,16 +636,7 @@ function render() {
     statsSnapshot = html;
   }
   $('content').innerHTML = html;
-  const title = $('content').querySelector('h1');
-  if (title && !title.closest('.intro,.focus')) {
-    const mark = document.createElement('span'), text = document.createElement('span');
-    mark.className = 'title-mark';
-    mark.setAttribute('aria-hidden','true');
-    text.className = 'title-text';
-    text.append(...title.childNodes);
-    title.classList.add('section-title');
-    title.append(mark,text);
-  }
+  decorateHeading();
   if (expanded && $('sessionDetails')) $('sessionDetails').open = true;
   if (refocus) $('sessionDetails')?.firstElementChild.focus({ preventScroll:true });
   updateCandidate();

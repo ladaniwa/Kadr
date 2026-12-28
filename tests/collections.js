@@ -44,6 +44,7 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
     assert.equal((await saved()).later[0].title,'Orion <b>Star</b>');
     assert.equal((await saved()).history[0].poster,'');
     assert.equal(await page.locator('.lib-series').count(),0);
+    await tap('filters');
     await page.selectOption('#lib-sort','title');
     await page.selectOption('#lib-filter','movie');
     assert.equal(await page.locator('.lib-item').count(),1);

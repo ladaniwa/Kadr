@@ -21,7 +21,7 @@ const {pathToFileURL}=require('node:url');
    let checked=0;
    for(const [width,height] of [[320,568],[375,760],[390,844],[393,852],[430,932],[568,320],[844,390]]){
     await p.setViewportSize({width,height});
-    const rows=await p.evaluate(()=>{
+    const rows=await p.evaluate(([baseFlag,widthFlag])=>{
      const results=[];
      for(const tab of ['library','sites','traffic','settings','themes','wifi','language','limit','updates','playerTools','usage','stats']){
       show(tab);
@@ -39,11 +39,16 @@ const {pathToFileURL}=require('node:url');
        const offset=first.y+first.height/2-box.y;
        const centered=bar&&Math.abs(bar.y+bar.height/2-first.y-first.height/2)<line*.2;
        const aligned=centered&&bar.right<first.left&&bar.width>=4&&first.right<=innerWidth+1&&s.scrollWidth<=innerWidth;
+       if(!baseFlag && tab==='settings' && widthFlag===320 && label.textContent==='Настройки' && scale===2){
+        const tail=document.createRange();
+        tail.setStart(label.firstChild,label.textContent.length-2);tail.setEnd(label.firstChild,label.textContent.length);
+        if(tail.getClientRects().length!==1)throw Error('orphan final letter');
+       }
        results.push({tab,scale,aligned,displaced:offset>line,offset,line});
       }
      }
      return results;
-    });
+    },[base,width]);
     if(base)console.log(locale,width,'detached first line',rows.filter(r=>r.displaced).map(r=>r.tab+'@'+r.scale));
     else assert.deepEqual(rows.filter(r=>!r.aligned),[],locale+' '+width+' '+JSON.stringify(rows.filter(r=>!r.aligned).slice(0,2)));
     checked+=rows.length;
