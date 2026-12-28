@@ -58,6 +58,7 @@ int main(void) {
     CHECK(kadrAccepts(op_ready,KadrIdle));
     CHECK(kadrAccepts(op_ready,KadrClearing));
     CHECK(!kadrAccepts(op_save,KadrClearing));
+    CHECK(!kadrAccepts(op_learning,KadrClearing));
     CHECK(!kadrAccepts(op_open,KadrClearing));
     CHECK(!kadrAccepts(op_counters,KadrPreparing));
     CHECK(kadrAccepts(op_counters,KadrBrowsing));

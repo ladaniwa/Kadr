@@ -202,10 +202,12 @@ const NativeStream = (() => {
     }
     const goal = Adaptive.update(v, net, prefs.wifi, now);
     const cap = Adaptive.cap();
-    if (goal !== bufferGoal || cap !== direct.cap) {
+    const manual = prefs.usage?.buffer || 0;
+    if (goal !== bufferGoal || cap !== direct.cap || direct.manual !== manual) {
+      direct.manual = manual;
       bufferGoal = goal;
       direct.cap = cap;
-      post('buffer', { id: streamID, seconds: goal, cap, ...(v.epoch === undefined ? {} : { epoch:v.epoch }) });
+      post('buffer', { id: streamID, seconds: goal, cap, manual, ...(v.epoch === undefined ? {} : { epoch:v.epoch }) });
     }
     updated = now;
     media = { ...v, wait: v.timing?.wait ?? 0 };

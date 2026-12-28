@@ -133,10 +133,72 @@ async function launch(browser,html,stores,seed=false){
   assert.equal(JSON.parse(state.updates).wifiOnly,true);
   return state;
 }
+// Simulate the separate numeric store across real packaged panel restarts.
+async function learningRoundTrip(browser,html,raw,op){
+  const page=await browser.newPage({locale:'en-US'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{errors.push('Unexpected request');return r.abort()});
+  await page.evaluate(()=>{
+    window.log=[];
+    window.webkit={messageHandlers:{controls:{postMessage:m=>log.push(m)}}};
+  });
+  await page.setContent(html);
+  const result=await page.evaluate(({profile,raw,op})=>{
+    const emit=(type,value)=>receive({type,value});
+    emit('stores',{library:'',traffic:'',learning:raw});
+    emit('init',JSON.stringify(profile));
+    emit('path',{kind:'wifi',allowed:true,costly:false});
+    const before=WifiHistory.score('adsl');
+    show('wifi');
+    if(op==='enable'){
+      action('learn-wifi');
+      for(let t=0;t<=30;t++)WifiHistory.observe({id:9,epoch:2,pos:t,buffer:12,duration:500,
+        bytes:500*Math.floor(t/5),speed:1,rate:500000,peak:2000000},net,'adsl',1000*t);
+    }
+    if(op==='disable')action('learn-wifi');
+    if(op==='erase'){
+      show('settings');action('erase');action('confirmErase');
+      emit('stores',{learning:'[1,90,90,90,90,90]'});
+      emit('streamSample',{id:9,pos:50,duration:500,buffer:5});
+      emit('cleared',true);
+      emit('streamSample',{id:9,pos:70,duration:500,buffer:5});
+    }
+    save();
+    return {before,after:WifiHistory.score('adsl'),enabled:WifiHistory.enabled(),log};
+  },{profile,raw,op});
+  await page.close();
+  assert.deepEqual(errors,[]);
+  for(const call of result.log.filter(m=>['backup','save'].includes(m.op)))
+    assert(!/learning|scores/i.test(call.data));
+  return result;
+}
+async function learningChecks(browser,html){
+  const first=await learningRoundTrip(browser,html,'','enable');
+  const writes=r=>r.log.filter(m=>m.op==='learning');
+  assert(first.enabled && first.after>60 && writes(first).length===3);
+  const stored=JSON.stringify([1,...writes(first).at(-1).scores]);
+  const restart=await learningRoundTrip(browser,html,stored,'read');
+  assert.equal(restart.before,first.after);
+  assert.equal(writes(restart).length,0);
+  const off=await learningRoundTrip(browser,html,stored,'disable');
+  assert.deepEqual(writes(off),[{op:'learning',scores:[]}]);
+  assert(!off.enabled && !(await learningRoundTrip(browser,html,'','read')).enabled);
+  const erased=await learningRoundTrip(browser,html,stored,'erase');
+  assert(erased.log.some(m=>m.op==='clear') && !erased.enabled && !writes(erased).length);
+  const damaged=await learningRoundTrip(browser,html,'[1,null,900,74,0,-1]','read');
+  assert.equal(damaged.before,74);
+  console.log('PASS Wi-Fi opt-in, persisted restart, opt-out, clear with stale events, invalid scores, backup isolation');
+}
 (async()=>{
   const browser=process.argv.includes('--webkit')?await webkit.launch():
     await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
   try{
+    if(process.argv.includes('--learning-only')){
+      const candidate=fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8');
+      await learningChecks(browser,candidate);
+      return;
+    }
     const legacy=panel('2.0',2);
     const original=await launch(browser,legacy,{},true);
     if(process.argv.includes('--baseline')){
@@ -173,6 +235,7 @@ async function launch(browser,html,stores,seed=false){
     const build=+fs.readFileSync('App/Info.plist','utf8').match(/<key>CFBundleVersion<\/key><string>(\d+)</)[1];
     assert(build>=3);
     const candidate=panel('2.4',build);
+    await learningChecks(browser,candidate);
     const states=[original,migrated,chain,upgraded,prior,second22,third22,first23,second23,third23,fourth23,fifth23,sixth23,first24];
     for(let i=2;i<build;i++)states.push(await launch(browser,panel('2.4',i),states.at(-1)));
     for(const state of states){

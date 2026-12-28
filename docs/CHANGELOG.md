@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4 · Build 7
+
+- Wi-Fi scores now account for steady transfers at normal playback speed. The player checks available headroom before returning to the previous quality. Seeking preserves the manual buffer target. Upgrades from earlier versions were tested.
+
 ## 2.4 · Build 6
 
 - Statistics explain likely stall causes and quality limits. Expand startup and recovery details separately. Identical updates keep the current statistics view intact.

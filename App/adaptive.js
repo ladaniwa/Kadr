@@ -7,10 +7,10 @@ function completeRange(v) {
 }
 function createAdaptive() {
   const profiles = { adsl:[45,90], normal:[20,40], unstable:[60,120], save:[5,15], fast:[0,32] };
-  let weak, steps, strong, reducedAt;
+  let weak, steps, strong, reducedAt, priorPeak, headroom;
   let drain, target, stable, last, falling, previous, cap, recovery;
   function reset() {
-    weak = steps = strong = 0;
+    priorPeak = headroom = weak = steps = strong = 0;
     reducedAt = -Infinity;
     drain = target = stable = last = falling = cap = recovery = 0;
     previous = null;
@@ -75,6 +75,7 @@ function createAdaptive() {
           (!cap || newStall || (fresh && now - reducedAt >= 5000))) {
         const safe = Math.max(250000, Math.min(100000000, Math.floor(Math.min(v.peak, v.rate / speed) * .8)));
         if (!cap || safe < cap * .9) {
+          priorPeak = Math.max(priorPeak, v.peak);
           cap = safe;
           reducedAt = now;
           steps = 0;
@@ -88,9 +89,14 @@ function createAdaptive() {
       const healthy = continuous && v.buffer >= 15 && falling < 3 && !v.stalled && !newStall && ratio > 1.4;
       recovery = healthy ? recovery + dt : 0;
       strong = healthy ? Math.min(2, strong + Number(fresh)) : 0;
-      // A long, healthy refill must eventually hand control back to AVPlayer.
-      if (recovery >= 25 && strong >= 2) {
-        cap = ++steps >= 4 || cap >= v.rate / speed * .65 || cap >= 80000000 ? 0 : Math.round(cap * 1.25);
+      // A lower rendition can look healthy despite too little headroom for the old one.
+      headroom = healthy && v.rate > 1.4 * priorPeak * speed ? headroom + dt : 0;
+      if (recovery >= 25 && strong >= 2 && (steps < 3 || headroom >= 25)) {
+        const budget = Math.min(100000000, Math.floor(v.rate / speed * .65));
+        steps = Math.min(4, steps + 1);
+        if (headroom >= 25 && (steps === 4 || cap >= budget || cap >= 80000000)) {
+          cap = priorPeak = headroom = 0;
+        } else if (steps < 4) cap = Math.max(cap, Math.min(budget, Math.round(cap * 1.25)));
         strong = recovery = 0;
       }
     }

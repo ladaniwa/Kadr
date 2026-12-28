@@ -18,6 +18,15 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.15.0'
+      - name: Privacy and offline playback policies
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/privacy.js
+          node tests/playback.js
+          node tests/playback-baseline.js
+          node tests/playback-traces.js
+          node tests/playback-traces.js --cached-log
       - name: Cross-compile and test in Edge
         if: runner.os == 'Windows'
         shell: pwsh
@@ -28,10 +37,16 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro') {
+          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'ui') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+          node tests/migration.js --learning-only
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/migration.js --learning-only --webkit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/ui.js --webkit --en
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Compile with the iPhoneOS SDK
         if: runner.os == 'macOS'
         run: sh build-mac.sh

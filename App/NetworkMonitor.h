@@ -24,7 +24,7 @@
         self->costly = paid;
         self->limited = constrained;
         if ((paid && !self->permission) || (!up && self->waitingURL)) [self discard];
-        if (self->screen && changed){self->bufferGoal=0;[self invalidatePolicy];}
+        if (self->screen && changed)[self invalidatePolicy];
         else if (self->screen) [self configurePlayer];
         [self reportNetwork];
     });

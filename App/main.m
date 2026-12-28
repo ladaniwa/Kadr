@@ -100,7 +100,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL waitingForUnlock;
     NSOperationQueue *writer;
     NSMutableDictionary *activeWrites;
-    double bufferGoal,adaptiveCap,preloadGoal,undoTime;
+    double manualGoal,bufferGoal,adaptiveCap,preloadGoal,undoTime;
     KadrPreload preloadState;
     NSInteger policyEpoch;
     BOOL policyPaused;
@@ -404,6 +404,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
             double cap=numberValue(msg[@"cap"])?positive([msg[@"cap"] doubleValue]):0;
             adaptiveCap=current && !sceneInactive && !policyPaused && !quality.height &&
                 cap>=250000 && cap<=100000000?cap:0;
+            double manual=numberValue(msg[@"manual"])?[msg[@"manual"] doubleValue]:0;
+            if(current)manualGoal=manual>=10 && manual<=90 && manual==(int)manual?manual:0;
             bufferGoal=goal;[self configurePlayer];
         }
     } else if (command==KadrOp_speed && screen && numberValue(msg[@"rate"]) &&

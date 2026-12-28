@@ -62,9 +62,23 @@ function learn(t,rate,changes={}) {
   history.observe({...sample,id:1,duration:500,bytes:100*t,pos:t,rate,...changes},net,'fast',t*1000);
 }
 for(let t=0;t<20;t++)learn(t,5e6);
-assert.equal(sent.length,0);
-learn(20,6e6);
+assert.equal(sent.length,1);
 assert.deepEqual([...sent.at(-1)],[75,0,0,0,0]);
+for(let i=20;i<=39;i++)learn(i,5e6,{bytes:1900});
+assert.equal(sent.length,1);
+learn(40,5e6);
+assert.equal(sent.length,2);
+for(let i=41;i<=65;i++)learn(i,1e6,{speed:2});
+assert.equal(sent.length,2);
+history.clear(true);
+for(let t=0;t<=60;t++)learn(t,1e6,{speed:1,bytes:Math.floor(t/5)*500});
+assert.equal(sent.length,7);
+assert(history.score('fast')>60);
+const trained=history.score('fast');
+const warm=create().update(sample,net,{profile:'fast',history:trained},1);
+assert.equal(warm.goal,8);
+history.load(JSON.stringify([1,...sent.at(-1)]));
+assert.equal(history.score('fast'),trained);
 history.clear(true);
 assert.equal(history.score('fast'),0);
 history.clear(false);
@@ -121,3 +135,35 @@ for(let t=1;t<=100;t++){
   if(t===100)assert.equal(out.cap,0);
 }
 console.log('PASS cached transfers, asymmetric thresholds, bounded release and session guards');
+// Headroom against the current low rendition alone cannot justify full release.
+h.reset();
+observe(0,{rate:700000});
+for(let i=1;i<=120;i++) {
+  const x=observe(i,{rate:1.6e6,peak:600000,bytes:Math.floor(i/5)*500});
+  assert(x.cap>0 && x.cap<=1040000);
+}
+for(let i=121;i<=145;i++)observe(i,{rate:4e6,peak:600000,bytes:Math.floor(i/5)*500});
+assert.equal(observe(146,{rate:4e6,peak:600000}).cap,0);
+console.log('PASS no full recovery on inadequate headroom for the previous rendition');
+// Three simulated hours with five-second log snapshots, profile and path changes.
+const longRun=create();
+let received=0;
+for(let t=0;t<10800;t++){
+  const idx=Math.floor(t/600)%5;
+  const profile=['fast','normal','adsl','unstable','save'][idx];
+  const path={...net,limited:t%180<10,costly:t%240<15,allowed:t%240>=5};
+  const buffer=t%1000<100?70:0;
+  const speed=t%500<50?2:1;
+  const paused=t%200<8;
+  const quality=t%300<40?720:0;
+  if(t%5===0 && path.allowed)received+=500000;
+  const output=longRun.update({id:2,epoch:Math.floor(t/200),speed,quality,paused,pos:t,
+    duration:0,bytes:received,rate:t%90<30?900000:5e6,peak:2e6,buffer:12+t%20,stalls:0},
+    path,{profile,buffer,adapt:true},t*1000);
+  if(!path.allowed || path.limited || path.costly)assert.equal(output.goal+output.cap,0);
+  else if(buffer)assert.equal(output.goal,buffer);
+  else assert(output.goal>=[0,20,45,60,5][idx] && output.goal<=[32,40,90,120,15][idx]);
+  if(quality || paused)assert.equal(output.cap,0);
+  assert(!output.cap || (output.cap>=250000 && output.cap<=100000000));
+}
+console.log('PASS three simulated hours, five profiles, live duration, manual and network bounds');

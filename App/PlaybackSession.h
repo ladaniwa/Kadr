@@ -12,7 +12,7 @@
     checkpointEntry=nil;
     initialSeekPending=NO;
     lastNativeSample=streamStarted=0;
-    logTicks=0;bufferGoal=adaptiveCap=0;
+    logTicks=0;manualGoal=bufferGoal=adaptiveCap=0;
     [networkNotice removeFromSuperview];networkNotice=nil;
     [self detachControls];
     if (wideActive) [self leaveWide];
@@ -60,6 +60,7 @@
 - (void)invalidatePolicy {
     policyEpoch++;
     adaptiveCap=0;
+    bufferGoal=manualGoal;
     policyBytes=traffic.bytes;
     [self configurePlayer];
 }

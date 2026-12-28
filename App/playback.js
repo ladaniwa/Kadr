@@ -22,19 +22,18 @@ const WifiHistory = (() => {
   function observe(v, net, profile, now) {
     const i = profiles.indexOf(profile);
     if (!scores || i < 0 || !net.allowed || net.kind !== 'wifi' || net.limited || net.costly ||
-        v.paused || v.stalled || v.quality > 0 || v.mediaError || completeRange(v) || !(v.duration > 0) ||
+        (v.speed !== undefined && v.speed !== 1) || v.paused || v.stalled || v.quality > 0 || v.mediaError || completeRange(v) || !(v.duration > 0) ||
         !Number.isFinite(v.bytes) || !Number.isFinite(v.pos)) {
       last = null;
       return;
     }
     const prev = last;
-    last = { i, id:v.id, speed:v.speed, pos:v.pos, now, bytes:v.bytes, rate:v.rate, peak:v.peak, sampled:now };
+    last = { i, id:v.id, speed:v.speed, pos:v.pos, now, bytes:v.bytes, epoch:v.epoch, sampled:now };
     const dt = prev && (now - prev.now) / 1000;
-    if (!prev || i !== prev.i || v.id !== prev.id || v.speed !== prev.speed ||
+    if (!prev || i !== prev.i || v.id !== prev.id || v.epoch !== prev.epoch || v.bytes < prev.bytes || v.speed !== prev.speed ||
         !(dt > 0 && dt < 4) || v.pos < prev.pos || v.pos - prev.pos > dt * (v.speed || 1) + 2) return;
     last.sampled = prev.sampled;
     if (v.bytes <= prev.bytes || now - prev.sampled < 15000 ||
-        (prev.rate === v.rate && prev.peak === v.peak) ||
         !Number.isFinite(v.rate) || !Number.isFinite(v.peak) || v.rate <= 0 || v.peak <= 0) return;
     last.sampled = now;
     const stress = Math.round(100 * Math.max(0, 1 - v.rate / (1.5 * v.peak))) + 1;
