@@ -132,10 +132,10 @@ window.receive = (() => {
     net = v;
     Updates.path();
     Posters.schedule();
-    if (old.kind !== net.kind || old.limited !== net.limited || old.costly !== net.costly) {
+    if (old.allowed !== net.allowed || old.kind !== net.kind || old.limited !== net.limited || old.costly !== net.costly) {
       Adaptive.reset();
       bufferGoal = 0;
-      if (direct && opened) post('buffer', { id: streamID, seconds: 0 });
+      if (direct && opened) { direct.cap = 0; post('buffer', { id: streamID, seconds: 0, cap: 0 }); }
     }
     if (old.kind !== v.kind || old.allowed !== v.allowed) {
       Diagnostics.resetCounters();
@@ -275,6 +275,7 @@ window.receive = (() => {
         NativeStream.restorePosition(v);
         return;
       case 'stores':
+        WifiHistory.load(v.learning);
         storedPosition = v.playbackPosition || '';
         libraryCopy = v.mirrored ? v.library : v.libraryCopy || '';
         libraryUnavailable = v.libraryUnavailable === true;
@@ -400,6 +401,7 @@ window.receive = (() => {
         resetNavigation();
         Updates.reset();
         Library.reset();
+        WifiHistory.load();
         Traffic.reset();
         reset();
         renderChrome();

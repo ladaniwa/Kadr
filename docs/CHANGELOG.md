@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4 · Build 3
+
+- Optional Wi-Fi learning stores one local pressure score per profile without addresses, network names, timestamps or video details. New observations reduce the weight of older ones. Reset clears scores and switching it off also stops collection. Fully buffered video no longer triggers low speed or short buffer warnings.
+
 ## 2.4 · Build 2
 
 - When the entire remainder of a video is buffered, Kadr clears the adaptive bitrate cap and stops predicting a stall as the buffer drains.

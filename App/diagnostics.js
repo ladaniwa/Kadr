@@ -82,7 +82,7 @@ const Diagnostics = (() => {
     if (risk) return t('bufferRisk', { seconds: risk });
     if (media.stalled) return media.buffer < 2 ? t('lowStall') : t('fullStall');
     if (media.paused) return t('paused');
-    if (direct && Adaptive.complete()) return t('playing');
+    if (direct && completeRange(media)) return t('playing');
     if (samples.length >= 6 && samples.at(-6) - media.buffer >= 3 && media.buffer < 10) return t('shrinking');
     if (media.buffer < 3) return t('lowBuffer');
     return t('playing');

@@ -1,5 +1,10 @@
 // Session-local policy. Times in ms, positions and contiguous buffer in seconds,
 // throughput and indicated bitrate in bits/s. No host, clock or storage access.
+function completeRange(v) {
+  return Number.isFinite(v.duration) && v.duration > 0 && Number.isFinite(v.pos) &&
+    v.pos >= 0 && v.pos <= v.duration && Number.isFinite(v.buffer) &&
+    v.buffer >= 0 && v.pos + v.buffer >= v.duration - 0.05;
+}
 function createAdaptive() {
   const profiles = { adsl:[45,90], normal:[20,40], unstable:[60,120], save:[5,15], fast:[0,32] };
   let target, stable, last, falling, previous, cap, recovery;
@@ -19,8 +24,7 @@ function createAdaptive() {
     const manual = settings.buffer;
     const fixed = Number.isInteger(manual) && manual >= 10 && manual <= 90 ? manual : 0;
     // Only the range contiguous with the playhead counts. Never infer an end on live video.
-    if (Number.isFinite(v.duration) && v.duration > 0 && v.pos >= 0 && v.pos <= v.duration &&
-        v.buffer >= 0 && v.pos + v.buffer >= v.duration - 0.05) {
+    if (completeRange(v)) {
       reset();
       return result(fixed || base, 'complete');
     }
@@ -39,6 +43,7 @@ function createAdaptive() {
     const risk = shrinking && v.buffer > 0 ? Math.ceil(v.buffer * dt / drop) : 0;
     const newStall = continuous && v.stalls > previous.stalls;
     previous = { time:now, pos:v.pos, buffer:v.buffer, stalls:v.stalls };
+    if (!target && !continuous && settings.history > 60) target = Math.round(base + (high - base) / 4);
     let reason = 'steady';
     if (v.stalled || newStall || shrinking || (ratio !== null && ratio < 1.15) || (v.buffer < 4 && v.pos > 8)) {
       reason = v.stalled || newStall ? 'stall' : shrinking ? 'falling' :

@@ -74,7 +74,7 @@ static BOOL removeStore(NSString *name) {
 }
 static BOOL writeSnapshot(NSString *name, NSString *data) {
     if([name isEqualToString:@"keychain"])return writeBackup(data.length?data:nil);
-    if([name isEqualToString:@"playback-position.json"] && !data.length)return removeStore(name);
+    if(([name isEqualToString:@"playback-position.json"] || [name isEqualToString:@"learning.json"]) && !data.length)return removeStore(name);
     if(!persist(localURL(name),data))return NO;
     if([name isEqualToString:@"library.json"])return persist(localURL(@"library-copy.json"),data);
     if([name isEqualToString:@"settings.json"])

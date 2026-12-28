@@ -119,6 +119,7 @@ const Usage = (() => {
   function diagnosis() {
     if (!net.allowed && net.costly) return t('usageWaitingForMeteredNetworkPermission');
     if (!net.allowed || !media || media.paused || media.mediaError) return '';
+    if (direct && completeRange(media)) return '';
     const demand = media.peak * (direct?.speed || 1);
     if (media.rate > 0 && demand > 0 && media.rate < demand) {
       return t('usageDownloadSpeedIsBelowTheStreamBitrate');

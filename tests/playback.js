@@ -51,3 +51,23 @@ const replay=()=>{const p=create();return trace.map((v,i)=>p.update(v,net,prefer
 assert.deepEqual(replay(),replay());
 assert.equal(replay().at(-1).confidence,'trend');
 console.log('PASS isolated decisions, completed range, partial range, live video and repeatable replay');
+const sent=[];
+const history=vm.runInNewContext(source+';WifiHistory',{post:(op,msg)=>sent.push(msg.scores)});
+history.load('[1,99,0,300,-1,"x"]');
+assert.equal(history.score('fast'),99);
+assert.equal(history.score('adsl'),0);
+function learn(t,rate,changes={}) {
+  history.observe({...sample,id:1,duration:500,bytes:100*t,pos:t,rate,...changes},net,'fast',t*1000);
+}
+for(let t=0;t<20;t++)learn(t,5e6);
+assert.equal(sent.length,0);
+learn(20,6e6);
+assert.deepEqual([...sent.at(-1)],[75,0,0,0,0]);
+history.clear(true);
+assert.equal(history.score('fast'),0);
+history.clear(false);
+for(let i=21;i<55;i++)learn(i,i*1e5);
+assert.equal(sent.at(-1).length,0);
+history.load('[2,1,1,1,1,1]');
+assert(!history.enabled());
+console.log('PASS decay, repeated samples, schema, clear and opt-out');

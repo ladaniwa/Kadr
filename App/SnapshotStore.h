@@ -74,12 +74,13 @@
     NSString *playbackPosition=[self playbackCheckpoint];
     NSString *libraryCopy=readStore(@"library-copy.json");
     BOOL mirrored=library.length && [library isEqualToString:libraryCopy];
+    NSString *learning=pendingWrites[@"learning.json"] ?: readStore(@"learning.json");
     NSString *updatePrefs=pendingWrites[@"updates.json"] ?: readStore(@"updates.json");
     updatesReady=updatePrefs!=nil;
     if(!library)storageReady=NO;
     trafficReady=usage!=nil;
     [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),@"playbackPosition":playbackPosition?:@"",
-      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
+      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"learning":learning && learning.length<=64?learning:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
     if((screen && streamRequest) || failedStreamRequest){
         NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:streamRequest ?: failedStreamRequest];
         if(checkpointEntry)state[@"checkpoint"]=checkpointEntry;
@@ -108,7 +109,7 @@
 }
 - (void)flushPendingWrites {
     if(clearing || ![UIApplication sharedApplication].protectedDataAvailable)return;
-    NSArray *stores=@[@"settings.json",@"library.json",@"traffic.json",@"updates.json",@"keychain",@"playback-position.json"];
+    NSArray *stores=@[@"settings.json",@"library.json",@"traffic.json",@"learning.json",@"updates.json",@"keychain",@"playback-position.json"];
     for(NSUInteger i=0;i<stores.count;i++)[self drainSnapshot:stores[i]];
     if(waitingForUnlock)[self initializePanel];
     else if(!sceneInactive){[self consumeAcknowledgedPosition];[self reportPlaybackCheckpoint];}
@@ -130,7 +131,7 @@
 - (void)finishClearWhenIdle {
     if(!clearing || activeWrites.count)return;
     [[self snapshotWriter] addOperationWithBlock:^{
-        NSArray *files=@[@"settings.json",@"library.json",@"library-copy.json",@"traffic.json",@"updates.json",@"playback-position.json"];
+        NSArray *files=@[@"settings.json",@"library.json",@"library-copy.json",@"traffic.json",@"learning.json",@"updates.json",@"playback-position.json"];
         BOOL removed=YES;
         for(NSUInteger i=0;i<files.count;i++)if(!removeStore(files[i]))removed=NO;
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];

@@ -19,6 +19,8 @@ function panel(version,build){
     '2262d90d0bf7908cac7110fb05bf2c625ab21c2610d9cd5ffea54b6479be50c9','Use the published 2.3.6 IPA');
   if(version==='2.4'&&build===1)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
     '579b20c158df51abf9ab3b81b0b4f5938c5ebeb27cc1a4080423913597af7b83','Use the published 2.4.1 IPA');
+  if(version==='2.4'&&build===2)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
+    '3b1e89efefd61906491b68dae51e2d59bf88f0a35a6d71cd03047101ee919fa3','Use the published 2.4.2 IPA');
   const read=file=>execFileSync(process.platform==='linux'?'unzip':'tar',
     [process.platform==='linux'?'-p':'-xOf',path,'Payload/Kadr.app/'+file],{encoding:'utf8'});
   const info=read('Info.plist');
@@ -168,13 +170,17 @@ async function launch(browser,html,stores,seed=false){
     const fifth23=await launch(browser,panel('2.3',5),fourth23);
     const sixth23=await launch(browser,panel('2.3',6),fifth23);
     const first24=await launch(browser,panel('2.4',1),sixth23);
-    const candidate=panel('2.4',2);
-    for(const state of [original,migrated,chain,upgraded,prior,second22,third22,first23,second23,third23,fourth23,fifth23,sixth23,first24]){
+    const build=+fs.readFileSync('App/Info.plist','utf8').match(/<key>CFBundleVersion<\/key><string>(\d+)</)[1];
+    assert(build>=3);
+    const candidate=panel('2.4',build);
+    const states=[original,migrated,chain,upgraded,prior,second22,third22,first23,second23,third23,fourth23,fifth23,sixth23,first24];
+    for(let i=2;i<build;i++)states.push(await launch(browser,panel('2.4',i),states.at(-1)));
+    for(const state of states){
       const next=await launch(browser,candidate,state);
       await launch(browser,candidate,next);
     }
     await launch(browser,candidate,{...original,save:upgraded.save,library:chain.library});
-    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) and 2.3 (1, 2, 3, 4, 5, 6) and 2.4 (1) to 2.4 (2), restart and mixed-generation files');
+    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) and 2.3 (1, 2, 3, 4, 5, 6) and 2.4 (1 through '+(build-1)+') to 2.4 ('+build+'), restart and mixed-generation files');
     console.log('PASS local IPA panels 2.0 (2) -> 2.1 (1), restart, mixed-generation files, pinned link, history, favorites, traffic and settings');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

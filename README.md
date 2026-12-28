@@ -147,7 +147,7 @@ The bundled host list is adapted from [AdAway](https://github.com/AdAway/adaway.
 
 Install over the current app with the same signed bundle identifier, signing team and website domain. Avoid any installer option that deletes the app or its data first. [Settings → Updates and data](preview/en/backup.png) shows the installed bundle ID and whether settings were found on launch. A fresh data container can result in a new website login.
 
-Enable the optional local backup before a later update to save preferences, sites and viewing history to this iPhone's Keychain. It excludes pinned stream links, passwords and website cookies. Kadr attempts recovery only if no local preferences exist and the signed app still has access. A backup cannot restore a website login. Persistent sign-in depends on the site and its WebKit data. Use the site's remember-me option if available.
+Enable the optional local backup before a later update to save preferences, sites and the last saved page per site to this iPhone's Keychain. It excludes library history, favorites, Watch Later, Wi-Fi scores, pinned stream links, passwords and website cookies. Kadr attempts recovery only if no local preferences exist and the signed app still has access. A backup cannot restore a website login. Persistent sign-in depends on the site and its WebKit data. Use the site's remember-me option if available.
 
 ## Local data
 
@@ -157,7 +157,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 ## Build and install
 
-The output is `Kadr-2.4-build2-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
+The output is `Kadr-2.4-build3-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
 The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
 
@@ -200,4 +200,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside 2.3 builds 1–6 and 2.4 builds 1 and 2 in the project root. Use the official release IPA for 2.3 build 3. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.
+For local upgrade tests, place the unsigned 2.0 build 2, all three 2.1 IPAs and all three 2.2 IPAs alongside 2.3 builds 1–6 and 2.4 builds 1–3 in the project root. Use the official release IPA for 2.3 build 3. Run `node tests/migration.js` and repeat with `--webkit`. The test uses generated records and the packaged panels.

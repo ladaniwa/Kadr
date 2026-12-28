@@ -55,6 +55,13 @@ assert.match(u.stats(),/Time watched 2/);
 assert.match(u.stats(),/Estimated per hour 1800000000/);
 assert.match(u.stats(),/Until the end 4500000/);
 assert.match(u.diagnosis(),/below/);
+sample({pos:99,buffer:1});
+assert.equal(u.diagnosis(),'');
+for(const change of [{duration:0},{pos:50},{buffer:.7},{buffer:Infinity}]){
+  sample({pos:99,buffer:1,...change});
+  assert.match(u.diagnosis(),/below/);
+}
+sample({pos:99,buffer:1});
 c.net={kind:'cell',costly:true,allowed:false};assert.match(u.diagnosis(),/permission/);
 c.net={kind:'wifi',allowed:true};
 for(let i=0;i<4;i++)a.update({...frame,rate:0,pos:20+i,buffer:16-i},c.net,'fast',1000*i);

@@ -1,4 +1,7 @@
 {
+  "learnWifi": ["Учитывать историю Wi-Fi","Learn from Wi-Fi"],
+  "learnHint": ["На устройстве хранится оценка для каждого профиля без адресов и имён сетей. Выключение удалит оценки.","One local score per profile. No addresses or network names. Turning this off erases scores."],
+  "forgetWifi": ["Сбросить оценки Wi-Fi","Clear Wi-Fi scores"],
   "introTitle": ["Кино в вашем ритме","Movies at your pace"],
   "introAbout": ["Смотрите видео с сайтов и по прямым ссылкам. «Кадр» запомнит, где вы остановились.","Watch videos from websites and direct links. Kadr remembers where you left off."],
   "introNetwork": ["Какой у вас Wi-Fi?","How’s your Wi-Fi?"],

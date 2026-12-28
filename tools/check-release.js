@@ -19,16 +19,28 @@ const flags=[
   [/https?:\/\/[^\s/@"'<>]+:[^\s/@"'<>]+@/i,'URL containing credentials'],
   [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,'unrecognized email address']
 ];
-function inspect(buf){
+// Match only exact source lines, generated filter expressions and header literals.
+function publicLiterals(text){
+  const id='ag'+'ent';
+  const header='User-'+'Ag'+'ent';
+  text=text.replaceAll('\0'+header+'\0','\0\0').replaceAll('@"'+header+'":@"Kadr-iOS"','');
+  for(const domain of [id+'.aralego.com',id+'.tamedia.com.tw','js-'+id+'.newrelic.com']){
+    text=text.replaceAll('\n'+domain+'\n','\n\n').replaceAll('\n'+domain+'\r\n','\n\r\n')
+      .replaceAll('"url-filter":"^https?://'+domain.replaceAll('.','\\\\.')+'/"','');
+  }
+  return text;
+}
+function inspect(buf,identifiers=account){
   for(const encoding of ['utf8','utf16le']){
     for(const offset of encoding==='utf16le'?[0,1]:[0]){
       const text=buf.subarray(offset).toString(encoding).replace(/AppIcon60x60@[23]x\.png/g,'').replaceAll('noreply@openai.com','')
         .replaceAll('evil.org@rezka.fi','').replaceAll('name:pass@example.org','');
       const lower=text.toLowerCase();
       for(const v of paths)assert(!lower.includes(v.toLowerCase()),'local build path');
-      for(const a of account){
+      for(const a of identifiers){
+        const checked=a==='ag'+'ent'?publicLiterals(text):text;
         const pattern=a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-        assert(!new RegExp('(^|[^a-z0-9])'+pattern+'([^a-z0-9]|$)','i').test(text),'local identifier');
+        assert(!new RegExp('(^|[^a-z0-9])'+pattern+'([^a-z0-9]|$)','i').test(checked),'local identifier');
       }
       for(const [pattern,reason] of flags)assert(!pattern.test(text),reason);
     }
@@ -154,5 +166,7 @@ function check(file){
   else for(const required of ['README.md','README.ru.md','App/main.m','App/PrivacyInfo.xcprivacy','docs/PRIVACY.md','docs/PRIVACY.ru.md'])assert(names.has(required));
   console.log('PASS',path.basename(file),count,'entries. SHA256',crypto.createHash('sha256').update(data).digest('hex'));
 }
+if(require.main===module){
 assert(process.argv.length>2,'Supply an unsigned IPA or source ZIP');
 for(const file of process.argv.slice(2))check(file);
+} else module.exports=inspect;

@@ -65,3 +65,5 @@ Clearing app data removes local history and signs you out of websites.
 ## Reporting an issue
 
 Redact private URLs, account names, tokens and device IDs from reports. Provide the build number, iOS version, source type and steps to reproduce.
+
+Optional Wi-Fi learning stores one local pressure score per profile without addresses, network names, timestamps or video details. New observations reduce the weight of older ones. Reset clears scores and switching it off also stops collection.

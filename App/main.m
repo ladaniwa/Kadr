@@ -342,6 +342,19 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         [self checkUpdates:[msg[@"wifiOnly"] boolValue]];
     } else if (command==KadrOp_releaseLink && numberValue(msg[@"download"])) {
         [self releaseLink:msg[@"tag"] download:[msg[@"download"] boolValue]];
+    } else if (command==KadrOp_learning) {
+        NSArray *scores=msg[@"scores"];
+        if(![scores isKindOfClass:[NSArray class]] || (scores.count && scores.count!=5))return;
+        unsigned values[5]={0};
+        for(NSUInteger i=0;i<scores.count;i++){
+            if(!numberValue(scores[i]))return;
+            double n=[scores[i] doubleValue];
+            if(!(n>=0 && n<=101) || (unsigned)n!=n)return;
+            values[i]=(unsigned)n;
+        }
+        NSString *snapshot=scores.count?[NSString stringWithFormat:@"[1,%u,%u,%u,%u,%u]",
+            values[0],values[1],values[2],values[3],values[4]]:@"";
+        if(![self storeSnapshot:snapshot file:@"learning.json"])[self emit:@"storageError" value:nil];
     } else if (command==KadrOp_updates) {
         if(!updatesReady || !textValue(msg[@"data"],48000) || ![self storeSnapshot:msg[@"data"] file:@"updates.json"])
             [self emit:@"storageError" value:nil];

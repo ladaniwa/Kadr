@@ -310,7 +310,7 @@ function refresh() {
     $('qualityLabel').parentElement.setAttribute('aria-label', t('quality') + ' · ' + label);
   }
   const el = $('signal');
-  const danger = !net.allowed || media?.stalled || (media && media.buffer < 3 && !media.paused);
+  const danger = !net.allowed || media?.stalled || media?.mediaError || (media && media.buffer < 3 && !media.paused && !(direct && completeRange(media)));
   el.classList.toggle('amber', !!danger);
   const summary =
     net.kind === 'off'
@@ -396,6 +396,8 @@ function preloadPanel() {
     '</div><p class="hint">' +
     t('preloadHint') +
     '</p><div class="card list">' +
+    item('learn-wifi', 'wifi', t('learnWifi'), t('learnHint'), WifiHistory.enabled()) +
+    (WifiHistory.enabled() ? item('forget-wifi', 'trash', t('forgetWifi'), '') : '') +
     item('adapt-rate', 'quality', t('adaptiveHls'), t('adaptiveHlsHint'), prefs.comfort.adapt) +
     '</div>'
   );
@@ -746,6 +748,12 @@ function action(a) {
     prefs.newYear = a === 'theme-holidayTheme';
     save();
     paintSeason();
+    render();
+    return;
+  }
+  if (mode === 'wifi' && (a === 'learn-wifi' || a === 'forget-wifi')) {
+    WifiHistory.clear(a === 'forget-wifi' ? WifiHistory.enabled() : !WifiHistory.enabled());
+    Adaptive.reset();
     render();
     return;
   }
