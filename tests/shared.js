@@ -11,7 +11,18 @@ const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.
 // The native cancellation result reaches the panel with the previous path.
 const requests=fs.readFileSync('App/SourceRequests.h','utf8');
 assert.match(native,/finishResource:probeSession status:0[\s\S]*?emit:@"path"/);
-assert(requests.includes('status == 0 && ![self canLoadResource:NO] ? @"network"'));
+assert(requests.includes('status == 0 && (![self canLoadResource:NO] || (probeEpoch && !mediaNumber(probeEpoch,pathEpoch))) ? @"network"'));
+assert(native.includes('probeSession && (!mediaNumber(probeEpoch,pathEpoch) || ![self canLoadResource:NO])'));
+assert(requests.includes('probeEpoch=msg[@"pathEpoch"]'));
+assert(native.includes('privateMode?[WKWebsiteDataStore nonPersistentDataStore]:[WKWebsiteDataStore defaultDataStore]'));
+assert(native.includes('epoch!=owner->generation || revision!=owner->presenceRevision'));
+assert(native.includes('owner->site.configuration.websiteDataStore!=store'));
+assert(native.includes('!allowed(owner->site.URL,host)'));
+assert(!native.includes('getAllCookies'));
+assert(native.includes('if(blocking && filter)[self pruneRules:filter hosts:NO]'));
+assert(native.includes('if(blocking && hostFilter)[self pruneRules:hostFilter hosts:YES]'));
+assert(native.includes('[candidate isEqualToString:current] || !ownRuleKey(candidate,hosts)'));
+assert(native.includes('owner->generation!=epoch || owner->clearing || !owner->site'));
 assert(requests.includes('@"reason":reason'));
 assert(requests.includes('token:probeID status:status'));
 assert(requests.includes('emitProbeForHost:host token:token status:0'));

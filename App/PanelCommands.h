@@ -64,6 +64,9 @@
             [self emit:@"storageError" value:nil];
     } else if (command==KadrOp_haptic) {
         [[UISelectionFeedbackGenerator new] selectionChanged];
+    } else if (command==KadrOp_sessionPresence && site && mediaNumber(msg[@"webSession"],webSession) &&
+               numberValue(msg[@"id"]) && [msg[@"id"] integerValue]>0) {
+        [self checkSessionPresence:msg[@"id"]];
     } else if (command==KadrOp_resetZoom && site) {
         site.pageZoom=1;
         [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:!UIAccessibilityIsReduceMotionEnabled()];

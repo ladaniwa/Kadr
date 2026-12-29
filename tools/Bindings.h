@@ -35,6 +35,7 @@ __attribute__((objc_root_class)) @interface NSObject
 + (instancetype)stringWithContentsOfFile:(NSString*)f encoding:(NSUInteger)e error:(NSError**)error;
 - (instancetype)initWithData:(NSData*)d encoding:(NSUInteger)e;
 - (BOOL)isEqualToString:(NSString*)s;
+- (BOOL)hasSuffix:(NSString*)s;
 @property(readonly) NSString *lowercaseString;
 @property(readonly) NSUInteger length;
 @end
@@ -136,9 +137,13 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 @interface WKUserScript:NSObject
 - (instancetype)initWithSource:(NSString*)s injectionTime:(NSInteger)t forMainFrameOnly:(BOOL)m inContentWorld:(WKContentWorld*)w;
 @end
-@interface WKContentRuleList:NSObject @end
+@interface WKContentRuleList:NSObject
+@property(readonly) NSString *identifier;
+@end
 @interface WKContentRuleListStore:NSObject
 + (instancetype)defaultStore;
+- (void)getAvailableContentRuleListIdentifiers:(void(^)(NSArray*))cb;
+- (void)removeContentRuleListForIdentifier:(NSString*)key completionHandler:(void(^)(NSError*))cb;
 - (void)lookUpContentRuleListForIdentifier:(NSString*)i completionHandler:(void(^)(WKContentRuleList*,NSError*))cb;
 - (void)compileContentRuleListForIdentifier:(NSString*)i encodedContentRuleList:(NSString*)rules completionHandler:(void(^)(WKContentRuleList*,NSError*))cb;
 @end
@@ -326,7 +331,18 @@ typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
 - (void)setTitleColor:(UIColor*)c forState:(NSUInteger)s;
 - (void)addTarget:(id)target action:(SEL)action forControlEvents:(NSUInteger)events;
 @end
+@interface NSSet:NSObject
++ (instancetype)setWithArray:(NSArray*)array;
+- (BOOL)containsObject:(id)obj;
+@end
+extern NSString *const WKWebsiteDataTypeCookies, *const WKWebsiteDataTypeLocalStorage;
+@interface WKWebsiteDataRecord:NSObject
+@property(readonly) NSString *displayName;
+@property(readonly) NSSet *dataTypes;
+@end
 @interface WKWebsiteDataStore:NSObject
+@property(readonly,getter=isPersistent) BOOL persistent;
+- (void)fetchDataRecordsOfTypes:(NSSet*)types completionHandler:(void(^)(NSArray*))cb;
 + (instancetype)defaultDataStore;
 + (instancetype)nonPersistentDataStore;
 + (id)allWebsiteDataTypes;

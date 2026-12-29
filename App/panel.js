@@ -528,6 +528,17 @@ function groupHeading(i) {
   return `<div class="sg-head"><h2 tabindex="-1" id="sg-${i}">${t(settingTitles[i])}</h2>
     ${button('sections',icon('up',18),'sg-up','',' aria-label="'+t('sgIndex')+'"')}</div>`;
 }
+let presenceSerial = 0;
+function showPresence(v) {
+  const node = $('site-presence');
+  if (!node || mode !== 'settings' || !opened || direct || v.webSession !== webSession ||
+      v.id !== presenceSerial || node.dataset.request !== String(v.id) ||
+      typeof v.temporary !== 'boolean' || ![v.cookies,v.storage].every(n => [-1,0,1].includes(n))) return;
+  delete node.dataset.request;
+  const label = n => t(['sessionUnknown','sessionAbsent','sessionPresent'][n+1]);
+  node.textContent = [t(v.temporary ? 'sourcesTemporarySession' : 'sessionStandard'),
+    'Cookies · ' + label(v.cookies), 'localStorage · ' + label(v.storage)].join(' — ');
+}
 function settingsIndex() {
   const flag = value => t(value ? 'sgOn' : 'sgOff');
   const values = [
@@ -720,6 +731,8 @@ function render() {
     ${item('ad', 'shield', t('ads'), Diagnostics.filterStatus(), prefs.block)}</div>
     <p class="hint">${t('adHint')}</p>
     <p class="hint">${t('loginHint')}</p>
+    ${opened && !direct ? `<div class="card list">${item('presence','shield',t('sessionCheck'),t('sessionScope'))}</div>
+      <p class="hint" role="status" id="site-presence"></p>` : ''}
     ${groupHeading(4)}
     ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
     <div class="card list">
@@ -845,6 +858,13 @@ function action(a) {
       if (!Library.later(entry)) warning = () => t('laterFull');
       render();
     }
+    return;
+  }
+  if (a === 'presence' && mode === 'settings' && opened && !direct && $('site-presence')) {
+    const node = $('site-presence');
+    node.textContent = t('sessionUnknown');
+    node.dataset.request = String(++presenceSerial);
+    post('sessionPresence', { id: presenceSerial, webSession });
     return;
   }
   if (mode === 'settings' && (a === 'sections' || /^section-[0-5]$/.test(a))) {

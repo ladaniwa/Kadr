@@ -8,11 +8,17 @@ const source=fs.readFileSync('App/sensor.js','utf8');
 function login(host,action,frame=false,autocomplete=''){
   const user={tagName:'INPUT',type:'text',autocomplete:''},pass={tagName:'INPUT',type:'password',autocomplete};
   for(const field of [user,pass])Object.defineProperty(field,'value',{get(){throw Error('credential read')}});
-  user.form={method:'post',action,elements:[user,pass]};
+  class HTMLFormElement {}
+  class HTMLFormControlsCollection extends Array {}
+  for(const el of [user,pass])Object.assign(el,{matches:()=>false,getClientRects:()=>[{}],
+    getBoundingClientRect:()=>({width:120,height:44}),getAttribute:k=>el[k],hasAttribute:k=>!!el[k]});
+  user.form=Object.assign(new HTMLFormElement(),{method:'post',autocomplete:'on',action,
+    elements:new HTMLFormControlsCollection(user,pass)});
   const win={webkit:{messageHandlers:{sensor:{}}}};win.top=frame?{}:win;
   let focus;
-  vm.runInNewContext(source,{window:win,URL,location:new URL('https://example.org/login'),kadrLoginHost:host,
-    document:{getElementsByTagName:()=>[],addEventListener:(type,fn)=>{if(type==='focusin')focus=fn}},setInterval(){}});
+  vm.runInNewContext(source,{window:win,URL,HTMLFormElement,HTMLFormControlsCollection,
+    getComputedStyle:()=>({visibility:'visible',opacity:'1'}),location:new URL('https://example.org/login'),kadrLoginHost:host,
+    document:{readyState:'loading',getElementsByTagName:()=>[],addEventListener:(type,fn)=>{if(type==='focusin')focus=fn}},setInterval(){}});
   focus?.({target:user});return [user.autocomplete,pass.autocomplete];
 }
 assert.deepEqual(login('example.org','/login'),['username','current-password']);

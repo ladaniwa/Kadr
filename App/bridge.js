@@ -259,6 +259,7 @@ window.receive = (() => {
     'error',
     'sleepEnded',
     'counters',
+    'sessionPresence',
     'posterResult',
     'probeResult',
     'updateResult'
@@ -336,6 +337,9 @@ window.receive = (() => {
     if (direct && ['start', 'page', 'finish', 'http', 'blocked', 'error', 'sample', 'filter'].includes(type))
       return;
     switch (type) {
+      case 'sessionPresence':
+        showPresence(v);
+        return;
       case 'posterResult':
         Posters.receive(v);
         return;

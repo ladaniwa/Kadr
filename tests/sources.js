@@ -175,6 +175,24 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
     await tap('traffic-90');await tap('traffic-range');
     await page.selectOption('#tr-from','32');await page.selectOption('#tr-to','5');await tap('traffic-apply');
     assert(await page.evaluate(()=>document.getElementById('sheet').scrollWidth<=innerWidth));
+    await boot();await start(old);
+    const sameKind=pathEpoch=>page.evaluate(pathEpoch=>receive({type:'path',
+      value:{kind:'wifi',allowed:true,pathEpoch}}),pathEpoch);
+    await sameKind(7);
+    await page.evaluate(()=>show('sites'));await tap('src-edit-0');
+    await tap('src-probe');
+    const stale=(await get('probe')).at(-1);
+    assert.equal(stale.pathEpoch,7);
+    await sameKind(9);
+    assert(await page.isEnabled('[data-do="src-probe"]'));
+    await tap('src-probe');
+    const current=(await get('probe')).at(-1);
+    assert(current.id>stale.id && current.pathEpoch===9);
+    await emit({...stale,status:404});
+    assert(await page.isDisabled('[data-do="src-probe"]'));
+    await emit({...current,status:204});
+    assert.match(await page.innerText('#src-result'),/204/);
+    console.log('PASS same-kind probe cancellation, retry and stale reply');
     assert.deepEqual(errors,[]);
     console.log('PASS source migration, alias, home, order, pinning, primary, validation, manual probe, origin isolation and removal');
   }finally{await browser.close()}

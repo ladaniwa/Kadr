@@ -103,7 +103,7 @@ const Sources = (() => {
     return checks.has(h) ? t('srcLast') + ' · ' + describe(checks.get(h)) : t('srcUnchecked');
   }
   function networkChanged(old) {
-    if (old.kind === net.kind && !!old.allowed === !!net.allowed &&
+    if (old.pathEpoch === net.pathEpoch && old.kind === net.kind && !!old.allowed === !!net.allowed &&
         !!old.costly === !!net.costly && !!old.limited === !!net.limited) return;
     if (probe) cancelProbe();
     if (mode === 'sourceEdit' && editor && $('src-result')) {

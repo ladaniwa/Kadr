@@ -6,7 +6,7 @@
 // reportNetwork cancels HEAD before sending path. Attach the native decision
 // while it is authoritative, even if the panel still sees the previous Wi-Fi.
 - (void)emitProbeForHost:(NSString*)host token:(NSNumber*)token status:(NSInteger)status {
-    NSString *reason = status == 0 && ![self canLoadResource:NO] ? @"network" : @"";
+    NSString *reason = status == 0 && (![self canLoadResource:NO] || (probeEpoch && !mediaNumber(probeEpoch,pathEpoch))) ? @"network" : @"";
     [self emit:@"probeResult" value:@{@"host":host, @"id":token, @"status":@(status), @"reason":reason}];
 }
 - (void)finishResource:(NSURLSession*)session status:(NSInteger)status {
@@ -15,7 +15,7 @@
     if(session==probeSession){
         probeSession=nil;
         if(!clearing)[self emitProbeForHost:(probeURL.host?:@"") token:probeID status:status];
-        probeURL=nil;probeID=nil;
+        probeURL=nil;probeID=nil;probeEpoch=nil;
     }else if(session==imageSession){
         imageSession=nil;
         NSString *data=status==200?[imageBody base64EncodedStringWithOptions:0]:nil;
@@ -54,7 +54,7 @@
         imageSession=session;imageURL=url;imageID=token;imageEpoch=msg[@"pathEpoch"];
         imageWiFi=wifi;imageBody=[NSMutableData new];
     }else{
-        probeSession=session;probeURL=url;probeID=token;
+        probeSession=session;probeURL=url;probeID=token;probeEpoch=msg[@"pathEpoch"];
     }
     [[session dataTaskWithRequest:request] resume];
 }
@@ -64,6 +64,7 @@
     NSURL *url=image?imageURL:probeURL;
     BOOL valid=!error && [self canLoadResource:image && imageWiFi] &&
         [response isKindOfClass:[NSHTTPURLResponse class]] && [response.URL.absoluteString isEqualToString:url.absoluteString];
-    if(image && ![response.MIMEType isEqualToString:@"image/jpeg"] && ![response.MIMEType isEqualToString:@"image/png"])valid=NO;
+    if(image && ![response.MIMEType isEqualToString:@"image/jpeg"] && ![response.MIMEType isEqualToString:@"image/png"] &&
+       ![response.MIMEType isEqualToString:@"image/webp"])valid=NO;
     [self finishResource:session status:valid?((NSHTTPURLResponse*)response).statusCode:0];
 }

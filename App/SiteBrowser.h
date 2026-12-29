@@ -1,5 +1,42 @@
+// Keep the mode a JSON boolean and the two tri-state indicators numeric.
+static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber *ticket,
+                                            NSInteger session, int cookies, int storage) {
+    return @{@"id":ticket,@"webSession":@(session),@"temporary":(store.isPersistent ? @NO : @YES),
+             @"cookies":@(cookies),@"storage":@(storage)};
+}
 // Website lifetime and isolated sensor messages. The controls panel stays in the coordinator.
+// User-initiated local snapshot. WebKit display names may group several origins.
+- (void)checkSessionPresence:(NSNumber*)ticket {
+    if(clearing || !allowed(site.URL,domain))return;
+    WKWebsiteDataStore *store=site.configuration.websiteDataStore;
+    NSString *host=domain;
+    NSUInteger epoch=generation, revision=++presenceRevision;
+    NSInteger session=webSession;
+    __weak Cinema *weakSelf=self;
+    NSSet *types=[NSSet setWithArray:@[WKWebsiteDataTypeCookies,WKWebsiteDataTypeLocalStorage]];
+    [store fetchDataRecordsOfTypes:types completionHandler:^(NSArray *records){
+        Cinema *owner=weakSelf;
+        if(!owner || owner->clearing || epoch!=owner->generation || revision!=owner->presenceRevision ||
+           session!=owner->webSession || owner->site.configuration.websiteDataStore!=store ||
+           ![host isEqualToString:owner->domain] || !allowed(owner->site.URL,host))return;
+        int cookies=0,storage=0;
+        BOOL uncertain=!records || records.count>512;
+        for(NSUInteger i=0;!uncertain && i<records.count;i++){
+            WKWebsiteDataRecord *record=records[i];
+            NSString *name=record.displayName.lowercaseString;
+            if([name isEqualToString:host]){
+                cookies|=[record.dataTypes containsObject:WKWebsiteDataTypeCookies];
+                storage|=[record.dataTypes containsObject:WKWebsiteDataTypeLocalStorage];
+            }else if(name.length && [host hasSuffix:[NSString stringWithFormat:@".%@",name]]){
+                uncertain=YES;
+            }
+        }
+        [owner emit:@"sessionPresence" value:sessionPresencePayload(store,ticket,session,
+            uncertain?-1:cookies,uncertain?-1:storage)];
+    }];
+}
 - (void)closeSite {
+    presenceRevision++;
     webCommands = nil;
     [site pauseAllMediaPlaybackWithCompletionHandler:0];
     [site.configuration.userContentController removeScriptMessageHandlerForName:@"sensor" contentWorld:[WKContentWorld defaultClientWorld]];
@@ -17,6 +54,28 @@
     NSString *code=zoomAllowed?@"document.getElementById('kadr-zoom-policy')?.remove()":
         @"(()=>{if(!document.documentElement||document.getElementById('kadr-zoom-policy'))return;const s=document.createElement('style');s.id='kadr-zoom-policy';s.textContent='html, body {touch-action:manipulation!important}';document.documentElement.appendChild(s)})()";
     [site evaluateJavaScript:code completionHandler:0];
+}
+// Called only after the view has installed the current list and started loading.
+- (void)pruneRules:(WKContentRuleList*)list hosts:(BOOL)hosts {
+    NSString *key=list.identifier;
+    NSString *digest=[[NSBundle mainBundle] objectForInfoDictionaryKey:hosts?@"KadrHostsDigest":@"KadrCoreDigest"];
+    NSString *current=[NSString stringWithFormat:@"Kadr-%@-%@",hosts?@"hosts":@"rules",digest];
+    if(!ownRuleKey(key,hosts) || ![key isEqualToString:current])return;
+    WKContentRuleListStore *store=[WKContentRuleListStore defaultStore];
+    NSUInteger epoch=generation;
+    __weak Cinema *weakSelf=self;
+    [store getAvailableContentRuleListIdentifiers:^(NSArray *ids){
+        Cinema *owner=weakSelf;
+        if(!owner || owner->generation!=epoch || owner->clearing || !owner->site ||
+           (hosts?owner->hostFilter:owner->filter)!=list)return;
+        NSUInteger removed=0;
+        for(NSUInteger i=0;i<ids.count && i<256 && removed<8;i++){
+            NSString *candidate=ids[i];
+            if([candidate isEqualToString:current] || !ownRuleKey(candidate,hosts))continue;
+            [store removeContentRuleListForIdentifier:candidate completionHandler:^(NSError *error){}];
+            removed++;
+        }
+    }];
 }
 - (void)presentURL:(NSURL*)url {
     if (!online || (costly && !permission)) { [self reportNetwork]; return; }
@@ -52,6 +111,8 @@
     [self.view insertSubview:site belowSubview:panel];
     [self.view setNeedsLayout];
     [site loadRequest:[NSURLRequest requestWithURL:url]];
+    if(blocking && filter)[self pruneRules:filter hosts:NO];
+    if(blocking && hostFilter)[self pruneRules:hostFilter hosts:YES];
 }
 - (void)didReceiveMemoryWarning {
     [super didReceiveMemoryWarning];
@@ -158,6 +219,7 @@
     decide(WKNavigationResponsePolicyAllow);
 }
 - (void)webView:(WKWebView*)view didStartProvisionalNavigation:(WKNavigation*)n {
+    if(view==site)presenceRevision++;
     if (view == site && online && (!costly || permission)) { webCommands = nil; [self emit:@"start" value:nil]; }
 }
 - (void)webView:(WKWebView*)view didCommitNavigation:(WKNavigation*)n {

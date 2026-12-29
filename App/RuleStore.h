@@ -13,3 +13,11 @@ static void loadRules(NSString *name, NSString *digestKey, void (^done)(WKConten
             completionHandler:^(WKContentRuleList *list,NSError *failure){ done(list); }];
     }];
 }
+
+#import "RuleKey.h"
+static BOOL ownRuleKey(NSString *key,BOOL hosts) {
+    if(key.length!=75)return NO;
+    unsigned short chars[75];
+    for(NSUInteger i=0;i<75;i++)chars[i]=[key characterAtIndex:i];
+    return kadrRuleKey(chars,75,hosts);
+}

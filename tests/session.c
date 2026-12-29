@@ -128,6 +128,9 @@ int main(void) {
     CHECK(!kadrAccepts(op_counters,KadrPreparing));
     CHECK(kadrAccepts(op_counters,KadrBrowsing));
     CHECK(kadrAccepts(op_counters,KadrPlaying));
+    CHECK(kadrAccepts(op_sessionPresence,KadrBrowsing));
+    CHECK(!kadrAccepts(op_sessionPresence,KadrIdle) && !kadrAccepts(op_sessionPresence,KadrPlaying));
+    CHECK(!kadrAccepts(op_sessionPresence,KadrPreparing) && !kadrAccepts(op_sessionPresence,KadrClearing));
     CHECK(kadrAccepts(op_command,KadrBrowsing));
     CHECK(!kadrAccepts(op_command,KadrPlaying));
     CHECK(!kadrAccepts(op_lock,KadrBrowsing));

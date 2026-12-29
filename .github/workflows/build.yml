@@ -57,7 +57,7 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'insights', 'cinema', 'traffic-dates', 'ui') {
+          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'insights', 'cinema', 'traffic-dates', 'ui') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -76,6 +76,8 @@ jobs:
       - name: Lens on a separate disposable simulator
         if: runner.os == 'macOS'
         run: |
+          clang tests/rule-key.c -o .build/rule-key
+          .build/rule-key
           clang tests/lens.c -o .build/lens-layout
           .build/lens-layout
           sh tests/simulator.sh lens

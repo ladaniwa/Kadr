@@ -30,6 +30,35 @@ const oversized=Buffer.from(png);oversized.writeUInt32BE(65535,16);
         !Posters.decode('A'.repeat(350000))&&Posters.clean(entry.poster,entry.url)===entry.poster;
     },oversized.toString('base64'));
     assert.equal(validate,true);
+    // Solid synthetic 32x32 swatches from libwebp. No network or encoder needed.
+    const valid=[
+      'UklGRkoAAABXRUJQVlA4ID4AAABQAwCdASogACAAPm00lkekIyIhKAgAgA2JZQC+doAATmisAADxj/6gz/yDP/IM/VS/xuyzhvIhjWULAAAAAA==',
+      'UklGRh4AAABXRUJQVlA4TBEAAAAvH8AHAAdQvXJVv/+BiOh/AAA=',
+      'UklGRm4AAABXRUJQVlA4WAoAAAAQAAAAHwAAHwAAQUxQSAoAAAABB1DAiAhERP8DVlA4ID4AAABQAwCdASogACAAPm00lkekIyIhKAgAgA2JZQC+doAATmisAADxj/6gz/yDP/IM/VS/xuyzhvIhjWULAAAAAA=='
+    ];
+    const edit=(i,fn)=>{const b=Buffer.from(valid[i],'base64');fn(b);return b.toString('base64')};
+    const bad=[edit(0,b=>b.writeUInt32LE(999,4)),edit(0,b=>b.writeUInt32LE(999,16)),
+      edit(0,b=>b.writeUInt16LE(23,26)),edit(0,b=>b.writeUInt16LE(2049,26)),
+      edit(0,b=>{b.writeUInt16LE(2000,26);b.writeUInt16LE(1100,28)}),edit(0,b=>b[23]=0),
+      edit(1,b=>b[20]=0),edit(1,b=>b[24]=64),edit(1,b=>b[b.length-1]=1),
+      edit(2,b=>b[20]=18),edit(2,b=>b[24]=77),edit(2,b=>b.write('ANIM',30)),edit(2,b=>b[38]=255),
+      edit(2,b=>b.writeUInt32LE(0xffffffff,34)),Buffer.alloc(262145).toString('base64')];
+    for(const data of valid){
+      const b=Buffer.from(data,'base64');
+      for(let i=1;i<b.length;i++)bad.push(b.subarray(0,i).toString('base64'));
+    }
+    assert(await page.evaluate(async({valid,bad})=>{
+      const url='https://example.org/public/test.webp';
+      if(Posters.clean(url,entry.url)!==url || Posters.clean(url+'?sig=abc',entry.url) ||
+         Posters.clean(url.replace('public','private'),entry.url) || bad.some(x=>Posters.decode(x)))return false;
+      for(const data of valid){
+        const img=new Image();img.src=Posters.decode(data);await img.decode();
+        if(img.naturalWidth!==32 || img.naturalHeight!==32)return false;
+      }
+      return true;
+    },{valid,bad}));
+    console.log('PASS static WebP VP8, VP8L, VP8X alpha, rejected',bad.length,'invalid fixtures');
+
     const count=async()=>{await page.waitForTimeout(140);return page.evaluate(()=>requests().length)};
     assert.equal(await count(),0);
     await page.evaluate(()=>{

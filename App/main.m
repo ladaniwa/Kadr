@@ -81,7 +81,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     KadrPanel *panel;
     NSURLSession *imageSession,*probeSession;
     NSURL *imageURL,*probeURL;
-    NSNumber *imageID,*probeID,*imageEpoch,*releaseID,*releaseEpoch;
+    NSNumber *imageID,*probeID,*probeEpoch,*imageEpoch,*releaseID,*releaseEpoch;
     NSMutableData *imageBody;
     BOOL imageWiFi;
     NSURLSession *releaseSession;
@@ -164,6 +164,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double explicitSeekTarget, recoveryOrigin, deferredRate;
     BOOL permissiveAsset, restoringVOD, requireWebGesture;
     NSInteger webSession;
+    NSUInteger presenceRevision;
     double resumeTarget, resumeDuration;
 }
 - (void)configurePlayer;

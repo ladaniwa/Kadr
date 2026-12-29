@@ -6,22 +6,73 @@
   const topFrame=window===window.top;
   // Give iOS semantic hints only. Never inspect field values or submit a form.
   if(topFrame && globalThis.kadrLoginHost && location.origin==='https://'+globalThis.kadrLoginHost){
-    document.addEventListener('focusin',event=>{
-      const form=event.target.form;
-      if(!form || form.method!=='post' || form.autocomplete==='off')return;
+    const visible=el=>{
+      if(el.disabled || el.readOnly || el.matches(':disabled') || !el.getClientRects().length)return false;
+      let parent=el;
+      for(let i=0;parent && i<24;i++,parent=parent.parentElement){
+        const style=getComputedStyle(parent);
+        if(parent.hidden || parent.inert || style.visibility!=='visible' || Number(style.opacity)===0)return false;
+      }
+      const box=el.getBoundingClientRect();
+      return !parent && box.width>0 && box.height>0;
+    };
+    function hint(form,focused){
+      if(!(form instanceof HTMLFormElement) || form.method!=='post' || form.autocomplete!=='on' ||
+          typeof form.action!=='string' || !(form.elements instanceof HTMLFormControlsCollection) ||
+          form.elements.length>48)return;
       let action;
       try{action=new URL(form.action,location.href)}catch{return}
       if(action.origin!==location.origin || action.username || action.password)return;
-      const fields=Array.from(form.elements).filter(el=>el.tagName==='INPUT'&&!el.disabled&&!el.readOnly);
-      const passwords=fields.filter(el=>el.type==='password');
-      const users=fields.filter(el=>['email','text','tel'].includes(el.type));
-      if(passwords.length!==1 || users.length!==1 || fields.some(el=>el.autocomplete==='new-password'))return;
-      const user=users[0],password=passwords[0];
-      if(event.target!==user && event.target!==password)return;
-      if(!['','on','username','email'].includes(user.autocomplete)||!['','on','current-password'].includes(password.autocomplete))return;
-      if(!user.autocomplete||user.autocomplete==='on')user.autocomplete='username';
-      if(!password.autocomplete||password.autocomplete==='on')password.autocomplete='current-password';
-    },true);
+      // Image submit controls are excluded from form.elements.
+      const inputs=document.getElementsByTagName('input');
+      if(inputs.length>128)return;
+      for(const el of inputs)if(el.type==='image' && el.form===form)return;
+      let user,password;
+      for(const el of form.elements){
+        if(el.hasAttribute('formaction') || el.hasAttribute('formmethod') || el.hasAttribute('formtarget') ||
+           el.hasAttribute('formenctype') || el.hasAttribute('formnovalidate'))return;
+        if(el.tagName!=='INPUT')continue;
+        if(el.type==='password'){
+          if(password)return;
+          password=el;
+        }else if(['email','text','tel'].includes(el.type)){
+          if(user)return;
+          user=el;
+        }
+      }
+      if(!user || !password || (focused && focused!==user && focused!==password) ||
+         !visible(user) || !visible(password))return;
+      const attr=el=>(el.getAttribute('autocomplete')||'').trim().toLowerCase();
+      if(!['','on','username','email'].includes(attr(user)) ||
+         !['','on','current-password'].includes(attr(password)))return;
+      if(!user.hasAttribute('autocomplete'))user.autocomplete='username';
+      if(!password.hasAttribute('autocomplete'))password.autocomplete='current-password';
+    }
+    document.addEventListener('focusin',event=>hint(event.target.form,event.target),true);
+    function startHints(){
+      let timer=0,scans=0,closed=false;
+      const scan=()=>{
+        timer=0;
+        if(closed)return;
+        for(let i=0;i<Math.min(12,document.forms.length);i++)hint(document.forms[i]);
+        if(++scans>=32)stop();
+      };
+      const observer=new MutationObserver(()=>{
+        if(!timer && !closed)timer=setTimeout(scan,180);
+      });
+      function stop(){
+        closed=true;
+        observer.disconnect();
+        clearTimeout(timer);
+      }
+      observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,
+        attributeFilter:['hidden','class','style','disabled','readonly','type']});
+      setTimeout(stop,15000);
+      window.addEventListener('pagehide',stop,{once:true});
+      scan();
+    }
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startHints,{once:true});
+    else startHints();
   }
   let busy=false, reportedAds=0, reportedAttempts=0;
   let player, playerSource, serial=0, id=frame, bytes=0, hiddenSizes=0, resources=0;
@@ -141,7 +192,7 @@
       if(meta&&meta.length<=512)try{
         const u=new URL(meta,location.href);
         if(u.protocol==='https:' && u.origin===location.origin && !u.username && !u.password &&
-          !u.search && !u.hash && u.href.length<=512 && /\.(?:jpe?g|png)$/i.test(u.pathname))message.poster=u.href;
+          !u.search && !u.hash && u.href.length<=512 && /\.(?:jpe?g|png|webp)$/i.test(u.pathname))message.poster=u.href;
       }catch{}
       const type=document.querySelector('meta[property="og:type"]')?.content;
       if(type==='video.movie')message.kind='movie';

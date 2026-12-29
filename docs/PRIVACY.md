@@ -8,6 +8,8 @@ Optional Wi-Fi learning stores one local pressure score per profile without addr
 
 Standard sessions use the app’s persistent WebKit store. Temporary sessions use separate non-persistent stores. Closing a page, including a handoff to the player, can end a tab session. The website controls domain rules and expiry. The controls panel uses a separate store. Confirming a full reset also removes website data. Your installer fetches the app source from GitHub.
 
+**Check site data** runs only when tapped on an open site. Kadr asks WebKit for the presence of cookies and local storage in its current store. It compares record labels locally and shows only the store mode and two indicators. WebKit can group domains. Unknown means that the scope or result could not be established. The check reads no cookie names, values or page storage contents, sends no network request and saves no report. Optional login hints mark eligible same-origin HTTPS POST forms for iOS AutoFill without reading fields or submitting anything.
+
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
 ## Background playback progress

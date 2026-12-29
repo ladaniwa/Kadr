@@ -17,7 +17,7 @@ const Posters = (() => {
       origin = Address.https(page);
     if (!u || !origin || u.origin !== origin.origin || u.href !== raw || !Address.bookmark(origin)) return '';
     if (
-      !/^\/[a-z0-9./_~-]+\.(?:jpg|jpeg|png)$/i.test(u.pathname) ||
+      !/^\/[a-z0-9./_~-]+\.(?:jpg|jpeg|png|webp)$/i.test(u.pathname) ||
       /(?:^|\/)(?:account|auth|login|password|token|session|private|api|oauth|callback|users?|signed|signature|secret|bearer|key|access_token|credentials?)(?:\/|[._-])/i.test(
         u.pathname
       )
@@ -50,6 +50,49 @@ const Posters = (() => {
       fits(u16(16) * 65536 + u16(18), u16(20) * 65536 + u16(22))
     )
       return 'data:image/png;base64,' + data;
+    // Static WebP only. Validate the complete chunk envelope before WebKit decodes pixels.
+    if (s.startsWith('RIFF')) {
+      const le16 = i => byte(i) + 256 * byte(i+1);
+      const le24 = i => le16(i) + 65536 * byte(i+2);
+      const le32 = i => le16(i) + 65536 * le16(i+2);
+      if (le32(4) !== s.length-8 || s.slice(8,12) !== 'WEBP') return '';
+      let offset = 12, width = 0, height = 0;
+      function chunk(tag) {
+        if (s.slice(offset, offset+4) !== tag) return null;
+        const size = le32(offset+4), at = offset+8;
+        if (!size || at+size > s.length || (size%2 && byte(at+size)!==0)) return null;
+        offset = at + size + size%2;
+        return { at, size };
+      }
+      if (s.slice(12,16)==='VP8X') {
+        const ext = chunk('VP8X');
+        if (ext?.size!==10 || le32(ext.at)!==16) return '';
+        width = 1+le24(ext.at+4);
+        height = 1+le24(ext.at+7);
+        if (!fits(width,height)) return '';
+        const alpha = chunk('ALPH');
+        if (!alpha || alpha.size<2) return '';
+        const flags = byte(alpha.at);
+        if (flags>=32 || (flags&3)>1 || (!(flags&1) && alpha.size!==1+width*height)) return '';
+      }
+      const lossy = chunk('VP8 '), frame = lossy || (!width && chunk('VP8L'));
+      if (!frame || offset!==s.length) return '';
+      const { at, size } = frame;
+      let w, h;
+      if (lossy) {
+        const tag = le24(at), partition = tag >>> 5;
+        if (size<=10 || (tag&25)!==16 || !partition || partition>=size-10 ||
+            le24(at+3)!==0x2a019d) return '';
+        w = le16(at+6);
+        h = le16(at+8);
+      } else {
+        if (size<=5 || byte(at)!==47 || byte(at+4)>=32) return '';
+        const bits = le32(at+1);
+        w = 1+(bits&16383);
+        h = 1+((bits>>>14)&16383);
+      }
+      return fits(w,h) && (!width || (width===w && height===h)) ? 'data:image/webp;base64,' + data : '';
+    }
     if (u16(0) !== 65496) return '';
     for (let i = 2; i + 9 < s.length && byte(i) === 255; ) {
       const marker = byte(i + 1),
