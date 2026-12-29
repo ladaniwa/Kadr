@@ -4,7 +4,7 @@
     // AVFoundation owns the playlist and its credentials. Only dimensions reach the UI.
     [asset loadValuesAsynchronouslyForKeys:@[@"variants"] completionHandler:^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (token!=self->generation || !self->screen) return;
+            if (token!=self->generation || !self->transport) return;
             NSMutableArray *sizes=[NSMutableArray new];
             if ([asset statusOfValueForKey:@"variants" error:0]==AVKeyValueStatusLoaded) {
                 NSArray *variants=asset.variants;
@@ -41,7 +41,7 @@
     [self invalidatePolicy];
 }
 - (void)configurePlayer {
-    AVPlayerItem *item = screen.player.currentItem;
+    AVPlayerItem *item = transport.currentItem;
     // A value of zero delegates the buffer duration to AVPlayer.
     item.preferredForwardBufferDuration = costly || limited ? 8 :
         ([link isEqualToString:@"wifi"] ? (bufferGoal>0?bufferGoal:(slowWiFi?45:0)) : 0);

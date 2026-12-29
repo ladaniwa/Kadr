@@ -35,6 +35,7 @@ const Preferences = (() => {
       'auto',
       'block',
       'pipAuto',
+      'lens',
       'backup',
       'zoom',
       'covers',

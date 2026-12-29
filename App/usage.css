@@ -8,5 +8,6 @@
 #usage-alert small{display:block;color:#fff3dd;font-size:12px}
 #usage-alert .usage-yes{background:#ffd393;color:#302719}
 #usage-alert{bottom:56px}
+body.lens-watch #usage-alert{bottom:0}
 #tabs:not([hidden])~#usage-alert{bottom:var(--tab-height)}
 @media(max-width:360px){.usage input{width:86px}}

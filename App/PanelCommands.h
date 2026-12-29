@@ -4,7 +4,7 @@
     NSDictionary *msg = m.body;
     NSString *op = msg[@"op"];
     if(!textValue(op,24))return;
-    KadrPhase phase=kadrPhase(clearing,screen!=nil,site!=nil,waitingURL!=nil);
+    KadrPhase phase=kadrPhase(clearing,transport!=nil,site!=nil,waitingURL!=nil);
     KadrCommand command=panelCommand(op,phase);
     if(command==KadrUnknown)return;
     if ((command==KadrOp_stream || command==KadrOp_open) &&
@@ -63,16 +63,40 @@
             [self.view setNeedsLayout];
         }
     } else if (command==KadrOp_pauseUsage) {
+        if(lens){
+            if(!numberValue(msg[@"id"]) || [msg[@"id"] doubleValue]!=streamID ||
+               !numberValue(msg[@"ticket"]) || !numberValue(msg[@"ask"]))return;
+            NSInteger ticket=[msg[@"ticket"] integerValue];
+            if(ticket<=0 || [msg[@"ticket"] doubleValue]!=ticket ||
+               ticket<=[lensAlarm[@"ticket"] integerValue])return;
+            lensAlarm=@{@"id":@(streamID),@"ticket":@(ticket),@"ask":@([msg[@"ask"] boolValue])};
+            lensPiP.canStartPictureInPictureAutomaticallyFromInline=NO;
+            if(lensStarting || lensPiP.pictureInPictureActive)[lensPiP stopPictureInPicture];
+            [self endInteraction];[self clearUndo];
+            [lens.timeline cancelTrackingWithEvent:nil];
+        }else if(msg[@"ticket"])return;
         pausePending=YES;[self cancelPreload];
-        [screen.player pause];[site pauseAllMediaPlaybackWithCompletionHandler:nil];
+        [transport pause];[site pauseAllMediaPlaybackWithCompletionHandler:nil];
+        if(lens)[self updateLens];
         [self unlockTouches];
         if(wideActive)[self leaveWide];
-    } else if (command==KadrOp_resumeUsage && screen && online && (!costly || permission)) {
-        pausePending=NO;[screen.player play];
+    } else if (command==KadrOp_resumeUsage && transport && online && (!costly || permission)) {
+        if(lens){
+            if(!lensAlarm || !numberValue(msg[@"id"]) || [msg[@"id"] doubleValue]!=streamID ||
+               !numberValue(msg[@"ticket"]) || [msg[@"ticket"] doubleValue]!=[lensAlarm[@"ticket"] doubleValue] ||
+               !numberValue(msg[@"manual"]))return;
+            BOOL manual=[msg[@"manual"] boolValue];
+            if(manual==[lensAlarm[@"ask"] boolValue])return;
+            lensAlarm=nil;
+            lensPiP.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic;
+            [self showLens];[self updateLens];
+            if(manual)return; // Pause was acknowledged. Only an explicit Play starts it.
+        }else if(msg[@"ticket"])return;
+        pausePending=NO;[transport play];
     } else if ((command==KadrOp_gestures || command==KadrOp_lock || command==KadrOp_sleep) &&
-               screen && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
+               transport && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         [self playerCommand:msg];
-    } else if (command==KadrOp_buffer && screen && numberValue(msg[@"seconds"]) &&
+    } else if (command==KadrOp_buffer && transport && numberValue(msg[@"seconds"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         double goal=positive([msg[@"seconds"] doubleValue]);
         BOOL current=numberValue(msg[@"epoch"]) && [msg[@"epoch"] doubleValue]==policyEpoch;
@@ -84,13 +108,13 @@
             if(current)manualGoal=manual>=10 && manual<=90 && manual==(int)manual?manual:0;
             bufferGoal=goal;[self configurePlayer];
         }
-    } else if (command==KadrOp_speed && screen && numberValue(msg[@"rate"]) &&
+    } else if (command==KadrOp_speed && transport && numberValue(msg[@"rate"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         double speed=[msg[@"rate"] doubleValue];
         if(speed>=0.5 && speed<=2){
-            if(screen.player.defaultRate!=(float)speed)[self invalidatePolicy];
-            screen.player.defaultRate=(float)speed;
-            if(screen.player.rate>0)screen.player.rate=(float)speed;
+            if(transport.defaultRate!=(float)speed)[self invalidatePolicy];
+            transport.defaultRate=(float)speed;
+            if(transport.rate>0)transport.rate=(float)speed;
         }
     } else if (command==KadrOp_save) {
         NSString *s = msg[@"data"];
@@ -101,12 +125,13 @@
         [self storeSnapshot:enabled?msg[@"data"]:@"" file:@"keychain"];
     } else if (command==KadrOp_clear) {
         [self clearLocalData];
-    } else if (command==KadrOp_wide && screen && numberValue(msg[@"ru"])) {
-        [self showWide:[msg[@"ru"] boolValue]];
+    } else if (command==KadrOp_wide && transport && numberValue(msg[@"ru"])) {
+        if(lens)[self rotateLens];else [self showWide:[msg[@"ru"] boolValue]];
     } else if (command==KadrOp_pip && numberValue(msg[@"auto"])) {
         pipAutomatic=[msg[@"auto"] boolValue];
-        if (screen) screen.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic;
-    } else if (command==KadrOp_quality && screen && numberValue(msg[@"height"]) &&
+        screen.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic;
+        lensPiP.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic && !lensAlarm;
+    } else if (command==KadrOp_quality && transport && numberValue(msg[@"height"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         [self applyHeight:[msg[@"height"] integerValue]];
     } else if (command==KadrOp_panel) {
@@ -115,6 +140,7 @@
         panel.toolbarOnly=!expanded;
         [self normalizePanel];
         if(expanded)[self suspendGestures];
+        if(lens){stage.accessibilityElementsHidden=expanded;[self showLens];}
         if (expanded && wideActive) [self leaveWide];
         [self.view setNeedsLayout];
     } else if (command==KadrOp_stream) {
@@ -125,7 +151,7 @@
             acknowledgedCheckpoint=msg[@"snapshot"];
             [self consumeAcknowledgedPosition];
         }
-    } else if (command==KadrOp_checkpointOn && screen && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
+    } else if (command==KadrOp_checkpointOn && transport && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         [self setPlaybackCheckpointEntry:msg[@"checkpoint"]];
         if(checkpointEntry){
             NSMutableDictionary *request=[NSMutableDictionary dictionaryWithDictionary:streamRequest];
@@ -143,14 +169,14 @@
         [self clearPlaybackCheckpoint];
     } else if (command==KadrOp_stop) {
         [self discard];
-    } else if (command==KadrOp_limit && screen && numberValue(msg[@"limit"])) {
+    } else if (command==KadrOp_limit && transport && numberValue(msg[@"limit"])) {
         cellularLimit = positive([msg[@"limit"] doubleValue]);
         [self configurePlayer];
     } else if (command==KadrOp_wifi && textValue(msg[@"wifi"],8)) {
         slowWiFi = [msg[@"wifi"] isEqualToString:@"adsl"];
         dataSaver=[msg[@"wifi"] isEqualToString:@"save"];
-        if (screen) [self invalidatePolicy];
-    } else if (command==KadrOp_counters && (site || screen) && online &&
+        if (transport) [self invalidatePolicy];
+    } else if (command==KadrOp_counters && (site || transport) && online &&
                ([link isEqualToString:@"cell"] || [link isEqualToString:@"wifi"])) {
         NSDictionary *stats = readCounters([link isEqualToString:@"cell"]);
         if (stats) [self emit:@"counters" value:@{@"kind":link,@"stats":stats}];

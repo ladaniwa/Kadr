@@ -591,3 +591,75 @@ extern NSString *const AVPlayerItemTimeJumpedNotification;
 @interface NSURLResponse (ResourceType)
 @property(readonly) NSString *MIMEType;
 @end
+
+// Lens, arm64 fallback only. iPhoneOS and simulator compile against Apple headers.
+@interface AVPlayerLayer:CALayer
+@property(strong) AVPlayer *player;
+@property(copy) NSString *videoGravity;
+@property(readonly,getter=isReadyForDisplay) BOOL readyForDisplay;
+@end
+@protocol AVPictureInPictureControllerDelegate @end
+@interface AVPictureInPictureController (Lens)
+- (instancetype)initWithPlayerLayer:(AVPlayerLayer*)layer;
+@property(weak) id<AVPictureInPictureControllerDelegate> delegate;
+@property BOOL canStartPictureInPictureAutomaticallyFromInline;
+@property(readonly,getter=isPictureInPicturePossible) BOOL pictureInPicturePossible;
+@property(readonly,getter=isPictureInPictureActive) BOOL pictureInPictureActive;
+- (void)startPictureInPicture;
+- (void)stopPictureInPicture;
+@end
+@interface AVRoutePickerView:UIView
+@property BOOL prioritizesVideoDevices;
+@property(strong) UIColor *activeTintColor;
+@end
+@interface UIView (Lens)
+@property(readonly) UIWindow *window;
+@property(strong) UIColor *tintColor;
+@property(copy) NSString *accessibilityValue;
+@end
+@interface UIWindow (Lens)
+@property(readonly) UIWindowScene *windowScene;
+@end
+#define UIInterfaceOrientationMaskPortrait (1UL<<1)
+#define UIInterfaceOrientationMaskLandscape ((1UL<<3)|(1UL<<4))
+@interface UIWindowSceneGeometryPreferencesIOS:NSObject
+- (instancetype)initWithInterfaceOrientations:(NSUInteger)orientations;
+@end
+@interface UIWindowScene (Lens)
+- (void)requestGeometryUpdateWithPreferences:(UIWindowSceneGeometryPreferencesIOS*)preferences errorHandler:(void(^)(NSError*))handler;
+@end
+@interface UIControl (Lens)
+- (void)cancelTrackingWithEvent:(UIEvent*)event;
+@property(getter=isEnabled) BOOL enabled;
+@property(readonly,getter=isTracking) BOOL tracking;
+- (void)addTarget:(id)target action:(SEL)action forControlEvents:(NSUInteger)events;
+@end
+#define UIControlEventValueChanged (1UL<<12)
+@interface UISlider:UIControl
+@property float value;
+@property(getter=isContinuous) BOOL continuous;
+@property(strong) UIColor *minimumTrackTintColor;
+@end
+@interface NSNotificationCenter (Lens)
+- (id)addObserverForName:(NSString*)name object:(id)obj queue:(NSOperationQueue*)queue usingBlock:(void(^)(NSNotification*))block;
+- (void)removeObserver:(id)observer;
+@end
+extern NSString *const UIAccessibilityReduceTransparencyStatusDidChangeNotification;
+extern NSString *const UIAccessibilityVoiceOverStatusDidChangeNotification;
+extern unsigned int const UIAccessibilityLayoutChangedNotification;
+extern void UIAccessibilityPostNotification(unsigned int,id);
+@interface NSNotification (Lens)
+@property(readonly) NSDictionary *userInfo;
+@end
+extern NSString *const AVAudioSessionInterruptionNotification;
+extern NSString *const AVAudioSessionInterruptionTypeKey;
+#define AVAudioSessionInterruptionTypeBegan 1
+@interface UIFont:NSObject
++ (instancetype)monospacedDigitSystemFontOfSize:(double)size weight:(double)weight;
+@end
+@interface UILabel:UIView
+@property(strong) UIFont *font;
+@end
+@interface UIButton (Lens)
+@property(readonly) UILabel *titleLabel;
+@end

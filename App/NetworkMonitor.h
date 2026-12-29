@@ -4,7 +4,7 @@
     if(probeSession && ![self canLoadResource:NO])[self finishResource:probeSession status:0];
     if(releaseSession && ![self canCheck])[self finishUpdate:0];
     [self emit:@"path" value:@{@"kind":link ?: @"wait", @"limited":@(limited), @"costly":@(costly),
-          @"allowed":@(online && (!costly || permission)), @"loaded":@(site != nil || screen != nil)}];
+          @"allowed":@(online && (!costly || permission)), @"loaded":@(site != nil || transport != nil)}];
 }
 - (void)startNetworkMonitor {
     monitor = nw_path_monitor_create();
@@ -16,7 +16,7 @@
         NSString *kind = !up ? @"off" : cell ? @"cell" : wifi ? @"wifi" : @"other";
         BOOL paid = up && (cell || nw_path_is_expensive(path));
         if (!paid || ![kind isEqualToString:self->link]) self->permission = NO;
-        if(self->screen)metricsPath(&self->metrics,playbackClock(),up);
+        if(self->transport)metricsPath(&self->metrics,playbackClock(),up);
         BOOL constrained=nw_path_is_constrained(path);
         BOOL changed=up!=self->online || paid!=self->costly || constrained!=self->limited || ![kind isEqualToString:self->link];
         self->online = up;
@@ -24,8 +24,8 @@
         self->costly = paid;
         self->limited = constrained;
         if ((paid && !self->permission) || (!up && self->waitingURL)) [self discard];
-        if (self->screen && changed)[self invalidatePolicy];
-        else if (self->screen) [self configurePlayer];
+        if (self->transport && changed)[self invalidatePolicy];
+        else if (self->transport) [self configurePlayer];
         [self reportNetwork];
     });
     nw_path_monitor_start(monitor);

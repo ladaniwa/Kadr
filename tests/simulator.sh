@@ -6,10 +6,12 @@ app=$(mktemp -d .build/smoke.XXXXXXXX)/Kadr.app
 cp -R .build/Payload/Kadr.app "$app"
 plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
 plutil -remove UIRequiredDeviceCapabilities "$app/Info.plist"
+source_file=tests/simulator.m
+if [ "${1:-}" = lens ]; then source_file=tests/simulator-lens.m; fi
 xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=16.0 \
     -fobjc-arc -fblocks -framework Foundation -framework Network -framework UIKit \
     -framework WebKit -framework Security -framework AVFoundation -framework AVFAudio \
-    -framework AVKit -framework CoreGraphics -framework CoreMedia tests/simulator.m -o "$app/Kadr"
+    -framework AVKit -framework CoreGraphics -framework CoreMedia "$source_file" -o "$app/Kadr"
 xcrun swift tests/fixture.swift "$app/fixture.mp4"
 # Test container only. No ATS changes to the shipping application.
 plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$app/Info.plist"
@@ -24,6 +26,19 @@ bundle=app.ladaniwa.kadr
 xcrun simctl install "$device" "$app"
 data="$(xcrun simctl get_app_container "$device" "$bundle" data)/Library/Application Support/KadrLocal"
 mkdir -p "$data"
+if [ "${1:-}" = lens ]; then
+    xcrun simctl launch "$device" "$bundle"
+    for i in $(seq 1 90); do
+        if test -s "$data/lens.txt"; then
+            cat "$data/lens.txt"
+            grep -q '^PASS Lens' "$data/lens.txt"
+            exit
+        fi
+        sleep 1
+    done
+    echo "Lens smoke timed out"
+    exit 1
+fi
 node tests/session-fixture.js "$data/port.txt" &
 fixture=$!
 trap 'kill "$fixture" 2>/dev/null || true; xcrun simctl delete "$device"' EXIT

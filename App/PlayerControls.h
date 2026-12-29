@@ -34,10 +34,10 @@
     [startButton removeFromSuperview];startButton=nil;
 }
 - (void)startBufferedVideo {
-    if(!preloadGoal)return;
+    if(!preloadGoal || lensAlarm)return;
     [self cancelPreload];[self configurePlayer];
-    if(!pausePending && online && (!costly || permission) && screen.player.timeControlStatus==0)
-        [screen.player play];
+    if(!pausePending && online && (!costly || permission) && transport.timeControlStatus==0)
+        [transport play];
 }
 - (void)playNow:(UIButton*)sender {
     if(sender==startButton && !lockShield && !expanded)[self startBufferedVideo];
@@ -55,7 +55,7 @@
     [self cancelPreload];
     [self cancelSleep];
     pausePending=YES;
-    [screen.player pause];
+    [transport pause];
     [self unlockTouches];
     [self emit:@"sleepEnded" value:@{@"id":@(streamID)}];
     [self capturePosition];
@@ -64,7 +64,7 @@
     if(timer==sleepTimer)[self finishSleep];
 }
 - (void)reachedEnd:(NSNotification*)event {
-    if(event.object!=screen.player.currentItem)return;
+    if(event.object!=transport.currentItem)return;
     if(sleepEnd)[self finishSleep];
     else [self capturePosition];
 }
@@ -88,10 +88,11 @@
     [lockShield removeFromSuperview];lockShield=nil;unlockButton=nil;unlockPill=nil;revealTap=nil;
     startButton.hidden=NO;
     panel.hidden=NO;screen.view.accessibilityElementsHidden=NO;
+    if(lens){[self showLens];UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,lens.lockButton);}
     [self setExitVisible:YES];
 }
 - (void)lockTouches {
-    if(!screen || lockShield || expanded)return;
+    if(!transport || lockShield || expanded)return;
     [self endInteraction];
     [self clearUndo];
     // Lock changes access to controls, never the preload decision.
@@ -100,6 +101,7 @@
     lockShield.accessibilityViewIsModal=YES;
     screen.view.accessibilityElementsHidden=YES;
     panel.hidden=YES;
+    if(lens)[lens setChrome:NO];
     [self setExitVisible:NO];
     revealTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(revealUnlock)];
     revealTap.cancelsTouchesInView=NO;revealTap.delaysTouchesEnded=NO;revealTap.delegate=self;
@@ -114,6 +116,7 @@
     [unlockButton addTarget:self action:@selector(unlockTouches) forControlEvents:UIControlEventTouchUpInside];
     [unlockPill.contentView addSubview:unlockButton];[lockShield addSubview:unlockPill];[stage addSubview:lockShield];
     [self.view setNeedsLayout];[self revealUnlock];
+    if(lens)UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,unlockButton);
 }
 - (void)clearSeek {
     [seekIndicator removeFromSuperview];seekIndicator=nil;seekMoment=0;
@@ -143,6 +146,7 @@
     if(lockShield || expanded || UIAccessibilityIsVoiceOverRunning())return NO;
     for(UIView *view=touch.view;view && view!=stage;view=view.superview)
         if([view isKindOfClass:[UIControl class]])return NO;
+    if(lens && gesture==lens.tap)return touch.view==stage;
     if(gesture==wideTap)return wideActive;
     if(preloadGoal)return NO;
     CGSize size=stage.bounds.size;
@@ -154,7 +158,8 @@
 }
 // A preview is restricted to the seekable interval containing the playhead.
 - (double)seekPosition:(double)target from:(double)from {
-    AVPlayerItem *item=screen.player.currentItem;
+    if(lensAlarm)return -1;
+    AVPlayerItem *item=transport.currentItem;
     double duration=positive(CMTimeGetSeconds(item.duration));
     if(item.status!=1 || duration<1 || !__builtin_isfinite(target))return -1;
     NSArray *ranges=item.seekableTimeRanges;
@@ -168,11 +173,11 @@
 }
 - (void)undoSeek {
     if(!undoButton || lockShield)return;
-    double position=[self seekPosition:undoTime from:positive(CMTimeGetSeconds(screen.player.currentTime))];
+    double position=[self seekPosition:undoTime from:positive(CMTimeGetSeconds(transport.currentTime))];
     [self clearUndo];[self endInteraction];
     if(__builtin_fabs(position-undoTime)<0.1 && position>=0){
         metricsSeek(&metrics);
-        [screen.player seekToTime:CMTimeMakeWithSeconds(position,600)];
+        [transport seekToTime:CMTimeMakeWithSeconds(position,600)];
     }
 }
 - (void)offerUndo:(double)from target:(double)target {
@@ -185,7 +190,7 @@
     [self performSelector:@selector(clearUndo) withObject:nil afterDelay:6];
 }
 - (void)skipVideo:(UITapGestureRecognizer*)gesture {
-    AVPlayer *player=screen.player;
+    AVPlayer *player=transport;
     if(!seekStep || !player.currentItem || lockShield || expanded)return;
     double now=[self milliseconds];
     BOOL chain=seekMoment>0 && now>=seekMoment && now-seekMoment<850;
@@ -203,7 +208,9 @@
     [self gestureFeedback];[self dismissIndicator];
 }
 - (void)endInteraction {
-    if(heldRate>0 && screen.player.rate==2)screen.player.rate=heldRate;
+    if(lens){
+        if(heldRate>0 && transport.rate==2)transport.rate=heldRate;
+    }else if(heldRate>0 && screen.player.rate==2)screen.player.rate=heldRate;
     heldRate=0;dragMode=DragNone;
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(clearSeek) object:nil];
     [self clearSeek];
@@ -220,7 +227,7 @@
 }
 - (void)boostPlayback:(UILongPressGestureRecognizer*)gesture {
     if(gesture.state==UIGestureRecognizerStateBegan){
-        AVPlayer *p=screen.player;
+        AVPlayer *p=transport;
         if(lockShield || expanded || p.timeControlStatus!=2 || p.rate<=0 || p.rate>=2)return;
         [self endInteraction];
         heldRate=p.rate;p.rate=2;
@@ -231,7 +238,8 @@
     if(gesture.state!=UIGestureRecognizerStateEnded || lockShield || expanded)return;
     if(gesture.scale<1.08 && gesture.scale>0.92)return;
     BOOL fill=gesture.scale>1;
-    screen.videoGravity=fill?AVLayerVideoGravityResizeAspectFill:AVLayerVideoGravityResizeAspect;
+    if(lens)lens.video.videoGravity=fill?AVLayerVideoGravityResizeAspectFill:AVLayerVideoGravityResizeAspect;
+    else screen.videoGravity=fill?AVLayerVideoGravityResizeAspectFill:AVLayerVideoGravityResizeAspect;
     [self indicator:fill?(playerRU?@"Заполнение":@"Fill"):(playerRU?@"По размеру":@"Fit")
         symbol:fill?@"arrow.up.left.and.arrow.down.right":@"arrow.down.right.and.arrow.up.left"];
     [self gestureFeedback];[self dismissIndicator];
@@ -239,17 +247,17 @@
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer*)gesture {
     if(gesture==revealTap)return lockShield!=nil;
     if(lockShield || expanded || UIAccessibilityIsVoiceOverRunning())return NO;
-    if(gesture==hold)return screen.player.timeControlStatus==2;
+    if(gesture==hold)return transport.timeControlStatus==2;
     if(gesture!=swipe)return YES;
     CGPoint delta=[swipe translationInView:stage];
     DragMode axis=dragAxis([swipe locationInView:stage].x,delta.x,delta.y,stage.bounds.size.width);
     if(axis==DragTime)
-        return scrubEnabled && [self seekPosition:0 from:positive(CMTimeGetSeconds(screen.player.currentTime))]>=0;
+        return scrubEnabled && [self seekPosition:0 from:positive(CMTimeGetSeconds(transport.currentTime))]>=0;
     return (axis==DragBrightness && brightnessEnabled) || (axis==DragVolume && volumeEnabled);
 }
 - (void)swipeVideo:(UIPanGestureRecognizer*)gesture {
-    if(!screen || lockShield || expanded)return;
-    AVPlayer *player=screen.player;
+    if(!transport || lockShield || expanded)return;
+    AVPlayer *player=transport;
     UIScreen *display=[UIScreen mainScreen];
     CGSize size=stage.bounds.size;
     if(size.width<1 || size.height<1)return;
@@ -324,8 +332,8 @@
     swipe=nil;hold=nil;pinch=nil;
     if(skipTap)[stage removeGestureRecognizer:skipTap];
     skipTap=nil;seekStep=0;
-    if(screen)[[NSNotificationCenter defaultCenter] removeObserver:self
-        name:AVPlayerItemDidPlayToEndTimeNotification object:screen.player.currentItem];
+    if(transport)[[NSNotificationCenter defaultCenter] removeObserver:self
+        name:AVPlayerItemDidPlayToEndTimeNotification object:transport.currentItem];
 }
 - (void)playerCommand:(NSDictionary*)msg {
     NSString *op=msg[@"op"];
@@ -342,9 +350,10 @@
         swipe.enabled=brightnessEnabled || volumeEnabled || scrubEnabled;
         hold.enabled=numberValue(msg[@"boost"]) && [msg[@"boost"] boolValue];
         pinch.enabled=numberValue(msg[@"pinch"]) && [msg[@"pinch"] boolValue];
+        if(lens && !pinch.enabled)lens.video.videoGravity=AVLayerVideoGravityResizeAspect;
         if(!pinch.enabled)screen.videoGravity=AVLayerVideoGravityResizeAspect;
         if(!brightnessEnabled)[self restoreBrightness];
-        if(!volumeEnabled)screen.player.volume=1;
+        if(!volumeEnabled)transport.volume=1;
         if(wideActive)[self setExitVisible:YES];
     }else if([op isEqualToString:@"lock"]){
         [self lockTouches];

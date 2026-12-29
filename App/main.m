@@ -64,17 +64,19 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 // Keep a single viewport. In playback mode the transparent region must pass
 // touches to AVKit or the website, while the toolbar remains interactive.
 @interface KadrPanel : WKWebView
-@property(nonatomic) BOOL toolbarOnly;
+@property(nonatomic) BOOL toolbarOnly, nativeBar;
 @property(nonatomic) double alertHeight;
 @end
 @implementation KadrPanel
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event {
+    if(self.toolbarOnly && self.nativeBar)return self.alertHeight>0 && point.y>=self.bounds.size.height-self.alertHeight;
     if(self.toolbarOnly && !kadrPanelReceives(point.y,self.bounds.size.height,self.alertHeight))return NO;
     return [super pointInside:point withEvent:event];
 }
 @end
 
-@interface Cinema : UIViewController <NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate> {
+#import "LensView.h"
+@interface Cinema : UIViewController <NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
     WKWebView *site;
     KadrPanel *panel;
     NSURLSession *imageSession,*probeSession;
@@ -85,7 +87,14 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSURLSession *releaseSession;
     NSMutableData *releaseBody;
     BOOL updatesWiFi;
+    AVPlayer *transport;
     AVPlayerViewController *screen;
+    KadrLensView *lens;
+    AVPictureInPictureController *lensPiP;
+    BOOL lensRestored, lensStarting;
+    double lensDeadline;
+    id interruptionToken;
+    NSDictionary *lensAlarm; // In-memory stream id, threshold ticket and action only.
     UIView *stage;
     UIButton *exitWide;
     UITapGestureRecognizer *wideTap,*skipTap;
@@ -158,6 +167,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (BOOL)prefersStatusBarHidden { return wideActive; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return wideActive; }
 #import "PlayerControls.h"
+#import "LensPresentation.h"
 #import "PlayerPresentation.h"
 - (void)emit:(NSString*)event value:(id)value {
     if (!ready) return;
@@ -205,7 +215,23 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double w = b.width-s.left-s.right, h = b.height-s.top-s.bottom;
     if (h < 60 || w < 1) return;
     site.frame = (CGRect){{s.left,s.top},{w,h-56}};
-    if (screen) {
+    if (lens) {
+        if(stage.bounds.size.width!=b.width || stage.bounds.size.height!=b.height){
+            [self endInteraction];[self clearUndo];
+            [lens.timeline cancelTrackingWithEvent:nil];
+            if(lockShield)[self revealUnlock];else [self showLens];
+        }
+        stage.frame=self.view.bounds;
+        [lens layoutChrome:s];
+        KadrStageArea area={s.left,s.top,w,h};
+        networkNotice.frame=(CGRect){{s.left,s.top+60},{w,44}};
+        startButton.frame=playerPill(area,254,0.48);
+        undoButton.frame=playerPill(area,208,0.55);
+        seekIndicator.frame=playerPill(area,254,0.32);
+        lockShield.frame=stage.bounds;
+        unlockPill.frame=playerPill(area,224,0.72);
+        unlockButton.frame=unlockPill.bounds;
+    } else if (screen) {
         // Rotate the player surface independently of the system orientation lock.
         BOOL turn=wideActive && b.height>b.width;
         CGSize size=wideActive?(turn?(CGSize){b.height,b.width}:b):(CGSize){w,h-56};
@@ -250,11 +276,12 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if (view == site) [self emit:@"error" value:@{@"code":@0L}];
     if (view == panel) {
         ready = NO;
+        if(lens)panel.alertHeight=0;
         waitingForUnlock=NO;
         [self cancelResources];
         [self finishUpdate:0];
-        if(!screen)[self discard];
-        expanded = screen==nil;
+        if(!transport)[self discard];
+        expanded = transport==nil;
         [self.view setNeedsLayout];
         [panel loadHTMLString:resource(@"Panel",@"html") baseURL:nil];
     }

@@ -1,5 +1,5 @@
 - (void)capturePosition {
-    if(screen && startPosition<1 && screen.player.currentItem.status==1)[self sampleStream];
+    if(transport && startPosition<1 && transport.currentItem.status==1)[self sampleStream];
 }
 - (void)foreground {
     [self refreshPlayerPills];

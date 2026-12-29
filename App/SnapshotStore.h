@@ -82,11 +82,11 @@
     trafficReady=usage!=nil;
     [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),@"playbackPosition":playbackPosition?:@"",
       @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"learningUnavailable":@(!learningReady),@"learning":learningReady?learning:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
-    if((screen && streamRequest) || failedStreamRequest){
+    if((transport && streamRequest) || failedStreamRequest){
         NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:streamRequest ?: failedStreamRequest];
         if(checkpointEntry)state[@"checkpoint"]=checkpointEntry;
-        if(screen && startPosition<1 && !initialSeekPending){
-            double current=CMTimeGetSeconds(screen.player.currentTime);
+        if(transport && startPosition<1 && !initialSeekPending){
+            double current=CMTimeGetSeconds(transport.currentTime);
             if(__builtin_isfinite(current) && current>=0)state[@"time"]=@(current);
         }
         state[@"bytes"]=@(traffic.bytes);
@@ -94,11 +94,12 @@
         [self emit:@"streamRecovered" value:state];
     }
     [self emit:@"init" value:saved];
+    if(lensAlarm)[self emit:@"lensUsage" value:lensAlarm];
     if(failedStreamRequest){
         [self emit:@"streamError" value:failedStreamRequest[@"id"]];
         failedStreamRequest=nil;
     }
-    if(screen){
+    if(transport){
         if(resolutions)[self emit:@"variants" value:@{@"id":@(streamID),@"sizes":resolutions}];
         [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
         [self sampleStream];

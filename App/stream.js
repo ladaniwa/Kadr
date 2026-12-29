@@ -111,6 +111,7 @@ const NativeStream = (() => {
       url: u.href,
       host: u.hostname,
       time: seconds(state.time),
+      lens: state.lens === true,
       fromPage,
       failed: false,
       episode: episodeID(state.episode),
@@ -158,7 +159,10 @@ const NativeStream = (() => {
           episode: stream.episode || ''
         }
       : {};
+    Usage.endLens();
+    stream.lens = prefs.lens === true;
     post('stream', {
+      ...(stream.lens ? { lens: true, ru: language === 'ru' } : {}),
       ...source,
       ...(stream.noProgress ? { noProgress: true } : {}),
       ...(checkpoint ? { checkpoint } : {}),
@@ -258,6 +262,7 @@ const NativeStream = (() => {
     refresh();
   }
   function returnToSite() {
+    Usage.endLens();
     PlayerTools.stop();
     forgetStream();
     if (direct?.fromPage) {

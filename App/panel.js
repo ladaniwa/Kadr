@@ -673,7 +673,7 @@ function render() {
     ${
       direct
         ? `<div class="card hero"><h2>${t('native')}</h2><p class="break">${safe(direct.host)}</p>
-      ${opened ? item('quality', 'quality', t('quality'), qualityLabel()) + item('wide', 'wide', t('wide'), t('wideHint')) : ''}
+      ${opened ? item('quality', 'quality', t('quality'), qualityLabel()) + item('wide', 'wide', direct.lens ? t('lensRotate') : t('wide'), direct.lens ? t('lensRotateHint') : t('wideHint')) : ''}
       ${opened ? '<div class="kicker">' + t('playerPlaybackSpeed') + '</div><div class="segmented">' + [0.75, 1, 1.25, 1.5, 2].map((x) => button('speed-' + x, speedLabel(x), (direct.speed || 1) === x ? 'active' : '')).join('') + '</div>' : ''}
       ${pipSupport === false ? '<p>' + t('pipUnavailable') + '</p>' : ''}
       ${
@@ -687,6 +687,7 @@ function render() {
           (opened ? button('home', t('home') + ' · ' + safe(prefs.host), 'secondary', 'home') : '')
     }
     <div class="card list">
+    ${item('lens', 'play', t('lens'), t('lensHint'), prefs.lens === true)}
     ${item('pip', 'pip', t('pip'), t('pipHint'), prefs.pipAuto)}
     ${item('zoom', 'wide', t('pageZoom'), t('pageZoomHint'), prefs.zoom)}
     ${opened && !direct ? item('resetZoom', 'reload', t('resetPageZoom'), '100%') : ''}</div>
@@ -944,7 +945,11 @@ function action(a) {
     show('watch');
     post('wide', { ru: language === 'ru' });
   } else if (a === 'quality' && direct && opened) show('quality');
-  else if (a === 'pip') {
+  else if (a === 'lens') {
+    prefs.lens = !prefs.lens;
+    save();
+    render();
+  } else if (a === 'pip') {
     prefs.pipAuto = !prefs.pipAuto;
     save();
     post('pip', { auto: prefs.pipAuto });

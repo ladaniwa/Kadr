@@ -119,7 +119,9 @@ const kadrNavigation = (() => {
     document.documentElement.classList.toggle('playback-active', !!opened);
     sheet.classList.remove('header-away');
     if (where !== 'player') selectedVideo = null;
-    $('nav').hidden = !watch;
+    const nativeBar = watch && direct?.lens === true;
+    document.body.classList.toggle('lens-watch', nativeBar);
+    $('nav').hidden = !watch || nativeBar;
     sheet.hidden = watch;
     tabs.hidden = next < 0;
     if (next >= 0) {

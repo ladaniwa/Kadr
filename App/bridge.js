@@ -346,6 +346,14 @@ window.receive = (() => {
       case 'pipSupport':
         pipSupport = !!v;
         return;
+      case 'lensUsage':
+        Usage.prompt(v);
+        return;
+      case 'lensSettings':
+      case 'lensExit':
+        if (direct?.lens && v === streamID && opened && mode === 'watch')
+          action(type === 'lensExit' ? 'return' : 'settings');
+        return;
       case 'restore':
         if (direct && v === streamID && opened) show('watch');
         return;

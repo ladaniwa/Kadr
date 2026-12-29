@@ -1,11 +1,11 @@
 // Native playback, observers, quality and progress share a single lifetime.
 - (void)stopPlayback {
-    if(screen)[[NSNotificationCenter defaultCenter] removeObserver:self
-        name:AVPlayerItemTimeJumpedNotification object:screen.player.currentItem];
+    if(transport)[[NSNotificationCenter defaultCenter] removeObserver:self
+        name:AVPlayerItemTimeJumpedNotification object:transport.currentItem];
     [streamTimer invalidate];
     streamTimer=nil;
     if(streamObserver){
-        [screen.player removeTimeObserver:streamObserver];
+        [transport removeTimeObserver:streamObserver];
         streamObserver=nil;
     }
     streamRequest=failedStreamRequest=nil;
@@ -16,11 +16,15 @@
     [networkNotice removeFromSuperview];networkNotice=nil;
     [self detachControls];
     if (wideActive) [self leaveWide];
-    if (screen) {
+    if (transport) {
+        [[NSNotificationCenter defaultCenter] removeObserver:self name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
+        [[NSNotificationCenter defaultCenter] removeObserver:self name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+        if(lens)[self unmountLens];
         screen.delegate=nil;
-        [screen.player pause];
-        [screen.player replaceCurrentItemWithPlayerItem:nil];
+        [transport pause];
+        [transport replaceCurrentItemWithPlayerItem:nil];
         screen.player = nil;
+        transport=nil;
         [screen willMoveToParentViewController:nil];
         [screen.view removeFromSuperview];
         [screen removeFromParentViewController];
@@ -76,17 +80,27 @@
     AVAudioSession *session=[AVAudioSession sharedInstance];
     audioActive=[session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMoviePlayback
                   options:0 error:0] && [session setActive:YES withOptions:0 error:0];
-    screen = [AVPlayerViewController new];
-    screen.delegate=self;
-    screen.allowsPictureInPicturePlayback=YES;
-    screen.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic;
-    screen.player = [AVPlayer playerWithPlayerItem:item];
+    transport=[AVPlayer playerWithPlayerItem:item];
     [self configurePlayer];
-    [self addChildViewController:screen];
-    stage=[[UIView alloc] initWithFrame:self.view.bounds];
-    [self.view insertSubview:stage belowSubview:panel];
-    [stage addSubview:screen.view];
+    playerRU=numberValue(msg[@"ru"]) && [msg[@"ru"] boolValue];
+    if(numberValue(msg[@"lens"]) && [msg[@"lens"] boolValue]){
+        [self mountLens];
+    }else{
+        screen=[AVPlayerViewController new];
+        screen.delegate=self;
+        screen.allowsPictureInPicturePlayback=YES;
+        screen.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic;
+        screen.player=transport;
+        [self addChildViewController:screen];
+        stage=[[UIView alloc] initWithFrame:self.view.bounds];
+        [self.view insertSubview:stage belowSubview:panel];
+        [stage addSubview:screen.view];
+    }
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playerAppearanceChanged:)
+        name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playerAppearanceChanged:) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
     [self attachControls:item];
+    if(lens)[lens.tap requireGestureRecognizerToFail:skipTap];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playbackJumped:)
         name:AVPlayerItemTimeJumpedNotification object:item];
     [screen didMoveToParentViewController:self];
@@ -95,7 +109,7 @@
     [self inspectVariants:asset];
     __weak Cinema *weakSelf=self;
     const NSUInteger observerGeneration=generation;
-    streamObserver=[screen.player addPeriodicTimeObserverForInterval:CMTimeMakeWithSeconds(1,600)
+    streamObserver=[transport addPeriodicTimeObserverForInterval:CMTimeMakeWithSeconds(1,600)
         queue:nil usingBlock:^(CMTime time){
         // A queued tick must not service a replacement item.
         Cinema *owner=weakSelf;
@@ -104,13 +118,13 @@
     // The playback clock cannot advance during startup, pause or a stall.
     streamTimer=[NSTimer scheduledTimerWithTimeInterval:1 target:self
         selector:@selector(streamTimerFired:) userInfo:nil repeats:YES];
-    if (startPosition < 1 && !preloadGoal) [screen.player play];
+    if (startPosition < 1 && !preloadGoal) [transport play];
 }
 - (void)playbackJumped:(NSNotification*)note {
     // AVKit scrubbing also changes time. Notifications can arrive off the main thread.
     AVPlayerItem *item=note.object;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if(item && item==self->screen.player.currentItem){
+        if(item && item==self->transport.currentItem){
             metricsSeek(&self->metrics);
             [self invalidatePolicy];
         }
@@ -121,20 +135,21 @@
 }
 - (void)serviceStream {
     const double now=[self milliseconds];
-    if(!screen || now-lastNativeSample<850)return;
+    if(!transport || now-lastNativeSample<850)return;
     lastNativeSample=now;
     [self sampleStream];
 }
 #import "PlaybackCheckpoint.h"
 - (void)setSceneInactive:(BOOL)inactive {
-    if(screen && sceneInactive!=inactive)[self invalidatePolicy];
+    if(transport && sceneInactive!=inactive)[self invalidatePolicy];
     sceneInactive=inactive;
     if(inactive)[self capturePosition];
 }
 - (void)sampleStream {
-    AVPlayer *p = screen.player;
+    AVPlayer *p = transport;
     AVPlayerItem *item = p.currentItem;
     if (!item) return;
+    if(lens)[self updateLens];
     if(UIAccessibilityIsVoiceOverRunning()){
         if(lockShield && unlockPill.alpha<1)[self revealUnlock];
         if(wideActive && !lockShield && exitWide.alpha<1)[self setExitVisible:YES];
@@ -166,7 +181,7 @@
                     Cinema *owner=weakSelf;
                     if(!owner || owner->generation!=expectedGeneration)return;
                     owner->initialSeekPending=NO;
-                    if(!owner->pausePending && !owner->preloadGoal)[owner->screen.player play];
+                    if(!owner->pausePending && !owner->preloadGoal)[owner->transport play];
                     [owner serviceStream];
                 });
             }];
@@ -193,7 +208,7 @@
         policyPaused=p.timeControlStatus==0;
         [self invalidatePolicy];
     }
-    metricsSample(&metrics,playbackClock(),pos,p.rate,p.timeControlStatus,screen.readyForDisplay,
+    metricsSample(&metrics,playbackClock(),pos,p.rate,p.timeControlStatus,lens?lens.video.readyForDisplay:screen.readyForDisplay,
                   preloadGoal>0,duration,(unsigned)positive(item.presentationSize.height));
     if(sceneInactive || !ready)[self savePlaybackCheckpoint:pos duration:duration];
     // Keep time and buffer live, sample the full AVFoundation log every five ticks.

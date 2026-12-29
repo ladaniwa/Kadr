@@ -28,6 +28,10 @@ frameworks.UIKit+=' _OBJC_CLASS_$_UIApplication _OBJC_CLASS_$_UISelectionFeedbac
 frameworks.WebKit+=' _OBJC_METACLASS_$_WKWebView';
 frameworks.WebKit+=' _OBJC_CLASS_$_WKWebsiteDataStore';
 frameworks.System+=' _dispatch_async __Block_object_assign __Block_object_dispose';
+frameworks.UIKit+=' _OBJC_METACLASS_$_UIView _OBJC_CLASS_$_UIFont _OBJC_CLASS_$_UISlider _OBJC_CLASS_$_UIWindowSceneGeometryPreferencesIOS _UIAccessibilityReduceTransparencyStatusDidChangeNotification _UIAccessibilityVoiceOverStatusDidChangeNotification _UIAccessibilityLayoutChangedNotification _UIAccessibilityPostNotification';
+frameworks.AVFAudio+=' _AVAudioSessionInterruptionNotification _AVAudioSessionInterruptionTypeKey';
+frameworks.AVKit+=' _OBJC_CLASS_$_AVRoutePickerView';
+frameworks.AVFoundation+=' _OBJC_CLASS_$_AVPlayerLayer';
 for(const [name, symbols] of Object.entries(frameworks)){
   const path = name==='System'?'/usr/lib/libSystem.B.dylib': name==='objc'?'/usr/lib/libobjc.A.dylib':'/System/Library/Frameworks/'+name+'.framework/'+name;
   fs.writeFileSync('.build/lib'+name+'.tbd', [

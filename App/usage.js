@@ -6,7 +6,7 @@ const Usage = (() => {
   const title = () => t('usageDataAlerts');
   const labels = () => [t('usageSession'), t('usageDay'), t('usageMonth')];
   const valid = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
-  let state, alarm, timer, observer;
+  let state, alarm, timer, observer, serial = 0;
   function dismiss() {
     observer?.disconnect();
     observer = null;
@@ -91,8 +91,25 @@ const Usage = (() => {
     // A crossed boundary is durable before presenting the prompt.
     Traffic.flush();
     alarm = { k, action: cfg.action, native, hits, owner: native ? streamID : null };
-    if (cfg.action !== 'notify') post('pauseUsage');
+    if (cfg.action !== 'notify') {
+      if (native && direct?.lens) {
+        alarm.ticket = ++serial;
+        post('pauseUsage', { id: streamID, ticket: alarm.ticket, ask: cfg.action === 'ask' });
+      } else post('pauseUsage');
+    }
     notice();
+  }
+  // A closed Ask stays paused. Play reopens the question, including after WK recovery.
+  function prompt(v) {
+    if (!direct?.lens || !opened || v?.id !== streamID || !Number.isSafeInteger(v.ticket) ||
+        v.ticket <= 0 || v.ticket < serial || typeof v.ask !== 'boolean') return;
+    serial = v.ticket;
+    if (alarm?.ticket !== serial)
+      alarm = { native: true, owner: streamID, ticket: serial, action: v.ask ? 'ask' : 'pause', hits: [] };
+    notice();
+  }
+  function endLens() {
+    if (alarm?.ticket) dismiss();
   }
   function notice() {
     if (!alarm) return;
@@ -101,7 +118,7 @@ const Usage = (() => {
     const box = document.getElementById('usage-alert') || document.createElement('div');
     box.id = 'usage-alert';
     box.setAttribute('role', 'alert');
-    const text = networkName(k) + ' · ' + hits.join(' · ');
+    const text = hits.length ? networkName(k) + ' · ' + hits.join(' · ') : title();
     const detail =
       action === 'notify'
         ? t('usageEstimatedUsage')
@@ -195,7 +212,12 @@ const Usage = (() => {
   }
   function action(a) {
     if (a === 'usage-dismiss' || a === 'usage-resume') {
-      if (
+      if (alarm?.ticket) {
+        const manual = alarm.action === 'pause';
+        if (direct?.lens && opened && net.allowed && alarm.owner === streamID &&
+            a === (manual ? 'usage-dismiss' : 'usage-resume'))
+          post('resumeUsage', { id: streamID, ticket: alarm.ticket, manual });
+      } else if (
         a === 'usage-resume' &&
         alarm?.native &&
         alarm.owner === streamID &&
@@ -240,5 +262,5 @@ const Usage = (() => {
     show('settings');
     return true;
   }
-  return { init, start, sample, bytes, settings, stats, render, action, reset, notice, diagnosis };
+  return { init, start, prompt, endLens, sample, bytes, settings, stats, render, action, reset, notice, diagnosis };
 })();
