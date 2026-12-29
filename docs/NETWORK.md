@@ -1,5 +1,9 @@
 # Network and playback
 
+## Local playback and network permission in 2.7.3
+
+Imported MP4/MOV can play without a network or metered permission. For viewing from a website or remote player, use Mobile data for viewing: Ask each time, one hour, 24 hours, or until revoked. Auxiliary network requests still have separate rules. On iPhone 14 Pro, active website playback continued through Wi-Fi ↔ LTE; paused website video may still prompt again and reload if the app is backgrounded during a Wi-Fi-to-LTE transition. This known recovery limitation and persistent website sign-in remain unresolved.
+
 ## Changing networks in 2.6.5
 
 When iOS reports a metered connection, Kadr stops the current transport before requesting consent. You can allow this connection, wait for Wi-Fi or cancel recovery. Consent expires on a disconnect or a change of network type. iOS delivers path changes asynchronously. Already issued requests and bytes in flight can overlap a transition.

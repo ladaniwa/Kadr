@@ -4,7 +4,7 @@
 
 **A video player for imperfect connections**
 
-**Kadr 2.6.7** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
+**Kadr 2.7.3** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
 ![Kadr demonstration on iPhone](preview/iphone-demo.webp)
 
@@ -40,11 +40,12 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
-## What’s new in 2.6.7
+## What’s new in 2.7.3
 
-- The system iOS player is the default. Enable **Settings → Lens player · experimental** to try Kadr’s own controls the next time you open a video. Both players support compatible audio tracks and subtitles.
-- On Wi-Fi, you can allow a switch to cellular for the current viewing session. Without that permission, Kadr still asks before using mobile data.
-- Spring, Summer, Autumn, Halloween and Retro Cinema join the winter and holiday themes. Each new theme has a different offline illustration for Library, Sources, Traffic and Settings.
+- **On Device:** import an MP4 or MOV from Files. A private copy is kept for offline playback, with saved position, title and thumbnail. Deleting the copy does not delete the original.
+- The experimental native Lens player adds a floating audio/subtitle menu and local track diagnostics. Labels depend on available metadata and verified AVFoundation association; language/number fallback remains. The system iOS player is still available.
+- Mobile playback permission can be requested each time or granted for one hour, 24 hours, or until revoked. Local offline video does not need this permission; it does not authorize auxiliary network requests.
+- Spring, Summer, Autumn, Halloween and Retro Cinema have revised offline illustrations across the four main tabs. See the [release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.7-build.3) for physical tests and known limits.
 
 ![Standard, winter and festive themes](https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/demo.webp)
 
@@ -150,7 +151,7 @@ Kadr reads the selected HTML5 video element’s `currentSrc`, including video in
 
 Diagnostics distinguish player readiness from the first advance in playback time. Neither measures the first displayed frame or proves an improvement on weak networks.
 
-- By default, Kadr asks before playback switches from Wi-Fi to cellular. To allow switching in advance, open a website on Wi-Fi and before starting the player select **Settings → Switch networks without asking again → Allow for this viewing session**. You can revoke the permission there, too. Kadr tries to keep the page and playback intact, but iOS may still discard buffered video. To block cellular data entirely, use your iPhone’s Cellular settings.
+- By default, Kadr asks before playback switches from Wi-Fi to cellular. To allow switching in advance, open a website on Wi-Fi and before starting the player select **Settings → Switch networks without asking again → Allow for this viewing session**. You can revoke the permission there, too. In Mobile data for viewing, you can also choose one hour, 24 hours, or until revoked. After backgrounding a paused website video and switching Wi-Fi to LTE, another consent prompt and a reload may still occur. Kadr tries to keep the page and playback intact, but iOS may still discard buffered video. To block cellular data entirely, use your iPhone’s Cellular settings.
 - **Settings → Metered bitrate** requests a preferred limit for adaptive streams. The iOS player selects automatically by default. At 1.5 Mbps, one hour uses roughly 675 MB. At 2 Mbps, it uses about 900 MB. Single-quality video may ignore the preference. It is not a hard data cap.
 - Website filtering uses two local WebKit rule lists plus a separate banner filter. You can disable filtering if it interferes with playback. On unmetered Wi-Fi, diagnostics lets you pause a web video to build up a buffer. Some sites stop loading while paused.
 

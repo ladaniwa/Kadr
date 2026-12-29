@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.7.3 · Archive · private candidate
+## 2.7.3
 
 - In Library, open On Device, choose an MP4 or MOV and give it a title. Resume, start over or delete only the copy. Importing the same video again creates another copy.
 - Positions and titles are validated before writing. If stored data is damaged, available videos can still open without replacing the damaged file.
@@ -12,7 +12,7 @@
 
 - RC6–RC7: extend local audio track title discovery to track-level metadata. A title remains conditional on the source metadata and a verified association to AVPlayer’s selected track. If the association is unavailable, the numbered fallback remains. The local Lens popup now offers opt-in numeric diagnostics; the five newer seasonal sets have revised miniature illustrations. Real-device track labels still require verification.
 
-Lens display improved on the iPhone during RC3 testing, but complete device checks and an official Apple SDK build are still pending. Website sign-in remains unresolved and is deferred.
+On iPhone 14 Pro (iOS 18.7.8), import, offline playback, position after relaunch, landscape, PiP and active website network switching were checked. Four local track titles were parsed, but AVFoundation did not establish reliable track association. Paused website video may reload with another consent prompt after a background Wi-Fi-to-LTE transition. Website sign-in remains unresolved. See the [release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.7-build.3) for the Wi-Fi measurement and known limits.
 
 ## 2.6 · Build 7
 

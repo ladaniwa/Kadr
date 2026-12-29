@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**2.6.7** is the current public release. Development of 2.7 focuses on local video and stabilizing playback. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.7.3** is the current public release. The next work focuses on performance and energy use. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -24,6 +24,7 @@
 | [2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.6) | Grouped settings, clearer diagnostics and separate traffic observations. |
 | [2.5.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.7) | Themes, one-handed controls, fresh measurements and Classic source installation. |
 | [2.6.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.6-build.7) | Experimental Lens controls over AVPlayer, audio and subtitle choices for compatible streams, playback diagnostics, additional offline themes and revised network consent. |
+| [2.7.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.7-build.3) | Local MP4/MOV library, Lens controls and track choices, mobile playback consent, new seasonal illustrations. Track labels and paused-background network recovery still have known limits. |
 
 ## 2.4 results
 
@@ -37,9 +38,8 @@ We’ll repeat tests on the same iPhone with the same videos and cache condition
 
 The source matters. If a video has only one quality level and the connection stays slower than its bitrate, the buffer will eventually run out. Websites control playback in their own players. [More about networks and playback](docs/NETWORK.md).
 
-## Next steps after 2.6
+## Next steps after 2.7
 
-- **2.7 (in development):** local MP4/MOV files, the native player and its controls, playback recovery and protection of existing library data.
 - **2.8 (planned):** measure and improve performance, energy use, memory and buffering.
 - **2.9 (planned):** separate shared playback logic from platform-specific UI and system services in preparation for Android.
 

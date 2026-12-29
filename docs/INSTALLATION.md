@@ -1,8 +1,8 @@
 # Installation
 
-## Testing 2.7.3
+## Installing 2.7.3
 
-This private unsigned IPA is cross-compiled for iOS 16 or later. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies. Keep the originals separately. Importing local video has been confirmed on an iPhone with RC4, and the Lens display issue improved with RC3. Full device testing, an official Apple SDK build and website sign-in verification are still required.
+The published unsigned IPA is cross-compiled for iOS 16 or later. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies. Keep the originals separately. Local video import, offline playback, position after relaunch and native controls were checked on an iPhone 14 Pro. The [release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.7-build.3) describe the remaining limitations.
 
 ## AltStore Classic, SideStore and Feather
 
