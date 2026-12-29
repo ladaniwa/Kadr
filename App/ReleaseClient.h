@@ -11,7 +11,7 @@
     releaseID=nil;releaseEpoch=nil;
 }
 - (BOOL)canCheck {
-    return online && (!costly || permission) && (!updatesWiFi || ([link isEqualToString:@"wifi"] && !costly));
+    return online && (!costly || (permission && !networkSession)) && (!updatesWiFi || ([link isEqualToString:@"wifi"] && !costly));
 }
 - (void)checkUpdates:(NSDictionary*)msg {
     BOOL wifi=[msg[@"wifiOnly"] boolValue];

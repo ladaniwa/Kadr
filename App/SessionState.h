@@ -57,6 +57,12 @@ static int kadrPermit(int online,int costly,int sameKind,double ticket,unsigned 
 static int kadrSuspend(int online,int costly,int permitted,int permissiveAsset){
     return (online && costly && !permitted) || (permissiveAsset && (!online || !costly));
 }
+// An existing restricted asset cannot gain cellular access in place.
+// A grant for one path never follows a route change. A session grant is RAM-only.
+static int kadrNeedsHandoff(int up,int paid,int permit,int expensiveAsset,int cellAsset,int cell,int session){
+    if(!session)return kadrSuspend(up,paid,permit,expensiveAsset);
+    return up && paid && (!permit || !expensiveAsset || (cell && !cellAsset));
+}
 static int kadrTicketFresh(double now,double captured){
     return __builtin_isfinite(now) && captured>=0 && now>=captured && now-captured<120;
 }

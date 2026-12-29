@@ -1,18 +1,36 @@
 // Separate executable and clean container. AVKit smoke remains unchanged.
 #define KADR_SIM_TEST 1
+#define KADR_SITE_FIXTURE 1
+@class NSString;
+static NSString *kadrSiteFixture(void);
 #import "../App/main.m"
 #if !TARGET_OS_SIMULATOR
 #error Simulator only
 #endif
+static NSString *kadrSiteFixture(void) {
+    NSURL *file=[[NSBundle mainBundle] URLForResource:@"fixture" withExtension:@"mp4"];
+    NSString *data=[[NSData dataWithContentsOfURL:file] base64EncodedStringWithOptions:0];
+    return [NSString stringWithFormat:@"<!doctype html><meta name=viewport content='width=device-width'>"
+        "<iframe width=300 height=190 srcdoc=\"<video autoplay muted playsinline width=280 src='data:video/mp4;base64,%@'></video>\"></iframe>"
+        "<script>window.clip=()=>frames[0].document.querySelector('video')</script>",data];
+}
 @implementation Cinema (LensSmoke)
 + (void)load {
     dispatch_async(dispatch_get_main_queue(), ^{
-        __block int step=0;
+        __block int step=0,lastStep=-1;
         __block BOOL busy=NO;
         __block NSUInteger token=0;
         __block double position=0;
         __block AVPlayer *original=nil;
+        __block WKWebView *page=nil;
+        __block AVPlayerItem *originalItem=nil;
+        __block NSInteger origin=0;
         [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *timer){
+            if(lastStep!=step){
+                lastStep=step;
+                [[NSString stringWithFormat:@"Lens step %d\n",step] writeToURL:localURL(@"lens-step.txt")
+                    atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+            }
             Cinema *app=((AppDelegate*)UIApplication.sharedApplication.delegate).controller;
             if(!app || busy || !app->ready || app->sceneInactive)return;
             void (^finish)(NSString*)=^(NSString *result){
@@ -295,7 +313,73 @@
                         busy=NO;
                     }];
             }else if(step==57){
-                finish(@"PASS Lens manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity");
+                // Start in portrait after the earlier rotation smoke. A real site
+                // open, From Page stream and Back must use the bundled panel bridge.
+                if(app.view.window.windowScene.interfaceOrientation!=1){
+                    [app.view.window.windowScene requestGeometryUpdateWithPreferences:
+                        [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:UIInterfaceOrientationMaskPortrait]
+                        errorHandler:^(NSError *e){finish(@"FAIL Lens initial portrait request");}];
+                }
+                step=58;
+            }else if(step==58 && app.view.window.windowScene.interfaceOrientation==1){
+                origin=app.view.window.windowScene.interfaceOrientation;
+                [app->panel evaluateJavaScript:
+                    @"prefs.host='example.org';prefs.hosts=[prefs.host];prefs.block=false;prefs.lens=true;"
+                     "openPage('https://example.org/rc2.html')" completionHandler:nil];
+                step=59;
+            }else if(step==59 && app->site && allowed(app->site.URL,app->domain)){
+                page=app->site;token=app->generation;
+                busy=YES;
+                [page evaluateJavaScript:@"typeof clip==='function' && !!clip() && !clip().paused && clip().currentTime>0 && "
+                     "!!(window.before=clip()) && !!(window.firstTime=clip().currentTime)" completionHandler:^(id ok,NSError *error){
+                    if([ok isEqual:@YES]){
+                        [app->panel evaluateJavaScript:@"show('settings');action('allow-network');show('watch')" completionHandler:nil];
+                        step=60;
+                    }
+                    busy=NO;
+                }];
+            }else if(step==60 && app->networkSession){
+                [app updatePath:@"cell" online:YES costly:YES limited:NO];
+                CHECK(app->permission && app->site==page && token==app->generation && ![app canLoadResource:NO]);
+                step=61;
+            }else if(step==61){
+                [app updatePath:@"off" online:NO costly:NO limited:NO];
+                CHECK(app->site==page && !app->permission);
+                [app updatePath:@"wifi" online:YES costly:NO limited:NO];
+                CHECK(app->site==page && token==app->generation);
+                busy=YES;
+                [page evaluateJavaScript:@"clip()===before && !before.paused && before.currentTime>firstTime"
+                    completionHandler:^(id ok,NSError *error){
+                        if(![ok isEqual:@YES]){finish(@"FAIL Lens lost live iframe");return;}
+                        [app->panel evaluateJavaScript:@"media={pos:0,id:'inline'};NativeStream.open('https://example.org/fixture.mp4',true)"
+                            completionHandler:nil];
+                        step=62;busy=NO;
+                    }];
+            }else if(step==62 && surface.video.readyForDisplay && app->transport.rate>0){
+                CHECK(app->networkSession && app->cellularAsset && app->permissiveAsset);
+                original=app->transport;originalItem=original.currentItem;token=app->generation;
+                position=CMTimeGetSeconds(original.currentTime);
+                [app updatePath:@"cell" online:YES costly:YES limited:NO];
+                CHECK(app->permission && app->transport==original && original.currentItem==originalItem);
+                step=63;
+            }else if(step==63 && CMTimeGetSeconds(original.currentTime)>position){
+                [app updatePath:@"wifi" online:YES costly:NO limited:NO];
+                CHECK(app->generation==token && original==app->transport && original.currentItem==originalItem && original.rate>0);
+                [surface.rotateButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+                step=64;
+            }else if(step==64 && app.view.bounds.size.width>app.view.bounds.size.height &&
+                     app.view.window.windowScene.interfaceOrientation>=3){
+                CHECK(app->lensOrigin==origin);
+                [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+                step=65;
+            }else if(step==65 && app->site && !app->transport && !app->lensOrigin && app.view.window.windowScene.interfaceOrientation==origin && app->site.bounds.size.width<app->site.bounds.size.height){
+                CHECK(app->site!=page && app.view.window.windowScene.interfaceOrientation==origin);
+                CHECK(app->site.bounds.size.width<app->site.bounds.size.height && app->networkSession);
+                [app->panel evaluateJavaScript:@"post('stop')" completionHandler:nil];
+                step=66;
+            }else if(step==66 && !app->site){
+                CHECK(!app->networkSession && !app->permission);
+                finish(@"PASS Lens live iframe, both permitted network directions, landscape Back to portrait site, manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity");
             }
 #undef CHECK
         }];

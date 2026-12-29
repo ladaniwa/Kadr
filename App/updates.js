@@ -6,10 +6,12 @@ const Updates = (() => {
   let data,
     pending,
     serial = 0,
+    aside,
     started,
     initialized = false,
     notice;
   function reset() {
+    aside = null;
     data = {
       v: 1,
       auto: true,
@@ -31,15 +33,15 @@ const Updates = (() => {
     const m = /^v((?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){1,2})-build\.([1-9]\d{0,8})$/.exec(tag);
     return m ? { version: m[1], build: +m[2] } : null;
   }
-  function newer(release) {
+  function compare(release) {
     const numbers = (x) => {
       const [major, minor, patch = 0] = x.version.split('.').map(Number);
       return [major, minor, patch, Number(x.build)];
     };
     const a = numbers(release),
       b = numbers(buildInfo);
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
-    return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
+    return 0;
   }
   function parse(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { status: 'invalid' };
@@ -59,10 +61,10 @@ const Updates = (() => {
       !(raw.body == null || typeof raw.body === 'string')
     )
       return { status: 'invalid' };
-    if (!newer(info)) return { status: 'current' };
+    const order = compare(info);
     const name = 'Kadr-' + info.version + '-build' + info.build + '-unsigned.ipa';
     const matching = raw.assets.filter((a) => a?.name === name);
-    if (!matching.length) return { status: 'missing' };
+    if (!matching.length) return { status: order > 0 ? 'missing' : 'current' };
     const asset = matching[0];
     if (
       matching.length !== 1 ||
@@ -71,7 +73,10 @@ const Updates = (() => {
       asset.size <= 0 ||
       asset.browser_download_url !== root + 'download/' + tag + '/' + name
     )
-      return { status: 'invalid' };
+      return { status: order > 0 ? 'invalid' : 'current' };
+    if (order <= 0) return { status: 'current', aside: order < 0 ? 'updateFuture' : null };
+    const [major, minor] = info.version.split('.').map(Number);
+    const [localMajor, localMinor] = buildInfo.version.split('.').map(Number);
     const notes = (raw.body || '')
       .slice(0, 6000)
       .replace(/\r\n?/g, '\n')
@@ -80,6 +85,7 @@ const Updates = (() => {
     // Retain only the fields needed to revalidate a cached release on the next launch.
     return {
       status: 'ready',
+      aside: major > localMajor || (major === localMajor && minor >= localMinor + 2) ? 'updateMuseum' : null,
       release: {
         tag_name: tag,
         draft: false,
@@ -141,6 +147,7 @@ const Updates = (() => {
           : '';
   function check() {
     if (pending || !initialized) return;
+    aside = null;
     notice = blocked();
     if (notice) {
       paint();
@@ -157,6 +164,7 @@ const Updates = (() => {
     post('checkUpdates', { id: pending.id, wifiOnly: data.wifiOnly });
   }
   function path() {
+    if (aside && (blocked() || aside.epoch !== net.pathEpoch)) aside = null;
     if (!initialized) return;
     notice = '';
     if (!started && data.auto && !blocked() && (!data.checked || Date.now() - data.checked >= day)) check();
@@ -186,6 +194,15 @@ const Updates = (() => {
     }
     data.status = result.status;
     data.release = result.release || null;
+    if (result.aside && !blocked() && Number.isSafeInteger(v.pathEpoch) && v.pathEpoch > 0) {
+      const fresh = { key: result.aside, epoch: v.pathEpoch, until: performance.now() + 60000 };
+      aside = fresh;
+      setTimeout(() => {
+        if (aside !== fresh) return;
+        aside = null;
+        document.querySelector('.update-aside')?.remove();
+      }, 60000);
+    }
     save();
     paint();
   }
@@ -250,6 +267,8 @@ const Updates = (() => {
       <div class="card upd-summary">
         <div class="upd-caption">${t('updatesInstalled')} · ${label(buildInfo)}</div>
         <h2 role="status">${status()}</h2>
+        ${aside && aside.epoch === net.pathEpoch && !blocked() && performance.now() < aside.until
+          ? `<p class="update-aside">${t(aside.key)}</p>` : ''}
         <p>${date(data.checked, true)}</p>
         ${button('update-check', t('updatesCheckNow'), 'secondary', 'reload', pending ? ' disabled' : '')}
         ${reason() ? `<p class="upd-reason">${reason()}</p>` : ''}
@@ -310,6 +329,7 @@ const Updates = (() => {
     if (a === 'update-auto' || a === 'update-wifi') {
       if (a === 'update-auto') data.auto = !data.auto;
       else data.wifiOnly = !data.wifiOnly;
+      if (blocked()) aside = null;
       notice = '';
       save();
       paint();

@@ -28,6 +28,29 @@ const assert=require('node:assert/strict');
    await path('wifi',1,true);
   };
   await init();
+  await p.evaluate(u=>{openPage(u);show('settings')},url);await send('page',url);
+  await p.locator('details:has([data-do="allow-network"]) summary').tap();
+  await tap('allow-network');
+  assert.deepEqual(await last('networkSession'),{op:'networkSession',pathEpoch:1,kind:'wifi',webSession:1});
+  await path('wifi',2,true,{networkSession:true});
+  const beforeView=await p.evaluate(()=>webSession);
+  for(const [kind,n] of [['cell',3],['off',4],['wifi',5],['cell',6],['wifi',7]]){
+   await path(kind,n,kind!=='off',{loaded:true,networkSession:true});
+   assert(await p.evaluate(s=>opened && webSession===s,beforeView));
+  }
+  assert.equal((await list('open')).length,1);
+  await p.evaluate(()=>{media={pos:0,id:'a'};NativeStream.open('https://example.org/video.mp4',true)});
+  const one=await last('stream');
+  await send('streamSample',{id:one.id,epoch:1,pos:1.5,duration:8,paused:false,buffer:3,stalls:0});
+  for(const [kind,n] of [['cell',8],['off',9],['wifi',10]]){
+   await path(kind,n,kind!=='off',{loaded:true,networkSession:true});
+   assert(await p.evaluate(id=>opened && streamID===id && media.pos===1.5,one.id));
+  }
+  assert.equal((await list('stream')).length,1);
+  await p.evaluate(()=>show('settings'));await tap('end-network');
+  assert.equal((await list('revoke')).length,1);
+  console.log('PASS explicit session, both directions, offline gap, no page or stream replacement, revoke');
+  await init();
   await p.evaluate(()=>NativeStream.open('https://example.org/clip.mp4?sig=PRIVATE',false));
   const first=await last('stream');
   assert(first.lens);

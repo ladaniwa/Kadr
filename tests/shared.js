@@ -14,6 +14,8 @@ assert.match(native,/finishResource:probeSession status:0[\s\S]*?emit:@"path"/);
 assert(requests.includes('status == 0 && (![self canLoadResource:NO] || (probeEpoch && !mediaNumber(probeEpoch,pathEpoch))) ? @"network"'));
 assert(native.includes('probeSession && (!mediaNumber(probeEpoch,pathEpoch) || ![self canLoadResource:NO])'));
 assert(requests.includes('probeEpoch=msg[@"pathEpoch"]'));
+assert(native.includes('websiteConfiguration(privateMode,requireWebGesture)'));
+assert(fs.readFileSync('tests/session-fixture.h','utf8').includes('websiteConfiguration(i>=1 && i<=3 && self.relaunch,NO)'));
 assert(native.includes('privateMode?[WKWebsiteDataStore nonPersistentDataStore]:[WKWebsiteDataStore defaultDataStore]'));
 assert(native.includes('epoch!=owner->generation || revision!=owner->presenceRevision'));
 assert(native.includes('owner->site.configuration.websiteDataStore!=store'));

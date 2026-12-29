@@ -22,11 +22,28 @@ const {pathToFileURL}=require('node:url');
    },data);
   };
   await start('');
-  for(const theme of ['holidayTheme','winter','classicTheme']){
+  for(const theme of ['springTheme','summerTheme','autumnTheme','halloweenTheme','retroTheme','holidayTheme','winter','classicTheme']){
    await page.evaluate(()=>show('themes'));
    await page.locator('[data-do="theme-'+theme+'"]').tap({timeout:3000});
    await start(await page.evaluate(()=>calls.filter(m=>m.op==='save').at(-1).data));
    assert.equal(await page.evaluate(()=>currentTheme()),theme);
+   assert.equal(await page.locator('.theme-list').count(),0);
+   if(!['winter','holidayTheme','classicTheme'].includes(theme)){
+    await page.evaluate(()=>show('library'));
+    assert(await page.locator('.art-'+theme).isVisible());
+    if(locale==='ru-RU'){
+     await page.setViewportSize({width:390,height:760});
+     const scenes=[];
+     for(const tab of ['library','sites','traffic','settings']){
+      await page.locator('#tabs [data-do='+tab+']').tap();
+      await page.evaluate(()=>document.querySelector('#sheet').scrollTop=0);
+      const shot=await page.locator('header .solstice').screenshot({animations:'disabled'});
+      assert(!scenes.some(other=>other.equals(shot)),theme+' duplicate art in '+tab);
+      scenes.push(shot);
+     }
+     console.log('PASS four distinct rendered scenes',theme);
+    }
+   }
    for(const width of [320,375,390,430,740]){
     await page.evaluate(()=>show("settings"));
     await page.setViewportSize({width,height:width===740?320:780});

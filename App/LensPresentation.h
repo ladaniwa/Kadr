@@ -17,9 +17,36 @@
     if(lens.visible && !UIAccessibilityIsVoiceOverRunning())[lens setChrome:NO];
     else [self showLens];
 }
+// UIInterfaceOrientationMask uses the corresponding orientation as its bit index.
+- (void)finishLensReturn:(NSNumber*)serial {
+    if(serial.integerValue!=(NSInteger)lensRestoreSerial || lens)return;
+    UIWindowScene *scene=lensScene;
+    NSUInteger origin=lensOrigin;
+    lensScene=nil; lensOrigin=0;
+    if(!scene || self.view.window.windowScene!=scene || !origin)return;
+    if((NSInteger)origin!=scene.interfaceOrientation)
+        [scene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc]
+            initWithInterfaceOrientations:1UL<<origin] errorHandler:^(NSError *error){}];
+}
+- (void)returnLensGeometry {
+    UIWindowScene *scene=lensScene;
+    if(!scene || self.view.window.windowScene!=scene || !lensOrigin){
+        lensScene=nil; lensOrigin=0; return;
+    }
+    // Also supersede an in-flight rotate on immediate Back. UIKit may refuse either request.
+    [scene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc]
+        initWithInterfaceOrientations:1UL<<lensOrigin] errorHandler:^(NSError *error){}];
+    lensRestoreSerial++;
+    [self performSelector:@selector(finishLensReturn:) withObject:@((NSInteger)lensRestoreSerial) afterDelay:0.75];
+}
 - (void)rotateLens {
     if(!lens || lockShield)return;
     [self showLens];
+    UIWindowScene *scene=self.view.window.windowScene;
+    NSInteger orientation=scene.interfaceOrientation;
+    if(!scene || orientation<1 || orientation>4)return;
+    if(lensScene!=scene || !lensOrigin){lensScene=scene;lensOrigin=orientation;}
+    lensRestoreSerial++;
     CGSize b=self.view.bounds.size;
     UIWindowSceneGeometryPreferencesIOS *request=[[UIWindowSceneGeometryPreferencesIOS alloc]
         initWithInterfaceOrientations:b.width>b.height?UIInterfaceOrientationMaskPortrait:UIInterfaceOrientationMaskLandscape];
@@ -148,6 +175,7 @@
     lensPiP=nil;lensStarting=lensRestored=NO;
     lens.video.player=nil;
     lens=nil;
+    if(!replacingLens)[self returnLensGeometry];
     panel.nativeBar=NO;
 }
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController*)controller {

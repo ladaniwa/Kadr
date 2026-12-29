@@ -30,7 +30,7 @@ const assert=require('node:assert/strict');
   assert(g[0]==='sg-2'&&g[1]>=g[2]-1&&g[1]<568,JSON.stringify(g));
   await p.emulateMedia({reducedMotion:'reduce'});
   await p.addStyleTag({content:'.row b,.row small,.sg-index button,.sg-index small,.card p,h2,.segmented button{font-size:20px!important}'});
-  for(const theme of ['classicTheme','winter','holidayTheme']){
+  for(const theme of ['springTheme','summerTheme','autumnTheme','halloweenTheme','retroTheme','classicTheme','winter','holidayTheme']){
    const contrast=await p.evaluate(theme=>{
     show('themes');action('theme-'+theme);
     const css=getComputedStyle(document.documentElement);

@@ -99,6 +99,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     AVPictureInPictureController *lensPiP;
     BOOL lensRestored, lensStarting;
     double lensDeadline;
+    __weak UIWindowScene *lensScene;
+    NSUInteger lensOrigin, lensRestoreSerial;
+    BOOL replacingLens, networkSession, cellularAsset, carryingNetwork;
     id interruptionToken;
     NSDictionary *lensAlarm; // In-memory stream id, threshold ticket and action only.
     UIView *stage;
@@ -201,8 +204,14 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     handoff=nil;permissiveAsset=restoringVOD=NO;resumeDuration=resumeTarget=0;
     generation++;
     waitingURL=nil;
+    if(!lens && lensOrigin && !replacingLens)[self returnLensGeometry];
     [self stopPlayback];
     [self closeSite];
+    if(networkSession && !carryingNetwork){
+        networkSession=permission=NO;
+        pathEpoch++;
+        if(!clearing)[self reportNetwork];
+    }
 }
 #import "MediaSelection.h"
 #import "PlaybackSession.h"

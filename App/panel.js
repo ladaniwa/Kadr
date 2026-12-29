@@ -531,7 +531,8 @@ function groupHeading(i) {
 let presenceSerial = 0;
 function showPresence(v) {
   const node = $('site-presence');
-  if (!node || mode !== 'settings' || !opened || direct || v.webSession !== webSession ||
+  const local = mode === 'sourceEdit' && v.webSession === -1 && v.temporary === false;
+  if (!node || (!local && (mode !== 'settings' || !opened || direct || v.webSession !== webSession)) ||
       v.id !== presenceSerial || node.dataset.request !== String(v.id) ||
       typeof v.temporary !== 'boolean' || ![v.cookies,v.storage].every(n => [-1,0,1].includes(n))) return;
   delete node.dataset.request;
@@ -655,9 +656,9 @@ function render() {
       holidayTheme: '<use href="#home-screen" />'
     };
     html = '<h1>' + t('themes') + '</h1><div class="card list theme-list">' +
-      [['classicTheme','classicHint'], ['winter','winterHint'], ['holidayTheme','holidayHint']]
-        .map(([name, hint]) => button('theme-' + name,
-          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name]}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="${name === 'winter' ? '#a6dfff' : name === 'holidayTheme' ? '#f5ce80' : '#76efc4'}"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(hint)}</small></span>` +
+      Preferences.themes
+        .map(name => button('theme-' + name,
+          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name] || `<use href="#art-${name}"/>`}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="var(--a)"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(name === 'winter' ? 'winterHint' : name.replace('Theme','Hint'))}</small></span>` +
           (name === selected ? icon('check') : ''), 'row', '', ' aria-pressed="' + (name === selected) + '"'))
         .join('') + '</div>';
   } else if (mode === 'language' || mode === 'wifi') {
@@ -721,8 +722,11 @@ function render() {
     ${item('wifi', 'wifi', t('wifiProfile'), profiles().find((row) => row[0] === prefs.wifi)[1])}
     ${item('stats', 'other', t('stats'), networkName(net.kind))}
     ${item('limit', 'cell', t('limit'), prefs.limit ? bitrate(prefs.limit) : t('automaticPlayer'))}
-    ${item('mobile', net.kind, t('metered'), net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
+    ${item('mobile', net.kind, t('metered'), net.networkSession ? t('networkActive') : net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
     <p class="hint">${t('disableHint')}</p>
+    ${net.networkSession ? button('end-network',t('endNetwork'),'secondary','shield') :
+      opened && net.allowed && net.pathEpoch ? `<details class="card"><summary>${t('keepNetwork')}</summary>
+        <p>${t('keepNetworkHint')}</p>${button('allow-network',t('allowNetwork'),'secondary','cell', ` data-path="${net.pathEpoch}"`)}</details>` : ''}
     ${Usage.settings()}
     ${groupHeading(3)}
     <div class="card list">
@@ -912,9 +916,8 @@ function action(a) {
     openLibraryEntry(entry, true);
     return;
   }
-  if (mode === 'themes' && ['theme-classicTheme','theme-winter','theme-holidayTheme'].includes(a)) {
-    prefs.winter = a === 'theme-winter';
-    prefs.newYear = a === 'theme-holidayTheme';
+  if (mode === 'themes' && a.startsWith('theme-') && Preferences.themes.includes(a.slice(6))) {
+    Preferences.selectTheme(prefs, a.slice(6));
     save();
     paintSeason();
     render();
@@ -1052,7 +1055,14 @@ function action(a) {
   else if (a === 'back') {
     if (direct) NativeStream.returnToSite();
     else post('back');
-  } else if (a === 'reload') reopen();
+  } else if (a === 'reload') {
+    if (!direct && opened && committed && net.allowed && net.pathEpoch) {
+      resumeRequest = null;
+      post('reloadPage');
+      show('watch');
+    }
+    else reopen();
+  }
   else if (a === 'pinned' && direct && prefs.pinned) {
     if (opened) show('watch');
     else reopen();
@@ -1080,6 +1090,9 @@ function action(a) {
     reset();
     show('library');
   } else if (a === 'permit' && net.costly) post('permit', { kind: net.kind, pathEpoch: net.pathEpoch });
+  else if (a === 'allow-network' && mode === 'settings' && opened && net.allowed && !net.networkSession)
+    post('networkSession',{kind:net.kind,pathEpoch:net.pathEpoch,...(direct ? {streamID} : {webSession})});
+  else if (a === 'end-network' && mode === 'settings' && net.networkSession) post('revoke');
   else if (a === 'mobile') {
     if (net.costly && net.allowed) {
       show('gate');
@@ -1135,9 +1148,11 @@ function action(a) {
   }
 }
 function currentTheme() {
-  return prefs.newYear ? 'holidayTheme' : prefs.winter ? 'winter' : 'classicTheme';
+  return prefs.theme;
 }
 function paintSeason() {
+  const root = document.documentElement;
+  if (Preferences.themes.includes(prefs.theme)) root.dataset.theme = prefs.theme;
   document.documentElement.classList.toggle('new-year', prefs.newYear);
   document.documentElement.classList.toggle('winter', prefs.winter);
 }
@@ -1175,7 +1190,7 @@ render();
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   const a = button?.dataset.do;
-  if (a === 'permit' && button.dataset.path !== String(net.pathEpoch ?? 0)) return;
+  if ((a === 'permit' || a === 'allow-network') && button.dataset.path !== String(net.pathEpoch ?? 0)) return;
   if (a) action(a);
 });
 document.addEventListener('input', (e) => {

@@ -66,7 +66,10 @@
         [[UISelectionFeedbackGenerator new] selectionChanged];
     } else if (command==KadrOp_sessionPresence && site && mediaNumber(msg[@"webSession"],webSession) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]>0) {
-        [self checkSessionPresence:msg[@"id"]];
+        [self checkSessionPresence:msg[@"id"] savedHost:nil];
+    } else if(command==KadrOp_savedPresence && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]>0 &&
+              textValue(msg[@"host"],150) && msg[@"host"]){
+        [self checkSessionPresence:msg[@"id"] savedHost:msg[@"host"]];
     } else if (command==KadrOp_resetZoom && site) {
         site.pageZoom=1;
         [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:!UIAccessibilityIsReduceMotionEnabled()];
@@ -214,15 +217,35 @@
                ([link isEqualToString:@"cell"] || [link isEqualToString:@"wifi"])) {
         NSDictionary *stats = readCounters([link isEqualToString:@"cell"]);
         if (stats) [self emit:@"counters" value:@{@"kind":link,@"stats":stats}];
+    } else if (command==KadrOp_networkSession) {
+        BOOL matches=(site && mediaNumber(msg[@"webSession"],webSession)) ||
+                     (transport && mediaNumber(msg[@"streamID"],streamID));
+        if(matches && online && !sceneInactive && !networkSession && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
+           [link isEqual:msg[@"kind"]] && pathEpoch){
+            networkSession=YES;
+            permission=costly;
+            pathEpoch++;
+            webCommands=nil;
+        }
+        [self reportNetwork];
     } else if (command==KadrOp_permit && textValue(msg[@"kind"],12)) {
         if(mediaNumber(msg[@"pathEpoch"],pathEpoch) && kadrPermit(online,costly,[msg[@"kind"] isEqualToString:link],
             [msg[@"pathEpoch"] doubleValue],pathEpoch))permission=YES;
         [self reportNetwork];
     } else if (command==KadrOp_revoke) {
-        permission = NO;pathEpoch++;
-        if(costly && transport)[self suspendForPath];
-        else if(costly && (site || waitingURL))[self discard];
+        networkSession=permission=NO;pathEpoch++;webCommands=nil;
+        [self cancelResources];
+        if(releaseSession)[self finishUpdate:0];
+        if(transport && (costly || permissiveAsset))[self suspendForPath];
+        else if((costly || !online) && (site || waitingURL))[self discard];
         [self reportNetwork];
+    } else if(command==KadrOp_reloadPage){
+        if(online && (!costly || permission) && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
+           mediaNumber(msg[@"webSession"],webSession) && allowed(site.URL,domain)){
+            // Refresh the committed HTTPS page with a GET, never resubmit a POST.
+            webCommands=nil;presenceRevision++;
+            [site loadRequest:[NSURLRequest requestWithURL:site.URL]];
+        }
     } else if (command==KadrOp_open) [self open:msg];
     else if (command==KadrOp_back && online && (!costly || permission) && site.canGoBack) [site goBack];
     else if (command==KadrOp_command && site && textValue(msg[@"id"],48)) {

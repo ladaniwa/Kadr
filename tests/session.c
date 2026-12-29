@@ -16,6 +16,13 @@ int main(void) {
     CHECK(kadrSuspend(1,1,0,0) && kadrSuspend(0,0,0,1) && kadrSuspend(1,0,0,1));
     CHECK(!kadrSuspend(1,0,0,0) && !kadrSuspend(1,1,1,1));
     CHECK(!kadrSuspend(0,0,0,0) && kadrSuspend(0,0,0,1));
+    CHECK(!kadrNeedsHandoff(1,1,1,1,1,1,1)); // Explicit session, Wi-Fi -> cellular.
+    CHECK(!kadrNeedsHandoff(0,0,0,1,1,0,1)); // Offline gap.
+    CHECK(!kadrNeedsHandoff(1,0,0,1,1,0,1)); // Back to Wi-Fi.
+    CHECK(kadrNeedsHandoff(1,1,0,1,1,1,1)); // Denial always wins.
+    CHECK(kadrNeedsHandoff(1,1,1,0,0,1,1)); // Asset predates grant.
+    CHECK(kadrNeedsHandoff(1,1,1,1,0,1,1)); // Expensive Wi-Fi only.
+    CHECK(kadrNeedsHandoff(1,0,0,1,1,0,0)); // Revoked.
     CHECK(kadrTicketFresh(124,5) && !kadrTicketFresh(125,5) && !kadrTicketFresh(2,5));
     CHECK(!kadrTicketFresh(__builtin_nan(""),5));
     CHECK(kadrVODPoint(0.25,45,0,45) && kadrVODPoint(15,45,14,17));

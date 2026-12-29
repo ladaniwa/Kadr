@@ -27,7 +27,10 @@
         @"valid":@(valid),@"time":@(valid?pos:0),@"duration":@(resumeDuration>0?resumeDuration:duration),
         @"run":@(run),@"rate":@(rate),@"alarm":lensAlarm ?: @{@"none":@1},
         @"deadline":@(sleepUntil),@"end":@(sleepEnd),@"width":@(quality.width),@"height":@(quality.height)};
+    carryingNetwork=networkSession;
+    replacingLens=lens && online && (!costly || permission) && valid;
     [self discard];
+    replacingLens=carryingNetwork=NO;
     handoff=saved;
 }
 - (NSDictionary*)takeHandoff:(NSDictionary*)msg {

@@ -157,6 +157,12 @@ const html = process.argv.includes('--source')
       if (process.argv.includes('--shots')) await page.screenshot({path:'.build/' + locale + '-holiday.png'});
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await lights(),0);
+      for(const name of ['springTheme','summerTheme','autumnTheme','halloweenTheme','retroTheme']){
+        await tap('theme-'+name);
+        assert(await page.locator('.art-'+name).isVisible());
+        assert.equal(await page.locator('.season-art:visible').count(),1);
+        assert.equal(await page.locator('.winter-scene:visible').count(),0);
+      }
       await tap('theme-winter');
       assert.equal(await page.locator('.festive').isVisible(),false);
       await tap('theme-classicTheme');

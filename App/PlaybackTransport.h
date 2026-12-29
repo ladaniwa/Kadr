@@ -63,7 +63,7 @@
 #endif
     url=[[NSBundle mainBundle] URLForResource:@"fixture" withExtension:@"mp4"];
 #endif
-    KadrAssetAccess access=kadrAssetAccess(permission,[link isEqualToString:@"cell"],costly);
+    KadrAssetAccess access=kadrAssetAccess(networkSession || permission,networkSession || [link isEqualToString:@"cell"],networkSession || costly);
     return [AVURLAsset URLAssetWithURL:url options:@{
         AVURLAssetAllowsCellularAccessKey:@((BOOL)access.cellular),
         AVURLAssetAllowsExpensiveNetworkAccessKey:@((BOOL)access.expensive)

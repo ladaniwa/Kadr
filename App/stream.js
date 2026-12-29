@@ -167,7 +167,7 @@ const NativeStream = (() => {
       ? {
           fromPage: true,
           ...(stream.choices?.length ? { choices: stream.choices } : {}),
-          siteHost: prefs.host,
+          siteHost: prefs.host, sourceSession: webSession,
           pageURL: Address.bookmark(pageURL(openURL)) || home(),
           episode: stream.episode || ''
         }

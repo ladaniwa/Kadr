@@ -1,7 +1,7 @@
 // Separate from both the browsing store and release metadata. At most one
 // manual HEAD request and one lazy image request. No credentials or redirects.
 - (BOOL)canLoadResource:(BOOL)wifiOnly {
-    return online && (!costly || permission) && (!wifiOnly || (!costly && [link isEqualToString:@"wifi"]));
+    return online && (!costly || (permission && !networkSession)) && (!wifiOnly || (!costly && [link isEqualToString:@"wifi"]));
 }
 // reportNetwork cancels HEAD before sending path. Attach the native decision
 // while it is authoritative, even if the panel still sees the previous Wi-Fi.

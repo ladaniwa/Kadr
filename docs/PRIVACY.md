@@ -1,5 +1,9 @@
 # Privacy in Kadr
 
+## Network changes
+
+By default a metered connection requires permission. With a site open, go to Settings → Switch networks without asking again → Allow for this viewing session. The site, its embedded resources and playback can use metered data, including in the background. This in-memory permission ends on revocation, switching sources, ending playback or quitting the app. It does not authorize metered domain probes, update checks or cover requests. Enable it before opening the player. An active player may need to replace the stream once. Revoking on a metered network stops loading. The system or website can discard buffered data.
+
 ## Local Wi-Fi learning
 
 Optional Wi-Fi learning stores one local pressure score per profile without addresses, network names, timestamps or video details. New observations reduce the weight of older ones. Reset clears scores and switching it off also stops collection.
@@ -8,7 +12,7 @@ Optional Wi-Fi learning stores one local pressure score per profile without addr
 
 Standard sessions use the app’s persistent WebKit store. Temporary sessions use separate non-persistent stores. Closing a page, including a handoff to the player, can end a tab session. The website controls domain rules and expiry. The controls panel uses a separate store. Confirming a full reset also removes website data. Your installer fetches the app source from GitHub.
 
-**Check site data** runs only when tapped on an open site. Kadr asks WebKit for the presence of cookies and local storage in its current store. It compares record labels locally and shows only the store mode and two indicators. WebKit can group domains. Unknown means that the scope or result could not be established. The check reads no cookie names, values or page storage contents, sends no network request and saves no report. Optional login hints mark eligible same-origin HTTPS POST forms for iOS AutoFill without reading fields or submitting anything.
+**Check site data** runs on request for the open site. The source editor also lets you check the saved domain’s standard store before opening a site, even offline. A presence indicator does not establish whether a login is still valid. Kadr asks WebKit for the presence of cookies and local storage in its current store. It compares record labels locally and shows only the store mode and two indicators. WebKit can group domains. Unknown means that the scope or result could not be established. The check reads no cookie names, values or page storage contents, sends no network request and saves no report. Optional login hints mark eligible same-origin HTTPS POST forms for iOS AutoFill without reading fields or submitting anything.
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 

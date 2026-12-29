@@ -82,10 +82,18 @@
     if(msg[@"resumeToken"] && (!saved || ![saved[@"valid"] boolValue])){
         [self answerResume:msg accepted:NO];return;
     }
+    replacingLens=[msg[@"lens"] boolValue];
+    carryingNetwork=networkSession && (saved || (site && [msg[@"fromPage"] isEqual:@YES] &&
+        mediaNumber(msg[@"sourceSession"],webSession) && [domain isEqual:msg[@"siteHost"]] &&
+        allowed(site.URL,domain)));
     [self discard];
+    carryingNetwork=NO;
+    replacingLens=NO;
+    if(costly && !permission)return; // Unrelated new stream now waits at the gate.
     restoringVOD=saved!=nil;
     recoveryOrigin=[saved[@"captured"] doubleValue];
-    permissiveAsset=costly && permission;
+    permissiveAsset=networkSession || (costly && permission);
+    cellularAsset=networkSession || (permission && [link isEqualToString:@"cell"]);
     streamID = [msg[@"id"] integerValue];
     if(saved)[self answerResume:msg accepted:YES];
     policyEpoch++;policyPaused=NO;

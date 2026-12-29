@@ -5,7 +5,7 @@
     if(probeSession && (!mediaNumber(probeEpoch,pathEpoch) || ![self canLoadResource:NO]))[self finishResource:probeSession status:0];
     if(releaseSession && (!mediaNumber(releaseEpoch,pathEpoch) || ![self canCheck]))[self finishUpdate:0];
     [self emit:@"path" value:@{@"kind":link ?: @"wait", @"limited":@(limited), @"costly":@(costly),
-          @"pathEpoch":@((NSInteger)pathEpoch),@"resumeID":handoff[@"id"] ?: @0,
+          @"networkSession":@(networkSession),@"pathEpoch":@((NSInteger)pathEpoch),@"resumeID":handoff[@"id"] ?: @0,
           @"resumeToken":handoff[@"token"] ?: @0,@"allowed":@(online && (!costly || permission)), @"loaded":@(site != nil || transport != nil)}];
 }
 - (void)updatePath:(NSString*)kind online:(BOOL)up costly:(BOOL)paid limited:(BOOL)constrained {
@@ -16,14 +16,15 @@
         if(releaseSession)[self finishUpdate:0];
     }
     if (!paid || ![kind isEqualToString:link]) permission = NO;
+    if(networkSession)permission=up && paid;
     if(transport)metricsPath(&metrics,playbackClock(),up);
     online = up;
     link = kind;
     costly = paid;
     limited = constrained;
-    if(transport && kadrSuspend(up,paid,permission,permissiveAsset))[self suspendForPath];
+    if(transport && kadrNeedsHandoff(up,paid,permission,permissiveAsset,cellularAsset,[kind isEqualToString:@"cell"],networkSession))[self suspendForPath];
     else if((paid && !permission && (site || waitingURL)) ||
-            (!up && (waitingURL || (site && paidSite))))[self discard];
+            (!up && (waitingURL || (site && paidSite && !networkSession))))[self discard];
     else if(site && up)paidSite=paid && permission;
     if(!up){[self suspendGestures];[self reportNetwork];return;}
     if (transport && changed)[self invalidatePolicy];

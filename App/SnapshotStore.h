@@ -126,7 +126,7 @@
     [self cancelResources];
     [self finishUpdate:0];
     [self discard];
-    permission=NO;pathEpoch++;
+    networkSession=permission=NO;pathEpoch++;
     privateMode=zoomAllowed=NO;
     [self finishClearWhenIdle];
 }

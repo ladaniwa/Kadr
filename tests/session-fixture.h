@@ -7,6 +7,12 @@
 @end
 @implementation LocalSessionFixture
 - (void)next {
+    if(self.step==9){
+        self.step++;
+        NSString *path=[NSString stringWithFormat:@"http://127.0.0.1:%@/session-read",self.port];
+        [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:path]]];
+        return;
+    }
     self.web.navigationDelegate=nil;
     self.web=nil;
     NSInteger i=self.step++;
@@ -25,9 +31,7 @@
         [@"cleared" writeToURL:localURL(@"session.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
         return;
     }
-    WKWebViewConfiguration *config=[WKWebViewConfiguration new];
-    config.websiteDataStore=(i>=1 && i<=3) && self.relaunch ?
-      [WKWebsiteDataStore nonPersistentDataStore] : [WKWebsiteDataStore defaultDataStore];
+    WKWebViewConfiguration *config=websiteConfiguration(i>=1 && i<=3 && self.relaunch,NO);
     // Round-trip the actual production payload for both stores, including numeric zero/one.
     NSDictionary *payload=sessionPresencePayload(config.websiteDataStore,@7,9,1,0);
     NSData *encoded=[NSJSONSerialization dataWithJSONObject:payload options:0 error:NULL];
@@ -45,7 +49,6 @@
     NSString *path=!self.relaunch && !i ? @"default" : self.relaunch && i==2 ? @"temporary" : @"read";
     if(i==6)path=@"revoke";
     if(i==8)path=@"session";
-    if(i==9)path=@"session-read";
     NSString *host=i==4?@"localhost":@"127.0.0.1";
     NSURL *url=[NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%@/%@",host,self.port,path]];
     [self.web loadRequest:[NSURLRequest requestWithURL:url]];

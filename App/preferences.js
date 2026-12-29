@@ -1,5 +1,12 @@
 // Parse a snapshot once. Feature modules validate their own section of that snapshot.
 const Preferences = (() => {
+  const themes = ['classicTheme','winter','holidayTheme','springTheme','summerTheme','autumnTheme','halloweenTheme','retroTheme'];
+  function selectTheme(out, name) {
+    if (!themes.includes(name)) return;
+    out.theme = name;
+    out.winter = name === 'winter';
+    out.newYear = name === 'holidayTheme';
+  }
   const defaults = () => ({
     host: '',
     hosts: [],
@@ -10,6 +17,7 @@ const Preferences = (() => {
     auto: true,
     language: systemLanguage(),
     wifi: 'fast',
+    theme: 'winter',
     winter: true,
     newYear: false,
     pipAuto: false,
@@ -43,7 +51,8 @@ const Preferences = (() => {
       'winter'
     ])
       if (typeof p[k] === 'boolean') out[k] = p[k];
-    out.newYear = p.newYear === true && !out.winter;
+    selectTheme(out, themes.includes(p.theme) ? p.theme :
+      out.winter ? 'winter' : p.newYear === true ? 'holidayTheme' : 'classicTheme');
     // Legacy settings predate language and network profiles.
     if (p.language === undefined || ['ru', 'en'].includes(p.language)) out.language = p.language || 'ru';
     if (p.wifi === undefined || ['adsl', 'fast', 'normal', 'unstable', 'save'].includes(p.wifi))
@@ -88,6 +97,6 @@ const Preferences = (() => {
     backupSnapshot = '';
     backupTime = 0;
   }
-  return { defaults, parse: parseSettings, read: readPreferences, save, resetBackup };
+  return { themes, selectTheme, defaults, parse: parseSettings, read: readPreferences, save, resetBackup };
 })();
 const save = Preferences.save;

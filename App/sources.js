@@ -180,6 +180,8 @@ const Sources = (() => {
       <div class="card list">
         ${checkbox('private', t('sourcesTemporarySession'), m.privateMode === true)}
         <p id="src-session-hint" aria-live="polite">${t(m.privateMode ? 'sourcesATemporarySessionStartsSignedOutIts' : 'srcStandardHint')}</p>
+        ${m.privateMode ? '' : button('src-presence',t('savedPresence'),'secondary','shield') +
+          `<p>${t('sessionScope')}</p><p id="site-presence" role="status"></p>`}
         ${checkbox('login', t('sourcesIOSPasswordHints'), m.loginHints === true)}
         <p>${t('sourcesForLoginFormsOnThisDomainTap')}</p>
       </div>
@@ -319,6 +321,12 @@ const Sources = (() => {
     if (!editor || editor.remove || mode !== 'sourceEdit' || !e.target.id?.startsWith('src-')) return;
     e.target.removeAttribute('aria-invalid');
     $('src-error').textContent = '';
+    if (['src-host','src-private'].includes(e.target.id) && $('site-presence')) {
+      delete $('site-presence').dataset.request;
+      $('site-presence').textContent = '';
+      document.querySelector('[data-do="src-presence"]').disabled =
+        $('src-private').checked || $('src-host').value !== editor.host;
+    }
     if (e.target.id === 'src-host') {
       cancelProbe();
       $('src-login').disabled = Address.host(e.target.value) !== editor.host;
@@ -345,6 +353,13 @@ const Sources = (() => {
     else if (a === 'src-confirm' && editor.remove) commit();
     else if (editor.remove) return false;
     else if (a === 'src-save') commit();
+    else if (a === 'src-presence' && $('site-presence') && !metadata(editor.host).privateMode &&
+             !$('src-private').checked && $('src-host').value === editor.host) {
+      const node = $('site-presence');
+      node.dataset.request = String(++presenceSerial);
+      node.textContent = t('sessionUnknown');
+      post('savedPresence',{id:presenceSerial, host:editor.host});
+    }
     else if (a === 'src-probe') check();
     else if (a === 'src-up' || a === 'src-down') move(a === 'src-up' ? -1 : 1);
     else return false;

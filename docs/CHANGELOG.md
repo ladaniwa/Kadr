@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6 · Build 7 · Private Lens candidate
+
+- Spring, Summer, Autumn, Halloween and Retro Cinema join the three existing themes. Illustrations work offline and prior selections carry over.
+- After a fresh release and IPA link check, Updates may briefly comment on the age of the build. The message is never saved and leaves update actions unchanged.
+- AVKit remains the default. The experimental Lens controls use the same AVPlayer. Audio and subtitle choices depend on the tracks supplied by the source.
+- Recovery after network changes depends on seeking support and matching the episode. Website players may require manual recovery. Local website data diagnostics cannot confirm a signed-in session.
+
+Network changes, PiP, AirPlay, VoiceOver and signing in again on the same HDRezka mirror with Bitwarden still need iPhone testing. The cause of lost sign-in remains unknown. The cache model runs only in synthetic tests. No playback speedup has been measured.
+
 ## 2.5 · Build 7
 
 - Distinct theme accents, smooth section jumps respecting Reduce Motion, a website Home button, consistent player controls and outward full-screen arrows.

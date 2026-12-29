@@ -153,6 +153,48 @@ function release(version='2.0',build=10){
       assert.equal((await saved()).status,'interrupted');
     }
     await finish(release('9.0',1));assert.equal((await saved()).status,'ready');
+    const egg=()=>page.locator('.update-aside').allTextContents();
+    const compare=async (local,build,raw,status=200)=>{
+      await installed(local,build);await check();await finish(raw,status);
+      const snapshot=JSON.stringify(await saved());
+      assert(!/updateFuture|updateMuseum|Постойте|музейный/.test(snapshot));
+      return egg();
+    };
+    const future='Постойте… вы из будущего? Эта сборка ещё даже не появилась на GitHub.';
+    const museum='Эта сборка уже почти музейный экспонат. Пора её обновить?';
+    assert.deepEqual(await compare('2.6',10,release('2.6',9)),[future]);
+    assert.equal((await saved()).release,null);
+    assert.equal(await page.locator('[data-do="update-download"]').count(),0);
+    for(const raw of [release('2.6',10),release('2.6',11),release('2.6.99',1),release('2.7',1),
+      {...release(),assets:[]},{...release(),assets:[badURL]},{...release(),draft:true},{...release(),prerelease:true},
+      {...release(),assets:[...release().assets,...release().assets]}])
+      assert.deepEqual(await compare('2.6',10,raw),[]);
+    assert.deepEqual(await compare('2.6',7,release('2.8',1)),[museum]);
+    assert.equal(await page.locator('[data-do="update-download"]').count(),1);
+    const cache=await saved();
+    await path({kind:'off',allowed:false,pathEpoch:10});assert.deepEqual(await egg(),[]);
+    await path({...wifi,pathEpoch:11});assert.deepEqual(await egg(),[]);
+    assert.deepEqual(await compare('2.10',7,release('3.0',1)),[museum]);
+    assert.deepEqual(await compare('2.10',7,release('2.9',1),503),[]);
+    await check();const stale=(await get('checkUpdates')).at(-1);
+    await path({...wifi,pathEpoch:12});
+    await respond({...stale,status:200,body:JSON.stringify(release('2.0',1))});
+    assert.deepEqual(await egg(),[]);
+    await installed('2.6',7);await start(JSON.stringify(cache),{...wifi,pathEpoch:13});
+    await page.evaluate(()=>{language='en';show('updates')});
+    assert.deepEqual(await egg(),[]);
+    assert.match((await compare('2.6',7,release('2.6',6)))[0],/future/);
+    assert.match((await compare('2.6',7,release('2.8',1)))[0],/museum/);
+    await path({kind:'cell',allowed:false,costly:true,pathEpoch:14});assert.deepEqual(await egg(),[]);
+    await start(JSON.stringify({...cache,wifiOnly:false,auto:false}),{kind:'cell',allowed:true,costly:true,pathEpoch:15});
+    await page.evaluate(()=>show('updates'));
+    assert.equal((await compare('2.6',7,release('2.8',1))).length,1);
+    await clicks('wifi');assert.deepEqual(await egg(),[]);
+    await clicks('wifi');assert.deepEqual(await egg(),[]);
+    assert.equal((await compare('2.6',7,release('2.8',1))).length,1);
+    await page.evaluate(()=>{Updates.reset();show('updates')});
+    assert.deepEqual(await egg(),[]);
+    console.log('PASS fresh-only bilingual comparisons, exact assets, cache, error and path invalidation');
     console.log('PASS same-kind epoch flap, terminal cancellation, retry, stale ID and epoch');
     assert.deepEqual(errors,[]);
     console.log('PASS release identity, numeric versions, unavailable assets, daily checks, skips, reminders, metering, errors, input focus');

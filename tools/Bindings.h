@@ -59,6 +59,7 @@ __attribute__((objc_root_class)) @interface NSObject
 - (NSString*)pathForResource:(NSString*)name ofType:(NSString*)ext;
 @end
 @interface NSJSONSerialization:NSObject
++ (id)JSONObjectWithData:(NSData*)data options:(NSUInteger)options error:(NSError**)error;
 + (BOOL)isValidJSONObject:(id)obj;
 + (NSData*)dataWithJSONObject:(id)o options:(NSUInteger)opt error:(NSError**)e;
 @end
@@ -646,6 +647,7 @@ extern NSString *const AVPlayerItemTimeJumpedNotification;
 - (instancetype)initWithInterfaceOrientations:(NSUInteger)orientations;
 @end
 @interface UIWindowScene (Lens)
+@property(readonly) NSInteger interfaceOrientation;
 - (void)requestGeometryUpdateWithPreferences:(UIWindowSceneGeometryPreferencesIOS*)preferences errorHandler:(void(^)(NSError*))handler;
 @end
 @interface UIControl (Lens)

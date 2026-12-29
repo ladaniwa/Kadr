@@ -12,7 +12,8 @@ let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input,
 writer.add(input)
 precondition(writer.startWriting())
 writer.startSession(atSourceTime: .zero)
-for index in 0..<100 {
+let frames = CommandLine.arguments.last == "lens" ? 600 : 100
+for index in 0..<frames {
     while !input.isReadyForMoreMediaData {
         precondition(writer.status == .writing)
         Thread.sleep(forTimeInterval: 0.01)

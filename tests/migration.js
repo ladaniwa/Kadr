@@ -178,6 +178,19 @@ async function learningRoundTrip(browser,html,raw,op){
   return result;
 }
 async function learningChecks(browser,html){
+  const themes=await browser.newPage();
+  await themes.evaluate(()=>{window.KadrHost={postMessage(){}}});
+  await themes.setContent(html);
+  const values=await themes.evaluate(()=>{
+    const read=data=>{const {theme,winter,newYear}=Preferences.read({hosts:[],...data});return [theme,winter,newYear]};
+    return [{},{newYear:true},{winter:false},{winter:false,newYear:true},{theme:'bad class',winter:false,newYear:true},
+      {theme:['winter'],winter:false},...Preferences.themes.map(theme=>({theme,winter:true,newYear:true}))].map(read);
+  });
+  await themes.close();
+  const winter=['winter',true,false],classic=['classicTheme',false,false],holiday=['holidayTheme',false,true];
+  assert.deepEqual(values,[winter,winter,classic,holiday,holiday,classic,classic,winter,holiday,
+    ...['springTheme','summerTheme','autumnTheme','halloweenTheme','retroTheme'].map(n=>[n,false,false])]);
+  console.log('PASS eight themes and malformed/legacy precedence');
   const first=await learningRoundTrip(browser,html,'','enable');
   const writes=r=>r.log.filter(m=>m.op==='learning');
   assert(first.enabled && first.after>60 && writes(first).length===3);

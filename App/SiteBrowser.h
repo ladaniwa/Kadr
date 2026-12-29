@@ -1,3 +1,13 @@
+// Shared with the two-launch simulator fixture. A fresh private store never
+// borrows website data from the persistent profile.
+static WKWebViewConfiguration *websiteConfiguration(BOOL privateMode, BOOL requireGesture){
+    WKWebViewConfiguration *config=[WKWebViewConfiguration new];
+    config.allowsInlineMediaPlayback=YES;
+    if(requireGesture)config.mediaTypesRequiringUserActionForPlayback=WKAudiovisualMediaTypeAll;
+    config.websiteDataStore=privateMode?[WKWebsiteDataStore nonPersistentDataStore]:[WKWebsiteDataStore defaultDataStore];
+    config.allowsPictureInPictureMediaPlayback=YES;
+    return config;
+}
 // Keep the mode a JSON boolean and the two tri-state indicators numeric.
 static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber *ticket,
                                             NSInteger session, int cookies, int storage) {
@@ -6,10 +16,30 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
 }
 // Website lifetime and isolated sensor messages. The controls panel stays in the coordinator.
 // User-initiated local snapshot. WebKit display names may group several origins.
-- (void)checkSessionPresence:(NSNumber*)ticket {
-    if(clearing || !allowed(site.URL,domain))return;
-    WKWebsiteDataStore *store=site.configuration.websiteDataStore;
-    NSString *host=domain;
+- (BOOL)storedStandardHost:(NSString*)host {
+    if(!storageReady || !host.length)return NO;
+    NSString *raw=pendingWrites[@"settings.json"] ?: readStore(@"settings.json");
+    if(!raw.length || raw.length>64000)return NO;
+    id root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
+    if(![root isKindOfClass:[NSDictionary class]])return NO;
+    NSArray *hosts=root[@"hosts"];
+    if(![hosts isKindOfClass:[NSArray class]])return NO;
+    BOOL known=NO;
+    for(NSUInteger i=0;i<hosts.count;i++)if([host isEqual:hosts[i]]){known=YES;break;}
+    if(!known)return NO;
+    id node=root;
+    NSArray *keys=@[@"sources",@"items",host];
+    for(NSUInteger i=0;i<keys.count;i++){
+        node=node[keys[i]];
+        if(!node)return YES;
+        if(![node isKindOfClass:[NSDictionary class]])return NO;
+    }
+    return !node[@"privateMode"] || [node[@"privateMode"] isEqual:@NO];
+}
+- (void)checkSessionPresence:(NSNumber*)ticket savedHost:(NSString*)saved {
+    if(clearing || (saved ? ![self storedStandardHost:saved] : !allowed(site.URL,domain)))return;
+    WKWebsiteDataStore *store=saved?[WKWebsiteDataStore defaultDataStore]:site.configuration.websiteDataStore;
+    NSString *host=saved ?: domain;
     NSUInteger epoch=generation, revision=++presenceRevision;
     NSInteger session=webSession;
     __weak Cinema *weakSelf=self;
@@ -17,8 +47,11 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
     [store fetchDataRecordsOfTypes:types completionHandler:^(NSArray *records){
         Cinema *owner=weakSelf;
         if(!owner || owner->clearing || epoch!=owner->generation || revision!=owner->presenceRevision ||
-           session!=owner->webSession || owner->site.configuration.websiteDataStore!=store ||
-           ![host isEqualToString:owner->domain] || !allowed(owner->site.URL,host))return;
+           session!=owner->webSession)return;
+        if(saved){
+            if(!store.isPersistent || ![owner storedStandardHost:host])return;
+        }else if(owner->site.configuration.websiteDataStore!=store ||
+                 ![host isEqualToString:owner->domain] || !allowed(owner->site.URL,host))return;
         int cookies=0,storage=0;
         BOOL uncertain=!records || records.count>512;
         for(NSUInteger i=0;!uncertain && i<records.count;i++){
@@ -31,7 +64,7 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
                 uncertain=YES;
             }
         }
-        [owner emit:@"sessionPresence" value:sessionPresencePayload(store,ticket,session,
+        [owner emit:@"sessionPresence" value:sessionPresencePayload(store,ticket,saved?-1:session,
             uncertain?-1:cookies,uncertain?-1:storage)];
     }];
 }
@@ -79,11 +112,7 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
 }
 - (void)presentURL:(NSURL*)url {
     if (!online || (costly && !permission)) { [self reportNetwork]; return; }
-    WKWebViewConfiguration *config = [WKWebViewConfiguration new];
-    config.allowsInlineMediaPlayback = YES;
-    if(requireWebGesture)config.mediaTypesRequiringUserActionForPlayback=WKAudiovisualMediaTypeAll;
-    config.websiteDataStore=privateMode?[WKWebsiteDataStore nonPersistentDataStore]:[WKWebsiteDataStore defaultDataStore];
-    config.allowsPictureInPictureMediaPlayback=YES;
+    WKWebViewConfiguration *config=websiteConfiguration(privateMode,requireWebGesture);
     WKUserContentController *uc = config.userContentController;
     WKContentWorld *world = [WKContentWorld defaultClientWorld];
     [uc addScriptMessageHandlerWithReply:self contentWorld:world name:@"sensor"];
@@ -110,7 +139,12 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
     site.allowsBackForwardNavigationGestures = YES;
     [self.view insertSubview:site belowSubview:panel];
     [self.view setNeedsLayout];
+#if defined(KADR_SITE_FIXTURE) && TARGET_OS_SIMULATOR
+    // The disposable test executable supplies local HTML instead of a network load.
+    [site loadHTMLString:kadrSiteFixture() baseURL:url];
+#else
     [site loadRequest:[NSURLRequest requestWithURL:url]];
+#endif
     if(blocking && filter)[self pruneRules:filter hosts:NO];
     if(blocking && hostFilter)[self pruneRules:hostFilter hosts:YES];
 }
@@ -137,7 +171,11 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
     if (!allowed(url,msg[@"host"]) || !online || (costly && !permission)) {
         [self reportNetwork]; return;
     }
+    carryingNetwork=networkSession && transport && [streamRequest[@"fromPage"] isEqual:@YES] &&
+        [msg[@"host"] isEqual:streamRequest[@"siteHost"]] && [msg[@"url"] isEqual:streamRequest[@"pageURL"]];
     [self discard];
+    carryingNetwork=NO;
+    if(costly && !permission)return;
     webSession=numberValue(msg[@"webSession"])?[msg[@"webSession"] integerValue]:0;
     requireWebGesture=numberValue(msg[@"requireGesture"]) && [msg[@"requireGesture"] boolValue];
     domain = msg[@"host"];

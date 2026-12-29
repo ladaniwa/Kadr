@@ -296,3 +296,35 @@ details[open]>summary{color:var(--a)}
   button,summary,select{transition:none}
   button:active,summary:active,select:active{transform:none}
 }
+
+.theme-list .swatch-classicTheme{--a:#76efc4}
+.theme-list .swatch-winter{--a:#a6dfff}
+.theme-list .swatch-holidayTheme{--a:#f5ce80}
+.season-art,.season-art>g{display:none}
+:is([data-art=sites],[data-art=traffic],[data-art=settings]) .art-home{display:none}
+[data-art=sites] .art-sites,[data-art=traffic] .art-traffic,[data-art=settings] .art-settings{display:inline}
+[data-theme=springTheme]{--bg:#0a1913;--card:#142c20;--raised:#233e2d;--a:#b1ef84;--mint-bg:#1e4027;--ink:#102418;--text:#f3ffed;--muted:#c9e3c9;--warn:#ffcb92;--danger:#ffb3be;--line:#b1ef8442;--glow:#b1ef8419}
+.theme-list .swatch-springTheme{background:#142c20;--a:#b1ef84}
+[data-theme=springTheme] .art-springTheme{display:inline}
+[data-theme=summerTheme]{--bg:#061922;--card:#0d2b39;--raised:#164150;--a:#65f5ea;--mint-bg:#104047;--ink:#032729;--text:#e9feff;--muted:#bde2ee;--warn:#ffcb92;--danger:#ffb3be;--line:#65f5ea42;--glow:#65f5ea19}
+.theme-list .swatch-summerTheme{background:#0d2b39;--a:#65f5ea}
+[data-theme=summerTheme] .art-summerTheme{display:inline}
+[data-theme=autumnTheme]{--bg:#1f130d;--card:#322015;--raised:#492e20;--a:#ffc170;--mint-bg:#492a17;--ink:#301805;--text:#fff6e3;--muted:#e8ceb7;--warn:#ffcb92;--danger:#ffb3be;--line:#ffc17042;--glow:#ffc17019}
+.theme-list .swatch-autumnTheme{background:#322015;--a:#ffc170}
+[data-theme=autumnTheme] .art-autumnTheme{display:inline}
+[data-theme=halloweenTheme]{--bg:#150d23;--card:#261739;--raised:#3e2656;--a:#ffad5e;--mint-bg:#42265b;--ink:#281332;--text:#fbf0ff;--muted:#dec9f3;--warn:#ffcb92;--danger:#ffb3be;--line:#ffad5e42;--glow:#ffad5e19}
+.theme-list .swatch-halloweenTheme{background:#261739;--a:#ffad5e}
+[data-theme=halloweenTheme] .art-halloweenTheme{display:inline}
+[data-theme=retroTheme]{--bg:#210b13;--card:#391421;--raised:#512333;--a:#ffdfa0;--mint-bg:#52212b;--ink:#361021;--text:#fff2d5;--muted:#edccbc;--warn:#ffcb92;--danger:#ffb3be;--line:#ffdfa042;--glow:#ffdfa019}
+.theme-list .swatch-retroTheme{background:#391421;--a:#ffdfa0}
+[data-theme=retroTheme] .art-retroTheme{display:inline}
+:is([data-theme=springTheme],[data-theme=summerTheme],[data-theme=autumnTheme],[data-theme=halloweenTheme],[data-theme=retroTheme]) .solstice{display:block;flex:0 1 166px;width:100%;min-width:0;height:44px}
+:is([data-theme=springTheme],[data-theme=summerTheme],[data-theme=autumnTheme],[data-theme=halloweenTheme],[data-theme=retroTheme]) .solstice>:is(.winter-scene,ellipse){display:none}
+
+[data-mode=intro] header .solstice{display:none}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.season-inactive):not(.playback-active) #sheet:not([hidden]):not(.header-away):not([data-mode=intro]) .season-art{
+    animation:season-arrive .46s ease-out both
+  }
+}
+@keyframes season-arrive{from{opacity:.3}to{opacity:1}}

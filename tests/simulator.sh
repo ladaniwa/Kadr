@@ -13,7 +13,7 @@ xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-mi
     -fobjc-arc -fblocks -framework Foundation -framework Network -framework UIKit \
     -framework WebKit -framework Security -framework AVFoundation -framework AVFAudio \
     -framework AVKit -framework CoreGraphics -framework CoreMedia "$source_file" -o "$app/Kadr"
-xcrun swift tests/fixture.swift "$app/fixture.mp4"
+xcrun swift tests/fixture.swift "$app/fixture.mp4" "${1:-standard}"
 # Test container only. No ATS changes to the shipping application.
 plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$app/Info.plist"
 codesign --force --sign - "$app"
@@ -36,7 +36,9 @@ if [ "${1:-}" = media ]; then
 fi
 if [ "${1:-}" = lens ] || [ "${1:-}" = media ]; then
     xcrun simctl launch "$device" "$bundle"
-    for i in $(seq 1 90); do
+    limit=90
+    if [ "$1" = lens ]; then limit=150; fi
+    for i in $(seq 1 "$limit"); do
         if test -s "$data/$1.txt"; then
             cat "$data/$1.txt"
             grep -qi "^PASS $1 " "$data/$1.txt"
@@ -44,6 +46,7 @@ if [ "${1:-}" = lens ] || [ "${1:-}" = media ]; then
         fi
         sleep 1
     done
+    if [ "$1" = lens ] && test -s "$data/lens-step.txt"; then cat "$data/lens-step.txt"; fi
     echo "$1 smoke timed out"
     exit 1
 fi

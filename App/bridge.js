@@ -2,10 +2,10 @@
 const post = (op, values = {}) => {
   if (!bridgeCommands.includes(op)) return;
   const message = { ...values, op };
-  if (['open','stream','command','back','poster','probe','checkUpdates'].includes(op) && net.pathEpoch !== undefined) {
+  if (['open','stream','command','back','reloadPage','poster','probe','checkUpdates'].includes(op) && net.pathEpoch !== undefined) {
     if (!net.allowed) return;
     message.pathEpoch = net.pathEpoch;
-    if (op === 'command' || op === 'back') message.webSession = webSession;
+    if (op === 'command' || op === 'back' || op === 'reloadPage') message.webSession = webSession;
   }
   if (window.webkit?.messageHandlers?.controls) window.webkit.messageHandlers.controls.postMessage(message);
   else window.KadrHost.postMessage(JSON.stringify(message));
@@ -212,8 +212,10 @@ window.receive = (() => {
       opened = loading = false;
       reset();
     }
+    if (mode === 'settings' && (v.networkSession !== old.networkSession ||
+        (opened && v.pathEpoch !== old.pathEpoch))) render();
     if (v.costly && !v.allowed) {
-      if (opened) {
+      if (opened && !v.loaded) {
         if (!direct) {
           const entry = currentLibraryEntry();
           if (entry && media && media.duration > 300 && media.pos >= 10 && media.pos < media.duration - 15) {
@@ -240,6 +242,8 @@ window.receive = (() => {
       }
       if (!opened && !['sites', 'sourceEdit', 'settings', 'library', 'traffic', 'updates'].includes(mode)) show('gate');
       else refresh();
+    } else if (opened && v.loaded && ['stay','gate'].includes(mode)) {
+      show('watch');
     } else if (!opened && ['wait', 'stay', 'gate'].includes(mode)) {
       reopen();
     } else refresh();
@@ -290,7 +294,7 @@ window.receive = (() => {
           flag(v.allowed) &&
           ['pathEpoch','resumeID','resumeToken'].every(k =>
             v[k] === undefined || (Number.isSafeInteger(v[k]) && v[k] >= 0)) &&
-          ['costly', 'loaded', 'limited'].every((k) => v[k] === undefined || flag(v[k]))
+          ['costly', 'loaded', 'limited', 'networkSession'].every((k) => v[k] === undefined || flag(v[k]))
         );
       case 'counters':
         return (

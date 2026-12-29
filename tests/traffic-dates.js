@@ -20,7 +20,7 @@ const {chromium,webkit}=require('../.build/node_modules/playwright-core');
     receive({type:'installation',value:{bundle:'app.ladaniwa.kadr',existing:true}});
     receive({type:'path',value:{kind:'wifi',allowed:true}});
    },language);
-   for(const theme of ['classicTheme','winter','holidayTheme']){
+   for(const theme of ['springTheme','summerTheme','autumnTheme','halloweenTheme','retroTheme','classicTheme','winter','holidayTheme']){
     await p.evaluate(()=>show('themes'));
     await p.locator('[data-do="theme-'+theme+'"]').tap();
     await p.locator('#close').tap();

@@ -1,4 +1,52 @@
 {
+"springTheme": [
+"Весна",
+"Spring"
+],
+"springHint": [
+"Цветущая ветка и молодая зелень",
+"Blossoms and fresh green leaves"
+],
+"summerTheme": [
+"Лето",
+"Summer"
+],
+"summerHint": [
+"Золотое солнце над бирюзовой водой",
+"Golden sun over turquoise water"
+],
+"autumnTheme": [
+"Осень",
+"Autumn"
+],
+"autumnHint": [
+"Кленовые листья в янтарном свете",
+"Maple leaves in amber light"
+],
+"halloweenTheme": [
+"Хэллоуин",
+"Halloween"
+],
+"halloweenHint": [
+"Тыквы и летучие мыши в сумерках",
+"Pumpkins and bats at dusk"
+],
+"retroTheme": [
+"Ретрокино",
+"Retro cinema"
+],
+"retroHint": [
+"Бордовый бархат и афиша ар-деко",
+"Burgundy velvet and an Art Deco marquee"
+],
+"updateFuture": [
+"Постойте… вы из будущего? Эта сборка ещё даже не появилась на GitHub.",
+"Wait… are you from the future? This build hasn’t even appeared on GitHub yet."
+],
+"updateMuseum": [
+"Эта сборка уже почти музейный экспонат. Пора её обновить?",
+"This build is almost a museum piece. Time for an update?"
+],
   "learningUnavailable": ["История Wi-Fi недоступна. Разблокируйте устройство и откройте приложение заново.","Wi-Fi history is unavailable. Unlock your device and reopen the app."],
   "learnWifi": ["Учитывать историю Wi-Fi","Learn from Wi-Fi"],
   "learnHint": ["На устройстве хранится оценка для каждого профиля без адресов и имён сетей. Выключение удалит оценки.","One local score per profile. No addresses or network names. Turning this off erases scores."],
@@ -190,6 +238,11 @@
   "rememberHint": ["Выключение удалит все отметки","Turning this off clears saved positions"],
   "limit": ["Битрейт в платных сетях","Metered bitrate"],
   "automaticPlayer": ["Плеер iOS · Автоматически","iOS player · Automatic"],
+  "keepNetwork": ["Переключаться без повторного запроса","Switch networks without asking again"],
+  "networkActive": ["Разрешено для текущего просмотра","Allowed for current viewing"],
+  "keepNetworkHint": ["Разрешить этому сайту и его видео или открытому плееру использовать мобильную связь и другие платные сети, в том числе в фоне. Возможны расходы. Доступ закончится при отзыве, смене источника или завершении просмотра. Лучше включить на сайте до запуска плеера. Уже открытый плеер может один раз перезагрузить видео.","Allow this site and its video or the current player to use cellular and other metered networks, including in the background. Charges may apply. Access ends on revocation, source change or closing playback. Enable on the site before launching the player. A running player may reload once."],
+  "allowNetwork": ["Разрешить для этого просмотра","Allow for this viewing session"],
+  "endNetwork": ["Отозвать доступ к платным сетям","Revoke metered access"],
   "metered": ["Платные сети","Metered networks"],
   "stop": ["Остановить загрузку","Stop loading"],
   "ask": ["Спрашивать перед загрузкой","Ask before loading"],
@@ -418,6 +471,7 @@
   "srcWeb": ["Сайт", "Website"],
   "srcVideo": ["Видео по ссылке", "Video URL"],
   "srcDefault": ["Обычный сеанс", "Standard session"],
+  "savedPresence": ["Проверить данные без открытия сайта","Check stored data without opening the site"],
   "sessionCheck": ["Проверить данные сайта","Check site data"],
   "sessionScope": ["Локальная проверка записей WebKit. Домены могут быть сгруппированы. Наличие данных не подтверждает вход.","Local WebKit check. Domains may be grouped. Stored data does not confirm sign-in."],
   "sessionUnknown": ["Неизвестно","Unknown"],
