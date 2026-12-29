@@ -1,10 +1,12 @@
 # Installation
 
+## Testing 2.7.3
+
+This private unsigned IPA is cross-compiled for iOS 16 or later. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies. Keep the originals separately. Importing local video has been confirmed on an iPhone with RC4, and the Lens display issue improved with RC3. Full device testing, an official Apple SDK build and website sign-in verification are still required.
+
 ## AltStore Classic, SideStore and Feather
 
-Build 6 appears in the version history. If Build 7 is missing, the installer may fail instead of selecting Build 6. Choose the published release manually in that case.
-
-Once the feed is published, add this URL under Sources in your installer. If the feed is unavailable or the version or checksum differs from the release, use manual installation below.
+The public source is already available and lists published builds only. Add the URL under Sources in your installer. If a listed download is missing, the installer may not automatically fall back to an earlier build. Private test candidates are installed manually. If the source is unavailable or the checksum differs from the release, use manual installation below.
 
 `https://raw.githubusercontent.com/ladaniwa/Kadr/main/source.json`
 

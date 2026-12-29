@@ -5,6 +5,7 @@
 #import "../tools/Bindings.h"
 #else
 #import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 #import <Network/Network.h>
@@ -16,6 +17,8 @@
 #include <net/if.h>
 #include <string.h>
 #endif
+
+#include <mach/mach_time.h>
 
 // Validate the ABI used by diagnostics and AVPlayer against both SDK and fallback.
 #define KADR_OFFSET(type, field, offset) _Static_assert(__builtin_offsetof(type, field)==offset, #field)
@@ -54,6 +57,12 @@ static CGRect playerPill(KadrStageArea area,double width,double fraction) {
 
 #import "Diagnostics.h"
 #import "PlaybackMetrics.h"
+// Consent includes device sleep, unlike media presentation clocks.
+static double meterClock(void) {
+    mach_timebase_info_data_t scale={0};
+    if(mach_timebase_info(&scale)!=0 || !scale.denom || !scale.numer)return -1;
+    return (double)mach_continuous_time()*(double)scale.numer/(double)scale.denom/1e9;
+}
 static double playbackClock(void) {
     return CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()));
 }
@@ -76,7 +85,25 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 @end
 
 #import "LensView.h"
-@interface Cinema : UIViewController <NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+#import "ArchiveRules.h"
+#import "TrackNames.h"
+#import "MeteredPolicy.h"
+@interface Cinema : UIViewController <UIDocumentPickerDelegate, NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+    KadrSourceKind sourceKind;
+    NSMutableDictionary *movies,*movieTimes,*movieLabels,*movieInfo;
+    AVAssetImageGenerator *movieThumbGenerator;
+    NSOperationQueue *movieThumbWork;
+    AVURLAsset *movieThumbAsset;
+    NSString *movieThumbKey;
+    NSUInteger movieThumbSerial;
+    NSString *movieKey;
+    UIDocumentPickerViewController *moviePicker;
+    NSFileCoordinator *movieCoordinator;
+    NSOperationQueue *movieQueue;
+    AVURLAsset *movieAsset;
+    NSURL *movieStage;
+    NSUInteger movieSerial;
+    BOOL movieBusy;
     WKWebView *site;
     KadrPanel *panel;
     NSURLSession *imageSession,*probeSession;
@@ -93,6 +120,17 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSArray *mediaOptions[2], *mediaNames[2];
     id mediaObserver;
     NSInteger mediaRevision;
+    NSOperationQueue *trackNameWork;
+    NSDictionary *localTrackNamesByID;
+    NSMutableDictionary *localTrackIDsByOption;
+    NSInteger localTrackTarget;
+    unsigned localTrackBeforeID,localTrackCandidate;
+    double localTrackDeadline,localTrackCandidateAt;
+    BOOL localTrackInitial,localTrackUnsafe;
+    TrackReadStatus localTrackReadStatus;
+    NSArray *localTrackEvidence;
+    BOOL trackDiagnosticEnabled,trackDiagnosticVisible;
+    NSMutableDictionary *trackDiagnosticSelections;
     BOOL mediaAlarm;
     AVPlayerViewController *screen;
     KadrLensView *lens;
@@ -101,7 +139,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double lensDeadline;
     __weak UIWindowScene *lensScene;
     NSUInteger lensOrigin, lensRestoreSerial;
-    BOOL replacingLens, networkSession, cellularAsset, carryingNetwork;
+    BOOL returnToTracks, replacingLens, networkSession, cellularAsset, carryingNetwork;
     id interruptionToken;
     NSDictionary *lensAlarm; // In-memory stream id, threshold ticket and action only.
     UIView *stage;
@@ -143,7 +181,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL dataSaver;
     UIButton *startButton,*undoButton;
     NSURL *preferencesFile;
-    BOOL wideActive, pipAutomatic, clearing, audioActive, storageReady, trafficReady;
+    BOOL wideActive, pipAutomatic, clearing, audioActive, storageReady, libraryReady, trafficReady;
     NSArray *resolutions;
     CGSize quality;
     double startPosition, cellularLimit;
@@ -166,11 +204,27 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL explicitSeekPending, paidSite;
     double explicitSeekTarget, recoveryOrigin, deferredRate;
     BOOL permissiveAsset, restoringVOD, requireWebGesture;
+    NSString *grantPage, *grantEpisode, *policyViewingHost;
+    MeterPolicy meterPolicy; NSUInteger meterRevision; BOOL meterLaunching, meterRevokePending;
+    double episodeDeadline;
+    NSUInteger episodePath;
     NSInteger webSession;
     NSUInteger presenceRevision;
     double resumeTarget, resumeDuration;
 }
+@property(atomic) BOOL cancelMovie;
 - (void)configurePlayer;
+- (BOOL)canLensTracks;
+- (void)openLensTracks;
+- (void)closeLensTracks;
+- (void)refreshLensTracks;
+- (void)loadOwnedTrackNames:(AVURLAsset*)asset item:(AVPlayerItem*)item;
+- (void)observeLocalTrackSelection;
+- (void)toggleLensTrackDiagnostic;
+- (void)lensTrackChoice:(UIButton*)sender;
+- (void)captureMovie:(BOOL)force;
+- (void)reportMovies:(NSString*)status;
+- (void)cancelMovieImport;
 - (void)invalidatePolicy;
 - (void)capturePosition;
 - (void)sampleStream;
@@ -184,6 +238,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (UIStatusBarStyle)preferredStatusBarStyle { return 1; }
 - (BOOL)prefersStatusBarHidden { return wideActive; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return wideActive; }
+- (BOOL)currentPlaybackAllowed {
+    return kadrCanPlay(sourceKind,online,costly,permission);
+}
 #import "PlayerControls.h"
 #import "LensPresentation.h"
 #import "PlayerPresentation.h"
@@ -198,8 +255,10 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 }
 #import "SourceRequests.h"
 #import "ReleaseClient.h"
+#import "MeteredSettings.h"
 #import "NetworkMonitor.h"
 - (void)discard {
+    episodeDeadline=0;
     deferredRate=0;deferredGestures=nil;explicitSeekPending=paidSite=NO;recoveryOrigin=0;
     handoff=nil;permissiveAsset=restoringVOD=NO;resumeDuration=resumeTarget=0;
     generation++;
@@ -207,13 +266,15 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if(!lens && lensOrigin && !replacingLens)[self returnLensGeometry];
     [self stopPlayback];
     [self closeSite];
+    if(!carryingNetwork){grantPage=grantEpisode=policyViewingHost=nil;}
     if(networkSession && !carryingNetwork){
         networkSession=permission=NO;
         pathEpoch++;
-        if(!clearing)[self reportNetwork];
+        if(!clearing && !meterLaunching)[self reportNetwork];
     }
 }
 #import "MediaSelection.h"
+#import "ArchiveStore.h"
 #import "PlaybackSession.h"
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -246,7 +307,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         if(stage.bounds.size.width!=b.width || stage.bounds.size.height!=b.height){
             [self endInteraction];[self clearUndo];
             [lens.timeline cancelTrackingWithEvent:nil];
-            if(lockShield)[self revealUnlock];else [self showLens];
+            if(lockShield)[self revealUnlock];else [self restoreLensChrome];
         }
         stage.frame=self.view.bounds;
         [lens layoutChrome:s];

@@ -57,7 +57,7 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'continuity', 'insights', 'cinema', 'traffic-dates', 'ui') {
+          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -80,6 +80,9 @@ jobs:
           .build/rule-key
           clang tests/lens.c -o .build/lens-layout
           .build/lens-layout
+          clang -std=c11 -Wall -Wextra -Werror tests/archive.c -o .build/archive
+          .build/archive
+          sh tests/simulator.sh archive
           sh tests/simulator.sh lens
           sh tests/simulator.sh media
       - name: Verify unsigned IPA and record SHA-256

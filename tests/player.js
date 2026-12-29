@@ -102,11 +102,11 @@ assert.match(plist,/UIApplicationSceneManifest[\s\S]*UISceneDelegateClassName<\/
 assert.match(native,/initWithWindowScene:/);
 assert.match(native,/if \(item.status != 1 \|\| initialSeekPending\) return;[\s\S]*?emit:@"streamSample"/);
 assert.match(native,/trafficReady=usage!=nil;/);
-assert.match(native,/command==KadrOp_library\?storageReady:trafficReady/);
+assert.match(native,/command==KadrOp_library\?libraryReady:trafficReady/);
 assert.match(native,/removeTimeObserver:streamObserver/);
 assert.match(native,/addPeriodicTimeObserverForInterval:/);
 assert.match(native,/if\(sceneInactive \|\| !ready\)return;\s*\[self emit:@"streamSample"/);
-assert.match(native,/storageReady && !sceneInactive && !pendingWrites\[@"settings.json"\][\s\S]*?isEqualToString:acknowledgedCheckpoint/);
+assert.match(native,/storageReady && libraryReady && !clearing && !sceneInactive && !pendingWrites\[@"settings.json"\][\s\S]*?isEqualToString:acknowledgedCheckpoint/);
 assert.doesNotMatch(fs.readFileSync('App/panel.js','utf8'),/post\('tick'/);
 console.log('PASS native gesture wiring for one-tap controls and double-tap seeking');
 

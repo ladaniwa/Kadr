@@ -56,8 +56,9 @@ for (const path of [
 assert.equal(A.homePath('example.org', 'https://other.example.org/films'), null);
 assert.equal(A.homePath('example.org', '/films/'), '/films/');
 const page = 'https://example.org/film.html';
-assert.equal(A.bookmark(A.https(page + '?temp=1#t:2-s:4')), page + '#t:2-s:4');
-assert.equal(A.bookmark(A.https(page + '#extra')), page);
+assert.equal(A.bookmark(A.https(page + '?temp=1#t:2-s:4')), '');
+assert.equal(A.bookmark(A.https(page + '#extra')), '');
+assert.equal(A.bookmark(A.https(page + '#t:2-s:4')), page + '#t:2-s:4');
 const clip = 'https://example.org/film.m3u8';
 assert.equal(A.stableVideo(clip), clip);
 for (const url of [clip + '?temp=1', clip + '#time', 'https://example.org/signature/temp/a.mp4']) {

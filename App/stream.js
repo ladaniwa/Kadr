@@ -1,6 +1,6 @@
 // The native player session owns timing, bitrate adaptation and checkpoint restoration.
 const NativeStream = (() => {
-  let playerTotal = 0;
+  let playerTotal = 0, bytePath, byteKind;
   function sameVideoOptions(v, u) {
     if (!Array.isArray(v?.choices)) return [];
     const valid = v.choices
@@ -121,6 +121,7 @@ const NativeStream = (() => {
     opened = true;
     loading = false;
     requestedHeight = Number.isInteger(state.quality) ? state.quality : prefs.player.height;
+    bytePath = net.pathEpoch; byteKind = net.kind;
     playerTotal = Number.isFinite(state.bytes) ? Math.max(0, state.bytes) : 0;
     Adaptive.reset();
     show('watch');
@@ -130,7 +131,7 @@ const NativeStream = (() => {
   function startStream() {
     resumeRequest = null;
     const stream = direct;
-    if (!stream || stream.pendingResume) return;
+    if (!stream || stream.pendingResume || stream.localID) return;
     reset();
     opened = false;
     loading = false;
@@ -159,6 +160,7 @@ const NativeStream = (() => {
     pipSupport = null;
     Adaptive.reset();
     bufferGoal = playerTotal = 0;
+    bytePath = net.pathEpoch; byteKind = net.kind;
     post('pip', { auto: prefs.pipAuto });
     const preload =
       prefs.wifi !== 'save' && net.kind === 'wifi' && !net.costly && !net.limited ? prefs.comfort.preload : 0;
@@ -168,7 +170,7 @@ const NativeStream = (() => {
           fromPage: true,
           ...(stream.choices?.length ? { choices: stream.choices } : {}),
           siteHost: prefs.host, sourceSession: webSession,
-          pageURL: Address.bookmark(pageURL(openURL)) || home(),
+          pageURL: pageURL(openURL)?.href || "",
           episode: stream.episode || ''
         }
       : {};
@@ -221,6 +223,7 @@ const NativeStream = (() => {
   }
   function streamFailure(resumeFailed = false) {
     if (!direct) return;
+    if(direct.localID){ LocalMovies.close(true); return; }
     direct.failed = true;
     loading = false;
     opened = false;
@@ -239,11 +242,22 @@ const NativeStream = (() => {
     }
     loading = false;
     const now = Date.now();
+    if(direct.localID){
+      acceptSampleTime(now);
+      media={...v,wait:v.timing?.wait??0};
+      direct.time=v.pos;
+      PlayerTools.sample(media);
+      refresh();return;
+    }
     if (media && !media.stalled && v.stalled) Diagnostics.record(() => t('waiting'));
     if (Number.isFinite(v.bytes) && v.bytes > playerTotal) {
-      Traffic.player(v.bytes - playerTotal);
-      Usage.bytes(v.bytes - playerTotal, true);
+      // Cached access logs can span path changes. Attribute only a stable interval.
+      const ambiguous = byteKind !== undefined && (byteKind !== net.kind || bytePath !== net.pathEpoch);
+      Traffic.player(v.bytes - playerTotal, ambiguous ? 'other' : net.kind);
+      Usage.bytes(v.bytes - playerTotal, true, ambiguous);
       playerTotal = v.bytes;
+      bytePath = net.pathEpoch;
+      byteKind = net.kind;
     }
     const goal = Adaptive.update(v, net, prefs.wifi, now);
     const cap = Adaptive.cap();
@@ -283,7 +297,7 @@ const NativeStream = (() => {
       direct.fromPage &&
       prefs.remember &&
       last() &&
-      pageURL(openURL)?.pathname === pageURL(last().url)?.pathname &&
+      Address.bookmark(pageURL(openURL)) === last().url &&
       (!last().episode || last().episode === direct.episode) &&
       v.duration > 300 &&
       (atStart || v.pos >= 10)
@@ -302,11 +316,15 @@ const NativeStream = (() => {
     refresh();
   }
   function returnToSite() {
+    if(direct?.localID){LocalMovies.close();return;}
     Usage.endLens();
     PlayerTools.stop();
     forgetStream();
     if (direct?.fromPage) {
-      openPage(openURL || resume(), queueResume(last()));
+      const page = pageURL(openURL);
+      if (!page) { post('stop'); direct=null; opened=loading=false; reset(); show('sites'); return; }
+      const saved = Address.bookmark(page) === last()?.url ? queueResume(last()) : null;
+      openPage(page.href, saved, false, streamID);
       return;
     }
     post('stop');

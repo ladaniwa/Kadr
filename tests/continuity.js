@@ -31,7 +31,7 @@ const assert=require('node:assert/strict');
   await p.evaluate(u=>{openPage(u);show('settings')},url);await send('page',url);
   await p.locator('details:has([data-do="allow-network"]) summary').tap();
   await tap('allow-network');
-  assert.deepEqual(await last('networkSession'),{op:'networkSession',pathEpoch:1,kind:'wifi',webSession:1});
+  assert.deepEqual(await last('networkSession'),{op:'networkSession',pathEpoch:1,kind:'wifi',webSession:1,pageURL:url,episode:''});
   await path('wifi',2,true,{networkSession:true});
   const beforeView=await p.evaluate(()=>webSession);
   for(const [kind,n] of [['cell',3],['off',4],['wifi',5],['cell',6],['wifi',7]]){

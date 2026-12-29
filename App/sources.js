@@ -291,7 +291,7 @@ const Sources = (() => {
     if (probe) return;
     const host = Address.host($('src-host').value);
     if (!host) return error('host', t('sourcesCheckTheDomain'));
-    if (!net.allowed || net.kind === 'off' || net.kind === 'wait') {
+    if (!net.allowed || (net.costly && net.networkSession) || net.kind === 'off' || net.kind === 'wait') {
       $('src-result').textContent = t(connection());
       return;
     }

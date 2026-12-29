@@ -38,7 +38,7 @@ const raw=get('traffic').at(-1).data;
 t.init(raw);u.start();charge(1);
 assert.equal(t.charge('wifi').join(),'1000001,1000001');
 assert(!box);
-c.net.kind='cell';charge(500000);assert.match(box.innerHTML,/Day 50%/);
+c.net.kind='cell';u.bytes(600000,true,true);assert.equal(t.charge('cell').join(),'0,0');charge(500000);assert.match(box.innerHTML,/Day 50%/);
 u.action('usage-resume');assert.equal(get('resumeUsage').length,1);
 now=+new Date(2026,0,31,23,59);
 assert.equal(t.charge('wifi').join(),'0,1000001');

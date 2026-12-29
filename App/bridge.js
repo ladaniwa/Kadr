@@ -3,7 +3,7 @@ const post = (op, values = {}) => {
   if (!bridgeCommands.includes(op)) return;
   const message = { ...values, op };
   if (['open','stream','command','back','reloadPage','poster','probe','checkUpdates'].includes(op) && net.pathEpoch !== undefined) {
-    if (!net.allowed) return;
+    if (!net.allowed || (net.costly && net.networkSession && ['poster','probe','checkUpdates'].includes(op))) return;
     message.pathEpoch = net.pathEpoch;
     if (op === 'command' || op === 'back' || op === 'reloadPage') message.webSession = webSession;
   }
@@ -82,7 +82,9 @@ window.receive = (() => {
       if (Array.isArray(v.timing) && v.timing.length === 4 && v.timing.every(Number.isFinite))
         timing = v.timing;
       const next = episodeID(v.episode);
-      if (episode && next !== episode) {
+      if (url !== openURL || (episode && next !== episode)) {
+        previous = webPoint = null;
+        tracked = '';
         media = null;
         samples = [];
       }
@@ -169,6 +171,7 @@ window.receive = (() => {
     Sources.networkChanged(old);
     Updates.path();
     Posters.schedule();
+    if(direct?.localID || (mode==='archive' && !opened)){ refresh(); return; }
     if (old.allowed !== net.allowed || old.kind !== net.kind || old.limited !== net.limited || old.costly !== net.costly) {
       Adaptive.reset();
       bufferGoal = 0;
@@ -208,11 +211,14 @@ window.receive = (() => {
         resumeRequest = webPoint && sampleAge() < 4200 && webPoint.url === page ? webPoint :
           { transient: true, manual: true, paused: true, url: page };
       }
-      openURL = page || home();
+      // Exact validated document stays in RAM. Unknown identities require manual playback.
+      const live = pageURL(openURL)?.href;
+      if (!page && live) resumeRequest = { transient:true, manual:true, paused:true, url:live };
+      openURL = live || home();
       opened = loading = false;
       reset();
     }
-    if (mode === 'settings' && (v.networkSession !== old.networkSession ||
+    if (mode === 'settings' && (v.networkSession !== old.networkSession || v.meter?.revision!==old.meter?.revision ||
         (opened && v.pathEpoch !== old.pathEpoch))) render();
     if (v.costly && !v.allowed) {
       if (opened && !v.loaded) {
@@ -223,7 +229,7 @@ window.receive = (() => {
             entry.duration = media.duration;
           }
           if (!resumeRequest) resumeRequest = queueResume(entry);
-          openURL = entry?.url || Address.bookmark(pageURL(openURL)) || home();
+          openURL = pageURL(openURL)?.href || home();
         }
         opened = loading = false;
         reset();
@@ -294,7 +300,8 @@ window.receive = (() => {
           flag(v.allowed) &&
           ['pathEpoch','resumeID','resumeToken'].every(k =>
             v[k] === undefined || (Number.isSafeInteger(v[k]) && v[k] >= 0)) &&
-          ['costly', 'loaded', 'limited', 'networkSession'].every((k) => v[k] === undefined || flag(v[k]))
+          ['costly', 'loaded', 'limited', 'networkSession'].every((k) => v[k] === undefined || flag(v[k])) &&
+          (v.meter===undefined || (object(v.meter) && [0,1,2,3].includes(v.meter.mode) && Number.isSafeInteger(v.meter.revision) && v.meter.revision>=0 && Number.isSafeInteger(v.meter.remaining) && v.meter.remaining>=0 && v.meter.remaining<=86400 && flag(v.meter.viewing) && (v.meter.revokePending===undefined || flag(v.meter.revokePending))))
         );
       case 'counters':
         return (
@@ -341,6 +348,7 @@ window.receive = (() => {
     if (direct && ['start', 'page', 'finish', 'http', 'blocked', 'error', 'sample', 'filter'].includes(type))
       return;
     switch (type) {
+      case 'archive': LocalMovies.receive(v); return;
       case 'sessionPresence':
         showPresence(v);
         return;
@@ -391,7 +399,7 @@ window.receive = (() => {
         storedPosition = '';
         const live = recoveredStream;
         recoveredStream = null;
-        if (NativeStream.reconnect(live)) return;
+        if (LocalMovies.restore(live) || NativeStream.reconnect(live)) return;
         const primary = Sources.primary();
         if (primary) prefs.host = primary;
         openURL = primary ? home() : resume();
@@ -434,6 +442,9 @@ window.receive = (() => {
       case 'lensUsage':
         Usage.prompt(v);
         return;
+      case 'lensTracks':
+        if (direct?.lens && v === streamID && opened && mode === 'watch') show('tracks');
+        return;
       case 'lensSettings':
       case 'lensExit':
         if (direct?.lens && v === streamID && opened && mode === 'watch')
@@ -456,6 +467,10 @@ window.receive = (() => {
           backupError = !v;
           if (mode === 'settings') render();
         }
+        return;
+      case 'meterPolicyError':
+        storageError = true;
+        if(mode==='settings')render();
         return;
       case 'storageError':
         storageError = true;

@@ -22,7 +22,9 @@ for index in 0..<frames {
     CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &frame)
     let buffer = frame!
     CVPixelBufferLockBaseAddress(buffer, [])
-    memset(CVPixelBufferGetBaseAddress(buffer)!, Int32(40 + index), CVPixelBufferGetBytesPerRow(buffer) * 180)
+    // Dim moving grayscale keeps white toolbar glyphs distinct in screen captures.
+    let gray = CommandLine.arguments.last == "lens" ? 40 + index % 48 : 40 + index
+    memset(CVPixelBufferGetBaseAddress(buffer)!, Int32(gray), CVPixelBufferGetBytesPerRow(buffer) * 180)
     CVPixelBufferUnlockBaseAddress(buffer, [])
     precondition(adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: 10)))
 }

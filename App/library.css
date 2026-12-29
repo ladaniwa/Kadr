@@ -17,6 +17,7 @@
 .lib-heart[aria-pressed=true]{color:var(--a)}
 .lib-clear{width:100%;margin:2px 0 10px;font-size:14px}
 .lib-clear,.lib-remove{color:var(--muted)}
+.lib-page > button[data-do="movie-list"]{margin-bottom:12px}
 .lib-page .segmented button{gap:7px}
 .lib-page .segmented span{opacity:.82;font-size:12px;font-variant-numeric:tabular-nums}
 .lib-dialog{padding-top:6vh}
@@ -68,3 +69,22 @@
  .lib-tools select{font-size:13px;padding:0 4px}
  .lib-hero>.lib-cover{width:21%;right:12px}
 }
+
+/* Local movies: compact Files-like list, one primary action plus overflow. */
+.movie-row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:11px;margin:8px 0;align-items:start}
+.movie-preview{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:var(--line);color:var(--a)}
+.movie-preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.movie-preview img[hidden]{display:none}
+.movie-details{min-width:0}
+.movie-row .movie-caption{font-size:15px;line-height:1.26;margin:0 0 4px;overflow-wrap:anywhere}
+.movie-row .movie-filename{font-size:11px;line-height:1.25;margin:0 0 3px;overflow-wrap:anywhere;color:var(--muted)}
+.movie-row .movie-stats{font-size:11px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+.movie-row .lib-progress{margin-top:6px}
+.movie-actions{display:flex;gap:6px;margin-top:8px}
+.movie-actions button{min-width:0;flex:1;min-height:44px;font-size:13px;padding:6px;gap:4px;margin:0}
+.movie-actions .movie-more{flex:0 0 44px;font-size:22px}
+.movie-menu{grid-column:1/-1;display:grid;gap:6px;border-top:1px solid var(--line);padding-top:8px}
+.movie-menu button{min-height:44px;margin:0}
+.movie-menu input{margin-top:6px;width:100%}
+.movie-menu p{margin:0}
+@media(max-width:360px){.movie-row{grid-template-columns:82px minmax(0,1fr);gap:8px;padding:9px}.movie-actions button{font-size:12px;padding:4px}}

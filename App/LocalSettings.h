@@ -12,14 +12,52 @@ static NSURL *localURL(NSString *name) {
 static NSURL *settingsURL(void) {
     return localURL(@"settings.json");
 }
+// Only the two optional archive stores use this preflight. FileHandle can
+// flatten a missing-file error. An open failure after a positive stat is never fresh.
+static BOOL archiveNotFound(NSError *error) {
+    return ([error.domain isEqualToString:NSCocoaErrorDomain] &&
+            (error.code==NSFileReadNoSuchFileError || error.code==4 /* NSFileNoSuchFileError */)) ||
+           ([error.domain isEqualToString:@"NSPOSIXErrorDomain"] && error.code==2 /* ENOENT */);
+}
+static BOOL archiveAbsent(NSURL *file,NSString *name,NSError *first) {
+    if(![UIApplication sharedApplication].protectedDataAvailable || !archiveNotFound(first))return NO;
+    NSFileManager *fm=[NSFileManager defaultManager];
+    NSError *error=nil;
+    NSArray *entries=[fm contentsOfDirectoryAtPath:file.URLByDeletingLastPathComponent.path error:&error];
+    if(!entries || error)return NO;
+    for(NSUInteger i=0;i<entries.count;i++)
+        if([[entries[i] lowercaseString] isEqualToString:name])return NO;
+    return ![fm attributesOfItemAtPath:file.path error:&error] && archiveNotFound(error) &&
+           [UIApplication sharedApplication].protectedDataAvailable;
+}
 static NSString *readStore(NSString *name) {
     NSURL *file=localURL(name);
     if(!file)return nil;
-    if(![[NSFileManager defaultManager] fileExistsAtPath:file.path])return @"";
-    NSString *raw=[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:0];
-    NSUInteger limit=[name isEqualToString:@"updates.json"]?48000:(([name isEqualToString:@"library.json"] || [name isEqualToString:@"library-copy.json"])?1000000:512000);
+    NSError *error=nil;
+    BOOL archive=[name isEqual:@"archive-times.json"] || [name isEqual:@"archive-labels.json"] || [name isEqual:@"archive-info.json"];
+    if(archive){
+        if(![UIApplication sharedApplication].protectedDataAvailable)return nil;
+        NSDictionary *attrs=[[NSFileManager defaultManager] attributesOfItemAtPath:file.path error:&error];
+        if(!attrs)return archiveAbsent(file,name,error)?@"":nil;
+        if(error || ![attrs[NSFileType] isEqual:NSFileTypeRegular])return nil;
+    }
+    NSFileHandle *handle=[NSFileHandle fileHandleForReadingFromURL:file error:&error];
+    if(archive && !handle)return nil;
+    if(!handle)return [error.domain isEqualToString:NSCocoaErrorDomain] && error.code==NSFileReadNoSuchFileError?@"":nil;
+    NSUInteger limit=archive?32768:[name isEqualToString:@"updates.json"]?48000:(([name isEqualToString:@"library.json"] || [name isEqualToString:@"library-copy.json"])?1000000:512000);
+    // At most three UTF-8 bytes per UTF-16 unit, plus one byte to detect overflow.
+    NSUInteger ceiling=3*limit+1;
+    NSMutableData *bytes=[NSMutableData new];
+    while(bytes.length<ceiling){
+        NSData *chunk=[handle readDataUpToLength:ceiling-bytes.length error:&error];
+        if(error || !chunk.length)break;
+        [bytes appendData:chunk];
+    }
+    [handle closeAndReturnError:NULL];
+    if(error || bytes.length>=ceiling)return nil;
+    NSString *raw=[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
     // An existing zero-byte library is damaged, not a fresh installation.
-    if(limit==1000000 && raw && !raw.length)return @"null";
+    if((archive || limit==1000000) && raw && !raw.length)return @"null";
     return raw.length>limit?nil:raw;
 }
 static BOOL persist(NSURL *file, NSString *json) {

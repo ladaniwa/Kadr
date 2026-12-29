@@ -142,7 +142,7 @@ const Updates = (() => {
       ? 'offline'
       : data.wifiOnly && (net.kind !== 'wifi' || net.costly)
         ? 'wifi'
-        : !net.allowed
+        : (!net.allowed || (net.costly && net.networkSession))
           ? 'permission'
           : '';
   function check() {

@@ -1,5 +1,7 @@
 // Native playback, observers, quality and progress share a single lifetime.
 - (void)stopPlayback {
+    [self captureMovie:YES];
+    sourceKind=RemoteHTTPS;movieKey=nil;
     [self clearMediaSelection];
     if(transport)[[NSNotificationCenter defaultCenter] removeObserver:self
         name:AVPlayerItemTimeJumpedNotification object:transport.currentItem];
@@ -85,11 +87,33 @@
     replacingLens=[msg[@"lens"] boolValue];
     carryingNetwork=networkSession && (saved || (site && [msg[@"fromPage"] isEqual:@YES] &&
         mediaNumber(msg[@"sourceSession"],webSession) && [domain isEqual:msg[@"siteHost"]] &&
-        allowed(site.URL,domain)));
+        [grantPage isEqual:site.URL.absoluteString] && [grantPage isEqual:msg[@"pageURL"]] &&
+        [grantEpisode isEqual:msg[@"episode"]] && allowed(site.URL,domain)));
     [self discard];
     carryingNetwork=NO;
     replacingLens=NO;
     if(costly && !permission)return; // Unrelated new stream now waits at the gate.
+    [self beginAsset:[self streamAsset:url] request:msg saved:saved];
+}
+- (void)playLocal:(NSDictionary*)input {
+    NSString *key=input[@"key"];
+    NSURL *file=validMovieID(key)?movies[key]:nil;
+    NSNumber *request=input[@"id"];
+    if(!numberValue(request) || [request integerValue]<=0)return;
+    if(!file || movieBytes(file)<=0 || movieBusy || sceneInactive || clearing || !expanded ||
+       !numberValue(input[@"lens"]) || !numberValue(input[@"ru"])){
+        [self emit:@"streamError" value:request];return;
+    }
+    AVURLAsset *asset=ownedMovie(file);
+    if(!asset){[self emit:@"streamError" value:request];return;}
+    [self discard];
+    sourceKind=LocalImported;movieKey=key;
+    NSNumber *time=[input[@"restart"] isEqual:@YES]?@0:(movieTimes[key]?:@0);
+    NSDictionary *msg=@{@"id":request,@"localID":key,@"time":time,
+        @"lens":@([input[@"lens"] boolValue]),@"ru":@([input[@"ru"] boolValue])};
+    [self beginAsset:asset request:msg saved:nil];
+}
+- (void)beginAsset:(AVURLAsset*)asset request:(NSDictionary*)msg saved:(NSDictionary*)saved {
     restoringVOD=saved!=nil;
     recoveryOrigin=[saved[@"captured"] doubleValue];
     permissiveAsset=networkSession || (costly && permission);
@@ -102,7 +126,8 @@
     streamStarted=[self milliseconds];
     metrics=beginMetrics(playbackClock());
     checkpointPosition=-1;
-    [self clearPlaybackCheckpoint];
+    // Preserve a pending recovery until both dependent snapshots commit.
+    if(sourceKind==RemoteHTTPS && libraryReady && storageReady && !acknowledgedCheckpoint)[self clearPlaybackCheckpoint];
     [self setPlaybackCheckpointEntry:msg[@"checkpoint"]];
     startPosition = saved?[saved[@"time"] doubleValue]:positive([msg[@"time"] doubleValue]);
     resumeDuration=[saved[@"duration"] doubleValue];
@@ -112,7 +137,7 @@
     if(!saved && !costly && !limited && !dataSaver && [link isEqualToString:@"wifi"] &&
        (requested==15 || requested==30 || requested==60 || requested==90))preloadGoal=requested;
     cellularLimit = positive([msg[@"limit"] doubleValue]);
-    AVURLAsset *asset = [self streamAsset:url];
+    if(sourceKind==LocalImported)permissiveAsset=cellularAsset=NO;
     AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
     AVAudioSession *session=[AVAudioSession sharedInstance];
     audioActive=[session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMoviePlayback
@@ -158,7 +183,7 @@
     [screen didMoveToParentViewController:self];
     [self.view setNeedsLayout];
     [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
-    [self inspectVariants:asset];
+    if(sourceKind==RemoteHTTPS)[self inspectVariants:asset];
     [self loadMediaSelection:asset item:item];
     __weak Cinema *weakSelf=self;
     const NSUInteger observerGeneration=generation;
@@ -203,7 +228,11 @@
         [self invalidatePolicy];
     }
     sceneInactive=inactive;
-    if(inactive)[self capturePosition];
+    if(inactive){
+        [self closeLensTracks];
+        if(policyViewingHost){[self endPolicyViewing];[self reportNetwork];}
+        [self capturePosition];
+    }
 }
 - (void)unlockStartup {
     restoringVOD=NO;
@@ -213,7 +242,7 @@
     if(deferredGestures){[self playerCommand:deferredGestures];deferredGestures=nil;}
     if(lens)[self updateLens];
     if(!pausePending && !preloadGoal && !lensAlarm && !mediaAlarm && !sceneInactive &&
-       online && (!costly || permission) && (!sleepUntil || sleepUntil>[self milliseconds]))[transport play];
+       [self currentPlaybackAllowed] && (!sleepUntil || sleepUntil>[self milliseconds]))[transport play];
 }
 - (void)failResume {
     [transport pause];
@@ -225,7 +254,14 @@
 - (void)sampleStream {
     AVPlayer *p = transport;
     AVPlayerItem *item = p.currentItem;
-    if (!item || !online || (costly && !permission)) return;
+    if(!item)return;
+    if(sourceKind==RemoteHTTPS && !online){
+        // Only refresh local controls. No seek, network policy update or new load.
+        if(lens && !sceneInactive)[self updateLens];
+        return;
+    }
+    if(![self currentPlaybackAllowed])return;
+    if(sourceKind==LocalImported)[self observeLocalTrackSelection];
     if([self startupLocked] && p.rate!=0)[p pause];
     if(lens)[self updateLens];
     if(UIAccessibilityIsVoiceOverRunning()){
@@ -280,7 +316,7 @@
                     if(!finished || !__builtin_isfinite(actual) || __builtin_fabs(actual-target)>0.5){
                         [owner failResume];return;
                     }
-                    if(!owner->online || (owner->costly && !owner->permission)){
+                    if(![owner currentPlaybackAllowed]){
                         owner->startPosition=target;return;
                     }
                     [owner unlockStartup];
@@ -315,7 +351,8 @@
                   preloadGoal>0,duration,(unsigned)positive(item.presentationSize.height));
     if(sceneInactive || !ready)[self savePlaybackCheckpoint:pos duration:duration];
     // Keep time and buffer live, sample the full AVFoundation log every five ticks.
-    if (logTicks==0) traffic=readTraffic(item);
+    if(sourceKind==LocalImported)[self captureMovie:NO];
+    else if (logTicks==0) traffic=readTraffic(item);
     logTicks=(logTicks+1)%5;
     if(sceneInactive || !ready)return;
     [self emit:@"streamSample" value:@{@"id":@(streamID),@"buffer":@(positive(buffer)),@"epoch":@(policyEpoch),

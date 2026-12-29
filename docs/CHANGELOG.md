@@ -1,6 +1,20 @@
 # Changelog
 
-## 2.6 · Build 7 · Private Lens candidate
+## 2.7.3 · Archive · private candidate
+
+- In Library, open On Device, choose an MP4 or MOV and give it a title. Resume, start over or delete only the copy. Importing the same video again creates another copy.
+- Positions and titles are validated before writing. If stored data is damaged, available videos can still open without replacing the damaged file.
+- Other 2.7 changes cover Lens controls, track selection, return to the page and reading a backup.
+- RC1: distinguish an empty local archive from unreadable or damaged data; add a small gap above the library tabs.
+- RC2–RC3: put the Lens controls in sibling views separate from the video layer, switch to the modern Files picker and report coarse import error reasons.
+- RC4: let Files supply a temporary copy; move or remove only an eligible app-owned temporary file. Importing local video was confirmed on an iPhone.
+- RC5: add a compact local library with safe file names, embedded titles and locally generated thumbnails; show audio and subtitle choices in a native Lens popup; allow explicit mobile playback permission for one hour, one day or until revoked, without granting auxiliary requests. Twenty distinct seasonal illustrations replace the five newer theme sets.
+
+- RC6–RC7: extend local audio track title discovery to track-level metadata. A title remains conditional on the source metadata and a verified association to AVPlayer’s selected track. If the association is unavailable, the numbered fallback remains. The local Lens popup now offers opt-in numeric diagnostics; the five newer seasonal sets have revised miniature illustrations. Real-device track labels still require verification.
+
+Lens display improved on the iPhone during RC3 testing, but complete device checks and an official Apple SDK build are still pending. Website sign-in remains unresolved and is deferred.
+
+## 2.6 · Build 7
 
 - Spring, Summer, Autumn, Halloween and Retro Cinema join the three existing themes. Illustrations work offline and prior selections carry over.
 - After a fresh release and IPA link check, Updates may briefly comment on the age of the build. The message is never saved and leaves update actions unchanged.

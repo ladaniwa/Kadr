@@ -6,8 +6,15 @@ int main(void) {
         LensLayout l=lensLayout(width);
         assert(l.topWidth<=width-24 && l.bottomWidth<=width-24);
         assert(l.gap>=8 && l.rail>=56 && l.track>=144);
-        assert(168+2*l.gap+44<=l.topWidth-52-7);
+        assert(8+3*44+l.lockWidth+3*l.gap<=l.topWidth-52-7);
         assert(8+4.5*l.rail+24<=l.bottomWidth-8);
+    }
+    for(int w=320;w<=1024;w+=16)for(int h=240;h<=1024;h+=16){
+        TrackPopupLayout p=lensTrackLayout(w,h,120*56);
+        assert(p.width>=296 && p.width<=400 && p.width<=w-24);
+        assert(p.height<=420 && p.height<=h-24 && p.height-56>=44);
+        p=lensTrackLayout(w,h,100);
+        assert(p.height==156);
     }
     puts("PASS Lens safe widths 320..1024: spacing, timeline, transport targets");
 }

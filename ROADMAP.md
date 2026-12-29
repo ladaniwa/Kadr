@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**2.5.7** completes this series of interface changes. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.6.7** is the current public release. Development of 2.7 focuses on local video and stabilizing playback. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -22,7 +22,8 @@
 | [2.5.4](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.4) | Faster source launch, site and direct video paths, session and network status. |
 | [2.5.5](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.5) | Improved iOS player controls and diagnostics; private Windows/macOS CI including iOS Simulator passed. |
 | [2.5.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.6) | Grouped settings, clearer diagnostics and separate traffic observations. |
-| 2.5.7 | Themes, one-handed controls, fresh measurements and Classic source installation. |
+| [2.5.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.7) | Themes, one-handed controls, fresh measurements and Classic source installation. |
+| [2.6.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.6-build.7) | Experimental Lens controls over AVPlayer, audio and subtitle choices for compatible streams, playback diagnostics, additional offline themes and revised network consent. |
 
 ## 2.4 results
 
@@ -36,8 +37,10 @@ We’ll repeat tests on the same iPhone with the same videos and cache condition
 
 The source matters. If a video has only one quality level and the connection stays slower than its bitrate, the buffer will eventually run out. Websites control playback in their own players. [More about networks and playback](docs/NETWORK.md).
 
-## After 2.5
+## Next steps after 2.6
 
-The next iPhone checks cover VoiceOver, text size, site sign-in, rotation, PiP and in-place updates. Future audio track and subtitle work keeps AVPlayer as the playback engine.
+- **2.7 (in development):** local MP4/MOV files, the native player and its controls, playback recovery and protection of existing library data.
+- **2.8 (planned):** measure and improve performance, energy use, memory and buffering.
+- **2.9 (planned):** separate shared playback logic from platform-specific UI and system services in preparation for Android.
 
-We’re considering library improvements, broader source compatibility and sharing playback logic with a future Android app. There is no Android release date yet. A movie catalog and media server are outside the scope of 2.x.
+The next iPhone checks cover VoiceOver, text size, PiP, rotation, network changes, source compatibility and in-place updates. Preserving the website sign-in session remains unresolved. There is no Android release date yet. A movie catalog and media server are outside the scope of 2.x.

@@ -50,6 +50,14 @@ static int kadrAccepts(KadrScope scope,KadrPhase phase) {
     return 0;
 }
 
+// Only a known episode on the exact returning document can finish pending.
+typedef enum { EpisodeWait, EpisodeMatch, EpisodeReject } KadrEpisodeResult;
+static KadrEpisodeResult kadrEpisode(int current,int known,int equal,double now,double deadline){
+    if(!current || !(now<deadline))return EpisodeReject;
+    if(!known)return EpisodeWait;
+    return equal?EpisodeMatch:EpisodeReject;
+}
+
 // Permission belongs to the path shown by the prompt, including same-kind flaps.
 static int kadrPermit(int online,int costly,int sameKind,double ticket,unsigned long epoch){
     return online && costly && sameKind && epoch && ticket==(double)epoch;

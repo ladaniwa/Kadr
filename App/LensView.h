@@ -9,21 +9,36 @@ static NSString *lensTime(double seconds) {
         [NSString stringWithFormat:@"%d:%02d",t/60,t%60];
 }
 
-// This surface is the video layer itself. Only the session owns transport policy.
+// PiP owns only the video presentation. Keep chrome on sibling views.
+@interface KadrVideoSurface:UIView
+@end
+@implementation KadrVideoSurface
++ (Class)layerClass {return [AVPlayerLayer class];}
+@end
+
 @interface KadrLensView:UIView
 @property(readonly) AVPlayerLayer *video;
+@property(strong,nonatomic) KadrVideoSurface *videoSurface;
 @property(strong,nonatomic) UIView *topBar,*deck;
-@property(strong,nonatomic) UIButton *exitButton,*lockButton,*pipButton,*rotateButton,*settingsButton;
+@property(strong,nonatomic) UIButton *exitButton,*lockButton,*pipButton,*tracksButton,*rotateButton,*settingsButton;
 @property(strong,nonatomic) UIButton *playButton,*backButton,*aheadButton,*elapsed,*durationLabel;
 @property(strong,nonatomic) AVRoutePickerView *route;
 @property(strong,nonatomic) UISlider *timeline;
 @property(strong,nonatomic) UITapGestureRecognizer *tap;
 @property(nonatomic) BOOL visible, running, russian;
+@property(strong,nonatomic) UIView *trackOverlay,*trackCard;
+@property(strong,nonatomic) UIScrollView *trackScroll;
+@property(strong,nonatomic) UILabel *trackHeading;
+@property(strong,nonatomic) UIButton *trackClose,*trackInfo;
+@property(strong,nonatomic) NSArray *trackRows;
+- (void)openTrackPopup:(id)target local:(BOOL)local;
+- (void)closeTrackPopup;
+- (void)renderTrackRows:(NSArray*)rows target:(id)target;
+- (void)layoutTrackPopup:(UIEdgeInsets)s;
 @end
 
 @implementation KadrLensView
-+ (Class)layerClass {return [AVPlayerLayer class];}
-- (AVPlayerLayer*)video {return (AVPlayerLayer*)self.layer;}
+- (AVPlayerLayer*)video {return (AVPlayerLayer*)self.videoSurface.layer;}
 - (UIButton*)button:(UIView*)bar symbol:(NSString*)symbol label:(NSString*)label {
     UIButton *b=[UIButton buttonWithType:0];
     b.tintColor=lensWhite();
@@ -38,6 +53,8 @@ static NSString *lensTime(double seconds) {
         alpha:UIAccessibilityIsReduceTransparencyEnabled()?1:0.87];
     self.topBar.backgroundColor=glass;
     self.deck.backgroundColor=glass;
+    self.trackCard.backgroundColor=[UIColor colorWithRed:0.045 green:0.079 blue:0.105
+        alpha:UIAccessibilityIsReduceTransparencyEnabled()?1:0.96];
 }
 - (void)setRunningIcon:(BOOL)running {
     self.running=running;
@@ -45,9 +62,14 @@ static NSString *lensTime(double seconds) {
     self.playButton.accessibilityLabel=running?(self.russian?@"Пауза":@"Pause"):(self.russian?@"Смотреть":@"Play");
 }
 - (void)buildChrome:(BOOL)ru {
+    self.accessibilityIdentifier=@"LensStage";
     self.russian=ru;
     self.visible=YES;
     self.backgroundColor=ink();
+    self.videoSurface=[KadrVideoSurface new];
+    self.videoSurface.userInteractionEnabled=NO;
+    self.videoSurface.accessibilityElementsHidden=YES;
+    [self addSubview:self.videoSurface];
     self.topBar=[UIView new];self.deck=[UIView new];
     [self addSubview:self.topBar];[self addSubview:self.deck];
     self.topBar.layer.cornerRadius=26;
@@ -55,7 +77,7 @@ static NSString *lensTime(double seconds) {
     [self applyContrast];
     self.exitButton=[self button:self.topBar symbol:@"chevron.backward" label:ru?@"Закрыть видео":@"Close video"];
     self.lockButton=[self button:self.topBar symbol:@"lock.fill" label:ru?@"Заблокировать касания":@"Lock touches"];
-    [self.lockButton setTitle:ru?@"  Замок":@"  Lock" forState:0];
+    self.tracksButton=[self button:self.topBar symbol:@"captions.bubble" label:ru?@"Звук и субтитры":@"Audio and subtitles"];
     self.pipButton=[self button:self.topBar symbol:@"pip.enter" label:ru?@"Картинка в картинке":@"Picture in Picture"];
     self.route=[AVRoutePickerView new];
     self.route.tintColor=lensWhite();self.route.activeTintColor=lensAccent();
@@ -73,6 +95,11 @@ static NSString *lensTime(double seconds) {
     self.rotateButton=[self button:self.deck symbol:@"rotate.right" label:nil];
     self.backButton=[self button:self.deck symbol:@"gobackward.10" label:ru?@"Назад на 10 секунд":@"Back 10 seconds"];
     self.playButton=[self button:self.deck symbol:nil label:nil];
+    self.tracksButton.accessibilityIdentifier=@"LensTracks";
+    self.exitButton.accessibilityIdentifier=@"LensBack";
+    self.playButton.accessibilityIdentifier=@"LensPlayPause";
+    self.rotateButton.accessibilityIdentifier=@"LensRotate";
+    self.pipButton.accessibilityIdentifier=@"LensPiP";
     self.playButton.layer.cornerRadius=24;
     self.playButton.tintColor=ink();self.playButton.backgroundColor=lensAccent();
     [self setRunningIcon:NO];
@@ -81,14 +108,17 @@ static NSString *lensTime(double seconds) {
         label:ru?@"Настройки, скорость, качество и диагностика":@"Settings, speed, quality and diagnostics"];
 }
 - (void)layoutChrome:(UIEdgeInsets)s {
+    self.videoSurface.frame=self.bounds;
     CGSize size=self.bounds.size;
     double w=size.width-s.left-s.right;
     LensLayout l=lensLayout(w);
     double x=s.left+w/2;
     self.topBar.frame=(CGRect){{x-l.topWidth/2,s.top+8},{l.topWidth,54}};
     self.exitButton.frame=(CGRect){{8,5},{44,44}};
-    self.lockButton.frame=(CGRect){{52+l.gap,5},{116,44}};
-    self.pipButton.frame=(CGRect){{168+2*l.gap,5},{44,44}};
+    [self.lockButton setTitle:l.lockWidth>44?(self.russian?@"  Замок":@"  Lock"):nil forState:0];
+    self.lockButton.frame=(CGRect){{52+l.gap,5},{l.lockWidth,44}};
+    self.tracksButton.frame=(CGRect){{52+l.lockWidth+2*l.gap,5},{44,44}};
+    self.pipButton.frame=(CGRect){{96+l.lockWidth+3*l.gap,5},{44,44}};
     self.route.frame=(CGRect){{l.topWidth-52,5},{44,44}};
     self.deck.frame=(CGRect){{x-l.bottomWidth/2,size.height-s.bottom-116},{l.bottomWidth,108}};
     self.elapsed.frame=(CGRect){{4,3},{70,44}};
@@ -97,14 +127,115 @@ static NSString *lensTime(double seconds) {
     UIButton *row[]={self.rotateButton,self.backButton,self.playButton,self.aheadButton,self.settingsButton};
     for(int i=0;i<5;i++)row[i].frame=(CGRect){{8+(i+0.5)*l.rail-24,51},{48,48}};
     BOOL wide=size.width>size.height;
+    [self layoutTrackPopup:s];
     self.rotateButton.accessibilityLabel=wide?(self.russian?@"Вертикально":@"Portrait"):(self.russian?@"Горизонтально":@"Landscape");
 }
 - (void)setChrome:(BOOL)show {
     self.visible=show;
     self.topBar.userInteractionEnabled=self.deck.userInteractionEnabled=show;
-    self.topBar.accessibilityElementsHidden=self.deck.accessibilityElementsHidden=!show;
+    self.topBar.accessibilityElementsHidden=self.deck.accessibilityElementsHidden=!show || self.trackOverlay!=nil;
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0:0.18 delay:0
         options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState
         animations:^{self.topBar.alpha=self.deck.alpha=show?1:0;} completion:nil];
+}
+// A compact scrollable card is a sibling of the video surface, never part of
+// the AVPlayerLayer and never a full-page WebKit panel.
+- (void)openTrackPopup:(id)target local:(BOOL)local {
+    if(self.trackOverlay)return;
+    self.trackOverlay=[UIView new];
+    self.trackOverlay.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0.28];
+    self.trackOverlay.accessibilityViewIsModal=YES;
+    [self addSubview:self.trackOverlay];
+    self.trackCard=[UIView new];self.trackCard.layer.cornerRadius=20;
+    self.trackCard.clipsToBounds=YES;[self.trackOverlay addSubview:self.trackCard];
+    self.trackHeading=[UILabel new];
+    self.trackHeading.text=self.russian?@"Звук и субтитры":@"Audio and subtitles";
+    self.trackHeading.textColor=lensWhite();self.trackHeading.font=[UIFont systemFontOfSize:17 weight:0.3];
+    self.trackHeading.numberOfLines=2;
+    self.trackHeading.accessibilityTraits=UIAccessibilityTraitHeader;
+    [self.trackCard addSubview:self.trackHeading];
+    self.trackClose=[self button:self.trackCard symbol:@"xmark" label:self.russian?@"Закрыть выбор дорожек":@"Close tracks"];
+    self.trackClose.accessibilityIdentifier=@"LensTracksClose";
+    [self.trackClose addTarget:target action:@selector(closeLensTracks) forControlEvents:UIControlEventTouchUpInside];
+    if(local){
+        self.trackInfo=[self button:self.trackCard symbol:@"info.circle" label:self.russian?@"Диагностика дорожек":@"Track diagnostics"];
+        self.trackInfo.accessibilityIdentifier=@"LensTrackDiagnostics";
+        [self.trackInfo addTarget:target action:@selector(toggleLensTrackDiagnostic) forControlEvents:UIControlEventTouchUpInside];
+    }
+    self.trackScroll=[UIScrollView new];self.trackScroll.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+    [self.trackCard addSubview:self.trackScroll];
+    self.topBar.accessibilityElementsHidden=self.deck.accessibilityElementsHidden=YES;
+    [self applyContrast];[self layoutTrackPopup:self.safeAreaInsets];
+    self.trackCard.alpha=0;
+    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0:0.16 delay:0
+        options:UIViewAnimationOptionBeginFromCurrentState animations:^{self.trackCard.alpha=1;} completion:nil];
+}
+- (void)closeTrackPopup {
+    [self.trackOverlay removeFromSuperview];
+    self.trackOverlay=nil;self.trackCard=nil;self.trackScroll=nil;self.trackHeading=nil;self.trackClose=nil;self.trackInfo=nil;
+    self.trackRows=nil;
+    self.topBar.accessibilityElementsHidden=self.deck.accessibilityElementsHidden=!self.visible;
+}
+- (void)renderTrackRows:(NSArray*)rows target:(id)target {
+    if(!self.trackOverlay)return;
+    CGPoint offset=self.trackScroll.contentOffset;
+    for(NSUInteger i=0;i<self.trackRows.count;i++)[self.trackRows[i] removeFromSuperview];
+    NSMutableArray *views=[NSMutableArray new];
+    for(NSUInteger n=0;n<rows.count;n++){
+        NSDictionary *row=rows[n];NSString *label=row[@"label"];
+        UIView *view;
+        if(row[@"choice"]){
+            BOOL selected=[row[@"selected"] boolValue];
+            UIButton *b=[self button:self.trackScroll symbol:nil label:label];
+            b.accessibilityIdentifier=row[@"identifier"];b.tag=[row[@"choice"] integerValue];
+            b.accessibilityTraits=UIAccessibilityTraitButton|(selected?UIAccessibilityTraitSelected:0);
+            b.accessibilityValue=selected?(self.russian?@"Выбрано":@"Selected"):@"";
+            b.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeft;
+            b.contentEdgeInsets=(UIEdgeInsets){0,12,0,8};
+            b.titleLabel.font=[UIFont systemFontOfSize:14 weight:selected?0.3:0];
+            b.titleLabel.numberOfLines=2;
+            [b setTitle:[NSString stringWithFormat:@"%@  %@",selected?@"✓":@"○",label] forState:0];
+            [b setTitleColor:selected?lensAccent():lensWhite() forState:0];
+            b.backgroundColor=[UIColor colorWithRed:0.13 green:0.19 blue:0.21 alpha:selected?0.9:0.5];
+            b.layer.cornerRadius=10;
+            b.enabled=![row[@"disabled"] boolValue];
+            [b addTarget:target action:@selector(lensTrackChoice:) forControlEvents:UIControlEventTouchUpInside];
+            view=b;
+        }else{
+            UILabel *l=[UILabel new];l.text=label;l.numberOfLines=2;
+            BOOL heading=[row[@"header"] boolValue];
+            l.font=[UIFont systemFontOfSize:heading?14:13 weight:heading?0.3:0];
+            l.textColor=heading?lensAccent():lensWhite();
+            if(heading)l.accessibilityTraits=UIAccessibilityTraitHeader;
+            [self.trackScroll addSubview:l];view=l;
+        }
+        [views addObject:view];
+    }
+    self.trackRows=views;[self layoutTrackPopup:self.safeAreaInsets];
+    double max=self.trackScroll.contentSize.height-self.trackScroll.bounds.size.height;
+    self.trackScroll.contentOffset=(CGPoint){0,offset.y<0?0:offset.y>(max>0?max:0)?(max>0?max:0):offset.y};
+}
+- (void)layoutTrackPopup:(UIEdgeInsets)s {
+    if(!self.trackOverlay)return;
+    CGSize size=self.bounds.size;
+    double w=size.width-s.left-s.right,h=size.height-s.top-s.bottom;
+    double width=lensTrackLayout(w,h,0).width;
+    double total=8;
+    for(NSUInteger i=0;i<self.trackRows.count;i++){
+        UIView *v=self.trackRows[i];
+        BOOL button=[v isKindOfClass:[UIButton class]];
+        double rh=button?56:36; // >=44pt selectable row, two lines for title and language.
+        v.frame=(CGRect){{0,total},{width-24,rh}};
+        total+=rh+(button?5:0);
+    }
+    total+=8;
+    double height=lensTrackLayout(w,h,total).height;
+    self.trackOverlay.frame=self.bounds;
+    self.trackCard.frame=(CGRect){{s.left+(w-width)/2,s.top+(h-height)/2},{width,height}};
+    self.trackHeading.frame=(CGRect){{12,4},{width-(self.trackInfo?114:70),46}};
+    self.trackInfo.frame=(CGRect){{width-96,3},{44,44}};
+    self.trackClose.frame=(CGRect){{width-52,3},{44,44}};
+    self.trackScroll.frame=(CGRect){{12,52},{width-24,height-56}};
+    self.trackScroll.contentSize=(CGSize){width-24,total};
 }
 @end

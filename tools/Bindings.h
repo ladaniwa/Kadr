@@ -40,6 +40,7 @@ __attribute__((objc_root_class)) @interface NSObject
 @property(readonly) NSUInteger length;
 @end
 @interface NSNumber:NSObject
+@property(readonly) NSUInteger unsignedIntegerValue;
 + (instancetype)numberWithInt:(int)i;
 + (instancetype)numberWithBool:(BOOL)b;
 + (instancetype)numberWithInteger:(NSInteger)i;
@@ -48,7 +49,9 @@ __attribute__((objc_root_class)) @interface NSObject
 - (BOOL)boolValue;
 - (NSInteger)integerValue;
 @end
+@class NSArray;
 @interface NSDictionary:NSObject
+@property(readonly) NSArray *allKeys;
 @property(readonly) NSUInteger count;
 + (instancetype)dictionaryWithObjects:(const id[])v forKeys:(const id[])k count:(NSUInteger)n;
 - (id)objectForKeyedSubscript:(id)key;
@@ -83,7 +86,15 @@ __attribute__((objc_root_class)) @interface NSObject
 @interface NSHTTPURLResponse:NSURLResponse
 @property(readonly) NSInteger statusCode;
 @end
+extern NSString *const NSCocoaErrorDomain;
+#define NSFileReadNoSuchFileError 260
+@interface NSFileHandle:NSObject
++ (instancetype)fileHandleForReadingFromURL:(NSURL*)url error:(NSError**)error;
+- (NSData*)readDataUpToLength:(NSUInteger)length error:(NSError**)error;
+- (BOOL)closeAndReturnError:(NSError**)error;
+@end
 @interface NSError:NSObject
+@property(readonly) NSString *domain;
 @property(readonly) NSInteger code;
 @property(readonly) NSString *localizedDescription;
 @end
@@ -171,6 +182,7 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 - (id)goBack;
 - (id)reload;
 - (void)stopLoading;
+- (void)setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void(^)(void))handler;
 - (void)pauseAllMediaPlaybackWithCompletionHandler:(void(^)(void))cb;
 - (void)evaluateJavaScript:(NSString*)s completionHandler:(void(^)(id,NSError*))cb;
 @end
@@ -222,6 +234,7 @@ extern CMTime CMClockGetTime(const void *clock);
 extern double CMTimeGetSeconds(CMTime);
 extern CMTime CMTimeMakeWithSeconds(double,int);
 @interface NSValue:NSObject
++ (instancetype)valueWithCMTime:(CMTime)time;
 @property(readonly) CMTimeRange CMTimeRangeValue;
 @end
 @interface NSArray<__covariant ObjectType>:NSObject
@@ -318,6 +331,7 @@ typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
 @property CGPoint center;
 @property(getter=isHidden) BOOL hidden;
 @property(copy) NSString *accessibilityLabel;
+@property(copy) NSString *accessibilityIdentifier;
 - (void)setBounds:(CGRect)r;
 - (void)bringSubviewToFront:(UIView*)v;
 @end
@@ -341,7 +355,17 @@ extern NSString *const WKWebsiteDataTypeCookies, *const WKWebsiteDataTypeLocalSt
 @property(readonly) NSString *displayName;
 @property(readonly) NSSet *dataTypes;
 @end
+@class NSDate;
+@interface NSHTTPCookie:NSObject
+@property(readonly) NSString *domain;
+@property(readonly,getter=isSessionOnly) BOOL sessionOnly;
+@property(readonly) NSDate *expiresDate;
+@end
+@interface WKHTTPCookieStore:NSObject
+- (void)getAllCookies:(void(^)(NSArray *))completion;
+@end
 @interface WKWebsiteDataStore:NSObject
+@property(readonly) WKHTTPCookieStore *httpCookieStore;
 @property(readonly,getter=isPersistent) BOOL persistent;
 - (void)fetchDataRecordsOfTypes:(NSSet*)types completionHandler:(void(^)(NSArray*))cb;
 + (instancetype)defaultDataStore;
@@ -433,9 +457,13 @@ extern int SecItemUpdate(CFDictionaryRef,CFDictionaryRef);
 @interface WKWebView (Zoom)
 @property(readonly) UIScrollView *scrollView;
 @end
+typedef struct CGImage *CGImageRef;
 @interface UIImage:NSObject
 + (instancetype)systemImageNamed:(NSString*)name;
++ (instancetype)imageWithCGImage:(CGImageRef)frame;
+@property(readonly) CGSize size;
 @end
+extern NSData *UIImageJPEGRepresentation(UIImage *image,double compressionQuality);
 @interface UIButton (Icon)
 @property(strong) UIColor *tintColor;
 - (void)setImage:(UIImage*)image forState:(NSUInteger)state;
@@ -492,6 +520,7 @@ extern BOOL UIAccessibilityIsVoiceOverRunning(void);
 @property(readonly) NSUInteger length;
 @end
 @interface NSOperationQueue:NSObject
+- (void)cancelAllOperations;
 @property NSInteger maxConcurrentOperationCount;
 - (void)addOperationWithBlock:(void(^)(void))block;
 + (instancetype)mainQueue;
@@ -691,7 +720,11 @@ extern NSString *const AVMediaCharacteristicAudible, *const AVMediaCharacteristi
 extern NSString *const AVPlayerItemMediaSelectionDidChangeNotification;
 extern unsigned long CFGetTypeID(CFTypeRef);
 extern unsigned long CFBooleanGetTypeID(void);
+extern NSString *const AVMediaCharacteristicDescribesVideoForAccessibility;
+extern NSString *const AVMediaCharacteristicTranscribesSpokenDialogForAccessibility;
+extern NSString *const AVMediaCharacteristicContainsOnlyForcedSubtitles;
 @interface AVMediaSelectionOption:NSObject
+- (BOOL)hasMediaCharacteristic:(NSString*)characteristic;
 @property(readonly,getter=isPlayable) BOOL playable;
 @property(readonly) NSString *displayName;
 - (BOOL)isEqual:(id)other;
@@ -718,4 +751,143 @@ extern unsigned long CFBooleanGetTypeID(void);
 @end
 @interface AVMediaSelectionOption (Language)
 @property(readonly) NSLocale *locale;
+@end
+
+// Files import and protected, sandbox-owned playback.
+@interface UTType:NSObject
++ (instancetype)typeWithIdentifier:(NSString*)identifier;
+@end
+@protocol UIDocumentPickerDelegate @end
+@interface UIDocumentPickerViewController:UIViewController
+- (instancetype)initForOpeningContentTypes:(NSArray*)types asCopy:(BOOL)copy;
+@property(nonatomic) BOOL allowsMultipleSelection;
+@property(weak) id<UIDocumentPickerDelegate> delegate;
+@end
+@interface UIViewController (Archive)
+@property(readonly) UIViewController *presentedViewController;
+- (void)presentViewController:(UIViewController*)view animated:(BOOL)animated completion:(void(^)(void))completion;
+@end
+@interface NSUUID:NSObject
++ (instancetype)UUID;
+@property(readonly) NSString *UUIDString;
+@end
+@interface NSString (Archive)
+@property(readonly) const char *UTF8String;
+@property(readonly) NSString *pathExtension,*stringByDeletingPathExtension;
+@end
+extern NSString *NSHomeDirectory(void), *NSTemporaryDirectory(void);
+extern NSString *const NSFileReferenceCount;
+@interface NSURL (Archive)
++ (instancetype)fileURLWithPath:(NSString*)path;
+@property(readonly) NSURL *URLByDeletingLastPathComponent,*URLByResolvingSymlinksInPath;
+@property(readonly,getter=isFileURL) BOOL fileURL;
+@property(readonly) NSString *pathExtension,*lastPathComponent;
+- (BOOL)startAccessingSecurityScopedResource;
+- (void)stopAccessingSecurityScopedResource;
+@end
+@interface NSFileCoordinator:NSObject
+- (instancetype)initWithFilePresenter:(id)p;
+- (void)coordinateReadingItemAtURL:(NSURL*)url options:(NSUInteger)options error:(NSError**)error byAccessor:(void(^)(NSURL*))accessor;
+- (void)cancel;
+@end
+extern NSString *const NSFileType, *const NSFileTypeRegular, *const NSFileTypeDirectory, *const NSFileSize, *const NSFileSystemFreeSize;
+extern NSString *const NSFileProtectionKey, *const NSFileProtectionCompleteUntilFirstUserAuthentication;
+@interface NSFileManager (Archive)
+- (NSArray*)contentsOfDirectoryAtPath:(NSString*)path error:(NSError**)error;
+- (NSDictionary*)attributesOfItemAtPath:(NSString*)path error:(NSError**)error;
+- (NSDictionary*)attributesOfFileSystemForPath:(NSString*)path error:(NSError**)error;
+- (BOOL)createFileAtPath:(NSString*)path contents:(NSData*)data attributes:(NSDictionary*)attrs;
+- (BOOL)moveItemAtURL:(NSURL*)from toURL:(NSURL*)to error:(NSError**)error;
+- (BOOL)setAttributes:(NSDictionary*)attrs ofItemAtPath:(NSString*)path error:(NSError**)error;
+@end
+@interface NSData (Archive)
+@property(readonly) const void *bytes;
+@end
+@interface NSFileHandle (Archive)
++ (instancetype)fileHandleForWritingToURL:(NSURL*)url error:(NSError**)error;
+- (BOOL)writeData:(NSData*)data error:(NSError**)error;
+- (BOOL)seekToOffset:(unsigned long long)offset error:(NSError**)error;
+@end
+extern NSString *const AVURLAssetReferenceRestrictionsKey, *const AVMediaTypeVideo;
+#define AVAssetReferenceRestrictionForbidAll 0xFFFF
+@interface AVURLAsset (Archive)
+@property(readonly,getter=isPlayable) BOOL playable;
+@property(readonly) CMTime duration;
+- (NSArray*)tracksWithMediaType:(NSString*)type;
+- (void)cancelLoading;
+@end
+
+
+// Native track popup; cross-build declarations mirror UIKit/AVFoundation only.
+@interface UIView (TrackPopup)
+@property NSInteger tag;
+@property unsigned long long accessibilityTraits;
+@end
+extern unsigned long long const UIAccessibilityTraitButton, UIAccessibilityTraitHeader, UIAccessibilityTraitSelected;
+#define UIControlContentHorizontalAlignmentLeft 1
+@interface UIButton (TrackPopup)
+@property NSInteger contentHorizontalAlignment;
+@property UIEdgeInsets contentEdgeInsets;
+@end
+@interface UILabel (TrackPopup)
+@property(copy) NSString *text;
+@property(strong) UIColor *textColor;
+@property NSInteger numberOfLines;
+@end
+@interface UIFont (TrackPopup)
++ (instancetype)systemFontOfSize:(double)size weight:(double)weight;
+@end
+@interface UIScrollView (TrackPopup)
+@property CGPoint contentOffset;
+@property CGSize contentSize;
+@end
+@interface AVMediaSelectionOption (TrackPopup)
+@property(readonly) NSArray *commonMetadata;
+@end
+
+@interface NSString (ArchiveDisplay)
+- (BOOL)containsString:(NSString*)value;
+- (BOOL)hasPrefix:(NSString*)value;
+@end
+@interface AVMetadataItem:NSObject
+@property(readonly) NSString *identifier,*commonKey,*stringValue;
+@end
+extern NSString *const AVMetadataCommonIdentifierTitle;
+@interface AVURLAsset (ArchiveDisplay)
+@property(readonly) NSArray *commonMetadata;
+@end
+typedef NSInteger AVAssetImageGeneratorResult;
+#define AVAssetImageGeneratorSucceeded 0
+@interface AVAssetImageGenerator:NSObject
+- (instancetype)initWithAsset:(AVURLAsset*)asset;
+@property BOOL appliesPreferredTrackTransform;
+@property CGSize maximumSize;
+@property CMTime requestedTimeToleranceBefore,requestedTimeToleranceAfter;
+- (void)generateCGImagesAsynchronouslyForTimes:(NSArray*)times completionHandler:(void(^)(CMTime,CGImageRef,CMTime,AVAssetImageGeneratorResult,NSError*))handler;
+- (void)cancelAllCGImageGeneration;
+@end
+
+// Public AVFoundation track identity and metadata inspection, file-local only.
+#define NSUTF16StringEncoding 10
+@interface NSString (TrackNames)
+- (instancetype)initWithBytes:(const void*)bytes length:(NSUInteger)len encoding:(NSUInteger)encoding;
+@end
+extern NSString *const AVMetadataIdentifierQuickTimeUserDataTrackName, *const AVMetadataIdentifierQuickTimeMetadataTitle, *const AVMediaTypeAudio;
+@interface AVMediaSelectionOption (TrackNames)
+@property(readonly) NSArray *availableMetadataFormats;
+- (NSArray*)metadataForFormat:(NSString*)format;
+@end
+@interface AVAssetTrack:NSObject
+@property(readonly) NSString *mediaType;
+@property(readonly) int trackID;
+@end
+@interface AVPlayerItemTrack:NSObject
+@property(readonly) AVAssetTrack *assetTrack;
+@property(getter=isEnabled) BOOL enabled;
+@end
+@interface AVPlayerItem (TrackNames)
+@property(readonly) NSArray *tracks;
+@end
+@interface AVURLAsset (TrackNames)
+@property(readonly) NSURL *URL;
 @end

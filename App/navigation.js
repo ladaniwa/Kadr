@@ -153,7 +153,7 @@ const kadrNavigation = (() => {
     if (where === 'settings' && (settingsPages.includes(old) || old === 'intro')) {
       const action = ({intro:'intro-open',playerTools:'pt-open',usage:'usage-open',updates:'update-open'})[old] || old;
       $('content').querySelector('[data-do="' + action + '"]')?.focus({preventScroll:true});
-    } else if (settingsPages.includes(where) && old !== where) {
+    } else if ((settingsPages.includes(where) || where === 'tracks') && old !== where) {
       close.focus({preventScroll:true});
     }
     sheet.classList.toggle('scrolled', scrollAnchor > 8);

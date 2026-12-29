@@ -10,7 +10,7 @@ const Posters = (() => {
     cleared = false;
   const enabled = () => prefs.covers === true;
   const allowed = () =>
-    enabled() && net.allowed && (prefs.coverData === true || (net.kind === 'wifi' && !net.costly));
+    enabled() && net.allowed && !(net.costly && net.networkSession) && (prefs.coverData === true || (net.kind === 'wifi' && !net.costly));
   function clean(raw, page) {
     if (typeof raw !== 'string' || raw.length > 512 || raw.includes('?') || raw.includes('#')) return '';
     const u = Address.https(raw),

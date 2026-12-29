@@ -276,3 +276,12 @@ nav:has(#playButton:not([hidden])) #signal{min-width:76px}
   [aria-checked=true]:active .toggle i{transform:translateX(19px)}
   [aria-checked=false]:active .toggle i{transform:none}
 }
+
+.about-logo{display:flex;align-items:center;justify-content:center;gap:8px;margin:16px auto;min-height:44px;color:var(--muted);background:transparent}
+#credits{width:min(320px,90vw);max-height:85vh;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--radius);padding:24px;text-align:center}
+#credits::backdrop{background:#000b}
+#credits strong{font-size:28px;color:var(--a)}
+@media(prefers-reduced-motion:no-preference){
+  #credits[open]>div{animation:credits-roll 1.8s ease-out}
+  @keyframes credits-roll{from{opacity:0;transform:translateY(32px)}to{opacity:1;transform:none}}
+}

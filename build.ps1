@@ -69,6 +69,12 @@ if ($Test) {
     Write-Output 'PASS session phases, command permissions and pending write transitions'
     node tests/player.js
     Assert-KadrExit
+    & $zig cc -target x86_64-windows-gnu -Oz -g0 tests/archive.c -o .build/archive.exe
+    Assert-KadrExit
+    & .\.build\archive.exe
+    Assert-KadrExit
+    node tests/network-boundary.js
+    Assert-KadrExit
     node tests/usage.js
     Assert-KadrExit
     node tests/updates.js
@@ -100,7 +106,7 @@ if ($Test) {
     Assert-KadrExit
     node tests/ads.js
     Assert-KadrExit
-    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'continuity', 'insights', 'cinema', 'traffic-dates') {
+    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates') {
         node "tests/$suite.js"
         Assert-KadrExit
     }

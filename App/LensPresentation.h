@@ -1,8 +1,15 @@
 // Optional surface for the same AVPlayer, attached only at session start.
+- (void)restoreLensChrome {
+    if(!lens || lockShield || expanded || sceneInactive || lensAlarm || panel.alertHeight)return;
+    lensDeadline=playbackClock()+4;
+    lens.topBar.hidden=lens.deck.hidden=NO;
+    [lens setChrome:YES];
+}
 - (void)showLens {
     if(!lens || lockShield)return;
     lensDeadline=playbackClock()+4;
-    if(!lens.visible)[lens setChrome:YES];
+    if(!lens.visible || lens.deck.alpha<0.99 || lens.topBar.alpha<0.99 ||
+       !lens.deck.userInteractionEnabled || !lens.topBar.userInteractionEnabled)[lens setChrome:YES];
 }
 - (void)playerAppearanceChanged:(NSNotification*)note {
     [self refreshPlayerPills];
@@ -13,7 +20,7 @@
     }
 }
 - (void)toggleLens {
-    if(!lens || expanded || lockShield)return;
+    if(!lens || lens.trackOverlay || expanded || lockShield || sceneInactive || lensAlarm || panel.alertHeight)return;
     if(lens.visible && !UIAccessibilityIsVoiceOverRunning())[lens setChrome:NO];
     else [self showLens];
 }
@@ -57,7 +64,7 @@
     }];
 }
 - (void)lensAction:(UIButton*)button {
-    if(!lens || lockShield || expanded || sceneInactive)return;
+    if(!lens || lens.trackOverlay || lockShield || expanded || sceneInactive)return;
     [self showLens];
     if([self startupLocked] && (button==lens.playButton || button==lens.pipButton))return;
     if(lensAlarm && (button==lens.playButton || button==lens.pipButton)){
@@ -65,19 +72,20 @@
         return;
     }
     if(button==lens.exitButton)[self emit:@"lensExit" value:@(streamID)];
+    else if(button==lens.tracksButton)[self openLensTracks];
     else if(button==lens.settingsButton)[self emit:@"lensSettings" value:@(streamID)];
     else if(button==lens.rotateButton)[self rotateLens];
     else if(button==lens.lockButton)[self lockTouches];
     else if(button==lens.pipButton){
         if(lensPiP.pictureInPictureActive)[lensPiP stopPictureInPicture];
-        else if(!lensStarting && lensPiP.pictureInPicturePossible && online && (!costly || permission)){
+        else if(!lensStarting && lensPiP.pictureInPicturePossible && [self currentPlaybackAllowed]){
             lensStarting=YES;
             [lensPiP startPictureInPicture];
         }
     }else if(button==lens.playButton){
         if(transport.timeControlStatus!=0){
             pausePending=YES;[transport pause];[self capturePosition];
-        }else if(online && (!costly || permission) && !restoringVOD && !initialSeekPending && startPosition<1){
+        }else if([self currentPlaybackAllowed] && !restoringVOD && !initialSeekPending && startPosition<1){
             pausePending=NO;
             if(preloadGoal)[self startBufferedVideo];
             else {
@@ -92,7 +100,7 @@
 }
 - (void)lensSeek:(UIControl*)sender {
     if(!lens || lensAlarm || expanded || lockShield || sceneInactive || preloadGoal || initialSeekPending ||
-       startPosition>=1 || !online || (costly && !permission))return;
+       startPosition>=1 || ![self currentPlaybackAllowed])return;
     double pos=CMTimeGetSeconds(transport.currentTime);
     double duration=positive(CMTimeGetSeconds(transport.currentItem.duration));
     if(!__builtin_isfinite(pos) || !duration)return;
@@ -112,8 +120,8 @@
     BOOL running=transport.timeControlStatus!=0;
     if(running!=lens.running){[lens setRunningIcon:running];[self showLens];}
     BOOL active=lensPiP.pictureInPictureActive;
-    lens.pipButton.enabled=![self startupLocked] && !lensAlarm && (active || (!lensStarting && lensPiP.pictureInPicturePossible && online && (!costly || permission)));
-    lens.playButton.enabled=running || (!restoringVOD && !initialSeekPending && startPosition<1 && online && (!costly || permission));
+    lens.pipButton.enabled=![self startupLocked] && !lensAlarm && (active || (!lensStarting && lensPiP.pictureInPicturePossible && [self currentPlaybackAllowed]));
+    lens.playButton.enabled=running || (!restoringVOD && !initialSeekPending && startPosition<1 && [self currentPlaybackAllowed]);
     double pos=positive(CMTimeGetSeconds(transport.currentTime));
     double duration=positive(CMTimeGetSeconds(transport.currentItem.duration));
     BOOL seekable=!lensAlarm && !preloadGoal && !restoringVOD && !initialSeekPending && startPosition<1 &&
@@ -125,6 +133,11 @@
         [lens.elapsed setTitle:lensTime(pos) forState:0];
         [lens.durationLabel setTitle:duration?lensTime(duration):@"–:––" forState:0];
     }
+    if(lens.trackOverlay){
+        if(![self canLensTracks])[self closeLensTracks];
+        else return;
+    }
+    lens.tracksButton.enabled=[self canLensTracks];
     if(lockShield || expanded)return;
     if(!autoHide || UIAccessibilityIsVoiceOverRunning() || lens.timeline.tracking)[self showLens];
     else if(transport.timeControlStatus==2 && lens.visible && playbackClock()>=lensDeadline)
@@ -143,8 +156,8 @@
     panel.nativeBar=YES;
     lens.video.videoGravity=AVLayerVideoGravityResizeAspect;
     lens.video.player=transport;
-    UIButton *actions[]={lens.exitButton,lens.lockButton,lens.rotateButton,lens.pipButton,lens.playButton,lens.settingsButton};
-    for(int i=0;i<6;i++)[actions[i] addTarget:self action:@selector(lensAction:) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *actions[]={lens.exitButton,lens.lockButton,lens.rotateButton,lens.pipButton,lens.playButton,lens.settingsButton,lens.tracksButton};
+    for(int i=0;i<7;i++)[actions[i] addTarget:self action:@selector(lensAction:) forControlEvents:UIControlEventTouchUpInside];
     [lens.timeline addTarget:self action:@selector(lensSeek:) forControlEvents:UIControlEventValueChanged];
     [lens.backButton addTarget:self action:@selector(lensSeek:) forControlEvents:UIControlEventTouchUpInside];
     [lens.aheadButton addTarget:self action:@selector(lensSeek:) forControlEvents:UIControlEventTouchUpInside];
@@ -173,14 +186,16 @@
     lensPiP.delegate=nil;
     if(lensPiP.pictureInPictureActive || lensStarting)[lensPiP stopPictureInPicture];
     lensPiP=nil;lensStarting=lensRestored=NO;
+    [lens closeTrackPopup];
     lens.video.player=nil;
-    lens=nil;
+    returnToTracks=NO;lens=nil;
     if(!replacingLens)[self returnLensGeometry];
     panel.nativeBar=NO;
 }
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController*)controller {
     if(controller!=lensPiP)return;
     if(lensAlarm || [self startupLocked]){[controller stopPictureInPicture];return;}
+    [self closeLensTracks];
     lensStarting=YES;lensRestored=NO;
     [self unlockTouches];[self suspendGestures];
 }
@@ -199,14 +214,14 @@
     lensStarting=NO;
     [lens.pipButton setImage:[UIImage systemImageNamed:@"pip.enter"] forState:0];
     lens.pipButton.accessibilityLabel=lens.russian?@"Картинка в картинке":@"Picture in Picture";
-    [self showLens];
+    [self restoreLensChrome];
 }
 - (void)pictureInPictureController:(AVPictureInPictureController*)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void(^)(BOOL))completion {
     BOOL current=controller && controller==lensPiP && lens && transport && ready && self.view.window;
     if(current && !lensRestored){
         lensRestored=YES;
-        [self unlockTouches];[self showLens];
+        if(lockShield)[self revealUnlock];else [self restoreLensChrome];
         [self emit:@"restore" value:@(streamID)];
     }
     completion(current);

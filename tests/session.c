@@ -4,7 +4,16 @@
 #define KADR_COMMAND(name, scope) static const KadrScope op_##name=Scope##scope;
 #include "../App/Bridge.def"
 #undef KADR_COMMAND
+#include "../App/MeteredPolicy.h"
 int main(void) {
+    MeterPolicy hour={MeterHour,100000,100};
+    CHECK(meterCurrent(hour,101000,1100));CHECK(!meterCurrent(hour,103600,3700));
+    CHECK(!meterCurrent(hour,99999,101));CHECK(!meterCurrent(hour,100100,50));
+    CHECK(!meterCurrent(hour,100500,110));CHECK(meterCurrent((MeterPolicy){MeterAlways,0,0},100000,2));
+    CHECK(!meterCurrent((MeterPolicy){MeterAsk,0,0},100000,2));
+    for(int mask=0;mask<64;mask++)CHECK(!!meterFreeFallback(mask&1,mask&2,mask&4,mask&8,mask&16,mask&32)==(mask==27));
+    CHECK(meterHostName("example.org") && !meterHostName("a.local") && !meterHostName("127.0.0.1"));
+    for(int mask=0;mask<64;mask++)CHECK(!!meterLaunch(mask&1,mask&2,mask&4,mask&8,mask&16,mask&32)==(mask==63));
     for(int bits=0;bits<8;bits++){
         KadrAssetAccess access=kadrAssetAccess(bits&1,bits&2,bits&4);
         CHECK(access.cellular==((bits&3)==3));
@@ -132,6 +141,11 @@ int main(void) {
     CHECK(!kadrAccepts(op_save,KadrClearing));
     CHECK(!kadrAccepts(op_learning,KadrClearing));
     CHECK(!kadrAccepts(op_open,KadrClearing));
+    CHECK(kadrEpisode(1,0,0,1,8)==EpisodeWait);
+    CHECK(kadrEpisode(1,1,1,7,8)==EpisodeMatch);
+    CHECK(kadrEpisode(1,1,0,2,8)==EpisodeReject);
+    CHECK(kadrEpisode(1,0,0,8,8)==EpisodeReject);
+    CHECK(kadrEpisode(0,1,1,2,8)==EpisodeReject);
     CHECK(!kadrAccepts(op_counters,KadrPreparing));
     CHECK(kadrAccepts(op_counters,KadrBrowsing));
     CHECK(kadrAccepts(op_counters,KadrPlaying));

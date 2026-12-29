@@ -1,8 +1,14 @@
 # Privacy in Kadr
 
+## On-device videos
+
+Files may download a selection from a cloud provider. Kadr’s metered permission does not control that transfer. Kadr stores a protected copy, random ID, duration, position and your chosen title separately from history and excludes them from iCloud backup. For local display only, it may retain a filtered basename supplied by Files, an embedded metadata title and a small protected JPEG thumbnail (up to 320×180 pixels and 24 KiB). A provider can supply a different basename; the external path and further access capability are not retained. These details are kept outside the settings backup and never sent to sites. Deleting the copy also removes its local display data and leaves the original intact. Clearing app data removes all copies and thumbnails. The limit is 64 copies of up to 4 GiB each. There are no stream downloads, proxies or direct NAS or LAN connections.
+
 ## Network changes
 
 By default a metered connection requires permission. With a site open, go to Settings → Switch networks without asking again → Allow for this viewing session. The site, its embedded resources and playback can use metered data, including in the background. This in-memory permission ends on revocation, switching sources, ending playback or quitting the app. It does not authorize metered domain probes, update checks or cover requests. Enable it before opening the player. An active player may need to replace the stream once. Revoking on a metered network stops loading. The system or website can discard buffered data.
+
+Alternatively choose Ask each time, Allow for 1 hour, Allow for 24 hours, or Allow until revoked in Mobile data for viewing. This device-only protected preference covers saved websites you explicitly open, including their page resources and native playback; it does not enable auto-launch or unrelated metered requests. Reopen the desired site after selecting a mode. It does not extend the current viewing grant to another site; explicitly choose that site. Derived playback permission ends when the app leaves the foreground. The timed preference survives app restarts on the same boot; clock anomalies, expiry or a device restart fail closed. Revoking the preference removes authority to grant a new viewing automatically. A storage error means the durable change could not be confirmed. Clearing app data removes this preference.
 
 ## Local Wi-Fi learning
 
@@ -12,7 +18,7 @@ Optional Wi-Fi learning stores one local pressure score per profile without addr
 
 Standard sessions use the app’s persistent WebKit store. Temporary sessions use separate non-persistent stores. Closing a page, including a handoff to the player, can end a tab session. The website controls domain rules and expiry. The controls panel uses a separate store. Confirming a full reset also removes website data. Your installer fetches the app source from GitHub.
 
-**Check site data** runs on request for the open site. The source editor also lets you check the saved domain’s standard store before opening a site, even offline. A presence indicator does not establish whether a login is still valid. Kadr asks WebKit for the presence of cookies and local storage in its current store. It compares record labels locally and shows only the store mode and two indicators. WebKit can group domains. Unknown means that the scope or result could not be established. The check reads no cookie names, values or page storage contents, sends no network request and saves no report. Optional login hints mark eligible same-origin HTTPS POST forms for iOS AutoFill without reading fields or submitting anything.
+**Check site data** runs on request for the open site. The source editor also lets you check the saved domain’s standard store before opening a site, even offline. A presence indicator does not establish whether a login is still valid. Kadr asks WebKit for the presence of cookies and local storage in its current store. It compares record labels locally and shows the store mode and two indicators. On explicit request for a saved standard domain, WebKit also supplies cookie objects locally. Kadr examines only domain, session-only status and expiry. Only aggregate categories reach the panel (session, unexpired persistent, expired or unknown, possible parent domain). No cookies are exported, replayed or extended. WebKit can group domains. Unknown means that the scope or result could not be established. The check reads no cookie names, values or page storage contents, sends no network request and saves no report. Optional login hints mark eligible same-origin HTTPS POST forms for iOS AutoFill without reading fields or submitting anything.
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 

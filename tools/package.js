@@ -44,7 +44,7 @@ for(let i=32;i<32+u(20);i+=u(i+4)){
   assert.notEqual(u(i),0x1d);
 }
 assert(ios&&main);
-for(const name of ['WebKit','UIKit','Foundation','Network','AVKit','AVFAudio','AVFoundation','CoreMedia'])assert(libs.some(l=>l.endsWith('/'+name)));
+for(const name of ['WebKit','UIKit','Foundation','Network','AVKit','AVFAudio','AVFoundation','CoreMedia','UniformTypeIdentifiers'])assert(libs.some(l=>l.endsWith('/'+name)));
 assert.match(file('Info.plist'),/<key>CFBundleIdentifier<\/key>\s*<string>app\.ladaniwa\.kadr<\/string>/);
 const rules=JSON.stringify(filters), hosts=JSON.stringify(extended);
 const hash=data=>require('node:crypto').createHash('sha256').update(data).digest('hex');

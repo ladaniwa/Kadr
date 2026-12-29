@@ -52,6 +52,16 @@
 #define REQUIRE(ok) do {if(!(ok)){finish([NSString stringWithFormat:@"FAIL media pass %d phase %d line %d",pass,phase,__LINE__]);return;}}while(0)
             if(phase==0){
                 if(!app->online || app->costly)return;
+                if(pass==3){
+                    if(!app->expanded)return;
+                    NSString *key=@"12345678-ABCD-ABCD-ABCD-123456789ABD";
+                    NSURL *fixture=[[NSBundle mainBundle] URLForResource:@"titled-tracks" withExtension:@"mp4"];
+                    NSURL *copy=[movieFolder() URLByAppendingPathComponent:[key stringByAppendingString:@".mp4"]];
+                    REQUIRE([copyMovie(fixture,copy,app) isEqual:@""]);
+                    [app reportMovies:@""];
+                    [app->panel evaluateJavaScript:@"prefs.lens=true;show('archive');action('movie-play-12345678-ABCD-ABCD-ABCD-123456789ABD')" completionHandler:nil];
+                    phase=20;return;
+                }
                 busy=YES;
                 NSString *code=[NSString stringWithFormat:
                     @"(()=>{if(!net.allowed||!installation)return false;"
@@ -64,6 +74,90 @@
                     busy=NO;
                 }];
                 return;
+            }
+            if(phase==20){
+                if(!app->lens || !app->mediaOptions[0] || !app->mediaOptions[1] ||
+                   app->transport.currentItem.status!=1 || CMTimeGetSeconds(app->transport.currentTime)<0.25)return;
+                REQUIRE(app->sourceKind==LocalImported && app->mediaOptions[0].count==2);
+                if(app->trackNameWork)return;
+                REQUIRE([app->localTrackNamesByID[@2] isEqual:@"LostFilm"] &&
+                        [app->localTrackNamesByID[@3] isEqual:@"NovaFilm"]);
+                REQUIRE(app->localTrackReadStatus==TrackReadDone && app->localTrackEvidence.count==2);
+                REQUIRE([app->localTrackEvidence[0][@"source"] integerValue]==TrackNameName &&
+                        [app->localTrackEvidence[1][@"source"] integerValue]==TrackNameName);
+                [app observeLocalTrackSelection];
+                if(app->localTrackTarget>=0)return; // wait for real enabled ID to settle, if exposed
+                REQUIRE([safeLocalTrackTitle(@"LostFilm") isEqual:@"LostFilm"] && [safeLocalTrackTitle(@"NovaFilm") isEqual:@"NovaFilm"]);
+                REQUIRE(!safeLocalTrackTitle(@"https://example.org/token") && !safeLocalTrackTitle(@"secret key") &&
+                        !safeLocalTrackTitle(@"D:\\private\\name") && !safeLocalTrackTitle(@"a\u202eb") &&
+                        !safeLocalTrackTitle(@"abcdefghijklmnopqrstuvwx"));
+                player=app->transport;item=player.currentItem;epoch=app->generation;
+                [player pause];player.defaultRate=1.25;position=CMTimeGetSeconds(player.currentTime);
+                REQUIRE(!app->expanded);
+                [app->lens.tracksButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+                REQUIRE(app->lens.trackOverlay && app->lens.trackOverlay.superview==app->lens &&
+                        app->lens.videoSurface.superview==app->lens && !app->expanded);
+                REQUIRE([app->lens.trackRows count]>=4);
+                REQUIRE(app->lens.trackInfo && !app->trackDiagnosticEnabled && !app->trackDiagnosticSelections);
+                [app->lens.trackInfo sendActionsForControlEvents:UIControlEventTouchUpInside];
+                REQUIRE(app->trackDiagnosticVisible && app->trackDiagnosticEnabled);
+                NSString *diag=[[app trackDiagnosticRows] description];
+                REQUIRE(![diag containsString:@"LostFilm"] && ![diag containsString:@"NovaFilm"] &&
+                        ![diag containsString:@"file:"] && ![diag containsString:@"https:"]);
+                [app->lens.trackInfo sendActionsForControlEvents:UIControlEventTouchUpInside];
+                REQUIRE(!app->trackDiagnosticVisible && app->trackDiagnosticEnabled);
+                NSInteger next=[[app mediaSnapshot:0][@"selected"] integerValue]==0?1:0;
+                NSString *ident=[NSString stringWithFormat:@"Track-0-%ld",(long)next];
+                UIButton *button=nil;
+                for(UIView *row in app->lens.trackRows){
+                    if([row.accessibilityIdentifier isEqual:ident])button=(UIButton*)row;
+                }
+                REQUIRE(button && button.bounds.size.height>=44);
+                // The unselected option must not receive a parsed name by array
+                // position. A public option title is acceptable; otherwise the
+                // label stays generic until a verified selection is observed.
+                NSString *actual=localTrackTitle(app->mediaOptions[0][next]);
+                if(actual.length)REQUIRE([button.accessibilityLabel containsString:actual]);
+                else if(!app->localTrackIDsByOption[@(next)])
+                    REQUIRE(![button.accessibilityLabel containsString:@"LostFilm"] &&
+                            ![button.accessibilityLabel containsString:@"NovaFilm"]);
+                REQUIRE(([button.accessibilityLabel hasPrefix:[NSString stringWithFormat:@"%ld ·",(long)next+1]]));
+                AVMediaSelectionOption *first=app->mediaOptions[0][0],*second=app->mediaOptions[0][1];
+                REQUIRE([first.locale.languageCode isEqual:second.locale.languageCode]);
+                [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+                stale=[app trackCommand:@"audio" index:@(next)];
+                phase=21;return;
+            }
+            if(phase==21){
+                if([[app mediaSnapshot:0][@"selected"] integerValue]!=[stale[@"index"] integerValue])return;
+                [app observeLocalTrackSelection];
+                if(app->localTrackTarget>=0)return;
+                // AVFoundation may not expose a unique enabled item track.
+                // Assert any learned identity agrees with the real active track.
+                NSInteger selected=[stale[@"index"] integerValue];
+                REQUIRE(app->trackDiagnosticSelections[@(selected)]!=nil);
+                NSNumber *trackID=app->localTrackIDsByOption[@(selected)];
+                if(trackID){
+                    REQUIRE(trackID.unsignedIntValue==[app enabledLocalAudioID]);
+                    NSString *title=app->localTrackNamesByID[trackID];
+                    REQUIRE([title isEqual:@"LostFilm"] || [title isEqual:@"NovaFilm"]);
+                    NSString *ident=[NSString stringWithFormat:@"Track-0-%ld",(long)selected];
+                    BOOL found=NO;
+                    for(UIView *row in app->lens.trackRows)
+                        if([row.accessibilityIdentifier isEqual:ident]){
+                            found=YES;
+                            NSString *direct=localTrackTitle(app->mediaOptions[0][selected]);
+                            REQUIRE([row.accessibilityLabel containsString:direct?:title]);
+                        }
+                    REQUIRE(found);
+                }
+                REQUIRE(app->transport==player && player.currentItem==item && epoch==app->generation &&
+                        player.rate==0 && player.defaultRate==1.25 && !app->expanded &&
+                        __builtin_fabs(CMTimeGetSeconds(player.currentTime)-position)<0.5);
+                [app->lens.trackClose sendActionsForControlEvents:UIControlEventTouchUpInside];
+                REQUIRE(!app->lens.trackOverlay && !app->expanded);
+                [app->panel evaluateJavaScript:@"NativeStream.returnToSite()" completionHandler:nil];
+                phase=11;return;
             }
             if(phase==1){
                 if(!app->mediaOptions[0] || !app->mediaOptions[1] || app->transport.currentItem.status!=1 ||
@@ -148,7 +242,7 @@
                 phase=11;
             }else if(phase==11 && !app->transport){
                 REQUIRE(!app->mediaItem && !app->mediaObserver && !app->mediaGroups[0] && !app->mediaGroups[1]);
-                if(++pass==3)finish(@"PASS media MP4 empty, AVKit and Lens HLS A/B/Auto, WebVTT On/Off/Auto, observer, item, pause, rate, stale and gate");
+                if(++pass==4)finish(@"PASS media MP4 empty, AVKit and Lens HLS A/B/Auto, WebVTT On/Off/Auto, local titled tracks popup, observer, item, pause, rate, stale and gate");
                 else phase=0;
             }
 #undef REQUIRE

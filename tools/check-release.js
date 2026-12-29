@@ -86,14 +86,16 @@ function check(file){
   assert(end>=0 && end+22===data.length,'Unexpected ZIP trailer');
   const count=short(end+10);
   assert(count>0 && count<300);
-  let cursor=u(end+16),bytes=0;
+  let cursor=u(end+16),bytes=0,checked=0;
   const names=new Set(), digests={};
   let info;
-  inspect(data);
+  // Inspect decoded member names and payloads, not random compressed bit patterns.
+  if(ipa)inspect(data);
   for(let j=0;j<count;j++){
     assert.equal(u(cursor),0x02014b50);
     const method=short(cursor+10),size=u(cursor+20),length=u(cursor+24),start=u(cursor+42);
     const name=data.toString('utf8',cursor+46,cursor+46+short(cursor+28));
+    inspect(Buffer.from(name));
     assert.equal(u(start),0x04034b50);
     assert.equal(name,data.toString('utf8',start+30,start+30+short(start+26)));
     assert(!names.has(name) && !name.includes('..') && !name.includes('\\') && !name.startsWith('/'));
@@ -109,6 +111,11 @@ function check(file){
         /^(?:\.github\/(?:ISSUE_TEMPLATE\/(?:(?:bug|feature)\.md)?|PULL_REQUEST_TEMPLATE\.md)|(?:CONTRIBUTING|ROADMAP|SECURITY)(?:\.ru)?\.md)$/.test(name),'unexpected source file');
     }
     const at=start+30+short(start+26)+short(start+28);
+    if(!ipa){
+      assert(start>=checked && at+size<=u(end+16),'overlapping or unordered members');
+      inspect(data.subarray(checked,at));
+      checked=at+size;
+    }
     bytes+=length;assert(bytes<16*1024*1024,'unexpected archive size');
     let raw=data.subarray(at,at+size);
     if(method===8)raw=zlib.inflateRawSync(raw,{maxOutputLength:16*1024*1024});
@@ -159,6 +166,7 @@ function check(file){
     }
     cursor+=46+short(cursor+28)+short(cursor+30)+short(cursor+32);
   }
+  if(!ipa)inspect(data.subarray(checked));
   if(ipa){
     assert.equal(names.size,ipaFiles.size);
     for(const [key,digest] of Object.entries(digests))assert(info.includes('<key>'+key+'</key><string>'+digest+'</string>'),'incorrect rule cache key');
