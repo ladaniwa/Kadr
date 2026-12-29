@@ -13,7 +13,7 @@ const libraryName = () => t('libraryHeading');
 const trafficName = () => t('trafficTitle');
 let ignoredEntry = '',
   resumeRequest = null;
-const entryKey = (url, episode) => url.split('#')[0] + '|' + (episode || '');
+const entryKey = (url, episode) => url + '|' + (episode || '');
 function suppressHistory(e) {
   const current = currentLibraryEntry();
   if (
@@ -222,7 +222,7 @@ function queueResume(entry) {
   if (!prefs.remember || !entry || entry.pos <= 10 || !entry.duration) return null;
   return { ...entry, until: Date.now() + 120000 };
 }
-function openPage(url, request = null, reconnecting = false) {
+function openPage(url, request = null, reconnecting = false, returning = 0) {
   PlayerTools.stop();
   if (!reconnecting) Usage.start();
   if (!prefs.host) {
@@ -248,6 +248,7 @@ function openPage(url, request = null, reconnecting = false) {
   webSession++;
   post('open', {
     ...(net.pathEpoch === undefined ? {} : { webSession }),
+    ...(returning ? { returning } : {}),
     ...(request?.transient && request.paused ? { requireGesture: true } : {}),
     url: openURL,
     host: prefs.host,
@@ -265,11 +266,11 @@ function remember(raw) {
   // Discard search, credentials and arbitrary tokens. Preserve only recognised episode fragments.
   if (!/\/[^/]+\.html$/i.test(u.pathname) && !(media?.duration > 300)) return;
   const url = Address.bookmark(u);
-  if (!url) return;
+  if (!url) { previous = null; tracked = ""; return; }
   if (ignoredEntry === entryKey(url, episode) || Library.suppressed({ kind: 'site', url, episode })) return;
   if (episode) ignoredEntry = '';
   const old = last();
-  const samePage = Address.https(old?.url)?.pathname === u.pathname;
+  const samePage = old?.url === url;
   if (
     old?.episode &&
     episode &&
@@ -539,6 +540,11 @@ function showPresence(v) {
   const label = n => t(['sessionUnknown','sessionAbsent','sessionPresent'][n+1]);
   node.textContent = [t(v.temporary ? 'sourcesTemporarySession' : 'sessionStandard'),
     'Cookies · ' + label(v.cookies), 'localStorage · ' + label(v.storage)].join(' — ');
+  if (local && Number.isInteger(v.lifetime) && v.lifetime >= 0 && v.lifetime <= 15) {
+    const labels = ['sessionOnly','sessionPersistent','sessionExpiryUnknown','sessionParent']
+      .filter((_,i) => v.lifetime & (1 << i)).map(key => t(key));
+    node.textContent += ' — ' + (labels.join(', ') || t('sessionAbsent')) + '. ' + t('sessionCaution');
+  }
 }
 function settingsIndex() {
   const flag = value => t(value ? 'sgOn' : 'sgOff');
@@ -683,6 +689,8 @@ function render() {
     html = `<h1>${t('limit')}</h1><p>${t('limitHint')}</p>
       <div class="card list">${[0, 1000000, 1500000, 2000000, 3000000].map((n) => item('cap-' + n, prefs.limit === n ? 'check' : 'cell', n ? bitrate(n) : t('auto'), n ? t('about') + Math.round(n * 0.00045) + t('perHour') : t('unlimited'), '')).join('')}</div>
       <p class="hint">${t('estimateHint')}</p>`;
+  } else if (mode === 'tracks') {
+    html = `<h1>${t('tracksTitle')}</h1><div class="card hero"><div id="media-tracks" aria-live="polite"></div></div>`;
   } else if (mode === 'settings') {
     const recent = last();
     const progress = recent?.pos > 0 && recent.duration > recent.pos;
@@ -761,7 +769,7 @@ function render() {
   if (libraryNotice && mode === 'settings')
     html = '<p class="warning" role="status">' + t(libraryNotice) + '</p>' + html;
   $('content').innerHTML = html;
-  if (mode === 'settings' && direct && opened) Tracks.render();
+  if (['settings','tracks'].includes(mode) && direct && opened) Tracks.render();
   decorateHeading();
   updateCandidate();
   if (focused && document.activeElement === document.body) {
@@ -1091,7 +1099,7 @@ function action(a) {
     show('library');
   } else if (a === 'permit' && net.costly) post('permit', { kind: net.kind, pathEpoch: net.pathEpoch });
   else if (a === 'allow-network' && mode === 'settings' && opened && net.allowed && !net.networkSession)
-    post('networkSession',{kind:net.kind,pathEpoch:net.pathEpoch,...(direct ? {streamID} : {webSession})});
+    post('networkSession',{kind:net.kind,pathEpoch:net.pathEpoch,...(direct ? {streamID} : {webSession,pageURL:openURL,episode})});
   else if (a === 'end-network' && mode === 'settings' && net.networkSession) post('revoke');
   else if (a === 'mobile') {
     if (net.costly && net.allowed) {

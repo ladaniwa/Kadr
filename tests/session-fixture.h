@@ -10,7 +10,13 @@
     if(self.step==9){
         self.step++;
         NSString *path=[NSString stringWithFormat:@"http://127.0.0.1:%@/session-read",self.port];
-        [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:path]]];
+        [self.web.configuration.websiteDataStore.httpCookieStore getAllCookies:^(NSArray *items){
+            if((cookieLifetimeMask(items,@"127.0.0.1")&3)!=3){
+                recordProbe(@"fixture-failure.json",@{@"stage":@9,@"reason":@"session-only"});
+                return;
+            }
+            [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:path]]];
+        }];
         return;
     }
     self.web.navigationDelegate=nil;
@@ -51,7 +57,18 @@
     if(i==8)path=@"session";
     NSString *host=i==4?@"localhost":@"127.0.0.1";
     NSURL *url=[NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%@/%@",host,self.port,path]];
-    [self.web loadRequest:[NSURLRequest requestWithURL:url]];
+    // Inspect the existing store before the first request of the second launch,
+    // after revocation, after a session-only marker, and after purge.
+    if(self.relaunch && (i==0 || i==7 || i==8 || i==11)){
+        [config.websiteDataStore.httpCookieStore getAllCookies:^(NSArray *items){
+            int mask=cookieLifetimeMask(items,host);
+            if(i==11 ? mask!=0 : !(mask&2)){
+                recordProbe(@"fixture-failure.json",@{@"stage":@(i),@"reason":@"cookie-lifetime"});
+                return;
+            }
+            [self.web loadRequest:[NSURLRequest requestWithURL:url]];
+        }];
+    }else [self.web loadRequest:[NSURLRequest requestWithURL:url]];
 }
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)nav {
     NSInteger i=self.step-1;

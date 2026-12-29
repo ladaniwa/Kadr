@@ -101,7 +101,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double lensDeadline;
     __weak UIWindowScene *lensScene;
     NSUInteger lensOrigin, lensRestoreSerial;
-    BOOL replacingLens, networkSession, cellularAsset, carryingNetwork;
+    BOOL returnToTracks, replacingLens, networkSession, cellularAsset, carryingNetwork;
     id interruptionToken;
     NSDictionary *lensAlarm; // In-memory stream id, threshold ticket and action only.
     UIView *stage;
@@ -143,7 +143,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL dataSaver;
     UIButton *startButton,*undoButton;
     NSURL *preferencesFile;
-    BOOL wideActive, pipAutomatic, clearing, audioActive, storageReady, trafficReady;
+    BOOL wideActive, pipAutomatic, clearing, audioActive, storageReady, libraryReady, trafficReady;
     NSArray *resolutions;
     CGSize quality;
     double startPosition, cellularLimit;
@@ -166,6 +166,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL explicitSeekPending, paidSite;
     double explicitSeekTarget, recoveryOrigin, deferredRate;
     BOOL permissiveAsset, restoringVOD, requireWebGesture;
+    NSString *grantPage, *grantEpisode;
     NSInteger webSession;
     NSUInteger presenceRevision;
     double resumeTarget, resumeDuration;
@@ -207,6 +208,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if(!lens && lensOrigin && !replacingLens)[self returnLensGeometry];
     [self stopPlayback];
     [self closeSite];
+    if(!carryingNetwork)grantPage=grantEpisode=nil;
     if(networkSession && !carryingNetwork){
         networkSession=permission=NO;
         pathEpoch++;
@@ -246,7 +248,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         if(stage.bounds.size.width!=b.width || stage.bounds.size.height!=b.height){
             [self endInteraction];[self clearUndo];
             [lens.timeline cancelTrackingWithEvent:nil];
-            if(lockShield)[self revealUnlock];else [self showLens];
+            if(lockShield)[self revealUnlock];else [self restoreLensChrome];
         }
         stage.frame=self.view.bounds;
         [lens layoutChrome:s];

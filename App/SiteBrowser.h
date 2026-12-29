@@ -14,6 +14,25 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
     return @{@"id":ticket,@"webSession":@(session),@"temporary":(store.isPersistent ? @NO : @YES),
              @"cookies":@(cookies),@"storage":@(storage)};
 }
+// A presence mask, never counts or identifiers. No evidence of server authorization.
+static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
+    if(!cookies || cookies.count>2048 || !host.length)return 4;
+    int mask=0;
+    double now=[NSDate date].timeIntervalSince1970;
+    for(NSUInteger i=0;i<cookies.count;i++){
+        NSHTTPCookie *cookie=cookies[i];
+        NSString *domain=cookie.domain.lowercaseString;
+        if(domain.length && [domain characterAtIndex:0]=='.')domain=[domain substringFromIndex:1];
+        if(!domain.length){mask|=4;continue;}
+        if(![domain isEqualToString:host]){
+            if([host hasSuffix:[NSString stringWithFormat:@".%@",domain]])mask|=8;
+            continue;
+        }
+        if([cookie isSessionOnly])mask|=1;
+        else mask|=cookie.expiresDate.timeIntervalSince1970>now?2:4;
+    }
+    return mask;
+}
 // Website lifetime and isolated sensor messages. The controls panel stays in the coordinator.
 // User-initiated local snapshot. WebKit display names may group several origins.
 - (BOOL)storedStandardHost:(NSString*)host {
@@ -64,8 +83,19 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
                 uncertain=YES;
             }
         }
-        [owner emit:@"sessionPresence" value:sessionPresencePayload(store,ticket,saved?-1:session,
-            uncertain?-1:cookies,uncertain?-1:storage)];
+        NSDictionary *summary=sessionPresencePayload(store,ticket,saved?-1:session,
+            uncertain?-1:cookies,uncertain?-1:storage);
+        if(!saved){[owner emit:@"sessionPresence" value:summary];return;}
+        // Only the explicit saved-mirror check can request this local classification.
+        [store.httpCookieStore getAllCookies:^(NSArray *items){
+            Cinema *current=weakSelf;
+            if(!current || current->clearing || current->sceneInactive || current->generation!=epoch ||
+               current->presenceRevision!=revision || current->webSession!=session ||
+               !store.isPersistent || ![current storedStandardHost:host])return;
+            NSMutableDictionary *result=[NSMutableDictionary dictionaryWithDictionary:summary];
+            result[@"lifetime"]=@(cookieLifetimeMask(items,host));
+            [current emit:@"sessionPresence" value:result];
+        }];
     }];
 }
 - (void)closeSite {
@@ -171,7 +201,8 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
     if (!allowed(url,msg[@"host"]) || !online || (costly && !permission)) {
         [self reportNetwork]; return;
     }
-    carryingNetwork=networkSession && transport && [streamRequest[@"fromPage"] isEqual:@YES] &&
+    carryingNetwork=networkSession && transport && mediaNumber(msg[@"returning"],streamID) &&
+        [grantPage isEqual:msg[@"url"]] && [streamRequest[@"fromPage"] isEqual:@YES] &&
         [msg[@"host"] isEqual:streamRequest[@"siteHost"]] && [msg[@"url"] isEqual:streamRequest[@"pageURL"]];
     [self discard];
     carryingNetwork=NO;
@@ -202,6 +233,9 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
         reply(@{@"op":@""},nil); return;
     }
     NSDictionary *v = m.body;
+    if(networkSession && m.frameInfo.isMainFrame && textValue(v[@"episode"],48) &&
+       ![grantEpisode isEqual:v[@"episode"]])grantPage=nil;
+    if(![self allowDocument:site.URL]){reply(@{@"op":@""},nil);return;}
     [self emit:@"sample" value:@{@"frame":v,@"webSession":@(webSession),@"pathEpoch":@((NSInteger)pathEpoch),@"top":@(m.frameInfo.isMainFrame),@"url":site.URL.absoluteString ?: @""}];
     // Preserve FIFO order per player. Never deliver a stale seek to a different frame.
     NSMutableArray *batch=nil;
@@ -223,6 +257,15 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
     if(batch)reply(@{@"id":v[@"id"],@"commands":batch},nil);
     else reply(@{@"op":@""},nil);
 }
+// A navigation or SPA transition cannot inherit a different viewing grant.
+- (BOOL)allowDocument:(NSURL*)url {
+    if(!networkSession || [grantPage isEqual:url.absoluteString])return YES;
+    grantPage=grantEpisode=nil;
+    networkSession=permission=NO;pathEpoch++;webCommands=nil;
+    if(costly)[self discard];
+    [self reportNetwork];
+    return !costly;
+}
 - (void)webView:(WKWebView*)view decidePolicyForNavigationAction:(WKNavigationAction*)action
     decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
     NSURL *url = action.request.URL;
@@ -236,7 +279,7 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
             ok = [url.scheme.lowercaseString isEqualToString:@"https"] || [url.scheme.lowercaseString isEqualToString:@"about"] ||
                  [url.scheme.lowercaseString isEqualToString:@"blob"] || [url.scheme.lowercaseString isEqualToString:@"data"];
         } else {
-            ok = allowed(url,domain);
+            ok = allowed(url,domain) && [self allowDocument:url];
             if (!ok) [self emit:@"blocked" value:url.host ?: @""];
         }
     }
@@ -246,7 +289,7 @@ static NSDictionary *sessionPresencePayload(WKWebsiteDataStore *store, NSNumber 
     decisionHandler:(void (^)(WKNavigationResponsePolicy))decide {
     if (view==site && (!online || (costly && !permission))){decide(WKNavigationResponsePolicyCancel);return;}
     if (view != site && view != panel) { decide(WKNavigationResponsePolicyCancel); return; }
-    if (view == site && r.isForMainFrame && !allowed(r.response.URL,domain)) {
+    if (view == site && r.isForMainFrame && (!allowed(r.response.URL,domain) || ![self allowDocument:r.response.URL])) {
         [self emit:@"blocked" value:r.response.URL.host ?: @""];
         decide(WKNavigationResponsePolicyCancel);
         return;

@@ -16,6 +16,9 @@
         if(releaseSession)[self finishUpdate:0];
     }
     if (!paid || ![kind isEqualToString:link]) permission = NO;
+    if(networkSession && site && ![grantPage isEqual:site.URL.absoluteString]){
+        grantPage=grantEpisode=nil;networkSession=permission=NO;pathEpoch++;webCommands=nil;
+    }
     if(networkSession)permission=up && paid;
     if(transport)metricsPath(&metrics,playbackClock(),up);
     online = up;

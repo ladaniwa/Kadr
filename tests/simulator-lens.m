@@ -325,7 +325,7 @@ static NSString *kadrSiteFixture(void) {
                 origin=app.view.window.windowScene.interfaceOrientation;
                 [app->panel evaluateJavaScript:
                     @"prefs.host='example.org';prefs.hosts=[prefs.host];prefs.block=false;prefs.lens=true;"
-                     "openPage('https://example.org/rc2.html')" completionHandler:nil];
+                     "openPage('https://example.org/rc2.html?ep=2')" completionHandler:nil];
                 step=59;
             }else if(step==59 && app->site && allowed(app->site.URL,app->domain)){
                 page=app->site;token=app->generation;
@@ -357,6 +357,8 @@ static NSString *kadrSiteFixture(void) {
                     }];
             }else if(step==62 && surface.video.readyForDisplay && app->transport.rate>0){
                 CHECK(app->networkSession && app->cellularAsset && app->permissiveAsset);
+                CHECK([app->grantPage isEqual:@"https://example.org/rc2.html?ep=2"]);
+                CHECK([app->streamRequest[@"pageURL"] isEqual:app->grantPage] && !app->checkpointEntry);
                 original=app->transport;originalItem=original.currentItem;token=app->generation;
                 position=CMTimeGetSeconds(original.currentTime);
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
@@ -370,11 +372,20 @@ static NSString *kadrSiteFixture(void) {
             }else if(step==64 && app.view.bounds.size.width>app.view.bounds.size.height &&
                      app.view.window.windowScene.interfaceOrientation>=3){
                 CHECK(app->lensOrigin==origin);
+                if(!surface.visible || surface.deck.layer.presentationLayer.opacity<0.99 ||
+                   surface.topBar.layer.presentationLayer.opacity<0.99)return;
+                for(UIButton *button in @[surface.playButton,surface.exitButton]){
+                    CGPoint point=[button.superview convertPoint:button.center toView:button.window];
+                    UIView *target=[button.window hitTest:point withEvent:nil];
+                    CHECK(target && [target isDescendantOfView:button] && button.enabled);
+                }
                 [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=65;
             }else if(step==65 && app->site && !app->transport && !app->lensOrigin && app.view.window.windowScene.interfaceOrientation==origin && app->site.bounds.size.width<app->site.bounds.size.height){
                 CHECK(app->site!=page && app.view.window.windowScene.interfaceOrientation==origin);
                 CHECK(app->site.bounds.size.width<app->site.bounds.size.height && app->networkSession);
+                if(!app->site.URL)return;
+                CHECK([app->site.URL.absoluteString isEqual:app->grantPage]);
                 [app->panel evaluateJavaScript:@"post('stop')" completionHandler:nil];
                 step=66;
             }else if(step==66 && !app->site){

@@ -75,7 +75,7 @@
         [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:!UIAccessibilityIsReduceMotionEnabled()];
     } else if (command==KadrOp_library || command==KadrOp_traffic) {
         NSString *file=command==KadrOp_library?@"library.json":@"traffic.json";
-        if(!(command==KadrOp_library?storageReady:trafficReady) || !textValue(msg[@"data"],command==KadrOp_library?1000000:512000) ||
+        if(!(command==KadrOp_library?libraryReady:trafficReady) || !textValue(msg[@"data"],command==KadrOp_library?1000000:512000) ||
            ![self storeSnapshot:msg[@"data"] file:file]) [self emit:@"storageError" value:nil];
     } else if (command==KadrOp_zoom && numberValue(msg[@"enabled"])) {
         zoomAllowed=[msg[@"enabled"] boolValue];
@@ -178,12 +178,16 @@
         [self normalizePanel];
         if(expanded)[self suspendGestures];
         if(lens){stage.accessibilityElementsHidden=expanded;[self showLens];}
+        if(!expanded && returnToTracks){
+            returnToTracks=NO;
+            if(lens && !lockShield && !lensAlarm)UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,lens.tracksButton);
+        }
         if (expanded && wideActive) [self leaveWide];
         [self.view setNeedsLayout];
     } else if (command==KadrOp_stream) {
         [self playStream:msg];
     } else if (command==KadrOp_checkpointConsumed) {
-        if(textValue(msg[@"snapshot"],4096) && [msg[@"snapshot"] length] &&
+        if(libraryReady && storageReady && textValue(msg[@"snapshot"],4096) && [msg[@"snapshot"] length] &&
            [[self playbackCheckpoint] isEqualToString:msg[@"snapshot"]]){
             acknowledgedCheckpoint=msg[@"snapshot"];
             [self consumeAcknowledgedPosition];
@@ -218,10 +222,13 @@
         NSDictionary *stats = readCounters([link isEqualToString:@"cell"]);
         if (stats) [self emit:@"counters" value:@{@"kind":link,@"stats":stats}];
     } else if (command==KadrOp_networkSession) {
-        BOOL matches=(site && mediaNumber(msg[@"webSession"],webSession)) ||
+        BOOL matches=(site && allowed(site.URL,domain) && [site.URL.absoluteString isEqual:msg[@"pageURL"]] &&
+                      textValue(msg[@"episode"],48) && mediaNumber(msg[@"webSession"],webSession)) ||
                      (transport && mediaNumber(msg[@"streamID"],streamID));
         if(matches && online && !sceneInactive && !networkSession && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
            [link isEqual:msg[@"kind"]] && pathEpoch){
+            grantPage=site?site.URL.absoluteString:streamRequest[@"pageURL"];
+            grantEpisode=site?msg[@"episode"]:streamRequest[@"episode"];
             networkSession=YES;
             permission=costly;
             pathEpoch++;
@@ -233,7 +240,7 @@
             [msg[@"pathEpoch"] doubleValue],pathEpoch))permission=YES;
         [self reportNetwork];
     } else if (command==KadrOp_revoke) {
-        networkSession=permission=NO;pathEpoch++;webCommands=nil;
+        grantPage=grantEpisode=nil;networkSession=permission=NO;pathEpoch++;webCommands=nil;
         [self cancelResources];
         if(releaseSession)[self finishUpdate:0];
         if(transport && (costly || permissiveAsset))[self suspendForPath];

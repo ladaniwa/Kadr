@@ -167,9 +167,11 @@
 - (BOOL)gestureRecognizer:(UIGestureRecognizer*)gesture shouldReceiveTouch:(UITouch*)touch {
     if(gesture==revealTap)return lockShield && touch.view==lockShield;
     if(lockShield || expanded || UIAccessibilityIsVoiceOverRunning())return NO;
-    for(UIView *view=touch.view;view && view!=stage;view=view.superview)
-        if([view isKindOfClass:[UIControl class]])return NO;
-    if(lens && gesture==lens.tap)return touch.view==stage;
+    UIView *view=touch.view;
+    for(;view && view!=stage;view=view.superview){
+        if([view isKindOfClass:[UIControl class]] || view==lens.topBar || view==lens.deck)return NO;
+    }
+    if(lens && gesture==lens.tap)return view==stage && !sceneInactive && !lensAlarm && !panel.alertHeight;
     if(gesture==wideTap)return wideActive;
     if(preloadGoal || [self startupLocked] || !online || (costly && !permission))return NO;
     CGSize size=stage.bounds.size;

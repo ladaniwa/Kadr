@@ -85,7 +85,8 @@
     replacingLens=[msg[@"lens"] boolValue];
     carryingNetwork=networkSession && (saved || (site && [msg[@"fromPage"] isEqual:@YES] &&
         mediaNumber(msg[@"sourceSession"],webSession) && [domain isEqual:msg[@"siteHost"]] &&
-        allowed(site.URL,domain)));
+        [grantPage isEqual:site.URL.absoluteString] && [grantPage isEqual:msg[@"pageURL"]] &&
+        [grantEpisode isEqual:msg[@"episode"]] && allowed(site.URL,domain)));
     [self discard];
     carryingNetwork=NO;
     replacingLens=NO;
@@ -102,7 +103,8 @@
     streamStarted=[self milliseconds];
     metrics=beginMetrics(playbackClock());
     checkpointPosition=-1;
-    [self clearPlaybackCheckpoint];
+    // Preserve a pending recovery until both dependent snapshots commit.
+    if(libraryReady && storageReady && !acknowledgedCheckpoint)[self clearPlaybackCheckpoint];
     [self setPlaybackCheckpointEntry:msg[@"checkpoint"]];
     startPosition = saved?[saved[@"time"] doubleValue]:positive([msg[@"time"] doubleValue]);
     resumeDuration=[saved[@"duration"] doubleValue];
@@ -225,7 +227,13 @@
 - (void)sampleStream {
     AVPlayer *p = transport;
     AVPlayerItem *item = p.currentItem;
-    if (!item || !online || (costly && !permission)) return;
+    if(!item)return;
+    if(!online){
+        // Only refresh local controls. No seek, network policy update or new load.
+        if(lens && !sceneInactive)[self updateLens];
+        return;
+    }
+    if(costly && !permission)return;
     if([self startupLocked] && p.rate!=0)[p pause];
     if(lens)[self updateLens];
     if(UIAccessibilityIsVoiceOverRunning()){

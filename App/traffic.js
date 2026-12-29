@@ -173,11 +173,11 @@ const Traffic = (() => {
     if (data.some((n, i) => !valid(n) || n >= (i < 2 ? 2e9 : 1e7))) return;
     record(kind, [...data, Math.round(dt), Math.round((diff.rx * 8000) / dt), 0, 0]);
   }
-  function observed(index, delta) {
+  function observed(index, delta, kind = net.kind) {
     if (!valid(delta) || !delta) return;
     const data = blank();
     data[index] = delta;
-    record(net.kind, data);
+    record(kind, data);
   }
   const size = (n) => {
     const units = [t('trafficB'), t('trafficKB'), t('usageMB'), t('trafficGB'), t('trafficTB')];
@@ -437,7 +437,7 @@ const Traffic = (() => {
     add,
     charge,
     flush,
-    player: (n) => observed(8, n),
+    player: (n, kind) => observed(8, n, kind),
     web: (n) => observed(9, n)
   };
 })();

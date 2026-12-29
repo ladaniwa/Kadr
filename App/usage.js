@@ -66,11 +66,12 @@ const Usage = (() => {
     };
     state.latest = { rate: v.rate, peak: v.peak, duration: v.duration, speed };
   }
-  function bytes(delta, native) {
+  function bytes(delta, native, ambiguous = false) {
     if (!valid(delta, 4e12 - 1) || !delta || !net.allowed) return;
     const field = native ? 'player' : 'web';
     if (!Number.isSafeInteger(state[field] + delta)) return;
     state[field] += delta;
+    if (ambiguous) return;
     const k = net.kind;
     if (!kinds.includes(k) || !Number.isSafeInteger(state[k] + delta)) return;
     // Web navigation is stopped when AVPlayer takes over. Each delta arrives

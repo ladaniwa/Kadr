@@ -82,7 +82,9 @@ window.receive = (() => {
       if (Array.isArray(v.timing) && v.timing.length === 4 && v.timing.every(Number.isFinite))
         timing = v.timing;
       const next = episodeID(v.episode);
-      if (episode && next !== episode) {
+      if (url !== openURL || (episode && next !== episode)) {
+        previous = webPoint = null;
+        tracked = '';
         media = null;
         samples = [];
       }
@@ -208,7 +210,10 @@ window.receive = (() => {
         resumeRequest = webPoint && sampleAge() < 4200 && webPoint.url === page ? webPoint :
           { transient: true, manual: true, paused: true, url: page };
       }
-      openURL = page || home();
+      // Exact validated document stays in RAM. Unknown identities require manual playback.
+      const live = pageURL(openURL)?.href;
+      if (!page && live) resumeRequest = { transient:true, manual:true, paused:true, url:live };
+      openURL = live || home();
       opened = loading = false;
       reset();
     }
@@ -223,7 +228,7 @@ window.receive = (() => {
             entry.duration = media.duration;
           }
           if (!resumeRequest) resumeRequest = queueResume(entry);
-          openURL = entry?.url || Address.bookmark(pageURL(openURL)) || home();
+          openURL = pageURL(openURL)?.href || home();
         }
         opened = loading = false;
         reset();
@@ -433,6 +438,9 @@ window.receive = (() => {
         return;
       case 'lensUsage':
         Usage.prompt(v);
+        return;
+      case 'lensTracks':
+        if (direct?.lens && v === streamID && opened && mode === 'watch') show('tracks');
         return;
       case 'lensSettings':
       case 'lensExit':

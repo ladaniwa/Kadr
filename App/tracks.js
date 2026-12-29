@@ -21,7 +21,7 @@ const Tracks = (() => {
   }
   function render() {
     const root=$('media-tracks');
-    if (!root || mode!=='settings' || !direct || !opened) return;
+    if (!root || !['settings','tracks'].includes(mode) || !direct || !opened) return;
     const focused=document.activeElement?.id;
     root.replaceChildren();
     const state=direct.tracks;
@@ -33,7 +33,7 @@ const Tracks = (() => {
       row.append(title);
       if (!group || group.loading || !group.names.length){
         const status=document.createElement('small');
-        status.textContent=!group || group.loading ? t('tracksLoading') : t('tracksEmpty');
+        status.textContent=!group || group.loading ? t('tracksLoading') : group.error ? t('tracksError') : t('tracksEmpty');
         row.append(status);
       }else{
         const picker=document.createElement('select');
@@ -51,13 +51,15 @@ const Tracks = (() => {
         if(group.off)add(-2,t('tracksOff'));
         group.names.forEach((name,i)=>{
           const clean=/^[\p{L}\p{M}0-9 ()-]{1,48}$/u.test(name) ? name.trim() : '';
-          add(i,(i+1)+' · '+(clean || label(kind)));
+          const role = Array.isArray(group.roles) ? group.roles[i] : 0;
+          const suffix = [1,2,3].includes(role) ? ' · ' + t(['','tracksDescribed','tracksForced','tracksTranscript'][role]) : '';
+          add(i,(i+1)+' · '+(clean || label(kind))+suffix);
         });
         picker.value=String(group.selected);
         picker.onchange=()=>{
           const index=Number(picker.value);
           picker.value=String(group.selected);
-          if (!picker.isConnected || mode!=='settings' || !opened || !net.allowed || direct?.tracks!==state ||
+          if (!picker.isConnected || !['settings','tracks'].includes(mode) || !opened || !net.allowed || direct?.tracks!==state ||
               streamID!==state.id || !Number.isInteger(index) ||
               !(index===-1 || (index===-2 && group.off) || (index>=0 && index<group.names.length))) return;
           post('selectTrack',{id:state.id,epoch:state.epoch,revision:state.revision,kind,index});

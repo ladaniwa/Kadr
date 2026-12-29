@@ -20,7 +20,10 @@ assert(native.includes('privateMode?[WKWebsiteDataStore nonPersistentDataStore]:
 assert(native.includes('epoch!=owner->generation || revision!=owner->presenceRevision'));
 assert(native.includes('owner->site.configuration.websiteDataStore!=store'));
 assert(native.includes('!allowed(owner->site.URL,host)'));
-assert(!native.includes('getAllCookies'));
+const diagnostic=native.slice(native.indexOf('static int cookieLifetimeMask'),native.indexOf('- (void)closeSite'));
+assert.equal(native.split('getAllCookies').length,2);
+assert.match(diagnostic,/if\(!saved\).*return;[\s\S]*store.httpCookieStore getAllCookies/);
+assert.doesNotMatch(diagnostic,/cookie\.(name|value|properties|description)|setCookie:|NSLog|deleteCookie:/);
 assert(native.includes('if(blocking && filter)[self pruneRules:filter hosts:NO]'));
 assert(native.includes('if(blocking && hostFilter)[self pruneRules:hostFilter hosts:YES]'));
 assert(native.includes('[candidate isEqualToString:current] || !ownRuleKey(candidate,hosts)'));
@@ -116,7 +119,16 @@ assert.match(native,/\[pendingWrites removeAllObjects\]/);
         };
         const settings={hosts:[],auto:false,backup:true};
         boot('{',valid,settings);
-        const recovered=libraryNotice==='libraryRecovered'&&writes('library')[0]?.data===valid;
+        const recovered=libraryNotice==='libraryDamaged'&&!writes('library').length;
+        for(const [raw,blocked] of [['',true],['{"v":2}',false],['x'.repeat(1000001),true],['{',false]]){
+          boot(raw,valid,settings,blocked);
+          show('library');
+          if(!document.querySelector('.lib-item')) throw Error('backup hidden');
+          Library.record({...entry,pos:99});
+          save();
+          if(writes('library').length || writes('checkpointConsumed').length || !writes('save').length)
+            throw Error('unsafe recovery or settings blocked');
+        }
         const locked=[];
         for(const [raw,copy,blocked] of [['{','{}'],['{"v":2}',valid],['',valid,true],[JSON.stringify({v:1,history:[null],favorites:[]}),'{']]){
           boot(raw,copy,settings,blocked);

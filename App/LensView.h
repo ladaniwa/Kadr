@@ -13,7 +13,7 @@ static NSString *lensTime(double seconds) {
 @interface KadrLensView:UIView
 @property(readonly) AVPlayerLayer *video;
 @property(strong,nonatomic) UIView *topBar,*deck;
-@property(strong,nonatomic) UIButton *exitButton,*lockButton,*pipButton,*rotateButton,*settingsButton;
+@property(strong,nonatomic) UIButton *exitButton,*lockButton,*pipButton,*tracksButton,*rotateButton,*settingsButton;
 @property(strong,nonatomic) UIButton *playButton,*backButton,*aheadButton,*elapsed,*durationLabel;
 @property(strong,nonatomic) AVRoutePickerView *route;
 @property(strong,nonatomic) UISlider *timeline;
@@ -45,6 +45,7 @@ static NSString *lensTime(double seconds) {
     self.playButton.accessibilityLabel=running?(self.russian?@"Пауза":@"Pause"):(self.russian?@"Смотреть":@"Play");
 }
 - (void)buildChrome:(BOOL)ru {
+    self.accessibilityIdentifier=@"LensStage";
     self.russian=ru;
     self.visible=YES;
     self.backgroundColor=ink();
@@ -55,7 +56,7 @@ static NSString *lensTime(double seconds) {
     [self applyContrast];
     self.exitButton=[self button:self.topBar symbol:@"chevron.backward" label:ru?@"Закрыть видео":@"Close video"];
     self.lockButton=[self button:self.topBar symbol:@"lock.fill" label:ru?@"Заблокировать касания":@"Lock touches"];
-    [self.lockButton setTitle:ru?@"  Замок":@"  Lock" forState:0];
+    self.tracksButton=[self button:self.topBar symbol:@"captions.bubble" label:ru?@"Звук и субтитры":@"Audio and subtitles"];
     self.pipButton=[self button:self.topBar symbol:@"pip.enter" label:ru?@"Картинка в картинке":@"Picture in Picture"];
     self.route=[AVRoutePickerView new];
     self.route.tintColor=lensWhite();self.route.activeTintColor=lensAccent();
@@ -73,6 +74,10 @@ static NSString *lensTime(double seconds) {
     self.rotateButton=[self button:self.deck symbol:@"rotate.right" label:nil];
     self.backButton=[self button:self.deck symbol:@"gobackward.10" label:ru?@"Назад на 10 секунд":@"Back 10 seconds"];
     self.playButton=[self button:self.deck symbol:nil label:nil];
+    self.exitButton.accessibilityIdentifier=@"LensBack";
+    self.playButton.accessibilityIdentifier=@"LensPlayPause";
+    self.rotateButton.accessibilityIdentifier=@"LensRotate";
+    self.pipButton.accessibilityIdentifier=@"LensPiP";
     self.playButton.layer.cornerRadius=24;
     self.playButton.tintColor=ink();self.playButton.backgroundColor=lensAccent();
     [self setRunningIcon:NO];
@@ -87,8 +92,10 @@ static NSString *lensTime(double seconds) {
     double x=s.left+w/2;
     self.topBar.frame=(CGRect){{x-l.topWidth/2,s.top+8},{l.topWidth,54}};
     self.exitButton.frame=(CGRect){{8,5},{44,44}};
-    self.lockButton.frame=(CGRect){{52+l.gap,5},{116,44}};
-    self.pipButton.frame=(CGRect){{168+2*l.gap,5},{44,44}};
+    [self.lockButton setTitle:l.lockWidth>44?(self.russian?@"  Замок":@"  Lock"):nil forState:0];
+    self.lockButton.frame=(CGRect){{52+l.gap,5},{l.lockWidth,44}};
+    self.tracksButton.frame=(CGRect){{52+l.lockWidth+2*l.gap,5},{44,44}};
+    self.pipButton.frame=(CGRect){{96+l.lockWidth+3*l.gap,5},{44,44}};
     self.route.frame=(CGRect){{l.topWidth-52,5},{44,44}};
     self.deck.frame=(CGRect){{x-l.bottomWidth/2,size.height-s.bottom-116},{l.bottomWidth,108}};
     self.elapsed.frame=(CGRect){{4,3},{70,44}};

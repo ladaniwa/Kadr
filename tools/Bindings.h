@@ -83,7 +83,15 @@ __attribute__((objc_root_class)) @interface NSObject
 @interface NSHTTPURLResponse:NSURLResponse
 @property(readonly) NSInteger statusCode;
 @end
+extern NSString *const NSCocoaErrorDomain;
+#define NSFileReadNoSuchFileError 260
+@interface NSFileHandle:NSObject
++ (instancetype)fileHandleForReadingFromURL:(NSURL*)url error:(NSError**)error;
+- (NSData*)readDataUpToLength:(NSUInteger)length error:(NSError**)error;
+- (BOOL)closeAndReturnError:(NSError**)error;
+@end
 @interface NSError:NSObject
+@property(readonly) NSString *domain;
 @property(readonly) NSInteger code;
 @property(readonly) NSString *localizedDescription;
 @end
@@ -318,6 +326,7 @@ typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
 @property CGPoint center;
 @property(getter=isHidden) BOOL hidden;
 @property(copy) NSString *accessibilityLabel;
+@property(copy) NSString *accessibilityIdentifier;
 - (void)setBounds:(CGRect)r;
 - (void)bringSubviewToFront:(UIView*)v;
 @end
@@ -341,7 +350,17 @@ extern NSString *const WKWebsiteDataTypeCookies, *const WKWebsiteDataTypeLocalSt
 @property(readonly) NSString *displayName;
 @property(readonly) NSSet *dataTypes;
 @end
+@class NSDate;
+@interface NSHTTPCookie:NSObject
+@property(readonly) NSString *domain;
+@property(readonly,getter=isSessionOnly) BOOL sessionOnly;
+@property(readonly) NSDate *expiresDate;
+@end
+@interface WKHTTPCookieStore:NSObject
+- (void)getAllCookies:(void(^)(NSArray *))completion;
+@end
 @interface WKWebsiteDataStore:NSObject
+@property(readonly) WKHTTPCookieStore *httpCookieStore;
 @property(readonly,getter=isPersistent) BOOL persistent;
 - (void)fetchDataRecordsOfTypes:(NSSet*)types completionHandler:(void(^)(NSArray*))cb;
 + (instancetype)defaultDataStore;
@@ -691,7 +710,11 @@ extern NSString *const AVMediaCharacteristicAudible, *const AVMediaCharacteristi
 extern NSString *const AVPlayerItemMediaSelectionDidChangeNotification;
 extern unsigned long CFGetTypeID(CFTypeRef);
 extern unsigned long CFBooleanGetTypeID(void);
+extern NSString *const AVMediaCharacteristicDescribesVideoForAccessibility;
+extern NSString *const AVMediaCharacteristicTranscribesSpokenDialogForAccessibility;
+extern NSString *const AVMediaCharacteristicContainsOnlyForcedSubtitles;
 @interface AVMediaSelectionOption:NSObject
+- (BOOL)hasMediaCharacteristic:(NSString*)characteristic;
 @property(readonly,getter=isPlayable) BOOL playable;
 @property(readonly) NSString *displayName;
 - (BOOL)isEqual:(id)other;
