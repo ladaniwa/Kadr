@@ -1,5 +1,11 @@
 # Network and playback
 
+## Native playback measurements in 2.6.4
+
+In Diagnostics, first-frame readiness and the first playing status are measured from the session request. Either can precede motion. Active time to first advance ends at the first plausible increase in media time between samples. It includes startup wait, the stationary intervals before that advance. Audio alone can advance the clock. Neither signal proves a frame appeared on screen.
+
+Samples are about a second apart. A wait up to the pause sample counts, then accounting stops until playback resumes. Initial seeking, preload, pauses, inactive scenes, detected jumps and gaps over four seconds are excluded from active startup time. The first usable position supplies the baseline. Short waits, small unannounced seeks and movement within one sample can be ambiguous. Subsequent waits and wait per hour are separate from startup. Website players retain their own measurements.
+
 ## Diagnostics in 2.5.7
 
 Open Diagnostics from the toolbar. Read the current state and possible cause, then open connection settings and go back to the chart. After 4.2 seconds without player data, the next expiry check clears the chart. A gap of 6.5 seconds or longer between interface readings requires a fresh valid pair before showing a rate. A dash does not mean zero usage.

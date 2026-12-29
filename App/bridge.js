@@ -192,6 +192,7 @@ window.receive = (() => {
     'path',
     'sample',
     'streamSample',
+    'mediaTracks',
     'streamRecovered',
     'variants',
     'installation',
@@ -204,7 +205,16 @@ window.receive = (() => {
   ]);
 
   function validTiming(data) {
-    return object(data) && Object.keys(data).length === 10 &&
+    if (!object(data)) return false;
+    const keys = Object.keys(data);
+    const extended = keys.length === 12;
+    if (extended) {
+      if (!keys.includes('firstMovement') || !keys.includes('startupWait') ||
+          !(data.firstMovement === -1 || metric(data.firstMovement)) || !metric(data.startupWait) ||
+          (data.firstMovement >= 0 && data.startupWait > data.firstMovement)) return false;
+    } else if (keys.length !== 10) return false;
+    return ['firstFrame','start','recovery','networkRecovery','preload','played','wait','missing','stops','changes']
+      .every(k => keys.includes(k)) &&
       ['firstFrame', 'start', 'recovery', 'networkRecovery'].every(k => data[k] === -1 || metric(data[k])) &&
       ['preload', 'played', 'wait', 'missing'].every(k => metric(data[k])) &&
       ['stops', 'changes'].every(k => Number.isSafeInteger(data[k]) && data[k] >= 0);
@@ -237,8 +247,7 @@ window.receive = (() => {
       case 'sample':
         return object(v.frame) && (v.top === undefined || flag(v.top));
       case 'mediaTracks':
-        Tracks.receive(v);
-        return;
+        return object(v);
       case 'variants':
         return Array.isArray(v.sizes) && v.sizes.length <= 256 && v.sizes.every(object);
       case 'http':

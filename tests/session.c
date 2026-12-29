@@ -49,6 +49,46 @@ int main(void) {
     CHECK(m.stops==1 && m.wait==3 && m.missing==10 && m.played==4);
     m=beginMetrics(40);
     CHECK(!m.wait && !m.stops && m.start<0 && m.networkRecovery<0);
+    // Ready and "playing" with a frozen clock, then a real media-time advance.
+    m=beginMetrics(100);
+    for(int i=0;i<=5;i++)metricsSample(&m,100+i,0,1,2,1,0,60,720);
+    CHECK(m.firstFrame==0 && m.start==0 && m.firstMovement==-1 && m.startupWait==5);
+    metricsSample(&m,106,1,1,2,1,0,60,720);
+    CHECK(m.firstMovement==6 && m.startupWait==5 && !m.wait && !m.stops);
+    metricsSample(&m,107,2,0,1,1,0,60,720);
+    metricsSample(&m,108,2,0,1,1,0,60,720);
+    metricsSample(&m,109,2,0,0,1,0,60,720);
+    metricsSample(&m,112,2,0,0,1,0,60,720);
+    CHECK(m.wait==2 && m.stops==1 && m.lastRecovery==-1 && m.firstMovement==6);
+
+    // Audio only. Pause during startup, preload, seek and long gap do not advance it.
+    m=beginMetrics(0);
+    metricsSample(&m,0,0,0,1,0,0,120,0);
+    metricsSample(&m,1,0,0,0,0,0,120,0);
+    metricsSample(&m,3,0,0,0,0,1,120,0);
+    metricsSample(&m,5,0,1,2,0,0,120,0);
+    metricsSeek(&m);
+    metricsSample(&m,6,72,1,2,0,0,120,0);
+    metricsSample(&m,12,78,2,2,0,0,120,0);
+    metricsSample(&m,11,79,2,2,0,0,120,0);
+    metricsSample(&m,12,79,2,2,0,0,120,0);
+    metricsSample(&m,__builtin_nan(""),79,2,2,0,0,120,0);
+    CHECK(m.firstMovement==-1 && m.startupWait==1 && m.missing==6 && m.preload==2);
+    metricsSample(&m,13,80,2,2,0,0,120,0);
+    CHECK(m.firstFrame==-1 && m.firstMovement==2 && m.played==2 && !m.stops);
+
+    m=beginMetrics(0);
+    metricsSample(&m,0,0,1,2,1,0,90,720);
+    metricsSample(&m,1,89.99,1,2,1,0,90,720);
+    metricsSample(&m,2,90,0,1,1,0,90,720);
+    CHECK(!m.stops && !m.startupWait && m.firstMovement==-1 && !m.played);
+    metricsSample(&m,3,5,1,2,1,0,90,720);
+    metricsSample(&m,4,5,0,1,1,0,90,720);
+    metricsSample(&m,5,5,1,2,1,0,90,720);
+    CHECK(!m.stops && !m.wait && m.startupWait==2 && m.firstMovement==-1);
+    metricsSample(&m,6,6,1,2,1,0,90,720);
+    CHECK(m.firstMovement==3 && !m.stops && !m.wait);
+
 
     CHECK(!kadrStartupExpired(0,0,43999,0,0));
     CHECK(kadrStartupExpired(0,0,45000,0,0));

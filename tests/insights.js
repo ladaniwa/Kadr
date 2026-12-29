@@ -58,7 +58,7 @@ const base=process.argv.includes('--base'),wk=process.argv.includes('--webkit');
     await tap('usage-open');await tap('usage-save');assert.equal(await p.getAttribute('#sheet','data-mode'),'traffic');
   }
   await tap('sites');await tap('videoTab');await p.fill('#domain','https://example.org/demo.mp4');await tap('add');
-  const timing={firstFrame:1,start:3,preload:2,played:120,wait:4,stops:1,recovery:4,networkRecovery:-1,changes:2,missing:0};
+  const timing={firstFrame:1,start:3,firstMovement:6,startupWait:5,preload:2,played:120,wait:4,stops:1,recovery:4,networkRecovery:-1,changes:2,missing:0};
   const tick=(over={})=>send('streamSample',{id:1,epoch:3,buffer:18,pos:110,duration:300,height:720,timing,stalls:1,bytes:10000000,...over});
   for(const buffer of [18,20,19,22,24,18,14,10,8,5])await tick({buffer});
   await tick({buffer:1,stalled:true});await tap('stats');await shot('stats');await fit('stats');

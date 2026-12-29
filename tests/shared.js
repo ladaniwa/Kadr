@@ -167,6 +167,11 @@ assert.match(native,/\[pendingWrites removeAllObjects\]/);
         send('streamSample',{...sample,timing:{...timing,wait:-1}});
         send('streamSample',{...sample,timing:{...timing,stops:1.5}});
         send('streamSample',{...sample,timing:{...timing,missing:null}});
+        for(const extension of [{firstMovement:1},{startupWait:0},{extra:0,startupWait:1},
+          {firstMovement:-2,startupWait:0},{firstMovement:1,startupWait:-1},
+          {firstMovement:NaN,startupWait:0},{firstMovement:1,startupWait:Infinity},
+          {firstMovement:1,startupWait:2},{firstMovement:1,startupWait:0,other:0}])
+          send('streamSample',{...sample,timing:{...timing,...extension}});
         const invalidTiming=last().pos===180;
         send('streamSample',{...sample,timing});
         show('stats');
@@ -179,7 +184,12 @@ assert.match(native,/\[pendingWrites removeAllObjects\]/);
         const priority=$('playbackReason').textContent===t('lowStall') &&
           $('sessionDetails').open && document.activeElement===$('sessionDetails').firstElementChild;
         send('streamSample',{...sample,timing});
-        const measured=media.wait===4 && media.stalls===0 && Diagnostics.render().includes(t('waitPerHour')) &&
+        const legacy=media.wait===4 && !Diagnostics.render().includes(t('firstMovement'));
+        send('streamSample',{...sample,timing:{...timing,firstMovement:-1,startupWait:5}});
+        const pending=media.timing?.firstMovement===-1 && Diagnostics.render().includes(t('startupWait'));
+        send('streamSample',{...sample,timing:{...timing,firstMovement:6,startupWait:5}});
+        const measured=legacy && pending && media.timing?.firstMovement===6 &&
+          Diagnostics.render().includes(t('firstMovement')) && media.wait===4 && media.stalls===0 && Diagnostics.render().includes(t('waitPerHour')) &&
           Diagnostics.render().includes(decimal(120,1)+t('sec'));
         send('playbackPosition',JSON.stringify({...entry,episode:'S2E1',pos:408,time:Date.now()}));
         const progress=last().pos===222;

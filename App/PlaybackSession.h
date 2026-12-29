@@ -120,7 +120,11 @@
     // The playback clock cannot advance during startup, pause or a stall.
     streamTimer=[NSTimer scheduledTimerWithTimeInterval:1 target:self
         selector:@selector(streamTimerFired:) userInfo:nil repeats:YES];
-    if (startPosition < 1 && !preloadGoal) [transport play];
+    if (startPosition < 1 && !preloadGoal) {
+        [transport play];
+        metricsSample(&metrics,playbackClock(),CMTimeGetSeconds(transport.currentTime),
+                      transport.rate,transport.timeControlStatus,0,0,0,0);
+    }
 }
 - (void)playbackJumped:(NSNotification*)note {
     // AVKit scrubbing also changes time. Notifications can arrive off the main thread.
@@ -136,14 +140,17 @@
     if(timer==streamTimer)[self serviceStream];
 }
 - (void)serviceStream {
-    const double now=[self milliseconds];
+    const double now=playbackClock()*1000;
     if(!transport || now-lastNativeSample<850)return;
     lastNativeSample=now;
     [self sampleStream];
 }
 #import "PlaybackCheckpoint.h"
 - (void)setSceneInactive:(BOOL)inactive {
-    if(transport && sceneInactive!=inactive)[self invalidatePolicy];
+    if(transport && sceneInactive!=inactive){
+        metricsSeek(&metrics);
+        [self invalidatePolicy];
+    }
     sceneInactive=inactive;
     if(inactive)[self capturePosition];
 }
@@ -167,6 +174,10 @@
         else failedStreamRequest=failed;
         return;
     }
+    // Observe a pending play request without publishing incomplete item data.
+    if(item.status==0 && !initialSeekPending && startPosition<1 && !preloadGoal && !sceneInactive)
+        metricsSample(&metrics,playbackClock(),CMTimeGetSeconds(p.currentTime),p.rate,
+                      p.timeControlStatus,0,0,0,0);
     if (item.status != 1 || initialSeekPending) return;
     double duration = positive(CMTimeGetSeconds(item.duration));
     if (startPosition >= 1) {
@@ -174,6 +185,7 @@
         startPosition=0;
         if(duration>target+1){
             seekStarted=[self milliseconds];
+            metricsSeek(&metrics);
             initialSeekPending=YES;
             __weak Cinema *weakSelf=self;
             const NSUInteger expectedGeneration=generation;
@@ -210,7 +222,7 @@
         policyPaused=p.timeControlStatus==0;
         [self invalidatePolicy];
     }
-    metricsSample(&metrics,playbackClock(),pos,p.rate,p.timeControlStatus,lens?lens.video.readyForDisplay:screen.readyForDisplay,
+    if(!sceneInactive)metricsSample(&metrics,playbackClock(),pos,p.rate,p.timeControlStatus,lens?lens.video.readyForDisplay:screen.readyForDisplay,
                   preloadGoal>0,duration,(unsigned)positive(item.presentationSize.height));
     if(sceneInactive || !ready)[self savePlaybackCheckpoint:pos duration:duration];
     // Keep time and buffer live, sample the full AVFoundation log every five ticks.
@@ -224,6 +236,7 @@
         @"peak":@(traffic.bytes>policyBytes?traffic.peak:0),
         @"sleepUntil":@(sleepUntil),@"sleepEnd":@(sleepEnd),@"speed":@((double)p.defaultRate),
         @"timing":@{@"firstFrame":@(metrics.firstFrame),@"start":@(metrics.start),
+            @"firstMovement":@(metrics.firstMovement),@"startupWait":@(metrics.startupWait),
             @"preload":@(metrics.preload),@"played":@(metrics.played),@"wait":@(metrics.wait),
             @"stops":@(metrics.stops),@"recovery":@(metrics.lastRecovery),
             @"networkRecovery":@(metrics.networkRecovery),@"changes":@(metrics.changes),

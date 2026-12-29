@@ -126,6 +126,9 @@ const Diagnostics = (() => {
     return '<div class="kicker">' + t('sessionTiming') + '</div><div class="card list">' +
       row(t('frameReady'), secondsLabel(data.firstFrame)) +
       row(t('playStarted'), secondsLabel(data.start)) +
+      (data.firstMovement === undefined ? '' :
+        row(t('firstMovement'), secondsLabel(data.firstMovement)) +
+        row(t('startupWait'), secondsLabel(data.startupWait))) +
       row(t('preloadTime'), secondsLabel(data.preload)) +
       row(t('observedPlay'), secondsLabel(data.played)) +
       row(t('waitPerHour'), secondsLabel(perHour)) +
