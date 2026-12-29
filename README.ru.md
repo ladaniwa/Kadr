@@ -6,9 +6,11 @@
 
 **Кадр 2.6.7** · iPhone с iOS 16 и новее. [Опубликованные сборки](https://github.com/ladaniwa/Kadr/releases) · [Что изменилось](docs/CHANGELOG.ru.md) · [Установка и обновление](docs/INSTALLATION.ru.md)
 
-![Демонстрация Kadr на iPhone](preview/iphone-demo.webp)
+![Демонстрация Kadr на iPhone](preview/iphone-demo.ru.webp)
 
-*Демонстрация на iPhone · версия 2.3.6*
+*Демонстрация на iPhone · версия 2.6.7*
+
+*Видеофрагмент: Big Buck Bunny © 2008 Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), фрагмент изменён.*
 
 Снимки панели управления Kadr 2.6.7 с демонстрационными данными.
 

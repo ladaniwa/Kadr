@@ -8,7 +8,9 @@
 
 ![Kadr demonstration on iPhone](preview/iphone-demo.webp)
 
-*iPhone demo · version 2.3.6*
+*iPhone demo · version 2.6.7*
+
+*Video excerpt: Big Buck Bunny © 2008 Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), edited.*
 
 Kadr 2.6.7 control panel screenshots with sample data.
 
