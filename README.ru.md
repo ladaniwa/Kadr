@@ -10,7 +10,7 @@
 
 *Демонстрация на iPhone · версия 2.3.6*
 
-Ниже показана локальная панель версии 2.5 с тестовыми данными. Интерфейс плеера в 2.6 может отличаться.
+Снимки панели управления Kadr 2.6.7 с демонстрационными данными.
 
 [![Скачать IPA](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
 
@@ -46,7 +46,7 @@
 
 ![Обычная, зимняя и праздничная темы](https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/demo.webp)
 
-*Оформления версии 2.5; новые сезонные темы здесь не показаны.*
+*Обычная, зимняя и праздничная темы в панели 2.6.7. Дополнительные сезонные темы показаны ниже.*
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/themes.png" width="29%" alt="Выбор оформления">
@@ -100,7 +100,7 @@
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/player-tools.png" width="29%" alt="Жесты и управление плеером">
-  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/quality.png" width="29%" alt="Выбор качества видео">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/lens-tracks.png" width="29%" alt="Выбор аудиодорожек и субтитров">
 </p>
 
 ## Язык и сеть
@@ -168,7 +168,7 @@
 <p align="center">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/stats.png" width="29%" alt="Диагностика воспроизведения">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/usage.png" width="29%" alt="Оповещения о трафике">
-  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/cell.png" width="29%" alt="Разрешение мобильного трафика">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/session-consent.png" width="29%" alt="Разрешение на текущий просмотр">
 </p>
 
 ## Фильтр рекламы

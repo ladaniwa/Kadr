@@ -10,7 +10,7 @@
 
 *iPhone demo · version 2.3.6*
 
-The control-panel screenshots below show version 2.5 with sample data. The player interface can look different in 2.6.
+Kadr 2.6.7 control panel screenshots with sample data.
 
 [![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
 
@@ -46,7 +46,7 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 
 ![Standard, winter and festive themes](https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/demo.webp)
 
-*Themes from version 2.5; this preview does not show the new seasonal themes.*
+*Standard, winter and festive themes in the 2.6.7 panel. Additional seasonal themes are shown below.*
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/themes.png" width="29%" alt="Theme selection">
@@ -100,7 +100,7 @@ Kadr gestures work in the native player. Start in the middle band of the video. 
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/player-tools.png" width="29%" alt="Playback gestures and controls">
-  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/quality.png" width="29%" alt="Video quality selection">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/lens-tracks.png" width="29%" alt="Audio and subtitle selection">
 </p>
 
 ## Language and Wi-Fi
@@ -168,7 +168,7 @@ Phone queue drops do not measure packet loss on the ADSL line. A shrinking buffe
 <p align="center">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/stats.png" width="29%" alt="Playback diagnostics">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/usage.png" width="29%" alt="Data usage alerts">
-  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/cell.png" width="29%" alt="Cellular data permission">
+  <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/session-consent.png" width="29%" alt="Permission for the current viewing session">
 </p>
 
 ## Ad filtering
