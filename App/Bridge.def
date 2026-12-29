@@ -1,5 +1,7 @@
 KADR_COMMAND(ready, Always)
 KADR_COMMAND(stream, Normal)
+KADR_COMMAND(archive, Normal)
+KADR_COMMAND(playLocal, Normal)
 KADR_COMMAND(open, Normal)
 KADR_COMMAND(poster, Normal)
 KADR_COMMAND(probe, Normal)

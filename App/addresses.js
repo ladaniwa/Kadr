@@ -63,9 +63,9 @@ const Address = (() => {
   }
 
   function bookmark(url) {
-    if (!url || url.pathname === '/' || url.pathname.length > 900 || !publicPath(url.pathname)) return '';
+    if (!url || url.href.includes('?') || url.pathname === '/' || url.pathname.length > 900 || !publicPath(url.pathname)) return '';
     const episode = url.hash.length <= 100 && /^#t:\d+(?:-[a-z]:\d+)*$/i.test(url.hash);
-    return url.origin + url.pathname + (episode ? url.hash : '');
+    return url.href.includes('#') && !episode ? '' : url.href;
   }
 
   function stableVideo(text) {

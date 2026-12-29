@@ -132,6 +132,11 @@ int main(void) {
     CHECK(!kadrAccepts(op_save,KadrClearing));
     CHECK(!kadrAccepts(op_learning,KadrClearing));
     CHECK(!kadrAccepts(op_open,KadrClearing));
+    CHECK(kadrEpisode(1,0,0,1,8)==EpisodeWait);
+    CHECK(kadrEpisode(1,1,1,7,8)==EpisodeMatch);
+    CHECK(kadrEpisode(1,1,0,2,8)==EpisodeReject);
+    CHECK(kadrEpisode(1,0,0,8,8)==EpisodeReject);
+    CHECK(kadrEpisode(0,1,1,2,8)==EpisodeReject);
     CHECK(!kadrAccepts(op_counters,KadrPreparing));
     CHECK(kadrAccepts(op_counters,KadrBrowsing));
     CHECK(kadrAccepts(op_counters,KadrPlaying));

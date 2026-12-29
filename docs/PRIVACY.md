@@ -12,7 +12,7 @@ Optional Wi-Fi learning stores one local pressure score per profile without addr
 
 Standard sessions use the app’s persistent WebKit store. Temporary sessions use separate non-persistent stores. Closing a page, including a handoff to the player, can end a tab session. The website controls domain rules and expiry. The controls panel uses a separate store. Confirming a full reset also removes website data. Your installer fetches the app source from GitHub.
 
-**Check site data** runs on request for the open site. The source editor also lets you check the saved domain’s standard store before opening a site, even offline. A presence indicator does not establish whether a login is still valid. Kadr asks WebKit for the presence of cookies and local storage in its current store. It compares record labels locally and shows only the store mode and two indicators. WebKit can group domains. Unknown means that the scope or result could not be established. The check reads no cookie names, values or page storage contents, sends no network request and saves no report. Optional login hints mark eligible same-origin HTTPS POST forms for iOS AutoFill without reading fields or submitting anything.
+**Check site data** runs on request for the open site. The source editor also lets you check the saved domain’s standard store before opening a site, even offline. A presence indicator does not establish whether a login is still valid. Kadr asks WebKit for the presence of cookies and local storage in its current store. It compares record labels locally and shows the store mode and two indicators. On explicit request for a saved standard domain, WebKit also supplies cookie objects locally. Kadr examines only domain, session-only status and expiry. Only aggregate categories reach the panel (session, unexpired persistent, expired or unknown, possible parent domain). No cookies are exported, replayed or extended. WebKit can group domains. Unknown means that the scope or result could not be established. The check reads no cookie names, values or page storage contents, sends no network request and saves no report. Optional login hints mark eligible same-origin HTTPS POST forms for iOS AutoFill without reading fields or submitting anything.
 
 [Русский](PRIVACY.ru.md) · [Overview](../README.md)
 
@@ -79,3 +79,5 @@ Clearing app data removes local history and signs you out of websites.
 ## Reporting an issue
 
 Redact private URLs, account names, tokens and device IDs from reports. Provide the build number, iOS version, source type and steps to reproduce.
+
+Files imports are explicit. The file provider may download a selected cloud item. Kadr keeps a protected private copy excluded from backup, an opaque ID and a local position separate from website history. It retains no external path or security-scoped bookmark. Deleting the copy or clearing app data leaves the original in Files.

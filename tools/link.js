@@ -15,11 +15,15 @@ const frameworks = {
   System:'__Unwind_Resume dyld_stub_binder __NSConcreteGlobalBlock __NSConcreteStackBlock __dispatch_main_q ___stack_chk_fail ___stack_chk_guard _memcpy _memset _strcmp _strncmp _getifaddrs _freeifaddrs _bcmp _memcmp',
   objc:'___objc_personality_v0 _objc_retainAutoreleaseReturnValue _objc_storeWeak _objc_initWeak _objc_destroyWeak _objc_copyWeak _objc_loadWeakRetained _OBJC_METACLASS_$_NSObject __objc_empty_cache _objc_alloc _objc_autoreleasePoolPop _objc_autoreleasePoolPush _objc_autoreleaseReturnValue _objc_msgSend _objc_msgSendSuper2 _objc_release _objc_retainBlock _objc_retain _objc_retainAutoreleasedReturnValue _objc_storeStrong _objc_unsafeClaimAutoreleasedReturnValue'
 };
+frameworks.UIKit+=' _OBJC_CLASS_$_UIDocumentPickerViewController';
+frameworks.Foundation+=' _OBJC_CLASS_$_NSUUID _OBJC_CLASS_$_NSFileCoordinator _NSFileType _NSFileTypeRegular _NSFileSize _NSFileSystemFreeSize _NSFileProtectionKey _NSFileProtectionCompleteUntilFirstUserAuthentication';
+frameworks.AVFoundation+=' _AVURLAssetReferenceRestrictionsKey _AVMediaTypeVideo';
 const libs=[];
 frameworks.UIKit+=' _OBJC_CLASS_$_UIPanGestureRecognizer _OBJC_CLASS_$_UILongPressGestureRecognizer _OBJC_CLASS_$_UIPinchGestureRecognizer _OBJC_CLASS_$_UIBlurEffect _OBJC_CLASS_$_UIVisualEffectView';
 frameworks.AVFoundation+=' _AVLayerVideoGravityResizeAspect _AVLayerVideoGravityResizeAspectFill';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSNotificationCenter _OBJC_CLASS_$_NSTimer';
 frameworks.CoreFoundation+=' _CFGetTypeID _CFBooleanGetTypeID';
+frameworks.AVFoundation+=' _AVMediaCharacteristicDescribesVideoForAccessibility _AVMediaCharacteristicTranscribesSpokenDialogForAccessibility _AVMediaCharacteristicContainsOnlyForcedSubtitles';
 frameworks.AVFoundation+=' _AVMediaCharacteristicAudible _AVMediaCharacteristicLegible _AVPlayerItemMediaSelectionDidChangeNotification';
 frameworks.AVFoundation+=' _AVPlayerItemDidPlayToEndTimeNotification _AVPlayerItemTimeJumpedNotification';
 frameworks.Foundation+=' _OBJC_CLASS_$_NSMutableDictionary';
@@ -29,7 +33,7 @@ frameworks.Foundation+=' _OBJC_CLASS_$_NSOperationQueue _OBJC_CLASS_$_NSURLSessi
 frameworks.UIKit+=' _OBJC_CLASS_$_UIApplication _OBJC_CLASS_$_UISelectionFeedbackGenerator _UIAccessibilityIsReduceTransparencyEnabled _UIAccessibilityIsReduceMotionEnabled _UIAccessibilityIsVoiceOverRunning';
 frameworks.WebKit+=' _OBJC_METACLASS_$_WKWebView';
 frameworks.WebKit+=' _OBJC_CLASS_$_WKWebsiteDataStore _WKWebsiteDataTypeCookies _WKWebsiteDataTypeLocalStorage';
-frameworks.Foundation+=' _OBJC_CLASS_$_NSSet';
+frameworks.Foundation+=' _OBJC_CLASS_$_NSSet _OBJC_CLASS_$_NSFileHandle _NSCocoaErrorDomain';
 frameworks.System+=' _dispatch_async __Block_object_assign __Block_object_dispose';
 frameworks.UIKit+=' _OBJC_METACLASS_$_UIView _OBJC_CLASS_$_UIFont _OBJC_CLASS_$_UISlider _OBJC_CLASS_$_UIWindowSceneGeometryPreferencesIOS _UIAccessibilityReduceTransparencyStatusDidChangeNotification _UIAccessibilityVoiceOverStatusDidChangeNotification _UIAccessibilityLayoutChangedNotification _UIAccessibilityPostNotification';
 frameworks.AVFAudio+=' _AVAudioSessionInterruptionNotification _AVAudioSessionInterruptionTypeKey';

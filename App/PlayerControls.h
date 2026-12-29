@@ -57,9 +57,9 @@
     [startButton removeFromSuperview];startButton=nil;
 }
 - (void)startBufferedVideo {
-    if(!preloadGoal || lensAlarm || [self startupLocked] || !online || (costly && !permission))return;
+    if(!preloadGoal || lensAlarm || [self startupLocked] || ![self currentPlaybackAllowed])return;
     [self cancelPreload];[self configurePlayer];
-    if(!pausePending && online && (!costly || permission) && transport.timeControlStatus==0)
+    if(!pausePending && [self currentPlaybackAllowed] && transport.timeControlStatus==0)
         [transport play];
 }
 - (void)playNow:(UIButton*)sender {
@@ -167,11 +167,13 @@
 - (BOOL)gestureRecognizer:(UIGestureRecognizer*)gesture shouldReceiveTouch:(UITouch*)touch {
     if(gesture==revealTap)return lockShield && touch.view==lockShield;
     if(lockShield || expanded || UIAccessibilityIsVoiceOverRunning())return NO;
-    for(UIView *view=touch.view;view && view!=stage;view=view.superview)
-        if([view isKindOfClass:[UIControl class]])return NO;
-    if(lens && gesture==lens.tap)return touch.view==stage;
+    UIView *view=touch.view;
+    for(;view && view!=stage;view=view.superview){
+        if([view isKindOfClass:[UIControl class]] || view==lens.topBar || view==lens.deck)return NO;
+    }
+    if(lens && gesture==lens.tap)return view==stage && !sceneInactive && !lensAlarm && !panel.alertHeight;
     if(gesture==wideTap)return wideActive;
-    if(preloadGoal || [self startupLocked] || !online || (costly && !permission))return NO;
+    if(preloadGoal || [self startupLocked] || ![self currentPlaybackAllowed])return NO;
     CGSize size=stage.bounds.size;
     CGPoint point=[touch locationInView:stage];
     if(point.y<=size.height*0.26 || point.y>=size.height*0.70 || point.x<16 || point.x>size.width-16)return NO;
@@ -181,7 +183,7 @@
 }
 // A preview is restricted to the seekable interval containing the playhead.
 - (double)seekPosition:(double)target from:(double)from {
-    if(lensAlarm || [self startupLocked] || !online || (costly && !permission))return -1;
+    if(lensAlarm || [self startupLocked] || ![self currentPlaybackAllowed])return -1;
     AVPlayerItem *item=transport.currentItem;
     double duration=positive(CMTimeGetSeconds(item.duration));
     if(item.status!=1 || duration<1 || !__builtin_isfinite(target))return -1;
@@ -250,7 +252,7 @@
 }
 - (void)boostPlayback:(UILongPressGestureRecognizer*)gesture {
     if(gesture.state==UIGestureRecognizerStateBegan){
-        if([self startupLocked] || !online || (costly && !permission))return;
+        if([self startupLocked] || ![self currentPlaybackAllowed])return;
         AVPlayer *p=transport;
         if(lockShield || expanded || p.timeControlStatus!=2 || p.rate<=0 || p.rate>=2)return;
         [self endInteraction];
@@ -280,7 +282,7 @@
     return (axis==DragBrightness && brightnessEnabled) || (axis==DragVolume && volumeEnabled);
 }
 - (void)swipeVideo:(UIPanGestureRecognizer*)gesture {
-    if([self startupLocked] || !online || (costly && !permission))return;
+    if([self startupLocked] || ![self currentPlaybackAllowed])return;
     if(!transport || lockShield || expanded)return;
     AVPlayer *player=transport;
     UIScreen *display=[UIScreen mainScreen];

@@ -7,7 +7,7 @@ const Library = (() => {
   let readOnly = false, toolsOpen = false;
   const blocked = new Set();
   const host = (e) => Address.https(e.url)?.hostname || '';
-  const page = (e) => e.kind + '|' + e.url.split('#')[0];
+  const page = (e) => e.kind + '|' + e.url;
   const key = (e) => page(e) + '|' + (e.episode || '');
   function indexOf(list, e) {
     const target = key(e);
@@ -132,7 +132,7 @@ const Library = (() => {
   }
   function init(raw, copy = '', unavailable = false) {
     reset();
-    if (unavailable) {
+    if (unavailable && !raw && !copy) {
       readOnly = true;
       return 'libraryDamaged';
     }
@@ -147,13 +147,16 @@ const Library = (() => {
     }
     if (!raw && !copy) return;
     const primary = decode(raw);
-    const snapshot = primary || decode(copy);
+    const backup = raw === copy ? primary : decode(copy);
+    const preferCopy = primary?.incomplete && backup?.data && !backup.incomplete;
+    const snapshot = primary && primary !== 'newer' && !preferCopy ? primary : backup;
     if (!snapshot || snapshot === 'newer') {
       readOnly = true;
       return 'libraryDamaged';
     }
     const { data, incomplete } = snapshot;
-    readOnly = incomplete;
+    readOnly = unavailable || incomplete || primary?.incomplete || backup?.incomplete || primary === 'newer' || backup === 'newer' ||
+      (!!raw && !primary) || (!!copy && !backup);
     favorites = data.favorites;
     queue = data.later;
     if (prefs.remember) history = data.history;
@@ -541,6 +544,7 @@ const Library = (() => {
       </div>
       ${libraryNotice ? '<p class="warning" role="status">' + t(libraryNotice) + '</p>' : ''}
       ${hero(featured)}
+      ${button('movie-list', t('movieTitle'), 'secondary', 'play')}
       ${message ? `<p class="warning" role="alert">${message}</p>` : ''}
       <div class="segmented">${segment('history', t('libraryHistory'))}${segment('favorites', t('libraryFavorites'))}${segment('later', t('libraryLaterTab'))}</div>
       ${

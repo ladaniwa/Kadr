@@ -1,13 +1,13 @@
 // Only validated bookmarks can cross the persistence boundary.
 - (void)setPlaybackCheckpointEntry:(id)entry {
-    if(![entry isKindOfClass:[NSDictionary class]])return;
+    if(!libraryReady || !storageReady || ![entry isKindOfClass:[NSDictionary class]])return;
     NSString *kind=entry[@"kind"], *address=entry[@"url"], *episodeID=entry[@"episode"];
     if(![kind isKindOfClass:[NSString class]] || !textValue(episodeID,48))return;
     NSURL *target=textValue(address,2048)?[NSURL URLWithString:address]:nil;
     if(!allowed(target,target.host) || target.query)return;
     if([kind isEqualToString:@"video"]){
         if(![address isEqualToString:streamRequest[@"url"]])return;
-    }else if(![kind isEqualToString:@"site"] || ![target.host isEqualToString:streamRequest[@"siteHost"]])return;
+    }else if(![kind isEqualToString:@"site"] || ![target.host isEqualToString:streamRequest[@"siteHost"]] || ![address isEqual:streamRequest[@"pageURL"]])return;
     checkpointEntry=@{@"kind":kind,@"url":address,@"episode":episodeID};
     checkpointPosition=-1;
 }
@@ -24,7 +24,7 @@
     [self storeSnapshot:@"" file:@"playback-position.json"];
 }
 - (void)savePlaybackCheckpoint:(double)position duration:(double)duration {
-    if(!checkpointEntry || duration<=0 || duration<position)return;
+    if(!libraryReady || !storageReady || acknowledgedCheckpoint || !checkpointEntry || duration<=0 || duration<position)return;
     if(position==0 ? checkpointPosition==0 : __builtin_fabs(checkpointPosition-position)<5)return;
     NSMutableDictionary *snapshot=[NSMutableDictionary dictionaryWithDictionary:checkpointEntry];
     snapshot[@"pos"]=@(position);

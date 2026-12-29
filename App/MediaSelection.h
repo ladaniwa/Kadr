@@ -15,8 +15,7 @@ static NSString *mediaLabel(AVMediaSelectionOption *option) {
     }
     NSString *language=[[NSLocale currentLocale] localizedStringForLanguageCode:code];
     if(!textValue(language,48) || [language isEqualToString:code])return @"";
-    NSString *name=option.displayName;
-    return textValue(name,48) && [name isEqualToString:language]?name:language;
+    return language;
 }
 - (void)clearMediaSelection {
     if(mediaObserver)[[NSNotificationCenter defaultCenter] removeObserver:mediaObserver];
@@ -34,10 +33,18 @@ static NSString *mediaLabel(AVMediaSelectionOption *option) {
     AVMediaSelectionOption *current=group?[mediaItem.currentMediaSelection selectedMediaOptionInMediaSelectionGroup:group]:nil;
     BOOL off=slot==1 && group.allowsEmptySelection;
     NSInteger selected=!current && off?-2:-3; // -3 means unknown, never a selectable value.
+    NSMutableArray *roles=[NSMutableArray new];
     for(NSUInteger i=0;i<mediaOptions[slot].count;i++){
-        if([current isEqual:mediaOptions[slot][i]]){selected=(NSInteger)i;break;}
+        AVMediaSelectionOption *option=mediaOptions[slot][i];
+        if([current isEqual:option])selected=(NSInteger)i;
+        int role=0;
+        if(!slot && [option hasMediaCharacteristic:AVMediaCharacteristicDescribesVideoForAccessibility])role=1;
+        else if(slot && [option hasMediaCharacteristic:AVMediaCharacteristicContainsOnlyForcedSubtitles])role=2;
+        else if(slot && [option hasMediaCharacteristic:AVMediaCharacteristicTranscribesSpokenDialogForAccessibility])role=3;
+        [roles addObject:@(role)];
     }
-    return @{@"names":mediaNames[slot],@"off":@(off),@"selected":@(selected)};
+    return @{@"error":(mediaNames[slot]?@NO:@YES),@"roles":roles,
+             @"names":mediaNames[slot]?:[NSArray new],@"off":@(off),@"selected":@(selected)};
 }
 - (void)reportMediaSelection {
     if(!ready || !mediaItem || mediaItem!=transport.currentItem)return;
@@ -71,7 +78,7 @@ static NSString *mediaLabel(AVMediaSelectionOption *option) {
                 }
                 owner->mediaGroups[slot]=options.count?group:nil;
                 owner->mediaOptions[slot]=options;
-                owner->mediaNames[slot]=names;
+                owner->mediaNames[slot]=error?nil:names;
                 [owner reportMediaSelection];
             });
         }];
@@ -79,7 +86,7 @@ static NSString *mediaLabel(AVMediaSelectionOption *option) {
 }
 - (BOOL)selectTrack:(NSDictionary*)msg {
     if([self startupLocked] || !ready || sceneInactive || clearing || lockShield || lensAlarm || mediaAlarm ||
-       !online || (costly && !permission) || ![self ownsMediaItem:mediaItem epoch:generation] ||
+       ![self currentPlaybackAllowed] || ![self ownsMediaItem:mediaItem epoch:generation] ||
        !mediaNumber(msg[@"id"],streamID) || !mediaNumber(msg[@"epoch"],generation) ||
        !mediaNumber(msg[@"revision"],mediaRevision) || !textValue(msg[@"kind"],8))return NO;
     NSString *kind=msg[@"kind"];

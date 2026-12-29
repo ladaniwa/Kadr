@@ -1,6 +1,6 @@
 // Initial reads keep the synchronous startup path. Subsequent writes run off the main thread.
 - (void)consumeAcknowledgedPosition {
-    if(storageReady && !sceneInactive && !pendingWrites[@"settings.json"] && !pendingWrites[@"library.json"] &&
+    if(storageReady && libraryReady && !clearing && !sceneInactive && !pendingWrites[@"settings.json"] && !pendingWrites[@"library.json"] &&
        acknowledgedCheckpoint && [[self playbackCheckpoint] isEqualToString:acknowledgedCheckpoint]){
         [self clearPlaybackCheckpoint];
         checkpointPosition=-1;
@@ -60,7 +60,7 @@
     NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
     BOOL exists=pendingWrites[@"settings.json"]!=nil || (preferencesFile && [[NSFileManager defaultManager] fileExistsAtPath:preferencesFile.path]);
     NSString *legacy=[defaults stringForKey:@"preferences"];
-    NSString *saved=pendingWrites[@"settings.json"] ?: (exists?[NSString stringWithContentsOfURL:preferencesFile encoding:NSUTF8StringEncoding error:0]:legacy);
+    NSString *saved=pendingWrites[@"settings.json"] ?: (exists?readStore(@"settings.json"):legacy);
     storageReady=preferencesFile && (!exists || saved!=nil);
     BOOL restored=NO;
     if(storageReady && !exists && !legacy){
@@ -78,10 +78,16 @@
     NSString *updatePrefs=pendingWrites[@"updates.json"] ?: readStore(@"updates.json");
     learningReady=kadrLearningReady(learning!=nil,learning.length);
     updatesReady=updatePrefs!=nil;
-    if(!library)storageReady=NO;
+    libraryReady=library!=nil && libraryCopy!=nil;
+    for(int i=0;i<2;i++){
+        NSString *raw=i?libraryCopy:library;
+        if(!raw.length)continue;
+        id root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
+        if(![root isKindOfClass:[NSDictionary class]] || !mediaNumber(root[@"v"],1))libraryReady=NO;
+    }
     trafficReady=usage!=nil;
     [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),@"playbackPosition":playbackPosition?:@"",
-      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":@(!library || (!library.length && !libraryCopy)),@"learningUnavailable":@(!learningReady),@"learning":learningReady?learning:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
+      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":(libraryReady ? @NO : @YES),@"learningUnavailable":@(!learningReady),@"learning":learningReady?learning:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
     if((transport && streamRequest) || failedStreamRequest){
         NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:streamRequest ?: failedStreamRequest];
         if(checkpointEntry)state[@"checkpoint"]=checkpointEntry;
@@ -93,6 +99,7 @@
         state[@"quality"]=@(quality.height);
         [self emit:@"streamRecovered" value:state];
     }
+    [self reportMovies:@""];
     [self emit:@"init" value:saved];
     if(lensAlarm)[self emit:@"lensUsage" value:lensAlarm];
     if(failedStreamRequest){
@@ -112,7 +119,7 @@
 }
 - (void)flushPendingWrites {
     if(clearing || ![UIApplication sharedApplication].protectedDataAvailable)return;
-    NSArray *stores=@[@"settings.json",@"library.json",@"traffic.json",@"learning.json",@"updates.json",@"keychain",@"playback-position.json"];
+    NSArray *stores=@[@"settings.json",@"library.json",@"traffic.json",@"learning.json",@"updates.json",@"archive-times.json",@"keychain",@"playback-position.json"];
     for(NSUInteger i=0;i<stores.count;i++)[self drainSnapshot:stores[i]];
     if(waitingForUnlock)[self initializePanel];
     else if(!sceneInactive){[self consumeAcknowledgedPosition];[self reportPlaybackCheckpoint];}
@@ -121,6 +128,9 @@
     if (clearing) return;
     if(![UIApplication sharedApplication].protectedDataAvailable){ [self emit:@"clearUnavailable" value:nil]; return; }
     clearing=YES;
+    moviePicker.delegate=nil;moviePicker=nil;
+    if(movieBusy){self.cancelMovie=YES;[movieCoordinator cancel];}
+    movies=movieTimes=nil;
     [pendingWrites removeAllObjects];
     acknowledgedCheckpoint=nil;
     [self cancelResources];
@@ -128,7 +138,7 @@
     [self discard];
     networkSession=permission=NO;pathEpoch++;
     privateMode=zoomAllowed=NO;
-    [self finishClearWhenIdle];
+    if(movieAsset)[self cancelMovieImport];else [self finishClearWhenIdle];
 }
 // Only the last outstanding completion can start deletion. No writes enter while clearing.
 // Only the confirmed reset and the disposable simulator fixture call this primitive.
@@ -137,9 +147,10 @@
         modifiedSince:[NSDate distantPast] completionHandler:done];
 }
 - (void)finishClearWhenIdle {
+    if(movieBusy)return;
     if(!clearing || activeWrites.count)return;
     [[self snapshotWriter] addOperationWithBlock:^{
-        NSArray *files=@[@"settings.json",@"library.json",@"library-copy.json",@"traffic.json",@"learning.json",@"updates.json",@"playback-position.json"];
+        NSArray *files=@[@"settings.json",@"library.json",@"library-copy.json",@"traffic.json",@"learning.json",@"updates.json",@"playback-position.json",@"archive-times.json",@"Archive-v1"];
         BOOL removed=YES;
         for(NSUInteger i=0;i<files.count;i++)if(!removeStore(files[i]))removed=NO;
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
@@ -147,12 +158,14 @@
         dispatch_async(dispatch_get_main_queue(),^{
             [Cinema purgeWebsiteData:^{
                 self->clearing=NO;
+                self->libraryReady=removed;
                 self->storageReady=removed;
                 self->trafficReady=removed;
                 self->updatesReady=removed;
                 self->learningReady=removed;
                 if(!self->ready){[self initializePanel];return;}
                 [self emit:@"cleared" value:@(removed && backupRemoved)];
+                [self reportMovies:@""];
                 [self reportNetwork];
             }];
         });

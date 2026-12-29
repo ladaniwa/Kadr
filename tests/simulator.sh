@@ -8,6 +8,7 @@ plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.
 plutil -remove UIRequiredDeviceCapabilities "$app/Info.plist"
 source_file=tests/simulator.m
 if [ "${1:-}" = media ]; then source_file=tests/simulator-media.m; fi
+if [ "${1:-}" = archive ]; then source_file=tests/simulator-archive.m; fi
 if [ "${1:-}" = lens ]; then source_file=tests/simulator-lens.m; fi
 xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=16.0 \
     -fobjc-arc -fblocks -framework Foundation -framework Network -framework UIKit \
@@ -34,7 +35,7 @@ if [ "${1:-}" = media ]; then
     for i in $(seq 1 15); do test -s "$data/media-port.txt" && break; sleep 1; done
     test -s "$data/media-port.txt"
 fi
-if [ "${1:-}" = lens ] || [ "${1:-}" = media ]; then
+if [ "${1:-}" = lens ] || [ "${1:-}" = media ] || [ "${1:-}" = archive ]; then
     xcrun simctl launch "$device" "$bundle"
     limit=90
     if [ "$1" = lens ]; then limit=150; fi

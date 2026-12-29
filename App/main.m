@@ -76,7 +76,18 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 @end
 
 #import "LensView.h"
-@interface Cinema : UIViewController <NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+#import "ArchiveRules.h"
+@interface Cinema : UIViewController <UIDocumentPickerDelegate, NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+    KadrSourceKind sourceKind;
+    NSMutableDictionary *movies,*movieTimes;
+    NSString *movieKey;
+    UIDocumentPickerViewController *moviePicker;
+    NSFileCoordinator *movieCoordinator;
+    NSOperationQueue *movieQueue;
+    AVURLAsset *movieAsset;
+    NSURL *movieStage;
+    NSUInteger movieSerial;
+    BOOL movieBusy;
     WKWebView *site;
     KadrPanel *panel;
     NSURLSession *imageSession,*probeSession;
@@ -101,7 +112,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double lensDeadline;
     __weak UIWindowScene *lensScene;
     NSUInteger lensOrigin, lensRestoreSerial;
-    BOOL replacingLens, networkSession, cellularAsset, carryingNetwork;
+    BOOL returnToTracks, replacingLens, networkSession, cellularAsset, carryingNetwork;
     id interruptionToken;
     NSDictionary *lensAlarm; // In-memory stream id, threshold ticket and action only.
     UIView *stage;
@@ -143,7 +154,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL dataSaver;
     UIButton *startButton,*undoButton;
     NSURL *preferencesFile;
-    BOOL wideActive, pipAutomatic, clearing, audioActive, storageReady, trafficReady;
+    BOOL wideActive, pipAutomatic, clearing, audioActive, storageReady, libraryReady, trafficReady;
     NSArray *resolutions;
     CGSize quality;
     double startPosition, cellularLimit;
@@ -166,11 +177,18 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL explicitSeekPending, paidSite;
     double explicitSeekTarget, recoveryOrigin, deferredRate;
     BOOL permissiveAsset, restoringVOD, requireWebGesture;
+    NSString *grantPage, *grantEpisode;
+    double episodeDeadline;
+    NSUInteger episodePath;
     NSInteger webSession;
     NSUInteger presenceRevision;
     double resumeTarget, resumeDuration;
 }
+@property(atomic) BOOL cancelMovie;
 - (void)configurePlayer;
+- (void)captureMovie:(BOOL)force;
+- (void)reportMovies:(NSString*)status;
+- (void)cancelMovieImport;
 - (void)invalidatePolicy;
 - (void)capturePosition;
 - (void)sampleStream;
@@ -184,6 +202,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (UIStatusBarStyle)preferredStatusBarStyle { return 1; }
 - (BOOL)prefersStatusBarHidden { return wideActive; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return wideActive; }
+- (BOOL)currentPlaybackAllowed {
+    return kadrCanPlay(sourceKind,online,costly,permission);
+}
 #import "PlayerControls.h"
 #import "LensPresentation.h"
 #import "PlayerPresentation.h"
@@ -200,6 +221,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 #import "ReleaseClient.h"
 #import "NetworkMonitor.h"
 - (void)discard {
+    episodeDeadline=0;
     deferredRate=0;deferredGestures=nil;explicitSeekPending=paidSite=NO;recoveryOrigin=0;
     handoff=nil;permissiveAsset=restoringVOD=NO;resumeDuration=resumeTarget=0;
     generation++;
@@ -207,6 +229,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if(!lens && lensOrigin && !replacingLens)[self returnLensGeometry];
     [self stopPlayback];
     [self closeSite];
+    if(!carryingNetwork)grantPage=grantEpisode=nil;
     if(networkSession && !carryingNetwork){
         networkSession=permission=NO;
         pathEpoch++;
@@ -214,6 +237,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     }
 }
 #import "MediaSelection.h"
+#import "ArchiveStore.h"
 #import "PlaybackSession.h"
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -246,7 +270,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         if(stage.bounds.size.width!=b.width || stage.bounds.size.height!=b.height){
             [self endInteraction];[self clearUndo];
             [lens.timeline cancelTrackingWithEvent:nil];
-            if(lockShield)[self revealUnlock];else [self showLens];
+            if(lockShield)[self revealUnlock];else [self restoreLensChrome];
         }
         stage.frame=self.view.bounds;
         [lens layoutChrome:s];

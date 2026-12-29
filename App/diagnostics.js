@@ -76,6 +76,7 @@ const Diagnostics = (() => {
             ? t('partialRules')
             : t('rulesFailed');
   function diagnosis() {
+    if (direct?.localID) return !media ? t('movieTitle') : media.paused ? t('paused') : media.stalled ? t('dxWaiting') : t('playing');
     if (net.kind === 'off') return t('disconnected');
     if (failure) return failure();
     if (!net.allowed) return Usage.diagnosis() || t('disconnected');
@@ -139,6 +140,7 @@ const Diagnostics = (() => {
       '</div><p class="hint">' + t('timingHint') + '</p>';
   }
   function state(m,reason) {
+    if (direct?.localID) return !m ? 'dxLoading' : m.paused ? 'dxPaused' : m.stalled ? 'dxWaiting' : 'dxGood';
     if (net.kind === 'off') return 'offline';
     if (failure || m?.mediaError) return 'dxError';
     if (!net.allowed) return net.costly ? 'dxMetered' : 'dxLoading';
@@ -208,7 +210,7 @@ const Diagnostics = (() => {
     ${slot('player',candidate() ? button('player', t('openNative'), 'primary', 'play') : '')}
     ${slot('seek',canSeek ? button('seek', t('resumeAt') + clock(previous.pos), 'primary', 'clock') : '')}
     <div class="kicker">${t('dxDetails')}</div>
-    ${slot('link',opened ? button(net.costly ? 'limit' : 'wifi',t('sgEntry'),'secondary',net.costly ? 'cell' : 'wifi') : '')}
+    ${slot('link',opened && !direct?.localID ? button(net.costly ? 'limit' : 'wifi',t('sgEntry'),'secondary',net.costly ? 'cell' : 'wifi') : '')}
     ${slot('graph',`<div class="card hero"><div class="spread"><span>${t('buffer')}</span><span class="small">${t('duration')}</span></div>
     <div class="big a">${m ? decimal(m.buffer, 1) + t('sec') : '—'}</div>${chart()}
     <div class="stats">${metric(m?.height ? m.height + 'p' : '—', t('height'))}${metric(m ? (direct && m.timing ? m.timing.stops : m.stalls) : '—', t('stalls'))}${metric(m ? decimal(m.wait, 1) + t('sec') : '—', t('waitingTime'))}</div></div>`)}

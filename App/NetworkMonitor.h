@@ -16,7 +16,18 @@
         if(releaseSession)[self finishUpdate:0];
     }
     if (!paid || ![kind isEqualToString:link]) permission = NO;
+    if(changed && episodeDeadline){
+        [self discard];
+        [self emit:@"openRejected" value:@(webSession)];
+    }
+    if(networkSession && site && ![grantPage isEqual:site.URL.absoluteString]){
+        grantPage=grantEpisode=nil;networkSession=permission=NO;pathEpoch++;webCommands=nil;
+    }
     if(networkSession)permission=up && paid;
+    if(sourceKind==LocalImported){
+        online=up;link=kind;costly=paid;limited=constrained;
+        [self reportNetwork];return;
+    }
     if(transport)metricsPath(&metrics,playbackClock(),up);
     online = up;
     link = kind;

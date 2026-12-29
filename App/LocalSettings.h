@@ -15,9 +15,21 @@ static NSURL *settingsURL(void) {
 static NSString *readStore(NSString *name) {
     NSURL *file=localURL(name);
     if(!file)return nil;
-    if(![[NSFileManager defaultManager] fileExistsAtPath:file.path])return @"";
-    NSString *raw=[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:0];
+    NSError *error=nil;
+    NSFileHandle *handle=[NSFileHandle fileHandleForReadingFromURL:file error:&error];
+    if(!handle)return [error.domain isEqualToString:NSCocoaErrorDomain] && error.code==NSFileReadNoSuchFileError?@"":nil;
     NSUInteger limit=[name isEqualToString:@"updates.json"]?48000:(([name isEqualToString:@"library.json"] || [name isEqualToString:@"library-copy.json"])?1000000:512000);
+    // At most three UTF-8 bytes per UTF-16 unit, plus one byte to detect overflow.
+    NSUInteger ceiling=3*limit+1;
+    NSMutableData *bytes=[NSMutableData new];
+    while(bytes.length<ceiling){
+        NSData *chunk=[handle readDataUpToLength:ceiling-bytes.length error:&error];
+        if(error || !chunk.length)break;
+        [bytes appendData:chunk];
+    }
+    [handle closeAndReturnError:NULL];
+    if(error || bytes.length>=ceiling)return nil;
+    NSString *raw=[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
     // An existing zero-byte library is damaged, not a fresh installation.
     if(limit==1000000 && raw && !raw.length)return @"null";
     return raw.length>limit?nil:raw;

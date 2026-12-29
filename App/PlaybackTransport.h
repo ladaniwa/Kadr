@@ -41,6 +41,7 @@
     [self invalidatePolicy];
 }
 - (void)configurePlayer {
+    if(sourceKind==LocalImported)return;
     AVPlayerItem *item = transport.currentItem;
     // A value of zero delegates the buffer duration to AVPlayer.
     item.preferredForwardBufferDuration = costly || limited ? 8 :

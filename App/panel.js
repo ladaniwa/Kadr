@@ -13,7 +13,7 @@ const libraryName = () => t('libraryHeading');
 const trafficName = () => t('trafficTitle');
 let ignoredEntry = '',
   resumeRequest = null;
-const entryKey = (url, episode) => url.split('#')[0] + '|' + (episode || '');
+const entryKey = (url, episode) => url + '|' + (episode || '');
 function suppressHistory(e) {
   const current = currentLibraryEntry();
   if (
@@ -37,6 +37,7 @@ function suppressHistory(e) {
   }
 }
 function currentLibraryEntry() {
+  if(direct?.localID)return null;
   if (direct && prefs.pinned?.url === direct.url && Address.stableVideo(direct.url)) {
     return {
       kind: 'video',
@@ -222,7 +223,7 @@ function queueResume(entry) {
   if (!prefs.remember || !entry || entry.pos <= 10 || !entry.duration) return null;
   return { ...entry, until: Date.now() + 120000 };
 }
-function openPage(url, request = null, reconnecting = false) {
+function openPage(url, request = null, reconnecting = false, returning = 0) {
   PlayerTools.stop();
   if (!reconnecting) Usage.start();
   if (!prefs.host) {
@@ -248,6 +249,7 @@ function openPage(url, request = null, reconnecting = false) {
   webSession++;
   post('open', {
     ...(net.pathEpoch === undefined ? {} : { webSession }),
+    ...(returning ? { returning } : {}),
     ...(request?.transient && request.paused ? { requireGesture: true } : {}),
     url: openURL,
     host: prefs.host,
@@ -265,11 +267,11 @@ function remember(raw) {
   // Discard search, credentials and arbitrary tokens. Preserve only recognised episode fragments.
   if (!/\/[^/]+\.html$/i.test(u.pathname) && !(media?.duration > 300)) return;
   const url = Address.bookmark(u);
-  if (!url) return;
+  if (!url) { previous = null; tracked = ""; return; }
   if (ignoredEntry === entryKey(url, episode) || Library.suppressed({ kind: 'site', url, episode })) return;
   if (episode) ignoredEntry = '';
   const old = last();
-  const samePage = Address.https(old?.url)?.pathname === u.pathname;
+  const samePage = old?.url === url;
   if (
     old?.episode &&
     episode &&
@@ -364,9 +366,9 @@ function refresh() {
     $('qualityLabel').parentElement.setAttribute('aria-label', t('quality') + ' · ' + label);
   }
   const el = $('signal');
-  const danger = !net.allowed || media?.stalled || media?.mediaError || (media && media.buffer < 3 && !media.paused && !(direct && completeRange(media)));
+  const danger = (!net.allowed && !direct?.localID) || media?.stalled || media?.mediaError || (media && media.buffer < 3 && !media.paused && !(direct && completeRange(media)));
   el.classList.toggle('amber', !!danger);
-  const summary =
+  const summary = direct?.localID ? (media ? clock(media.pos) : '…') :
     net.kind === 'off'
       ? t('offline')
       : media
@@ -399,11 +401,13 @@ function qualityLabel() {
   return exact ? exact.height + 'p' : t('autoShort');
 }
 function watchPolicy() {
+  if(direct?.localID)return t('movieTitle');
   if (heights?.length > 1) return requestedHeight ? t('watchManual', {height:requestedHeight}) : t('auto');
   const file = direct?.choices?.find(opt => opt.url === direct.url);
   return file ? t('watchFile', {height:file.height}) : !heights && loading ? t('readingQuality') : t('auto');
 }
 function watchEconomy() {
+  if(direct?.localID)return '';
   if (!net.allowed) return '';
   if (net.costly && prefs.limit) return t('diagPaid', {rate:bitrate(prefs.limit)});
   if (net.limited || net.costly) return t('diagLimited');
@@ -539,6 +543,11 @@ function showPresence(v) {
   const label = n => t(['sessionUnknown','sessionAbsent','sessionPresent'][n+1]);
   node.textContent = [t(v.temporary ? 'sourcesTemporarySession' : 'sessionStandard'),
     'Cookies · ' + label(v.cookies), 'localStorage · ' + label(v.storage)].join(' — ');
+  if (local && Number.isInteger(v.lifetime) && v.lifetime >= 0 && v.lifetime <= 15) {
+    const labels = ['sessionOnly','sessionPersistent','sessionExpiryUnknown','sessionParent']
+      .filter((_,i) => v.lifetime & (1 << i)).map(key => t(key));
+    node.textContent += ' — ' + (labels.join(', ') || t('sessionAbsent')) + '. ' + t('sessionCaution');
+  }
 }
 function settingsIndex() {
   const flag = value => t(value ? 'sgOn' : 'sgOff');
@@ -586,6 +595,7 @@ function render() {
   else if (mode === 'playerTools') html = PlayerTools.render();
   else if (mode === 'usage') html = Usage.render();
   else if (mode === 'updates') html = Updates.render();
+  else if (mode === 'archive') html = LocalMovies.page();
   else if (mode === 'library') html = Library.render();
   else if (mode === 'traffic') html = Traffic.render();
   else if (mode === 'stats') html = Diagnostics.render();
@@ -614,6 +624,7 @@ function render() {
           t('willOpen') + sourceHost() + t('reconnectHint'),
           sites + button('stats', t('stats'))
         );
+    html += button('movie-list',t('movieTitle'),'secondary','play');
     if (direct?.recovery || resumeRequest?.transient) html += button('cancel-recovery', t('cancel'));
   } else if (mode === 'stay')
     html = message('wifi', t('waitWifi'), t('wifiHint'), button('permit', t('allowNow'), '', '', ` data-path="${net.pathEpoch ?? 0}"`) + sites);
@@ -683,6 +694,8 @@ function render() {
     html = `<h1>${t('limit')}</h1><p>${t('limitHint')}</p>
       <div class="card list">${[0, 1000000, 1500000, 2000000, 3000000].map((n) => item('cap-' + n, prefs.limit === n ? 'check' : 'cell', n ? bitrate(n) : t('auto'), n ? t('about') + Math.round(n * 0.00045) + t('perHour') : t('unlimited'), '')).join('')}</div>
       <p class="hint">${t('estimateHint')}</p>`;
+  } else if (mode === 'tracks') {
+    html = `<h1>${t('tracksTitle')}</h1><div class="card hero"><div id="media-tracks" aria-live="polite"></div></div>`;
   } else if (mode === 'settings') {
     const recent = last();
     const progress = recent?.pos > 0 && recent.duration > recent.pos;
@@ -703,11 +716,11 @@ function render() {
       ${opened ? '<div class="kicker">' + t('playerPlaybackSpeed') + '</div><div class="segmented">' + [0.75, 1, 1.25, 1.5, 2].map((x) => button('speed-' + x, speedLabel(x), (direct.speed || 1) === x ? 'active' : '')).join('') + '</div>' : ''}
       ${pipSupport === false ? '<p>' + t('pipUnavailable') + '</p>' : ''}
       ${
-        prefs.remember && Address.stableVideo(direct.url)
+        direct.localID ? '' : prefs.remember && Address.stableVideo(direct.url)
           ? item('pin', 'clock', t('pin'), t('pinHint'), !!prefs.pinned)
           : '<p>' + t('temporary') + '</p>'
       }
-      ${button('reload', t('reload'), 'secondary', 'reload')}
+      ${direct.localID?'':button('reload', t('reload'), 'secondary', 'reload')}
       ${button('return', direct.fromPage ? t('return') : t('closeVideo'), 'secondary', 'back')}</div>`
         : '<div class="card list" id="detected"></div>' +
           (opened ? button('home', t('home') + ' · ' + safe(prefs.host), 'secondary', 'home') : '')
@@ -725,7 +738,7 @@ function render() {
     ${item('mobile', net.kind, t('metered'), net.networkSession ? t('networkActive') : net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
     <p class="hint">${t('disableHint')}</p>
     ${net.networkSession ? button('end-network',t('endNetwork'),'secondary','shield') :
-      opened && net.allowed && net.pathEpoch ? `<details class="card"><summary>${t('keepNetwork')}</summary>
+      !direct?.localID && opened && net.allowed && net.pathEpoch ? `<details class="card"><summary>${t('keepNetwork')}</summary>
         <p>${t('keepNetworkHint')}</p>${button('allow-network',t('allowNetwork'),'secondary','cell', ` data-path="${net.pathEpoch}"`)}</details>` : ''}
     ${Usage.settings()}
     ${groupHeading(3)}
@@ -761,7 +774,7 @@ function render() {
   if (libraryNotice && mode === 'settings')
     html = '<p class="warning" role="status">' + t(libraryNotice) + '</p>' + html;
   $('content').innerHTML = html;
-  if (mode === 'settings' && direct && opened) Tracks.render();
+  if (['settings','tracks'].includes(mode) && direct && opened) Tracks.render();
   decorateHeading();
   updateCandidate();
   if (focused && document.activeElement === document.body) {
@@ -774,6 +787,7 @@ function render() {
   }
 }
 function leave() {
+  if(mode==='archive'){show('library');return;}
   if (mode === 'resumeChoice') {
     resumeChoice = null;
     show('library');
@@ -854,6 +868,7 @@ function addSource() {
 }
 function action(a) {
   if (clearing) return;
+  if (a.startsWith('movie-')) return LocalMovies.action(a);
   if (a.startsWith('intro-')) return Intro.action(a);
   if (mode === 'intro') return;
   if (a === 'later') {
@@ -1091,9 +1106,10 @@ function action(a) {
     show('library');
   } else if (a === 'permit' && net.costly) post('permit', { kind: net.kind, pathEpoch: net.pathEpoch });
   else if (a === 'allow-network' && mode === 'settings' && opened && net.allowed && !net.networkSession)
-    post('networkSession',{kind:net.kind,pathEpoch:net.pathEpoch,...(direct ? {streamID} : {webSession})});
+    post('networkSession',{kind:net.kind,pathEpoch:net.pathEpoch,...(direct ? {streamID} : {webSession,pageURL:openURL,episode})});
   else if (a === 'end-network' && mode === 'settings' && net.networkSession) post('revoke');
   else if (a === 'mobile') {
+    if(direct?.localID){show('stats');return;}
     if (net.costly && net.allowed) {
       show('gate');
       post('revoke');
@@ -1208,6 +1224,6 @@ setInterval(() => {
   else if (expired && mode === 'stats') render();
 }, 1000);
 setInterval(() => {
-  if (opened && net.allowed && !document.hidden) post('counters');
+  if (!direct?.localID && opened && net.allowed && !document.hidden) post('counters');
 }, 2000);
 post('ready');

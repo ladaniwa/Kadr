@@ -32,6 +32,11 @@ const assert=require('node:assert/strict');
       assert.equal(await page.locator('#nav').isVisible(),false);
       await send('lensExit',id-1);await send('lensSettings',id-1);
       assert.equal(await page.evaluate(()=>mode),'watch');
+      await send('lensTracks',id);
+      assert.equal(await page.evaluate(()=>mode),'tracks');
+      await send('mediaTracks',{id,epoch:1,revision:1,audio:{names:[],error:true,off:false,selected:-3},subtitle:{loading:true}});
+      assert.match(await page.locator('#media-tracks').innerText(),/Не удалось|Could not/);
+      await page.locator('#close').tap();
       await send('lensSettings',id);
       assert.equal((await last('panel')).full,true);
       for(const op of ['quality','speed-1.25','stats','lens'])

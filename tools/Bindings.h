@@ -83,7 +83,15 @@ __attribute__((objc_root_class)) @interface NSObject
 @interface NSHTTPURLResponse:NSURLResponse
 @property(readonly) NSInteger statusCode;
 @end
+extern NSString *const NSCocoaErrorDomain;
+#define NSFileReadNoSuchFileError 260
+@interface NSFileHandle:NSObject
++ (instancetype)fileHandleForReadingFromURL:(NSURL*)url error:(NSError**)error;
+- (NSData*)readDataUpToLength:(NSUInteger)length error:(NSError**)error;
+- (BOOL)closeAndReturnError:(NSError**)error;
+@end
 @interface NSError:NSObject
+@property(readonly) NSString *domain;
 @property(readonly) NSInteger code;
 @property(readonly) NSString *localizedDescription;
 @end
@@ -171,6 +179,7 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 - (id)goBack;
 - (id)reload;
 - (void)stopLoading;
+- (void)setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void(^)(void))handler;
 - (void)pauseAllMediaPlaybackWithCompletionHandler:(void(^)(void))cb;
 - (void)evaluateJavaScript:(NSString*)s completionHandler:(void(^)(id,NSError*))cb;
 @end
@@ -318,6 +327,7 @@ typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
 @property CGPoint center;
 @property(getter=isHidden) BOOL hidden;
 @property(copy) NSString *accessibilityLabel;
+@property(copy) NSString *accessibilityIdentifier;
 - (void)setBounds:(CGRect)r;
 - (void)bringSubviewToFront:(UIView*)v;
 @end
@@ -341,7 +351,17 @@ extern NSString *const WKWebsiteDataTypeCookies, *const WKWebsiteDataTypeLocalSt
 @property(readonly) NSString *displayName;
 @property(readonly) NSSet *dataTypes;
 @end
+@class NSDate;
+@interface NSHTTPCookie:NSObject
+@property(readonly) NSString *domain;
+@property(readonly,getter=isSessionOnly) BOOL sessionOnly;
+@property(readonly) NSDate *expiresDate;
+@end
+@interface WKHTTPCookieStore:NSObject
+- (void)getAllCookies:(void(^)(NSArray *))completion;
+@end
 @interface WKWebsiteDataStore:NSObject
+@property(readonly) WKHTTPCookieStore *httpCookieStore;
 @property(readonly,getter=isPersistent) BOOL persistent;
 - (void)fetchDataRecordsOfTypes:(NSSet*)types completionHandler:(void(^)(NSArray*))cb;
 + (instancetype)defaultDataStore;
@@ -691,7 +711,11 @@ extern NSString *const AVMediaCharacteristicAudible, *const AVMediaCharacteristi
 extern NSString *const AVPlayerItemMediaSelectionDidChangeNotification;
 extern unsigned long CFGetTypeID(CFTypeRef);
 extern unsigned long CFBooleanGetTypeID(void);
+extern NSString *const AVMediaCharacteristicDescribesVideoForAccessibility;
+extern NSString *const AVMediaCharacteristicTranscribesSpokenDialogForAccessibility;
+extern NSString *const AVMediaCharacteristicContainsOnlyForcedSubtitles;
 @interface AVMediaSelectionOption:NSObject
+- (BOOL)hasMediaCharacteristic:(NSString*)characteristic;
 @property(readonly,getter=isPlayable) BOOL playable;
 @property(readonly) NSString *displayName;
 - (BOOL)isEqual:(id)other;
@@ -718,4 +742,60 @@ extern unsigned long CFBooleanGetTypeID(void);
 @end
 @interface AVMediaSelectionOption (Language)
 @property(readonly) NSLocale *locale;
+@end
+
+// Files import and protected, sandbox-owned playback.
+@protocol UIDocumentPickerDelegate @end
+@interface UIDocumentPickerViewController:UIViewController
+- (instancetype)initWithDocumentTypes:(NSArray*)types inMode:(NSUInteger)mode;
+@property(weak) id<UIDocumentPickerDelegate> delegate;
+@end
+#define UIDocumentPickerModeOpen 1
+@interface UIViewController (Archive)
+@property(readonly) UIViewController *presentedViewController;
+- (void)presentViewController:(UIViewController*)view animated:(BOOL)animated completion:(void(^)(void))completion;
+@end
+@interface NSUUID:NSObject
++ (instancetype)UUID;
+@property(readonly) NSString *UUIDString;
+@end
+@interface NSString (Archive)
+@property(readonly) const char *UTF8String;
+@property(readonly) NSString *pathExtension,*stringByDeletingPathExtension;
+@end
+@interface NSURL (Archive)
+@property(readonly,getter=isFileURL) BOOL fileURL;
+@property(readonly) NSString *pathExtension;
+- (BOOL)startAccessingSecurityScopedResource;
+- (void)stopAccessingSecurityScopedResource;
+@end
+@interface NSFileCoordinator:NSObject
+- (instancetype)initWithFilePresenter:(id)p;
+- (void)coordinateReadingItemAtURL:(NSURL*)url options:(NSUInteger)options error:(NSError**)error byAccessor:(void(^)(NSURL*))accessor;
+- (void)cancel;
+@end
+extern NSString *const NSFileType, *const NSFileTypeRegular, *const NSFileSize, *const NSFileSystemFreeSize;
+extern NSString *const NSFileProtectionKey, *const NSFileProtectionCompleteUntilFirstUserAuthentication;
+@interface NSFileManager (Archive)
+- (NSArray*)contentsOfDirectoryAtPath:(NSString*)path error:(NSError**)error;
+- (NSDictionary*)attributesOfItemAtPath:(NSString*)path error:(NSError**)error;
+- (NSDictionary*)attributesOfFileSystemForPath:(NSString*)path error:(NSError**)error;
+- (BOOL)createFileAtPath:(NSString*)path contents:(NSData*)data attributes:(NSDictionary*)attrs;
+- (BOOL)moveItemAtURL:(NSURL*)from toURL:(NSURL*)to error:(NSError**)error;
+@end
+@interface NSData (Archive)
+@property(readonly) const void *bytes;
+@end
+@interface NSFileHandle (Archive)
++ (instancetype)fileHandleForWritingToURL:(NSURL*)url error:(NSError**)error;
+- (BOOL)writeData:(NSData*)data error:(NSError**)error;
+- (BOOL)seekToOffset:(unsigned long long)offset error:(NSError**)error;
+@end
+extern NSString *const AVURLAssetReferenceRestrictionsKey, *const AVMediaTypeVideo;
+#define AVAssetReferenceRestrictionForbidAll 0xFFFF
+@interface AVURLAsset (Archive)
+@property(readonly,getter=isPlayable) BOOL playable;
+@property(readonly) CMTime duration;
+- (NSArray*)tracksWithMediaType:(NSString*)type;
+- (void)cancelLoading;
 @end
