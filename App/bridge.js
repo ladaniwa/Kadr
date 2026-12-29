@@ -236,6 +236,9 @@ window.receive = (() => {
         );
       case 'sample':
         return object(v.frame) && (v.top === undefined || flag(v.top));
+      case 'mediaTracks':
+        Tracks.receive(v);
+        return;
       case 'variants':
         return Array.isArray(v.sizes) && v.sizes.length <= 256 && v.sizes.every(object);
       case 'http':
@@ -328,6 +331,9 @@ window.receive = (() => {
         return;
       case 'sleepEnded':
         PlayerTools.receive(v);
+        return;
+      case 'mediaTracks':
+        Tracks.receive(v);
         return;
       case 'variants':
         if (!opened || !direct || v.id !== streamID || !Array.isArray(v.sizes)) return;

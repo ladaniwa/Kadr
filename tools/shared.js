@@ -21,6 +21,7 @@ const modules = [
   'usage',
   'posters',
   'diagnostics',
+  'tracks',
   'stream',
   'bridge',
   'panel'

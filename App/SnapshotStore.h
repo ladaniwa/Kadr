@@ -100,6 +100,7 @@
         failedStreamRequest=nil;
     }
     if(transport){
+        [self reportMediaSelection];
         if(resolutions)[self emit:@"variants" value:@{@"id":@(streamID),@"sizes":resolutions}];
         [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
         [self sampleStream];

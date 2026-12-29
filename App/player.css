@@ -54,3 +54,9 @@
  .watch-quick .segmented{gap:2px}
 }
 #nav #whyPlayer{flex:2 0 104px;border:1px solid var(--line);background:var(--raised);font-size:13px;color:var(--text)}
+
+#media-tracks{display:grid;gap:10px;margin:12px 0}
+#media-tracks label{display:grid;gap:5px;min-width:0;font-size:14px}
+#media-tracks select{width:100%;min-width:0;min-height:46px;border-radius:14px;padding:8px 12px;color:var(--text);background:var(--raised);border:1px solid var(--line);font:inherit;font-size:16px;text-overflow:ellipsis}
+#media-tracks select:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+#media-tracks small{color:var(--muted)}

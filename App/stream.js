@@ -139,6 +139,7 @@ const NativeStream = (() => {
       show('gate');
       return;
     }
+    delete stream.tracks;
     stream.epoch = stream.cap = undefined;
     stream.failed = false;
     opened = loading = true;

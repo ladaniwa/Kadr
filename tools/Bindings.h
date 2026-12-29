@@ -663,3 +663,37 @@ extern NSString *const AVAudioSessionInterruptionTypeKey;
 @interface UIButton (Lens)
 @property(readonly) UILabel *titleLabel;
 @end
+
+// AVFoundation media selection. Only used by the explicit arm64 cross-build.
+extern NSString *const AVMediaCharacteristicAudible, *const AVMediaCharacteristicLegible;
+extern NSString *const AVPlayerItemMediaSelectionDidChangeNotification;
+extern unsigned long CFGetTypeID(CFTypeRef);
+extern unsigned long CFBooleanGetTypeID(void);
+@interface AVMediaSelectionOption:NSObject
+@property(readonly,getter=isPlayable) BOOL playable;
+@property(readonly) NSString *displayName;
+- (BOOL)isEqual:(id)other;
+@end
+@interface AVMediaSelectionGroup:NSObject
+@property(readonly) NSArray *options;
+@property(readonly) BOOL allowsEmptySelection;
+@end
+@interface AVMediaSelection:NSObject
+- (AVMediaSelectionOption*)selectedMediaOptionInMediaSelectionGroup:(AVMediaSelectionGroup*)group;
+@end
+@interface AVURLAsset (MediaSelection)
+- (void)loadMediaSelectionGroupForMediaCharacteristic:(NSString*)kind completionHandler:(void(^)(AVMediaSelectionGroup*,NSError*))completion;
+@end
+@interface AVPlayerItem (MediaSelection)
+@property(readonly) AVMediaSelection *currentMediaSelection;
+- (void)selectMediaOption:(AVMediaSelectionOption*)option inMediaSelectionGroup:(AVMediaSelectionGroup*)group;
+- (void)selectMediaOptionAutomaticallyInMediaSelectionGroup:(AVMediaSelectionGroup*)group;
+@end
+@interface NSLocale:NSObject
++ (instancetype)currentLocale;
+@property(readonly) NSString *languageCode;
+- (NSString*)localizedStringForLanguageCode:(NSString*)code;
+@end
+@interface AVMediaSelectionOption (Language)
+@property(readonly) NSLocale *locale;
+@end

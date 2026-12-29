@@ -673,6 +673,7 @@ function render() {
     ${
       direct
         ? `<div class="card hero"><h2>${t('native')}</h2><p class="break">${safe(direct.host)}</p>
+      ${opened ? '<div id="media-tracks" aria-live="polite"></div>' : ''}
       ${opened ? item('quality', 'quality', t('quality'), qualityLabel()) + item('wide', 'wide', direct.lens ? t('lensRotate') : t('wide'), direct.lens ? t('lensRotateHint') : t('wideHint')) : ''}
       ${opened ? '<div class="kicker">' + t('playerPlaybackSpeed') + '</div><div class="segmented">' + [0.75, 1, 1.25, 1.5, 2].map((x) => button('speed-' + x, speedLabel(x), (direct.speed || 1) === x ? 'active' : '')).join('') + '</div>' : ''}
       ${pipSupport === false ? '<p>' + t('pipUnavailable') + '</p>' : ''}
@@ -730,6 +731,7 @@ function render() {
   if (libraryNotice && mode === 'settings')
     html = '<p class="warning" role="status">' + t(libraryNotice) + '</p>' + html;
   $('content').innerHTML = html;
+  if (mode === 'settings' && direct && opened) Tracks.render();
   decorateHeading();
   updateCandidate();
   if (focused && document.activeElement === document.body) {

@@ -2,3 +2,5 @@
 *.png binary
 *.ipa binary
 *.zip binary
+
+tests/hls/*.ts binary

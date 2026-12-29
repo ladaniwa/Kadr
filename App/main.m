@@ -88,6 +88,12 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSMutableData *releaseBody;
     BOOL updatesWiFi;
     AVPlayer *transport;
+    __weak AVPlayerItem *mediaItem;
+    AVMediaSelectionGroup *mediaGroups[2];
+    NSArray *mediaOptions[2], *mediaNames[2];
+    id mediaObserver;
+    NSInteger mediaRevision;
+    BOOL mediaAlarm;
     AVPlayerViewController *screen;
     KadrLensView *lens;
     AVPictureInPictureController *lensPiP;
@@ -187,6 +193,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self stopPlayback];
     [self closeSite];
 }
+#import "MediaSelection.h"
 #import "PlaybackSession.h"
 - (void)viewDidLoad {
     [super viewDidLoad];

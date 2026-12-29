@@ -7,6 +7,7 @@ cp -R .build/Payload/Kadr.app "$app"
 plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
 plutil -remove UIRequiredDeviceCapabilities "$app/Info.plist"
 source_file=tests/simulator.m
+if [ "${1:-}" = media ]; then source_file=tests/simulator-media.m; fi
 if [ "${1:-}" = lens ]; then source_file=tests/simulator-lens.m; fi
 xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=16.0 \
     -fobjc-arc -fblocks -framework Foundation -framework Network -framework UIKit \
@@ -26,17 +27,24 @@ bundle=app.ladaniwa.kadr
 xcrun simctl install "$device" "$app"
 data="$(xcrun simctl get_app_container "$device" "$bundle" data)/Library/Application Support/KadrLocal"
 mkdir -p "$data"
-if [ "${1:-}" = lens ]; then
+if [ "${1:-}" = media ]; then
+    node tests/media-server.js "$data/media-port.txt" &
+    fixture=$!
+    trap 'kill "$fixture" 2>/dev/null || true; xcrun simctl delete "$device"' EXIT
+    for i in $(seq 1 15); do test -s "$data/media-port.txt" && break; sleep 1; done
+    test -s "$data/media-port.txt"
+fi
+if [ "${1:-}" = lens ] || [ "${1:-}" = media ]; then
     xcrun simctl launch "$device" "$bundle"
     for i in $(seq 1 90); do
-        if test -s "$data/lens.txt"; then
-            cat "$data/lens.txt"
-            grep -q '^PASS Lens' "$data/lens.txt"
+        if test -s "$data/$1.txt"; then
+            cat "$data/$1.txt"
+            grep -qi "^PASS $1 " "$data/$1.txt"
             exit
         fi
         sleep 1
     done
-    echo "Lens smoke timed out"
+    echo "$1 smoke timed out"
     exit 1
 fi
 node tests/session-fixture.js "$data/port.txt" &

@@ -54,6 +54,7 @@
     } else if (command==KadrOp_alertArea && numberValue(msg[@"height"])) {
         double height=positive([msg[@"height"] doubleValue]);
         panel.alertHeight=height<=230?height:230;
+        if(!height && screen)mediaAlarm=NO;
         [networkNotice removeFromSuperview];networkNotice=nil;
         if(height && (wideActive || lockShield) && textValue(msg[@"text"],160)){
             networkNotice=[UIButton buttonWithType:0];
@@ -75,6 +76,7 @@
             [self endInteraction];[self clearUndo];
             [lens.timeline cancelTrackingWithEvent:nil];
         }else if(msg[@"ticket"])return;
+        if(screen)mediaAlarm=YES;
         pausePending=YES;[self cancelPreload];
         [transport pause];[site pauseAllMediaPlaybackWithCompletionHandler:nil];
         if(lens)[self updateLens];
@@ -92,7 +94,7 @@
             [self showLens];[self updateLens];
             if(manual)return; // Pause was acknowledged. Only an explicit Play starts it.
         }else if(msg[@"ticket"])return;
-        pausePending=NO;[transport play];
+        mediaAlarm=NO;pausePending=NO;[transport play];
     } else if ((command==KadrOp_gestures || command==KadrOp_lock || command==KadrOp_sleep) &&
                transport && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         [self playerCommand:msg];
@@ -131,6 +133,8 @@
         pipAutomatic=[msg[@"auto"] boolValue];
         screen.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic;
         lensPiP.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic && !lensAlarm;
+    } else if (command==KadrOp_selectTrack) {
+        [self selectTrack:msg];
     } else if (command==KadrOp_quality && transport && numberValue(msg[@"height"]) &&
                numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         [self applyHeight:[msg[@"height"] integerValue]];

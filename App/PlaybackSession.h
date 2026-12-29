@@ -1,5 +1,6 @@
 // Native playback, observers, quality and progress share a single lifetime.
 - (void)stopPlayback {
+    [self clearMediaSelection];
     if(transport)[[NSNotificationCenter defaultCenter] removeObserver:self
         name:AVPlayerItemTimeJumpedNotification object:transport.currentItem];
     [streamTimer invalidate];
@@ -107,6 +108,7 @@
     [self.view setNeedsLayout];
     [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
     [self inspectVariants:asset];
+    [self loadMediaSelection:asset item:item];
     __weak Cinema *weakSelf=self;
     const NSUInteger observerGeneration=generation;
     streamObserver=[transport addPeriodicTimeObserverForInterval:CMTimeMakeWithSeconds(1,600)
