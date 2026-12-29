@@ -78,7 +78,7 @@ static NSString *mediaLabel(AVMediaSelectionOption *option) {
     }
 }
 - (BOOL)selectTrack:(NSDictionary*)msg {
-    if(!ready || sceneInactive || clearing || lockShield || lensAlarm || mediaAlarm ||
+    if([self startupLocked] || !ready || sceneInactive || clearing || lockShield || lensAlarm || mediaAlarm ||
        !online || (costly && !permission) || ![self ownsMediaItem:mediaItem epoch:generation] ||
        !mediaNumber(msg[@"id"],streamID) || !mediaNumber(msg[@"epoch"],generation) ||
        !mediaNumber(msg[@"revision"],mediaRevision) || !textValue(msg[@"kind"],8))return NO;

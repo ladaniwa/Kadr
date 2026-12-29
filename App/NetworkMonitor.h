@@ -1,10 +1,34 @@
+#import "Continuity.h"
 // Network path changes and metered permission belong to the same main-queue session.
 - (void)reportNetwork {
-    if(imageSession && ![self canLoadResource:imageWiFi])[self finishResource:imageSession status:0];
+    if(imageSession && (!mediaNumber(imageEpoch,pathEpoch) || ![self canLoadResource:imageWiFi]))[self finishResource:imageSession status:0];
     if(probeSession && ![self canLoadResource:NO])[self finishResource:probeSession status:0];
-    if(releaseSession && ![self canCheck])[self finishUpdate:0];
+    if(releaseSession && (!mediaNumber(releaseEpoch,pathEpoch) || ![self canCheck]))[self finishUpdate:0];
     [self emit:@"path" value:@{@"kind":link ?: @"wait", @"limited":@(limited), @"costly":@(costly),
-          @"allowed":@(online && (!costly || permission)), @"loaded":@(site != nil || transport != nil)}];
+          @"pathEpoch":@((NSInteger)pathEpoch),@"resumeID":handoff[@"id"] ?: @0,
+          @"resumeToken":handoff[@"token"] ?: @0,@"allowed":@(online && (!costly || permission)), @"loaded":@(site != nil || transport != nil)}];
+}
+- (void)updatePath:(NSString*)kind online:(BOOL)up costly:(BOOL)paid limited:(BOOL)constrained {
+    BOOL changed=up!=online || paid!=costly || constrained!=limited || ![kind isEqualToString:link];
+    if(changed){pathEpoch++;webCommands=nil;}
+    if(costly && permission && (!paid || ![kind isEqualToString:link])){
+        [self cancelResources];
+        if(releaseSession)[self finishUpdate:0];
+    }
+    if (!paid || ![kind isEqualToString:link]) permission = NO;
+    if(transport)metricsPath(&metrics,playbackClock(),up);
+    online = up;
+    link = kind;
+    costly = paid;
+    limited = constrained;
+    if(transport && kadrSuspend(up,paid,permission,permissiveAsset))[self suspendForPath];
+    else if((paid && !permission && (site || waitingURL)) ||
+            (!up && (waitingURL || (site && paidSite))))[self discard];
+    else if(site && up)paidSite=paid && permission;
+    if(!up){[self suspendGestures];[self reportNetwork];return;}
+    if (transport && changed)[self invalidatePolicy];
+    else if (transport) [self configurePlayer];
+    [self reportNetwork];
 }
 - (void)startNetworkMonitor {
     monitor = nw_path_monitor_create();
@@ -15,18 +39,7 @@
         BOOL wifi = nw_path_uses_interface_type(path,nw_interface_type_wifi);
         NSString *kind = !up ? @"off" : cell ? @"cell" : wifi ? @"wifi" : @"other";
         BOOL paid = up && (cell || nw_path_is_expensive(path));
-        if (!paid || ![kind isEqualToString:self->link]) self->permission = NO;
-        if(self->transport)metricsPath(&self->metrics,playbackClock(),up);
-        BOOL constrained=nw_path_is_constrained(path);
-        BOOL changed=up!=self->online || paid!=self->costly || constrained!=self->limited || ![kind isEqualToString:self->link];
-        self->online = up;
-        self->link = kind;
-        self->costly = paid;
-        self->limited = constrained;
-        if ((paid && !self->permission) || (!up && self->waitingURL)) [self discard];
-        if (self->transport && changed)[self invalidatePolicy];
-        else if (self->transport) [self configurePlayer];
-        [self reportNetwork];
+        [self updatePath:kind online:up costly:paid limited:nw_path_is_constrained(path)];
     });
     nw_path_monitor_start(monitor);
 }

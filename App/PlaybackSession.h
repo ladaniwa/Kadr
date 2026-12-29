@@ -41,14 +41,33 @@
     }
 }
 #import "PlaybackTransport.h"
+- (void)answerResume:(NSDictionary*)msg accepted:(BOOL)accepted {
+    [self emit:@"resumeDecision" value:@{@"id":msg[@"id"],@"previousID":msg[@"previousID"] ?: @0,
+        @"resumeToken":msg[@"resumeToken"],@"pathEpoch":msg[@"pathEpoch"] ?: @0,@"accepted":@(accepted)}];
+}
 - (void)playStream:(NSDictionary*)msg {
-    if (!online || (costly && !permission)) { [self reportNetwork]; return; }
+    // A stale request is terminal. Never downgrade a recovery to a fresh start.
+    if(msg[@"resumeToken"]){
+        if(!mediaNumber(msg[@"resumeToken"],generation) ||
+           !mediaNumber(msg[@"previousID"],streamID) || !mediaNumber(msg[@"id"],streamID+1) ||
+           !mediaNumber(msg[@"pathEpoch"],pathEpoch) || !online || (costly && !permission)){
+            [self answerResume:msg accepted:NO];return;
+        }
+    }else if (!online || (costly && !permission) ||
+              !mediaNumber(msg[@"pathEpoch"],pathEpoch)) {
+        [self reportNetwork];[self emit:@"streamError" value:msg[@"id"]];return;
+    }
     NSURL *url = [NSURL URLWithString:msg[@"url"]];
     if (!allowed(url,msg[@"host"]) || url.absoluteString.length>8192) {
-        [self emit:@"streamError" value:msg[@"id"]]; return;
+        if(msg[@"resumeToken"])[self answerResume:msg accepted:NO];
+        else [self emit:@"streamError" value:msg[@"id"]];
+        return;
     }
     // Keep alternative sources only in the live request used for panel recovery.
     NSArray *choices=msg[@"choices"];
+    if(msg[@"resumeToken"] && choices && ![(id)choices isEqual:handoff[@"request"][@"choices"]]){
+        [self answerResume:msg accepted:NO];return;
+    }
     if(choices){
         if(![choices isKindOfClass:[NSArray class]] || choices.count>12)return;
         for(NSUInteger i=0;i<choices.count;i++){
@@ -59,8 +78,16 @@
             if(!(h>=144 && h<=4320) || h!=(NSInteger)h)return;
         }
     }
+    NSDictionary *saved=msg[@"resumeToken"]?[self takeHandoff:msg]:nil;
+    if(msg[@"resumeToken"] && (!saved || ![saved[@"valid"] boolValue])){
+        [self answerResume:msg accepted:NO];return;
+    }
     [self discard];
+    restoringVOD=saved!=nil;
+    recoveryOrigin=[saved[@"captured"] doubleValue];
+    permissiveAsset=costly && permission;
     streamID = [msg[@"id"] integerValue];
+    if(saved)[self answerResume:msg accepted:YES];
     policyEpoch++;policyPaused=NO;
     traffic=(StreamTraffic){0};policyBytes=0;
     streamRequest=msg;
@@ -69,11 +96,12 @@
     checkpointPosition=-1;
     [self clearPlaybackCheckpoint];
     [self setPlaybackCheckpointEntry:msg[@"checkpoint"]];
-    startPosition = positive([msg[@"time"] doubleValue]);
+    startPosition = saved?[saved[@"time"] doubleValue]:positive([msg[@"time"] doubleValue]);
+    resumeDuration=[saved[@"duration"] doubleValue];
     slowWiFi = [msg[@"wifi"] isEqualToString:@"adsl"];
     dataSaver=[msg[@"wifi"] isEqualToString:@"save"];
     double requested=numberValue(msg[@"preload"])?[msg[@"preload"] doubleValue]:0;
-    if(!costly && !limited && !dataSaver && [link isEqualToString:@"wifi"] &&
+    if(!saved && !costly && !limited && !dataSaver && [link isEqualToString:@"wifi"] &&
        (requested==15 || requested==30 || requested==60 || requested==90))preloadGoal=requested;
     cellularLimit = positive([msg[@"limit"] doubleValue]);
     AVURLAsset *asset = [self streamAsset:url];
@@ -82,6 +110,10 @@
     audioActive=[session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMoviePlayback
                   options:0 error:0] && [session setActive:YES withOptions:0 error:0];
     transport=[AVPlayer playerWithPlayerItem:item];
+    if(saved){
+        transport.defaultRate=[saved[@"rate"] doubleValue];
+        quality=(CGSize){[saved[@"width"] doubleValue],[saved[@"height"] doubleValue]};
+    }
     [self configurePlayer];
     playerRU=numberValue(msg[@"ru"]) && [msg[@"ru"] boolValue];
     if(numberValue(msg[@"lens"]) && [msg[@"lens"] boolValue]){
@@ -89,9 +121,8 @@
     }else{
         screen=[AVPlayerViewController new];
         screen.delegate=self;
-        screen.allowsPictureInPicturePlayback=YES;
-        screen.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic;
-        screen.player=transport;
+        [self updatePlaybackAccess];
+        if(![self startupLocked])screen.player=transport;
         [self addChildViewController:screen];
         stage=[[UIView alloc] initWithFrame:self.view.bounds];
         [self.view insertSubview:stage belowSubview:panel];
@@ -101,6 +132,18 @@
         name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playerAppearanceChanged:) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
     [self attachControls:item];
+    [self updatePlaybackAccess];
+    if(saved){
+        pausePending=![saved[@"run"] boolValue] || sceneInactive;
+        NSDictionary *alarm=saved[@"alarm"];
+        if(lens && alarm[@"ticket"]){
+            lensAlarm=@{@"id":@(streamID),@"ticket":alarm[@"ticket"],@"ask":alarm[@"ask"]};
+            lensPiP.canStartPictureInPictureAutomaticallyFromInline=NO;
+            [self emit:@"lensUsage" value:lensAlarm];
+        }
+        if([saved[@"deadline"] doubleValue]>0 || [saved[@"end"] boolValue])
+            [self playerCommand:@{@"op":@"sleep",@"until":saved[@"deadline"],@"end":saved[@"end"]}];
+    }
     if(lens)[lens.tap requireGestureRecognizerToFail:skipTap];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playbackJumped:)
         name:AVPlayerItemTimeJumpedNotification object:item];
@@ -120,7 +163,7 @@
     // The playback clock cannot advance during startup, pause or a stall.
     streamTimer=[NSTimer scheduledTimerWithTimeInterval:1 target:self
         selector:@selector(streamTimerFired:) userInfo:nil repeats:YES];
-    if (startPosition < 1 && !preloadGoal) {
+    if (!restoringVOD && startPosition < 1 && !preloadGoal) {
         [transport play];
         metricsSample(&metrics,playbackClock(),CMTimeGetSeconds(transport.currentTime),
                       transport.rate,transport.timeControlStatus,0,0,0,0);
@@ -154,10 +197,28 @@
     sceneInactive=inactive;
     if(inactive)[self capturePosition];
 }
+- (void)unlockStartup {
+    restoringVOD=NO;
+    [self updatePlaybackAccess];
+    if(screen && !screen.player)screen.player=transport;
+    if(deferredRate){transport.defaultRate=(float)deferredRate;deferredRate=0;}
+    if(deferredGestures){[self playerCommand:deferredGestures];deferredGestures=nil;}
+    if(lens)[self updateLens];
+    if(!pausePending && !preloadGoal && !lensAlarm && !mediaAlarm && !sceneInactive &&
+       online && (!costly || permission) && (!sleepUntil || sleepUntil>[self milliseconds]))[transport play];
+}
+- (void)failResume {
+    [transport pause];
+    NSDictionary *failed=streamRequest;
+    [self discard];
+    if(ready)[self emit:@"resumeFailed" value:@(streamID)];
+    else failedStreamRequest=failed;
+}
 - (void)sampleStream {
     AVPlayer *p = transport;
     AVPlayerItem *item = p.currentItem;
-    if (!item) return;
+    if (!item || !online || (costly && !permission)) return;
+    if([self startupLocked] && p.rate!=0)[p pause];
     if(lens)[self updateLens];
     if(UIAccessibilityIsVoiceOverRunning()){
         if(lockShield && unlockPill.alpha<1)[self revealUnlock];
@@ -175,15 +236,27 @@
         return;
     }
     // Observe a pending play request without publishing incomplete item data.
-    if(item.status==0 && !initialSeekPending && startPosition<1 && !preloadGoal && !sceneInactive)
+    if(item.status==0 && !restoringVOD && !initialSeekPending && startPosition<1 && !preloadGoal && !sceneInactive)
         metricsSample(&metrics,playbackClock(),CMTimeGetSeconds(p.currentTime),p.rate,
                       p.timeControlStatus,0,0,0,0);
     if (item.status != 1 || initialSeekPending) return;
     double duration = positive(CMTimeGetSeconds(item.duration));
-    if (startPosition >= 1) {
+    if (restoringVOD || startPosition >= 1) {
         const double target=startPosition;
         startPosition=0;
-        if(duration>target+1){
+        if(restoringVOD && (!(duration>target) ||
+            (resumeDuration>0 && __builtin_fabs(duration-resumeDuration)>0.5))){
+            [self failResume];return;
+        }
+        if(restoringVOD && target>0 && ![self containsPoint:target item:item duration:duration]){
+            // Ranges can arrive after readyToPlay. Do not play from zero while waiting.
+            if(!item.seekableTimeRanges.count && [self milliseconds]-streamStarted<45000){
+                startPosition=target;return;
+            }
+            [self failResume];return;
+        }
+        if((restoringVOD && target>0) || (!restoringVOD && duration>target+1)){
+            resumeTarget=target;
             seekStarted=[self milliseconds];
             metricsSeek(&metrics);
             initialSeekPending=YES;
@@ -195,13 +268,21 @@
                     Cinema *owner=weakSelf;
                     if(!owner || owner->generation!=expectedGeneration)return;
                     owner->initialSeekPending=NO;
-                    if(!owner->pausePending && !owner->preloadGoal)[owner->transport play];
+                    double actual=CMTimeGetSeconds(owner->transport.currentTime);
+                    if(!finished || !__builtin_isfinite(actual) || __builtin_fabs(actual-target)>0.5){
+                        [owner failResume];return;
+                    }
+                    if(!owner->online || (owner->costly && !owner->permission)){
+                        owner->startPosition=target;return;
+                    }
+                    [owner unlockStartup];
                     [owner serviceStream];
                 });
             }];
             return;
         }
-        if(!pausePending && !preloadGoal)[p play];
+        if(!restoringVOD){[self failResume];return;}
+        [self unlockStartup];
     }
     double pos = CMTimeGetSeconds(p.currentTime), buffer = 0;
     if(!__builtin_isfinite(pos) || pos<0)return;

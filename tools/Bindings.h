@@ -261,12 +261,14 @@ extern NSString *const AVURLAssetAllowsExpensiveNetworkAccessKey;
 - (void)play;
 - (void)pause;
 - (void)seekToTime:(CMTime)time;
+- (void)seekToTime:(CMTime)time completionHandler:(void(^)(BOOL))handler;
 - (void)seekToTime:(CMTime)time toleranceBefore:(CMTime)before toleranceAfter:(CMTime)after completionHandler:(void(^)(BOOL))handler;
 - (void)replaceCurrentItemWithPlayerItem:(AVPlayerItem*)item;
 @end
 @interface AVPlayerViewController:UIViewController
 @property(readonly,getter=isReadyForDisplay) BOOL readyForDisplay;
 @property(strong) AVPlayer *player;
+@property BOOL showsPlaybackControls;
 @property BOOL allowsPictureInPicturePlayback;
 @property BOOL canStartPictureInPictureAutomaticallyFromInline;
 @property(weak) id delegate;
@@ -330,7 +332,9 @@ typedef struct CGAffineTransform { double a,b,c,d,tx,ty; } CGAffineTransform;
 + (id)allWebsiteDataTypes;
 - (void)removeDataOfTypes:(id)types modifiedSince:(id)date completionHandler:(void(^)(void))cb;
 @end
+#define WKAudiovisualMediaTypeAll (~(NSUInteger)0)
 @interface WKWebViewConfiguration (Playback)
+@property NSUInteger mediaTypesRequiringUserActionForPlayback;
 @property BOOL allowsPictureInPictureMediaPlayback;
 @property(strong) WKWebsiteDataStore *websiteDataStore;
 @end

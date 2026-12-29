@@ -10,6 +10,26 @@ int main(void) {
         CHECK(access.cellular==((bits&3)==3));
         CHECK(access.expensive==((bits&5)==5));
     }
+    CHECK(kadrPermit(1,1,1,3,3));
+    CHECK(!kadrPermit(1,1,1,1,3) && !kadrPermit(1,1,0,3,3) && !kadrPermit(0,1,1,3,3));
+    CHECK(!kadrPermit(1,1,1,3.5,3));
+    CHECK(kadrSuspend(1,1,0,0) && kadrSuspend(0,0,0,1) && kadrSuspend(1,0,0,1));
+    CHECK(!kadrSuspend(1,0,0,0) && !kadrSuspend(1,1,1,1));
+    CHECK(!kadrSuspend(0,0,0,0) && kadrSuspend(0,0,0,1));
+    CHECK(kadrTicketFresh(124,5) && !kadrTicketFresh(125,5) && !kadrTicketFresh(2,5));
+    CHECK(!kadrTicketFresh(__builtin_nan(""),5));
+    CHECK(kadrVODPoint(0.25,45,0,45) && kadrVODPoint(15,45,14,17));
+    CHECK(!kadrVODPoint(15,0,0,20) && !kadrVODPoint(15,__builtin_inf(),0,20));
+    CHECK(!kadrVODPoint(15,45,16,18) && !kadrVODPoint(45,45,0,45));
+    // Paused restore, AVKit Play (stale latch), waiting, Lens Play and user pause.
+    CHECK(!kadrHandoffRun(0,0,0,1,0,0,123));
+    CHECK(kadrHandoffRun(2,0,0,1,0,0,123) && kadrHandoffRun(1,0,0,1,0,0,123));
+    CHECK(kadrHandoffRun(2,0,0,0,0,0,123) && !kadrHandoffRun(0,0,0,0,0,0,123));
+    CHECK(!kadrHandoffRun(2,1,0,1,0,0,123) && !kadrHandoffRun(2,0,1,1,0,0,123));
+    CHECK(!kadrHandoffRun(2,0,0,1,1,0,123) && !kadrHandoffRun(2,0,0,1,0,123,123));
+    CHECK(kadrContinue(1,0,0,0,123) && !kadrContinue(0,0,0,0,123));
+    CHECK(!kadrContinue(1,1,0,0,123) && !kadrContinue(1,0,1,0,123));
+    CHECK(!kadrContinue(1,0,0,122,123) && kadrContinue(1,0,0,124,123));
     KadrPreload start={0};
     CHECK(!kadrPreloadDone(&start,0,0,30,120));
     CHECK(!kadrPreloadDone(&start,7,1,30,120));

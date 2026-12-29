@@ -28,7 +28,10 @@ function release(version='2.0',build=10){
     },{raw,network});
     const path=network=>page.evaluate(value=>receive({type:'path',value}),network);
     const check=()=>page.evaluate(()=>Updates.action('update-check'));
-    const finish=(raw,status=200)=>page.evaluate(value=>receive({type:'updateResult',value}),
+    const finish=(raw,status=200)=>page.evaluate(value=>{
+      const {id,pathEpoch}=log.filter(v=>v.op==='checkUpdates').at(-1)||{};
+      receive({type:'updateResult',value:{...value,id,pathEpoch}});
+    },
       {status,body:typeof raw==='string'?raw:JSON.stringify(raw)});
     const clicks=id=>page.locator('[data-do="update-'+id+'"]').first().click({timeout:2500});
     const get=op=>page.evaluate(op=>log.filter(v=>v.op===op),op);
@@ -53,7 +56,7 @@ function release(version='2.0',build=10){
     console.log('PASS all '+builds.length**2+' update directions and cached release validation');
     await installed('2.0',9);
     await start();
-    assert.deepEqual(await get('checkUpdates'),[{op:'checkUpdates',wifiOnly:true}]);
+    assert.deepEqual((await get('checkUpdates')).map(({id,...rest})=>rest),[{op:'checkUpdates',wifiOnly:true}]);
     await path(wifi);await path(wifi);
     assert.equal((await get('checkUpdates')).length,1);
     await page.evaluate(()=>show('sites'));
@@ -108,7 +111,7 @@ function release(version='2.0',build=10){
     await clicks('wifi');await path({kind:'cell',costly:true,allowed:false});await check();
     assert.equal((await get('checkUpdates')).length,0);
     await path({kind:'cell',costly:true,allowed:true});
-    assert.deepEqual(await get('checkUpdates'),[{op:'checkUpdates',wifiOnly:false}]);
+    assert.deepEqual((await get('checkUpdates')).map(({id,...rest})=>rest),[{op:'checkUpdates',wifiOnly:false}]);
     await finish('',0);assert.equal((await saved()).status,'network');
     await installed('2.0',20);
     await start();await finish(release('2.1',1));assert(await visible());
@@ -135,6 +138,22 @@ function release(version='2.0',build=10){
     await start(JSON.stringify({...skip,release:{...release(),assets:[badURL]}}));
     await page.evaluate(()=>{language='ru';show('updates')});
     assert.match(await page.innerText('#content'),/Не удалось проверить данные/);
+    await path({...wifi,pathEpoch:7});await check();
+    const old=(await get('checkUpdates')).at(-1);
+    const respond=v=>page.evaluate(value=>receive({type:'updateResult',value}),v);
+    assert.equal(old.pathEpoch,7);
+    await path({...wifi,pathEpoch:9});
+    await respond({id:old.id,pathEpoch:7,cancelled:true,status:0});
+    assert.equal((await saved()).status,'network');
+    await check();
+    const current=(await get('checkUpdates')).at(-1);
+    assert(current.id>old.id && current.pathEpoch===9);
+    for(const [id,pathEpoch] of [[old.id,7],[current.id,7],[old.id,9]]){
+      await respond({id,pathEpoch,cancelled:true,status:0});
+      assert.equal((await saved()).status,'interrupted');
+    }
+    await finish(release('9.0',1));assert.equal((await saved()).status,'ready');
+    console.log('PASS same-kind epoch flap, terminal cancellation, retry, stale ID and epoch');
     assert.deepEqual(errors,[]);
     console.log('PASS release identity, numeric versions, unavailable assets, daily checks, skips, reminders, metering, errors, input focus');
   }finally{await browser.close()}

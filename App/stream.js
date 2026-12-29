@@ -130,19 +130,31 @@ const NativeStream = (() => {
   function startStream() {
     resumeRequest = null;
     const stream = direct;
-    if (!stream) return;
+    if (!stream || stream.pendingResume) return;
     reset();
     opened = false;
     loading = false;
     if (!net.allowed) {
+      if (stream.recovery) { show('gate'); return; }
+      stream.failed = false;
       post('stop');
       show('gate');
       return;
     }
+    const recovery = stream.recovery;
+    if (recovery && (net.resumeID !== streamID || recovery !== net.resumeToken)) {
+      delete stream.recovery;
+      streamFailure(true);
+      return;
+    }
+    if (recovery) stream.pendingResume = {
+      id: streamID + 1, previousID: streamID, pathEpoch: net.pathEpoch, resumeToken: recovery
+    };
     delete stream.tracks;
     stream.epoch = stream.cap = undefined;
     stream.failed = false;
-    opened = loading = true;
+    loading = true;
+    opened = !recovery;
     heights = null;
     pipSupport = null;
     Adaptive.reset();
@@ -160,32 +172,59 @@ const NativeStream = (() => {
           episode: stream.episode || ''
         }
       : {};
-    Usage.endLens();
-    stream.lens = prefs.lens === true;
+    if (!recovery) Usage.endLens();
+    if (!recovery) stream.lens = prefs.lens === true;
     post('stream', {
       ...(stream.lens ? { lens: true, ru: language === 'ru' } : {}),
       ...source,
       ...(stream.noProgress ? { noProgress: true } : {}),
       ...(checkpoint ? { checkpoint } : {}),
-      ...(preload ? { preload } : {}),
+      ...(recovery ? { resumeToken: recovery, previousID: streamID } : preload ? { preload } : {}),
       url: stream.url,
       host: stream.host,
-      id: ++streamID,
+      id: recovery ? stream.pendingResume.id : ++streamID,
       time: stream.time,
       limit: prefs.limit,
       wifi: prefs.wifi
     });
-    PlayerTools.start();
+    if (recovery) {
+      const request = stream.pendingResume;
+      setTimeout(() => {
+        if (direct === stream && direct.pendingResume === request) decide({ ...request, accepted:false });
+      }, 10000);
+      return;
+    }
+    didStart(false);
+  }
+  function decide(v) {
+    const pending = direct?.pendingResume;
+    if (!pending || !v || typeof v.accepted !== 'boolean' ||
+        !['id','previousID','resumeToken','pathEpoch'].every(k => Number.isSafeInteger(v[k]) && v[k] === pending[k]) ||
+        streamID !== pending.previousID) return;
+    delete direct.pendingResume;
+    delete direct.recovery;
+    if (!v.accepted || !net.allowed || net.pathEpoch !== pending.pathEpoch) {
+      post('stop');
+      streamFailure(true);
+      return;
+    }
+    streamID = pending.id;
+    opened = true;
+    Usage.endLens();
+    didStart(true);
+  }
+  function didStart(recovery) {
+    PlayerTools.start(recovery);
     Diagnostics.record(() => t('playerOpened'));
     show('watch');
     refresh();
   }
-  function streamFailure() {
+  function streamFailure(resumeFailed = false) {
     if (!direct) return;
     direct.failed = true;
     loading = false;
     opened = false;
-    failure = () => t('streamFailure');
+    failure = () => t(resumeFailed ? 'resumeFailed' : 'streamFailure');
     Diagnostics.record(() => t('streamUnavailable'));
     show('error');
   }
@@ -284,6 +323,7 @@ const NativeStream = (() => {
     restorePosition,
     reconnect: reconnectStream,
     start: startStream,
+    decide,
     failure: streamFailure,
     sample: streamSample,
     returnToSite

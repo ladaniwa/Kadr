@@ -168,6 +168,8 @@ const hiddenByFrame = new Map();
 const attemptsByFrame = new Map();
 let installation = null,
   backupError = false;
+// A site handoff is scoped to this panel and one exact top-level document.
+let webSession = 0, webPoint = null;
 let selectedVideo = null;
 // Monotonic time covers clock adjustments. Wall time also catches suspended clocks.
 function sampleAge(now = Date.now(), receipt = performance.now()) {
@@ -185,16 +187,23 @@ function acceptSampleTime(now) {
   receivedAt = receipt;
 }
 const candidate = () => !direct && media && sampleAge() < 4200 && Address.https(media.direct);
+function freshWebPoint(point) {
+  const age = Date.now() - point.capturedAt, observed = performance.now() - point.observedAt;
+  return age >= 0 && age < 120000 && observed >= 0 && observed < 120000;
+}
 function reopen() {
   if (direct) NativeStream.start();
   else if (prefs.host) {
-    const request = resumeRequest && { ...resumeRequest, until: Date.now() + 120000 };
+    const request = resumeRequest?.transient ?
+      (freshWebPoint(resumeRequest) ? resumeRequest : { transient:true, manual:true, paused:true }) :
+      resumeRequest && { ...resumeRequest, until: Date.now() + 120000 };
     openPage(openURL || resume(), request, true);
   } else show('sites');
 }
 // sensor.js assigns a new id when the video element or currentSrc changes.
 const videoEpisodes = new Map();
 function reset() {
+  webPoint = null;
   videoEpisodes.clear();
   popups = 0;
   hiddenByFrame.clear();
@@ -236,7 +245,10 @@ function openPage(url, request = null, reconnecting = false) {
   loading = true;
   opened = true;
   filter = null;
+  webSession++;
   post('open', {
+    ...(net.pathEpoch === undefined ? {} : { webSession }),
+    ...(request?.transient && request.paused ? { requireGesture: true } : {}),
     url: openURL,
     host: prefs.host,
     block: prefs.block,
@@ -581,8 +593,8 @@ function render() {
       ? message(
           net.kind,
           mobile ? t('allowCell') : t('meteredTitle'),
-          t('stopped') + sourceHost() + t('permitHint'),
-          button('permit', t('permit'), 'primary') + button('stay', t('stay')) + sites
+          t('stopped') + sourceHost() + t('permitHint') + (resumeRequest?.manual ? ' ' + t('webManual') : ''),
+          button('permit', t('permit'), 'primary', '', ` data-path="${net.pathEpoch ?? 0}"`) + button('stay', t('stay')) + sites
         )
       : message(
           'off',
@@ -590,8 +602,9 @@ function render() {
           t('willOpen') + sourceHost() + t('reconnectHint'),
           sites + button('stats', t('stats'))
         );
+    if (direct?.recovery || resumeRequest?.transient) html += button('cancel-recovery', t('cancel'));
   } else if (mode === 'stay')
-    html = message('wifi', t('waitWifi'), t('wifiHint'), button('permit', t('allowNow')) + sites);
+    html = message('wifi', t('waitWifi'), t('wifiHint'), button('permit', t('allowNow'), '', '', ` data-path="${net.pathEpoch ?? 0}"`) + sites);
   else if (mode === 'error')
     html = message(
       'globe',
@@ -1038,7 +1051,15 @@ function action(a) {
       if (checkpoint) post('checkpointOn', { id: streamID, checkpoint });
     }
     render();
-  } else if (a === 'permit' && net.costly) post('permit', { kind: net.kind });
+  } else if (a === 'cancel-recovery' && mode === 'gate') {
+    post('stop');
+    Usage.endLens();
+    PlayerTools.stop();
+    direct = resumeRequest = null;
+    opened = loading = false;
+    reset();
+    show('library');
+  } else if (a === 'permit' && net.costly) post('permit', { kind: net.kind, pathEpoch: net.pathEpoch });
   else if (a === 'mobile') {
     if (net.costly && net.allowed) {
       show('gate');
@@ -1132,7 +1153,9 @@ function renderChrome() {
 renderChrome();
 render();
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('button')?.dataset.do;
+  const button = e.target.closest('button');
+  const a = button?.dataset.do;
+  if (a === 'permit' && button.dataset.path !== String(net.pathEpoch ?? 0)) return;
   if (a) action(a);
 });
 document.addEventListener('input', (e) => {

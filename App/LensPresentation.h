@@ -32,6 +32,7 @@
 - (void)lensAction:(UIButton*)button {
     if(!lens || lockShield || expanded || sceneInactive)return;
     [self showLens];
+    if([self startupLocked] && (button==lens.playButton || button==lens.pipButton))return;
     if(lensAlarm && (button==lens.playButton || button==lens.pipButton)){
         [self emit:@"lensUsage" value:lensAlarm];
         return;
@@ -49,13 +50,13 @@
     }else if(button==lens.playButton){
         if(transport.timeControlStatus!=0){
             pausePending=YES;[transport pause];[self capturePosition];
-        }else if(online && (!costly || permission) && !initialSeekPending && startPosition<1){
+        }else if(online && (!costly || permission) && !restoringVOD && !initialSeekPending && startPosition<1){
             pausePending=NO;
             if(preloadGoal)[self startBufferedVideo];
             else {
                 double duration=positive(CMTimeGetSeconds(transport.currentItem.duration));
                 if(duration && CMTimeGetSeconds(transport.currentTime)>=duration-0.05)
-                    [transport seekToTime:CMTimeMakeWithSeconds(0,600)];
+                    [transport seekToTime:CMTimeMakeWithSeconds(0,600) completionHandler:[self trackSeek:0]];
                 [transport play];
             }
         }
@@ -76,7 +77,7 @@
     double bounded=[self seekPosition:target from:pos];
     if(bounded>=0){
         metricsSeek(&metrics);
-        [transport seekToTime:CMTimeMakeWithSeconds(bounded,600)];
+        [transport seekToTime:CMTimeMakeWithSeconds(bounded,600) completionHandler:[self trackSeek:bounded]];
     }
 }
 - (void)updateLens {
@@ -84,11 +85,11 @@
     BOOL running=transport.timeControlStatus!=0;
     if(running!=lens.running){[lens setRunningIcon:running];[self showLens];}
     BOOL active=lensPiP.pictureInPictureActive;
-    lens.pipButton.enabled=!lensAlarm && (active || (!lensStarting && lensPiP.pictureInPicturePossible && online && (!costly || permission)));
-    lens.playButton.enabled=running || (!initialSeekPending && startPosition<1 && online && (!costly || permission));
+    lens.pipButton.enabled=![self startupLocked] && !lensAlarm && (active || (!lensStarting && lensPiP.pictureInPicturePossible && online && (!costly || permission)));
+    lens.playButton.enabled=running || (!restoringVOD && !initialSeekPending && startPosition<1 && online && (!costly || permission));
     double pos=positive(CMTimeGetSeconds(transport.currentTime));
     double duration=positive(CMTimeGetSeconds(transport.currentItem.duration));
-    BOOL seekable=!lensAlarm && !preloadGoal && !initialSeekPending && startPosition<1 &&
+    BOOL seekable=!lensAlarm && !preloadGoal && !restoringVOD && !initialSeekPending && startPosition<1 &&
         duration>0 && [self seekPosition:pos from:pos]>=0;
     lens.timeline.enabled=lens.backButton.enabled=lens.aheadButton.enabled=seekable;
     if(!lens.timeline.tracking){
@@ -126,7 +127,7 @@
     if(audioActive && [AVPictureInPictureController isPictureInPictureSupported]){
         lensPiP=[[AVPictureInPictureController alloc] initWithPlayerLayer:lens.video];
         lensPiP.delegate=self;
-        lensPiP.canStartPictureInPictureAutomaticallyFromInline=pipAutomatic;
+        lensPiP.canStartPictureInPictureAutomaticallyFromInline=![self startupLocked] && pipAutomatic;
     }
     lens.pipButton.hidden=!lensPiP;
     __weak Cinema *weakSelf=self;
@@ -151,14 +152,14 @@
 }
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController*)controller {
     if(controller!=lensPiP)return;
-    if(lensAlarm){[controller stopPictureInPicture];return;}
+    if(lensAlarm || [self startupLocked]){[controller stopPictureInPicture];return;}
     lensStarting=YES;lensRestored=NO;
     [self unlockTouches];[self suspendGestures];
 }
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController*)controller {
     if(controller!=lensPiP)return;
     lensStarting=NO;
-    if(lensAlarm){[controller stopPictureInPicture];return;}
+    if(lensAlarm || [self startupLocked]){[controller stopPictureInPicture];return;}
     [lens.pipButton setImage:[UIImage systemImageNamed:@"pip.exit"] forState:0];
     lens.pipButton.accessibilityLabel=lens.russian?@"Вернуть видео":@"Return video";
 }

@@ -6,15 +6,20 @@
     releaseSession=nil;
     NSString *body=status==200?[[NSString alloc] initWithData:releaseBody encoding:NSUTF8StringEncoding]:nil;
     releaseBody=nil;
-    if(!clearing)[self emit:@"updateResult" value:@{@"status":@(status),@"body":body?:@""}];
+    if(!clearing)[self emit:@"updateResult" value:@{@"id":releaseID,@"pathEpoch":releaseEpoch,
+        @"status":@(status),@"body":body?:@"",@"cancelled":@(!mediaNumber(releaseEpoch,pathEpoch))}];
+    releaseID=nil;releaseEpoch=nil;
 }
 - (BOOL)canCheck {
     return online && (!costly || permission) && (!updatesWiFi || ([link isEqualToString:@"wifi"] && !costly));
 }
-- (void)checkUpdates:(BOOL)wifi {
-    if(releaseSession)return;
-    updatesWiFi=wifi;
-    if(![self canCheck]){[self emit:@"updateResult" value:@{@"status":@0}];return;}
+- (void)checkUpdates:(NSDictionary*)msg {
+    BOOL wifi=[msg[@"wifiOnly"] boolValue];
+    if(releaseSession || ![self canLoadResource:wifi]){
+        [self emit:@"updateResult" value:@{@"id":msg[@"id"],@"pathEpoch":msg[@"pathEpoch"],@"status":@0}];
+        return;
+    }
+    releaseID=msg[@"id"];releaseEpoch=msg[@"pathEpoch"];updatesWiFi=wifi;
     NSURLSessionConfiguration *config=[NSURLSessionConfiguration ephemeralSessionConfiguration];
     config.HTTPShouldSetCookies=NO;
     config.HTTPCookieStorage=nil;

@@ -56,13 +56,15 @@ const PlayerTools = (() => {
     direct.speed = rate = prefs.player.rate;
     send('speed', { rate });
   }
-  function start() {
+  function start(recovery = false) {
     if (owner !== direct) stop();
     owner = direct;
-    requestedHeight = prefs.player.height;
-    speed();
+    if (!recovery) {
+      requestedHeight = prefs.player.height;
+      speed();
+    }
     gestures();
-    if (until || end) send('sleep', { until, end });
+    if (!recovery && (until || end)) send('sleep', { until, end });
   }
   function quality(height) {
     if ((height === 0 || heightOK(height)) && prefs.player.height !== height) {

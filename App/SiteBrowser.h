@@ -9,7 +9,7 @@
     site = nil;
 }
 - (void)applyPageZoom {
-    if(!site)return;
+    if(!site || !online || (costly && !permission))return;
     site.scrollView.pinchGestureRecognizer.enabled=zoomAllowed;
     if(!zoomAllowed && site.scrollView.minimumZoomScale>0 && site.scrollView.zoomScale>site.scrollView.minimumZoomScale)
         [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:NO];
@@ -22,6 +22,7 @@
     if (!online || (costly && !permission)) { [self reportNetwork]; return; }
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.allowsInlineMediaPlayback = YES;
+    if(requireWebGesture)config.mediaTypesRequiringUserActionForPlayback=WKAudiovisualMediaTypeAll;
     config.websiteDataStore=privateMode?[WKWebsiteDataStore nonPersistentDataStore]:[WKWebsiteDataStore defaultDataStore];
     config.allowsPictureInPictureMediaPlayback=YES;
     WKUserContentController *uc = config.userContentController;
@@ -43,6 +44,7 @@
     [uc addUserScript:[[WKUserScript alloc] initWithSource:source
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:world]];
     [self emit:@"filter" value:@{@"core":@(blocking && filter!=nil),@"hosts":@(blocking && hostFilter!=nil)}];
+    paidSite=costly && permission;
     site = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
     site.navigationDelegate = self;
     site.scrollView.pinchGestureRecognizer.enabled=zoomAllowed;
@@ -75,6 +77,8 @@
         [self reportNetwork]; return;
     }
     [self discard];
+    webSession=numberValue(msg[@"webSession"])?[msg[@"webSession"] integerValue]:0;
+    requireWebGesture=numberValue(msg[@"requireGesture"]) && [msg[@"requireGesture"] boolValue];
     domain = msg[@"host"];
     privateMode = [msg[@"privateMode"] boolValue];
     blocking = [msg[@"block"] boolValue];
@@ -94,19 +98,23 @@
 // A separate isolated world sees only the one-shot commands for its own player.
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m
     replyHandler:(void (^)(id,NSString*))reply {
-    if (!site || m.webView != site || ![m.name isEqualToString:@"sensor"] || ![m.body isKindOfClass:[NSDictionary class]] ||
+    if (!online || (costly && !permission) || !site || m.webView != site || ![m.name isEqualToString:@"sensor"] || ![m.body isKindOfClass:[NSDictionary class]] ||
         !textValue(m.body[@"id"],48) || (m.body[@"direct"] && !textValue(m.body[@"direct"],8192))) {
         reply(@{@"op":@""},nil); return;
     }
     NSDictionary *v = m.body;
-    [self emit:@"sample" value:@{@"frame":v,@"top":@(m.frameInfo.isMainFrame),@"url":site.URL.absoluteString ?: @""}];
+    [self emit:@"sample" value:@{@"frame":v,@"webSession":@(webSession),@"pathEpoch":@((NSInteger)pathEpoch),@"top":@(m.frameInfo.isMainFrame),@"url":site.URL.absoluteString ?: @""}];
     // Preserve FIFO order per player. Never deliver a stale seek to a different frame.
     NSMutableArray *batch=nil;
-    double now=[self milliseconds];
+    double now=playbackClock();
     for(NSUInteger i=0;i<webCommands.count;){
         NSDictionary *row=webCommands[i], *command=row[@"command"];
-        if([row[@"expires"] doubleValue]<now){
+        if([row[@"expires"] doubleValue]<now || !mediaNumber(row[@"generation"],generation) ||
+           !mediaNumber(command[@"pathEpoch"],pathEpoch) || !mediaNumber(command[@"webSession"],webSession)){
             [webCommands removeObjectAtIndex:i];
+        }else if([command[@"action"] isEqual:@"restore"] &&
+                 (!m.frameInfo.isMainFrame || ![site.URL.absoluteString isEqual:command[@"page"]])){
+            if(m.frameInfo.isMainFrame)[webCommands removeObjectAtIndex:i];else i++;
         }else if([command[@"id"] isEqualToString:v[@"id"]]){
             if(!batch)batch=[NSMutableArray new];
             [batch addObject:command];
@@ -121,7 +129,7 @@
     NSURL *url = action.request.URL;
     BOOL ok = NO;
     if (view == panel) ok = [url.absoluteString isEqualToString:@"about:blank"];
-    else if (site && view == site) {
+    else if (site && view == site && online && (!costly || permission)) {
         if (!action.targetFrame) {
             if (blocking) [self emit:@"popup" value:nil];
             else if (action.navigationType == 0 && allowed(url,domain)) [view loadRequest:action.request];
@@ -137,6 +145,7 @@
 }
 - (void)webView:(WKWebView*)view decidePolicyForNavigationResponse:(WKNavigationResponse*)r
     decisionHandler:(void (^)(WKNavigationResponsePolicy))decide {
+    if (view==site && (!online || (costly && !permission))){decide(WKNavigationResponsePolicyCancel);return;}
     if (view != site && view != panel) { decide(WKNavigationResponsePolicyCancel); return; }
     if (view == site && r.isForMainFrame && !allowed(r.response.URL,domain)) {
         [self emit:@"blocked" value:r.response.URL.host ?: @""];
@@ -149,20 +158,20 @@
     decide(WKNavigationResponsePolicyAllow);
 }
 - (void)webView:(WKWebView*)view didStartProvisionalNavigation:(WKNavigation*)n {
-    if (view == site) { webCommands = nil; [self emit:@"start" value:nil]; }
+    if (view == site && online && (!costly || permission)) { webCommands = nil; [self emit:@"start" value:nil]; }
 }
 - (void)webView:(WKWebView*)view didCommitNavigation:(WKNavigation*)n {
-    if (view == site) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
+    if (view == site && online && (!costly || permission)) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
 }
 - (void)webView:(WKWebView*)view didFinishNavigation:(WKNavigation*)n {
     if (view == panel) [self normalizePanel];
-    if (view == site) {
+    if (view == site && online && (!costly || permission)) {
         [self applyPageZoom];
         [self emit:@"finish" value:view.URL.absoluteString];
     }
 }
 - (void)webView:(WKWebView*)view didFailProvisionalNavigation:(WKNavigation*)n withError:(NSError*)e {
-    if (view == site && e.code != -999 && e.code != 102)
+    if (view == site && online && (!costly || permission) && e.code != -999 && e.code != 102)
         [self emit:@"error" value:@{@"code":@(e.code),@"message":e.localizedDescription}];
 }
 - (void)webView:(WKWebView*)view didFailNavigation:(WKNavigation*)n withError:(NSError*)e {

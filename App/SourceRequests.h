@@ -19,8 +19,9 @@
     }else if(session==imageSession){
         imageSession=nil;
         NSString *data=status==200?[imageBody base64EncodedStringWithOptions:0]:nil;
-        if(!clearing)[self emit:@"posterResult" value:@{@"id":imageID,@"data":data?:@""}];
-        imageURL=nil;imageID=nil;imageBody=nil;
+        if(!clearing)[self emit:@"posterResult" value:@{@"id":imageID,@"pathEpoch":imageEpoch,
+            @"cancelled":@(!mediaNumber(imageEpoch,pathEpoch)),@"data":data?:@""}];
+        imageURL=nil;imageID=nil;imageEpoch=nil;imageBody=nil;
     }
 }
 - (void)cancelResources {
@@ -35,7 +36,7 @@
     BOOL wifi=image && [msg[@"wifiOnly"] boolValue];
     NSURL *url=[NSURL URLWithString:image?msg[@"url"]:[NSString stringWithFormat:@"https://%@/",host]];
     if(!allowed(url,host)||url.query||url.fragment||![self canLoadResource:wifi]){
-        if(image)[self emit:@"posterResult" value:@{@"id":token,@"status":@0,@"host":host}];
+        if(image)[self emit:@"posterResult" value:@{@"id":token,@"pathEpoch":msg[@"pathEpoch"],@"status":@0,@"host":host}];
         else [self emitProbeForHost:host token:token status:0];
         return;
     }
@@ -50,7 +51,7 @@
     request.HTTPMethod=image?@"GET":@"HEAD";
     NSURLSession *session=[NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:[NSOperationQueue mainQueue]];
     if(image){
-        imageSession=session;imageURL=url;imageID=token;
+        imageSession=session;imageURL=url;imageID=token;imageEpoch=msg[@"pathEpoch"];
         imageWiFi=wifi;imageBody=[NSMutableData new];
     }else{
         probeSession=session;probeURL=url;probeID=token;

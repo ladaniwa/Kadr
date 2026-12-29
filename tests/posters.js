@@ -62,6 +62,26 @@ const oversized=Buffer.from(png);oversized.writeUInt32BE(65535,16);
     assert.equal(await page.evaluate(()=>requests().at(-1).wifiOnly),false);
     await reply(first.id+2,'');
     assert.equal(await count(),3);
+    await page.evaluate(()=>{
+      send('path',{kind:'wifi',allowed:true,pathEpoch:7});
+      show('settings');action('cover-clear');show('library');
+    });
+    await page.waitForFunction(()=>requests().length===4);
+    const old=await page.evaluate(()=>requests().at(-1));
+    assert.equal(old.pathEpoch,7);
+    const respond=v=>page.evaluate(value=>send('posterResult',value),v);
+    await respond({id:old.id,pathEpoch:7,cancelled:true,status:0});
+    assert.equal(await count(),4);
+    await page.evaluate(()=>send('path',{kind:'wifi',allowed:true,pathEpoch:9}));
+    await page.waitForFunction(()=>requests().length===5);
+    const current=await page.evaluate(()=>requests().at(-1));
+    assert(current.id>old.id && current.pathEpoch===9);
+    for(const [id,pathEpoch] of [[old.id,7],[current.id,7],[old.id,9]])
+      await respond({id,pathEpoch,cancelled:true});
+    await respond({id:current.id,pathEpoch:9,data:png.toString('base64')});
+    await page.waitForFunction(()=>document.querySelector('img[data-poster]:not([hidden])')?.naturalWidth>0);
+    assert.equal(await count(),5);
+    console.log('PASS cancelled before path, retry without negative caching, stale ID and epoch');
     assert.deepEqual(errors,[]);
     console.log('PASS artwork opt-in, URL and image bounds, Wi-Fi default, cache, clear, offline, cancellation, stale result and metered consent');
   }finally{await browser.close()}

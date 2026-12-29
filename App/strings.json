@@ -61,6 +61,8 @@
   "errorsLabel": ["Ошибки интерфейса · ","Interface errors · "],
   "dropsLabel": [" / Сбросы · "," / Drops · "],
   "playerOpened": ["Открыт плеер iOS","Opened iOS player"],
+  "webManual": ["Не удалось однозначно определить видео. Продолжите вручную в плеере сайта.","Could not identify the video reliably. Resume manually in the website player."],
+  "resumeFailed": ["Не удалось безопасно вернуться к прежней позиции. Для прямого эфира или недоступной перемотки откройте видео вручную.","Could not restore the previous position safely. Open the video manually for live or non-seekable streams."],
   "streamFailure": ["Плеер iOS не открыл поток. Возможно, адрес истёк, сайт требует авторизацию или формат не поддерживается.","The iOS player could not open the stream. The link may have expired, the site may require sign-in, or the format may be unsupported."],
   "streamUnavailable": ["Поток недоступен","Stream unavailable"],
   "waiting": ["Ожидание видео","Buffering"],

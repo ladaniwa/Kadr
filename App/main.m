@@ -81,7 +81,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     KadrPanel *panel;
     NSURLSession *imageSession,*probeSession;
     NSURL *imageURL,*probeURL;
-    NSNumber *imageID,*probeID;
+    NSNumber *imageID,*probeID,*imageEpoch,*releaseID,*releaseEpoch;
     NSMutableData *imageBody;
     BOOL imageWiFi;
     NSURLSession *releaseSession;
@@ -157,6 +157,14 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     WKContentRuleList *filter, *hostFilter;
     BOOL blocking, episodeAdapter, loginHints;
     NSUInteger generation;
+    NSUInteger pathEpoch;
+    NSDictionary *handoff, *deferredGestures;
+    NSUInteger explicitSeekSerial;
+    BOOL explicitSeekPending, paidSite;
+    double explicitSeekTarget, recoveryOrigin, deferredRate;
+    BOOL permissiveAsset, restoringVOD, requireWebGesture;
+    NSInteger webSession;
+    double resumeTarget, resumeDuration;
 }
 - (void)configurePlayer;
 - (void)invalidatePolicy;
@@ -188,6 +196,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 #import "ReleaseClient.h"
 #import "NetworkMonitor.h"
 - (void)discard {
+    deferredRate=0;deferredGestures=nil;explicitSeekPending=paidSite=NO;recoveryOrigin=0;
+    handoff=nil;permissiveAsset=restoringVOD=NO;resumeDuration=resumeTarget=0;
     generation++;
     waitingURL=nil;
     [self stopPlayback];
@@ -282,7 +292,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)view {
     if (view == site) [self emit:@"error" value:@{@"code":@0L}];
     if (view == panel) {
-        ready = NO;
+        ready = NO;webSession=0;
         if(lens)panel.alertHeight=0;
         waitingForUnlock=NO;
         [self cancelResources];

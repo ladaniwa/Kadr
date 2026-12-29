@@ -49,3 +49,25 @@ static int kadrAccepts(KadrScope scope,KadrPhase phase) {
     }
     return 0;
 }
+
+// Permission belongs to the path shown by the prompt, including same-kind flaps.
+static int kadrPermit(int online,int costly,int sameKind,double ticket,unsigned long epoch){
+    return online && costly && sameKind && epoch && ticket==(double)epoch;
+}
+static int kadrSuspend(int online,int costly,int permitted,int permissiveAsset){
+    return (online && costly && !permitted) || (permissiveAsset && (!online || !costly));
+}
+static int kadrTicketFresh(double now,double captured){
+    return __builtin_isfinite(now) && captured>=0 && now>=captured && now-captured<120;
+}
+static int kadrVODPoint(double pos,double duration,double start,double end){
+    return __builtin_isfinite(duration) && duration>0 && pos>=0 && pos<duration &&
+        __builtin_isfinite(end) && start>=0 && start<=pos && pos<end;
+}
+static int kadrContinue(int playing,int pauseRequested,int alarm,double deadline,double now){
+    return playing && !pauseRequested && !alarm && (!deadline || deadline>now);
+}
+// AVKit's Play button bypasses panel commands. A settled player owns its intent.
+static int kadrHandoffRun(int status,int startup,int seeking,int pausePending,int blocked,double deadline,double now){
+    return kadrContinue(startup || status!=0,(startup || seeking) && pausePending,blocked,deadline,now);
+}

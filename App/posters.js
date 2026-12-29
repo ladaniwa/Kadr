@@ -86,15 +86,20 @@ const Posters = (() => {
         misses.has(url)
       )
         continue;
-      active = { url, id: ++serial };
+      active = { url, id: ++serial, pathEpoch: net.pathEpoch };
       post('poster', { url, id: serial, host, wifiOnly: !prefs.coverData });
       return;
     }
   }
   function receive(v) {
-    if (!active || v?.id !== active.id) return;
+    if (!active || v?.id !== active.id || v.pathEpoch !== active.pathEpoch) return;
     const { url } = active;
     active = null;
+    if (v.cancelled || v.pathEpoch !== net.pathEpoch) {
+      // If cancellation arrived before path, onPath will schedule the retry.
+      if (v.pathEpoch !== net.pathEpoch) schedule();
+      return;
+    }
     const src = allowed() ? decode(v.data) : '';
     if (src) {
       cache.set(url, src);
@@ -106,8 +111,9 @@ const Posters = (() => {
   }
   function cancel() {
     if (active) {
+      const { id, pathEpoch } = active;
       active = null;
-      post('cancelPoster');
+      post('cancelPoster', { id, pathEpoch });
     }
   }
   function observe() {

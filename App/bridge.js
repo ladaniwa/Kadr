@@ -2,6 +2,11 @@
 const post = (op, values = {}) => {
   if (!bridgeCommands.includes(op)) return;
   const message = { ...values, op };
+  if (['open','stream','command','back','poster','probe','checkUpdates'].includes(op) && net.pathEpoch !== undefined) {
+    if (!net.allowed) return;
+    message.pathEpoch = net.pathEpoch;
+    if (op === 'command' || op === 'back') message.webSession = webSession;
+  }
   if (window.webkit?.messageHandlers?.controls) window.webkit.messageHandlers.controls.postMessage(message);
   else window.KadrHost.postMessage(JSON.stringify(message));
 };
@@ -16,7 +21,10 @@ window.receive = (() => {
     libraryState = '',
     trafficState = '',
     updateState = '';
-  function onSample({ frame: v, top, url }) {
+  function onSample({ frame: v, top, url, webSession: session, pathEpoch }) {
+    if (!net.allowed || (net.pathEpoch !== undefined &&
+        (pathEpoch !== net.pathEpoch || session !== webSession))) return;
+    if (session !== undefined && session !== webSession) return;
     if (top && !pageURL(url)) return;
     if (direct || !opened || !committed || !v || typeof v.id !== 'string' || v.id.length > 48) return;
     for (const key of [
@@ -106,7 +114,34 @@ window.receive = (() => {
       samples.push(v.buffer);
       if (samples.length > 60) samples.shift();
     }
-    if (resumeRequest && media === v && !media.paused && media.duration > 0) {
+    // No history dependency. Only the isolated main frame can identify an
+    // episode/movie and a single target. Never copy media URLs into the ticket.
+    if (top || media === v) {
+      const page = Address.bookmark(pageURL(url));
+      const known = session === webSession && top && page && page === url && committed &&
+        v === media && v.single === true && typeof v.frame === 'string' && v.frame.length > 0 &&
+        typeof v.paused === 'boolean' && (episode || pageType === 'movie') &&
+        !v.mediaError && v.duration > 0 && v.pos < v.duration;
+      const req = resumeRequest;
+      if (req?.transient && v.video && v.duration > 0) {
+        resumeRequest = null;
+        if (known && req.url === page && req.episode === episode && req.frame !== v.frame &&
+            req.id !== v.id && freshWebPoint(req) && Math.abs(req.duration - v.duration) < 0.5 &&
+            req.pos > 0 && req.pos < v.duration && v.pos < req.pos) {
+          post('command', { action: 'restore', webSession, id: v.id, page, episode,
+            duration: req.duration, time: req.pos, paused: req.paused,
+            ...(req.rate ? { rate: req.rate } : {}) });
+        } else {
+          warning = () => t('webManual');
+          Diagnostics.record(warning);
+        }
+      }
+      webPoint = known && v.pos > 0 ? { transient: true, url: page, episode, pos: v.pos,
+        duration: v.duration, paused: v.paused, frame: v.frame, id: v.id,
+        capturedAt: Date.now(), observedAt: performance.now(),
+        rate: Number.isFinite(v.playbackRate) && v.playbackRate >= 0.5 && v.playbackRate <= 2 ? v.playbackRate : 0 } : null;
+    }
+    if (resumeRequest && !resumeRequest.transient && media === v && !media.paused && media.duration > 0) {
       const req = resumeRequest,
         url = Address.bookmark(pageURL(openURL));
       if (Date.now() > req.until || !prefs.remember) resumeRequest = null;
@@ -129,6 +164,7 @@ window.receive = (() => {
   }
   function onPath(v) {
     const old = net;
+    if (old.pathEpoch !== undefined && !(v.pathEpoch >= old.pathEpoch)) return;
     net = v;
     Sources.networkChanged(old);
     Updates.path();
@@ -142,6 +178,18 @@ window.receive = (() => {
       Diagnostics.resetCounters();
       Diagnostics.record(() => networkName(v.kind));
     }
+    // A path event is not an acknowledgement. Keep the old ID until the host decides.
+    if (direct?.pendingResume) {
+      if (!v.allowed) show('gate');
+      return;
+    }
+    if (direct?.failed && !opened) { refresh(); return; }
+    if (direct && opened && v.resumeID === streamID && v.resumeToken > 0) {
+      direct.recovery = v.resumeToken;
+      opened = loading = false;
+      reset();
+      if (v.allowed) { reopen(); return; }
+    }
     if (v.kind === 'wait' || (mode === 'intro' && !opened)) return;
     if (!direct && !prefs.host) {
       if (mode === 'stats') render();
@@ -151,6 +199,18 @@ window.receive = (() => {
     if (mode === 'wait' && !prefs.auto) {
       show('library');
       return;
+    }
+    if (!v.allowed && !direct && opened && v.pathEpoch !== undefined && !v.loaded) {
+      const page = Address.bookmark(pageURL(openURL));
+      if (resumeRequest?.transient) {
+        resumeRequest = { transient:true, manual:true, paused:true, url:page };
+      } else if (media) {
+        resumeRequest = webPoint && sampleAge() < 4200 && webPoint.url === page ? webPoint :
+          { transient: true, manual: true, paused: true, url: page };
+      }
+      openURL = page || home();
+      opened = loading = false;
+      reset();
     }
     if (v.costly && !v.allowed) {
       if (opened) {
@@ -227,6 +287,8 @@ window.receive = (() => {
         return (
           ['wait', 'wifi', 'cell', 'other', 'off'].includes(v.kind) &&
           flag(v.allowed) &&
+          ['pathEpoch','resumeID','resumeToken'].every(k =>
+            v[k] === undefined || (Number.isSafeInteger(v[k]) && v[k] >= 0)) &&
           ['costly', 'loaded', 'limited'].every((k) => v[k] === undefined || flag(v[k]))
         );
       case 'counters':
@@ -436,6 +498,20 @@ window.receive = (() => {
       case 'streamSample':
         NativeStream.sample(v);
         return;
+      case 'openRejected':
+        if (!direct && opened && v === webSession && net.allowed) {
+          opened = loading = false;
+          resumeRequest = null;
+          failure = () => t('webManual');
+          show('error');
+        }
+        return;
+      case 'resumeDecision':
+        NativeStream.decide(v);
+        return;
+      case 'resumeFailed':
+        if (opened && v === streamID) NativeStream.failure(true);
+        return;
       case 'streamError':
         if (opened && v === streamID) NativeStream.failure();
         return;
@@ -466,6 +542,11 @@ window.receive = (() => {
       case 'page':
         if (!opened) return;
         committed = true;
+        if (resumeRequest?.transient && (resumeRequest.manual || resumeRequest.url !== v)) {
+          resumeRequest = null;
+          warning = () => t('webManual');
+          Diagnostics.record(warning);
+        }
         if (pageURL(v)) openURL = v;
         remember(v);
         break;

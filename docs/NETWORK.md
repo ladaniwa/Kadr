@@ -1,5 +1,17 @@
 # Network and playback
 
+## Changing networks in 2.6.5
+
+When iOS reports a metered connection, Kadr stops the current transport before requesting consent. You can allow this connection, wait for Wi-Fi or cancel recovery. Consent expires on a disconnect or a change of network type. iOS delivers path changes asynchronously. Already issued requests and bytes in flight can overlap a transition.
+
+The iOS player keeps one temporary in-memory position. After consent, or on return to Wi-Fi, Kadr checks the source and the seekable interval before resuming supported on-demand video. A player created with cellular permission must be rebuilt to remove that permission. The old buffer and per-item track choices can be lost. Live streams, expired links, changed durations and unavailable positions may require reopening manually.
+
+For websites, the latest position can be used even with history disabled. Automatic seeking requires the same public page, matching episode or identified movie, similar duration and one identifiable video in the main frame. A paused page requires a user gesture for playback after recovery. Kadr never forces play. Embedded players, login redirects, temporary browsing sessions and sites without seekable video can require manual recovery. Closing the session discards the temporary position.
+
+During a short Wi-Fi outage Kadr keeps a player that already blocks metered access and keeps the current Wi-Fi page. Pending website commands expire when the path changes. The page or player may still lose its buffer or report an error. A player with metered permission is closed on disconnect or revocation.
+
+For a rebuild, the player controls and automatic Picture in Picture remain unavailable until the position is verified. A seek requested in Kadr can supply the pending destination. While dragging the system AVKit scrubber, only the position exposed by AVPlayer is available. A stale request or an unsuccessful seek requires a manual retry. Recovery snapshots are valid for up to two minutes. Website playback speed is restored only when available between 0.5× and 2×, without requesting playback.
+
 ## Native playback measurements in 2.6.4
 
 In Diagnostics, first-frame readiness and the first playing status are measured from the session request. Either can precede motion. Active time to first advance ends at the first plausible increase in media time between samples. It includes startup wait, the stationary intervals before that advance. Audio alone can advance the clock. Neither signal proves a frame appeared on screen.

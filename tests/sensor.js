@@ -68,3 +68,27 @@ vm.runInNewContext(source,{
   console.log('PASS ordered seek and fill batch, player ID isolation');
   console.log('PASS single outstanding sensor request, idle frames and delayed seek commands');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+// One synthetic top-level episode, delayed response after a DOM change.
+(async()=>{
+  const location=new URL('https://example.org/show.html');
+  let sample, resolve, time=0, part='2', pauses=0;
+  const v={buffered:{length:0},isConnected:true,currentTime:0,currentSrc:'blob:fixture',duration:35,
+    pause(){pauses++},play(){throw Error('unexpected autoplay')},seekable:{length:1,start:()=>0,end:()=>35}};
+  const win={webkit:{messageHandlers:{sensor:{postMessage(m){
+    assert.equal(m.single,true);
+    return new Promise(done=>{resolve=()=>done({id:m.id,action:'restore',page:location.href,
+      duration:35,rate:1.5,episode:'S1E2',time:3.4,paused:true})});
+  }}}}};win.top=win;
+  const doc={hidden:false,addEventListener(){},getElementsByTagName:()=>[v],
+    querySelector:s=>s.startsWith('[data-season]')?{dataset:{season:'1',episode:part}}:null};
+  vm.runInNewContext(source,{window:win,document:doc,location,URL,performance:{getEntriesByType:()=>[]},
+    Date:{now:()=>time},setInterval:f=>{sample=()=>{time+=1000;return f()}}});
+  let pending=sample();part='3';resolve();await pending;
+  assert.equal(v.currentTime,0);assert.equal(pauses,0);
+  part='2';pending=sample();v.seekable.length=0;resolve();await pending;
+  assert.equal(v.currentTime,0);
+  v.seekable.length=1;pending=sample();resolve();await pending;
+  assert.equal(v.currentTime,3.4);assert.equal(pauses,2);assert.equal(v.playbackRate,1.5);
+  console.log('PASS isolated restore, late episode, unavailable range, paused short clip');
+})().catch(error=>{console.error(error);process.exitCode=1});

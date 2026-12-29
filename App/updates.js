@@ -5,6 +5,7 @@ const Updates = (() => {
   const statuses = ['ready', 'current', 'missing', 'invalid', 'network', 'limited', 'service', 'interrupted'];
   let data,
     pending,
+    serial = 0,
     started,
     initialized = false,
     notice;
@@ -145,14 +146,15 @@ const Updates = (() => {
       paint();
       return;
     }
-    started = pending = true;
+    started = true;
+    pending = { id: ++serial, pathEpoch: net.pathEpoch };
     data.checked = Date.now();
     data.status = 'interrupted';
     data.release = null;
     // Reserve the 24-hour window before the request, even if the app is closed.
     save();
     paint();
-    post('checkUpdates', { wifiOnly: data.wifiOnly });
+    post('checkUpdates', { id: pending.id, wifiOnly: data.wifiOnly });
   }
   function path() {
     if (!initialized) return;
@@ -161,9 +163,9 @@ const Updates = (() => {
     else if (mode === 'updates') paint();
   }
   function receive(v) {
-    if (!pending) return;
+    if (!pending || pending.id !== v?.id || pending.pathEpoch !== v.pathEpoch) return;
     pending = false;
-    const code = v?.status;
+    const code = v.cancelled || v.pathEpoch !== net.pathEpoch ? 0 : v.status;
     let result = {
       status:
         code === 0

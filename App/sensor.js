@@ -163,8 +163,9 @@
       const unavailable=direct ? '' : v.mediaKeys || v.webkitKeys ? 'protected' :
         v.srcObject || v.currentSrc?.startsWith('blob:') ? 'local' :
         v.currentSrc?.startsWith('http:') ? 'insecure' : '';
-      Object.assign(message,{video:true,direct,unavailable,choices:alternatives(v,direct),buffer,stalls,wait:finite((lost+(waiting?performance.now()-waiting:0))/1000),
-        stalled:!!waiting,paused:v.paused,pos:finite(v.currentTime),duration:finite(v.duration),
+      Object.assign(message,{video:true,single:topFrame && videos.length===1 && !v.mediaKeys && !v.webkitKeys && !v.srcObject && !globalThis.kadrPlayingAd?.(v),direct,unavailable,choices:alternatives(v,direct),buffer,stalls,wait:finite((lost+(waiting?performance.now()-waiting:0))/1000),
+        stalled:!!waiting,paused:v.paused,
+        ...(Number.isFinite(v.playbackRate) && v.playbackRate>=0.5 && v.playbackRate<=2 ? {playbackRate:v.playbackRate} : {}),pos:finite(v.currentTime),duration:finite(v.duration),
         height:v.videoHeight,mediaError:v.error?.code||0,note,target:bufferJob?.target||0});
     }
     // Each frame can have only one native request in flight. A reused player
@@ -185,6 +186,22 @@
         const target=action.target===10?10:25;
         if(ahead(v)>=target){note='enough';continue}
         v.pause();bufferJob={start:Date.now(),target};note='filling';
+      }else if(action.action==='restore'){
+        // Recheck DOM identity after the asynchronous native reply. Never call play().
+        if(!topFrame || !message.single || v.mediaKeys || v.webkitKeys || v.srcObject || globalThis.kadrPlayingAd?.(v) || videos.length!==1 || videos[0]!==v || location.href!==action.page ||
+           episode()!==action.episode || (!action.episode && message.kind!=='movie') ||
+           !(Math.abs(v.duration-action.duration)<0.5 && action.time>v.currentTime && action.time<v.duration))continue;
+        try{
+          if(action.paused)v.pause();
+          note='seekFailed';
+          for(let i=0;i<v.seekable.length;i++){
+            if(v.seekable.start(i)<=action.time && action.time<v.seekable.end(i)){
+              v.currentTime=action.time;
+              if(Number.isFinite(action.rate) && action.rate>=0.5 && action.rate<=2)v.playbackRate=action.rate;
+              note='seekDone';break;
+            }
+          }
+        }catch{note='seekFailed'}
       }else if(action.action==='seek' && isFinite(v.duration) && action.time>0 && action.time<v.duration){
         try{v.currentTime=action.time;note='seekDone'}
         catch{note='seekFailed'}

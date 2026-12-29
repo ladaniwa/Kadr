@@ -2,6 +2,29 @@
 - (double)milliseconds {
     return [NSDate date].timeIntervalSince1970*1000;
 }
+- (BOOL)startupLocked {
+    return restoringVOD || initialSeekPending || startPosition>=1;
+}
+- (void)updatePlaybackAccess {
+    BOOL locked=[self startupLocked];
+    screen.showsPlaybackControls=!locked;
+    screen.allowsPictureInPicturePlayback=!locked;
+    screen.canStartPictureInPictureAutomaticallyFromInline=!locked && pipAutomatic;
+    lensPiP.canStartPictureInPictureAutomaticallyFromInline=!locked && !lensAlarm && pipAutomatic;
+}
+// Track only seeks initiated here. AVKit does not expose a pending scrub destination.
+- (void (^)(BOOL))trackSeek:(double)target {
+    explicitSeekTarget=target;explicitSeekPending=YES;
+    NSUInteger serial=++explicitSeekSerial, epoch=generation;
+    __weak Cinema *weakSelf=self;
+    return ^(BOOL finished){
+        dispatch_async(dispatch_get_main_queue(), ^{
+            Cinema *owner=weakSelf;
+            if(owner && owner->generation==epoch && owner->explicitSeekSerial==serial)
+                owner->explicitSeekPending=NO;
+        });
+    };
+}
 - (void)cancelSleep {
     [sleepTimer invalidate];sleepTimer=nil;
     sleepUntil=0;sleepEnd=NO;
@@ -34,7 +57,7 @@
     [startButton removeFromSuperview];startButton=nil;
 }
 - (void)startBufferedVideo {
-    if(!preloadGoal || lensAlarm)return;
+    if(!preloadGoal || lensAlarm || [self startupLocked] || !online || (costly && !permission))return;
     [self cancelPreload];[self configurePlayer];
     if(!pausePending && online && (!costly || permission) && transport.timeControlStatus==0)
         [transport play];
@@ -148,7 +171,7 @@
         if([view isKindOfClass:[UIControl class]])return NO;
     if(lens && gesture==lens.tap)return touch.view==stage;
     if(gesture==wideTap)return wideActive;
-    if(preloadGoal)return NO;
+    if(preloadGoal || [self startupLocked] || !online || (costly && !permission))return NO;
     CGSize size=stage.bounds.size;
     CGPoint point=[touch locationInView:stage];
     if(point.y<=size.height*0.26 || point.y>=size.height*0.70 || point.x<16 || point.x>size.width-16)return NO;
@@ -158,7 +181,7 @@
 }
 // A preview is restricted to the seekable interval containing the playhead.
 - (double)seekPosition:(double)target from:(double)from {
-    if(lensAlarm)return -1;
+    if(lensAlarm || [self startupLocked] || !online || (costly && !permission))return -1;
     AVPlayerItem *item=transport.currentItem;
     double duration=positive(CMTimeGetSeconds(item.duration));
     if(item.status!=1 || duration<1 || !__builtin_isfinite(target))return -1;
@@ -177,7 +200,7 @@
     [self clearUndo];[self endInteraction];
     if(__builtin_fabs(position-undoTime)<0.1 && position>=0){
         metricsSeek(&metrics);
-        [transport seekToTime:CMTimeMakeWithSeconds(position,600)];
+        [transport seekToTime:CMTimeMakeWithSeconds(position,600) completionHandler:[self trackSeek:position]];
     }
 }
 - (void)offerUndo:(double)from target:(double)target {
@@ -200,7 +223,7 @@
     if(target<0)return;
     if(!chain)skipOrigin=from;
     metricsSeek(&metrics);
-    [player seekToTime:CMTimeMakeWithSeconds(target,600)];
+    [player seekToTime:CMTimeMakeWithSeconds(target,600) completionHandler:[self trackSeek:target]];
     [self offerUndo:skipOrigin target:target];
     seekTarget=target;seekMoment=now;
     [self indicator:[NSString stringWithFormat:@"%ld:%02ld  ·  %+.0f %@",(long)target/60,(long)target%60,target-skipOrigin,playerRU?@"с":@"s"]
@@ -227,6 +250,7 @@
 }
 - (void)boostPlayback:(UILongPressGestureRecognizer*)gesture {
     if(gesture.state==UIGestureRecognizerStateBegan){
+        if([self startupLocked] || !online || (costly && !permission))return;
         AVPlayer *p=transport;
         if(lockShield || expanded || p.timeControlStatus!=2 || p.rate<=0 || p.rate>=2)return;
         [self endInteraction];
@@ -256,6 +280,7 @@
     return (axis==DragBrightness && brightnessEnabled) || (axis==DragVolume && volumeEnabled);
 }
 - (void)swipeVideo:(UIPanGestureRecognizer*)gesture {
+    if([self startupLocked] || !online || (costly && !permission))return;
     if(!transport || lockShield || expanded)return;
     AVPlayer *player=transport;
     UIScreen *display=[UIScreen mainScreen];
@@ -295,7 +320,7 @@
     if(gesture.state==UIGestureRecognizerStateEnded){
         if(dragMode==DragTime){
             metricsSeek(&metrics);
-            [player seekToTime:CMTimeMakeWithSeconds(dragTarget,600)];
+            [player seekToTime:CMTimeMakeWithSeconds(dragTarget,600) completionHandler:[self trackSeek:dragTarget]];
             [self offerUndo:dragBase target:dragTarget];
         }
         dragMode=DragNone;[self gestureFeedback];[self dismissIndicator];
@@ -338,6 +363,7 @@
 - (void)playerCommand:(NSDictionary*)msg {
     NSString *op=msg[@"op"];
     if(numberValue(msg[@"ru"]))playerRU=[msg[@"ru"] boolValue];
+    if([op isEqualToString:@"gestures"] && [self startupLocked]){deferredGestures=msg;return;}
     if([op isEqualToString:@"gestures"] && numberValue(msg[@"step"])){
         NSInteger step=[msg[@"step"] integerValue];
         seekStep=(step==5||step==10||step==15||step==30)?step:0;
