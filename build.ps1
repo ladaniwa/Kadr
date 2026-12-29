@@ -31,7 +31,8 @@ Get-ChildItem -Path App -Filter '*.js' -File | ForEach-Object {
     node --check $_.FullName
     if ($LASTEXITCODE -ne 0) { throw "Invalid JavaScript in $($_.Name)" }
 }
-& $zig cc -target aarch64-ios.16.0 -fobjc-arc -fblocks -DKADR_CROSS -Wall -Werror -Oz -g0 -c App/main.m -o .build/main.o
+$darwin = Join-Path (Split-Path -Parent $zig) 'lib\libc\include\any-macos-any'
+& $zig cc -target aarch64-ios.16.0 -isystem $darwin -fobjc-arc -fblocks -DKADR_CROSS -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Oz -g0 -c App/main.m -o .build/main.o
 Assert-KadrExit
 node tools/link.js $lld
 Assert-KadrExit

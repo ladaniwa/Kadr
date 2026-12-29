@@ -1,3 +1,6 @@
+#if !defined(KADR_CROSS) || !defined(__arm64__) || !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+#error These fallback declarations require an explicit arm64 iOS cross-build
+#endif
 // Minimal declarations used only by the cross-build. Apple builds use the SDK.
 typedef _Bool BOOL;
 typedef long NSInteger;
@@ -198,24 +201,10 @@ extern int nw_path_get_status(nw_path_t);
 extern BOOL nw_path_uses_interface_type(nw_path_t,int);
 extern BOOL nw_path_is_expensive(nw_path_t);
 extern BOOL nw_path_is_constrained(nw_path_t);
-#define AF_LINK 18
-struct sockaddr { unsigned char sa_len,sa_family; };
-struct ifaddrs {
-    struct ifaddrs *ifa_next;
-    char *ifa_name;
-    unsigned int ifa_flags;
-    struct sockaddr *ifa_addr, *ifa_netmask, *ifa_dstaddr;
-    void *ifa_data;
-};
-struct if_data {
-    unsigned char info[8];
-    unsigned int mtu,metric,rate,ifi_ipackets,ifi_ierrors,ifi_opackets,ifi_oerrors,
-        collisions,ifi_ibytes,ifi_obytes,imcasts,omcasts,ifi_iqdrops;
-};
-extern int getifaddrs(struct ifaddrs **);
-extern void freeifaddrs(struct ifaddrs *);
-extern int strcmp(const char*, const char*);
-extern int strncmp(const char*, const char*, unsigned long);
+// Use Darwin libc declarations from the pinned Zig distribution.
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <string.h>
 @interface NSNumber (PacketCounters)
 + (instancetype)numberWithUnsignedInt:(unsigned int)value;
 - (double)doubleValue;

@@ -24,7 +24,7 @@ function panel(version,build){
   const read=file=>execFileSync(process.platform==='linux'?'unzip':'tar',
     [process.platform==='linux'?'-p':'-xOf',path,'Payload/Kadr.app/'+file],{encoding:'utf8'});
   const info=read('Info.plist');
-  const display=(version==='2.3' && build>=6) || ['2.4','2.5'].includes(version) ? version+'.'+build : version;
+  const display=(version==='2.3' && build>=6) || ['2.4','2.5','2.6'].includes(version) ? version+'.'+build : version;
   for(const [k,v] of Object.entries({CFBundleIdentifier:'app.ladaniwa.kadr',CFBundleShortVersionString:display,CFBundleVersion:build}))
     assert(info.includes('<key>'+k+'</key><string>'+v+'</string>'));
   return read('Panel.html');
@@ -213,12 +213,12 @@ async function learningChecks(browser,html){
     }
     if(process.argv.includes('--available')){
       const version=fs.readFileSync('App/Info.plist','utf8').match(/<key>CFBundleVersion<\/key><string>(\d+)</)[1];
-      const candidate=panel('2.5',+version);
+      const candidate=panel('2.6',+version);
       await learningChecks(browser,candidate);
       let state=original;
       for(const name of fs.readdirSync('.').sort()){
-        const m=/^Kadr-(2\.[0-5])-build(\d+)-unsigned\.ipa$/.exec(name);
-        if(!m || (m[1]==='2.5' && +m[2]>=+version) || name==='Kadr-2.0-build1-unsigned.ipa')continue;
+        const m=/^Kadr-(2\.[0-6])-build(\d+)-unsigned\.ipa$/.exec(name);
+        if(!m || (m[1]==='2.6' && +m[2]>=+version) || name==='Kadr-2.0-build1-unsigned.ipa')continue;
         if(m[1]!=='2.0')state=await launch(browser,panel(m[1],+m[2]),state);
         const next=await launch(browser,candidate,state);
         await launch(browser,candidate,next);
@@ -257,17 +257,18 @@ async function learningChecks(browser,html){
     const first24=await launch(browser,panel('2.4',1),sixth23);
     const build=+fs.readFileSync('App/Info.plist','utf8').match(/<key>CFBundleVersion<\/key><string>(\d+)</)[1];
     assert(build>=1);
-    const candidate=panel('2.5',build);
+    const candidate=panel('2.6',build);
     await learningChecks(browser,candidate);
     const states=[original,migrated,chain,upgraded,prior,second22,third22,first23,second23,third23,fourth23,fifth23,sixth23,first24];
     for(let i=2;i<=7;i++)states.push(await launch(browser,panel('2.4',i),states.at(-1)));
-    for(let i=1;i<build;i++)states.push(await launch(browser,panel('2.5',i),states.at(-1)));
+    for(let i=1;i<=7;i++)states.push(await launch(browser,panel('2.5',i),states.at(-1)));
+    for(let i=1;i<build;i++)states.push(await launch(browser,panel('2.6',i),states.at(-1)));
     for(const state of states){
       const next=await launch(browser,candidate,state);
       await launch(browser,candidate,next);
     }
     await launch(browser,candidate,{...original,save:upgraded.save,library:chain.library});
-    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) and 2.3 (1, 2, 3, 4, 5, 6) and 2.4 (1 through 7) to 2.5 ('+build+'), restart and mixed-generation files');
+    console.log('PASS 2.0 (2) and all 2.1 builds plus 2.2 (1, 2, 3) and 2.3 (1, 2, 3, 4, 5, 6) and 2.4 (1 through 7) and 2.5 (1 through 7) to 2.6 ('+build+'), restart and mixed-generation files');
     console.log('PASS local IPA panels 2.0 (2) -> 2.1 (1), restart, mixed-generation files, pinned link, history, favorites, traffic and settings');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

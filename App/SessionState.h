@@ -17,6 +17,12 @@ static KadrWriteResult kadrWriteResult(int clearing,int latest,int saved) {
     return saved?WriteComplete:WriteRetryLater;
 }
 
+// AVURLAsset snapshots these permissions when the session starts.
+typedef struct { int cellular, expensive; } KadrAssetAccess;
+static KadrAssetAccess kadrAssetAccess(int permitted, int cellular, int costly) {
+    return (KadrAssetAccess){permitted && cellular, permitted && costly};
+}
+
 // Monotonic seconds. Stop holding the player when the contiguous range plateaus.
 typedef struct { double start, progress, best; int active; } KadrPreload;
 static int kadrPreloadDone(KadrPreload *s,double now,double buffer,double goal,double remaining) {

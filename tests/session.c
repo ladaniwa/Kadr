@@ -5,6 +5,11 @@
 #include "../App/Bridge.def"
 #undef KADR_COMMAND
 int main(void) {
+    for(int bits=0;bits<8;bits++){
+        KadrAssetAccess access=kadrAssetAccess(bits&1,bits&2,bits&4);
+        CHECK(access.cellular==((bits&3)==3));
+        CHECK(access.expensive==((bits&5)==5));
+    }
     KadrPreload start={0};
     CHECK(!kadrPreloadDone(&start,0,0,30,120));
     CHECK(!kadrPreloadDone(&start,7,1,30,120));

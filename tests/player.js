@@ -69,7 +69,7 @@ console.log('PASS player preferences, sleep deadlines, seek and rate estimates, 
 
 // Check native gesture wiring. UIKit touch delivery needs an iOS device.
 const playerControls=fs.readFileSync('App/PlayerControls.h','utf8');
-const native=['main.m','PlaybackSession.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
+const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 const gestures=playerControls+'\n'+native;
 // Apple declares wide as a type. The cross-build must catch this name collision too.
@@ -120,5 +120,6 @@ assert.match(playerControls,/detachControls \{[^}]*cancelSleep[^}]*suspendGestur
 assert.match(native,/if\(controller==screen\)\{\[self unlockTouches\];\[self suspendGestures\]/);
 assert.match(native,/if \(controller==screen\) \{ \[self unlockTouches\];\[self emit:@"restore"/);
 assert.match(native,/owner->generation!=expectedGeneration/);
+assert.match(native,/addPeriodicTimeObserverForInterval:[^}]+owner->generation==observerGeneration/);
 assert.match(native,/toolbarOnly && !kadrPanelReceives/);
 console.log('PASS static native guards for preload, lock, teardown, stale PiP, seek and timer');
