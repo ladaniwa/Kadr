@@ -15,6 +15,76 @@
       "tintColor": "76EFC4",
       "versions": [
         {
+          "version": "2.6.7",
+          "buildVersion": "7",
+          "date": "2026-12-29T06:52:33Z",
+          "minOSVersion": "16.0",
+          "size": 290485,
+          "sha256": "26b1b346aaf739e5d16077279a76badaef61351e2f82c94dd3c8afc231f68c5c",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.6-build.7/Kadr-2.6-build7-unsigned.ipa",
+          "localizedDescription": "Offline theme illustrations, fullscreen exit and mobile data consent."
+        },
+        {
+          "version": "2.6.6",
+          "buildVersion": "6",
+          "date": "2026-12-29T06:52:09Z",
+          "minOSVersion": "16.0",
+          "size": 281469,
+          "sha256": "beb651d39327b85dd924a4d0b8405ddc98f61a81db42b84bd2ebb02f2550d0ff",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.6-build.6/Kadr-2.6-build6-unsigned.ipa",
+          "localizedDescription": "Site data checks and compatible form hints."
+        },
+        {
+          "version": "2.6.5",
+          "buildVersion": "5",
+          "date": "2026-12-29T06:51:40Z",
+          "minOSVersion": "16.0",
+          "size": 276325,
+          "sha256": "840affdcae207b54f683f877bf388f8ae1b98f76e8b6fe6c33589771f8356610",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.6-build.5/Kadr-2.6-build5-unsigned.ipa",
+          "localizedDescription": "Resume after a change of network."
+        },
+        {
+          "version": "2.6.4",
+          "buildVersion": "4",
+          "date": "2026-12-29T06:51:22Z",
+          "minOSVersion": "16.0",
+          "size": 263099,
+          "sha256": "1bc2bebbdb31deb16b265cbddea8525c7576550889ac17ad31620d69b44c14b2",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.6-build.4/Kadr-2.6-build4-unsigned.ipa",
+          "localizedDescription": "Playback startup diagnostics."
+        },
+        {
+          "version": "2.6.3",
+          "buildVersion": "3",
+          "date": "2026-12-29T06:51:05Z",
+          "minOSVersion": "16.0",
+          "size": 262226,
+          "sha256": "5ae90ee89b5a82de6f79365e4b53cce54e7a7ebedc4f77e87248fb5e4c854ce4",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.6-build.3/Kadr-2.6-build3-unsigned.ipa",
+          "localizedDescription": "Native audio and subtitle selection."
+        },
+        {
+          "version": "2.6.2",
+          "buildVersion": "2",
+          "date": "2026-12-29T06:50:42Z",
+          "minOSVersion": "16.0",
+          "size": 256531,
+          "sha256": "a577b706476b95be7fedc34f8b74b35dc26f682335eb0c3e51e00355f6729d64",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.6-build.2/Kadr-2.6-build2-unsigned.ipa",
+          "localizedDescription": "Optional native playback controls."
+        },
+        {
+          "version": "2.6.1",
+          "buildVersion": "1",
+          "date": "2026-12-29T06:50:16Z",
+          "minOSVersion": "16.0",
+          "size": 242820,
+          "sha256": "45097fcb8a7da1ea9246ec8071ed618f2cc78050674096366b7e4ee3864bd875",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.6-build.1/Kadr-2.6-build1-unsigned.ipa",
+          "localizedDescription": "Release metadata and modular playback components."
+        },
+        {
           "version": "2.5.7",
           "buildVersion": "7",
           "date": "2026-12-28T17:13:10Z",
@@ -45,11 +115,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "versionDate": "2026-12-28T17:13:10Z",
-      "version": "2.5.7",
-      "size": 242740,
-      "sha256": "bb0a2ce0e0b2da65ad554adbb429e0a2f4bf8e7660fc779a30560d129100c07d",
-      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.5-build.7/Kadr-2.5-build7-unsigned.ipa"
+      "versionDate": "2026-12-29T06:52:33Z",
+      "version": "2.6.7",
+      "size": 290485,
+      "sha256": "26b1b346aaf739e5d16077279a76badaef61351e2f82c94dd3c8afc231f68c5c",
+      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.6-build.7/Kadr-2.6-build7-unsigned.ipa"
     }
   ],
   "news": []
