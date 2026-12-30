@@ -64,6 +64,7 @@ static inline unsigned lensMatteRGB(id mode) {
 - (void)setChrome:(BOOL)show;
 - (void)openTrackPopup:(id)target local:(BOOL)local;
 - (void)closeTrackPopup;
+- (void)unbindChrome;
 - (void)renderTrackRows:(NSArray*)rows target:(id)target;
 - (void)layoutTrackPopup:(UIEdgeInsets)s;
 @end

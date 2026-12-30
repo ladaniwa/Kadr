@@ -181,17 +181,44 @@ static UIFont *trackFont(double size,double weight) {
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0:0.16 delay:0
         options:UIViewAnimationOptionBeginFromCurrentState animations:^{self.trackCard.alpha=1;} completion:nil];
 }
+// Only app-owned controls are unbound. Leave the system route picker alone.
+- (void)unbindChrome {
+    UIButton *buttons[]={self.exitButton,self.lockButton,self.rotateButton,self.pipButton,
+        self.playButton,self.settingsButton,self.tracksButton,self.backButton,self.aheadButton};
+    for(NSUInteger i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++)
+        [buttons[i] removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
+    [self.timeline removeTarget:nil action:NULL forControlEvents:UIControlEventValueChanged];
+    if(self.tap){
+        [self.tap removeTarget:nil action:NULL];
+        self.tap.delegate=nil;
+        [self removeGestureRecognizer:self.tap];
+        self.tap=nil;
+    }
+    [self closeTrackPopup];
+}
+- (void)removeTrackRows {
+    for(NSUInteger i=0;i<self.trackRows.count;i++){
+        UIView *row=self.trackRows[i];
+        if([row isKindOfClass:[KadrTrackButton class]])
+            [(KadrTrackButton*)row removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
+        [row removeFromSuperview];
+    }
+    self.trackRows=nil;
+}
 - (void)closeTrackPopup {
+    [self.trackClose removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
+    [self.trackDismiss removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
+    [self.trackInfo removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
+    [self removeTrackRows];
     [self.trackOverlay removeFromSuperview];
     self.trackOverlay=nil;self.trackCard=nil;self.trackScroll=nil;self.trackHeading=nil;self.trackClose=nil;self.trackInfo=nil;
     self.trackBlur=nil;self.trackIcon=nil;self.trackDivider=nil;self.trackDismiss=nil;
-    self.trackRows=nil;
     self.topBar.accessibilityElementsHidden=self.deck.accessibilityElementsHidden=!self.visible;
 }
 - (void)renderTrackRows:(NSArray*)rows target:(id)target {
     if(!self.trackOverlay)return;
     CGPoint offset=self.trackScroll.contentOffset;
-    for(NSUInteger i=0;i<self.trackRows.count;i++)[self.trackRows[i] removeFromSuperview];
+    [self removeTrackRows];
     NSMutableArray *views=[NSMutableArray new];
     for(NSUInteger n=0;n<rows.count;n++){
         NSDictionary *row=rows[n];NSString *label=row[@"label"];

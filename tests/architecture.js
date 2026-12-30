@@ -55,4 +55,14 @@ assert.deepEqual(require('../tools/version')(read('Info.plist')),{version:'2.9',
 for(const name of ['PanelCommands.h','PlaybackSession.h'])
   assert(!read(name).includes('canStartPictureInPictureAutomaticallyFromInline'),name);
 assert.match(archive,/movieUnder\(file,movieFolder\(\).path\) && movieBytes\(file\)>0 \? movies\[key\] : nil/);
-console.log('PASS B2 ownership, compile units, teardown, payload bounds and version');
+const chrome=read('LensView.h');
+assert.match(surface,/\[lens unbindChrome\];[^]*?\[lens removeFromSuperview\]/);
+assert.match(chrome,/\[self.tap removeTarget:nil action:NULL\]/);
+assert.match(chrome,/\[self removeGestureRecognizer:self.tap\]/);
+assert.match(chrome,/\[self.timeline removeTarget:nil action:NULL forControlEvents:UIControlEventValueChanged\]/);
+for(const name of ['trackClose','trackDismiss','trackInfo'])
+  assert(chrome.includes('[self.'+name+' removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside]'));
+assert.equal(chrome.split('[self removeTrackRows];').length-1,2);
+assert.match(chrome,/unsigned rgb=lensMatteRGB\(mode\)/);
+assert.match(read('KadrPlayerSurface.h'),/static inline unsigned lensMatteRGB/);
+console.log('PASS B2 ownership, compile units, chrome teardown, payload bounds and version');

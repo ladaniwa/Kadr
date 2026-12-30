@@ -71,6 +71,9 @@ static NSString *lensProbeView(UIView *view) {
         __block BOOL checkedInterruptedBoost=NO;
         __block NSUInteger token=0;
         __block id<KadrPlayerSurface> previousSurface=nil;
+        __block KadrLensView *oldLens=nil;
+        __block UITapGestureRecognizer *oldTap=nil;
+        __block NSArray<UIControl*> *oldControls=nil;
         __block KadrPlaybackSession *previousPlayback=nil;
         __block AVPlayerViewController *previousScreen=nil;
         __block double position=0;
@@ -279,6 +282,22 @@ static NSString *lensProbeView(UIView *view) {
                 previousSurface=app->surface;
                 previousPlayback=app->playback;
                 CHECK([previousSurface current:app->generation] && previousSurface.lens==surface);
+                oldLens=surface;oldTap=surface.tap;
+                CHECK(oldTap && oldTap.delegate==app && oldTap.view==surface);
+                // Retain controls independently of their popup, including a replaced row.
+                [surface openTrackPopup:app local:YES];
+                NSArray *choices=@[@{@"choice":@3,@"label":@"A",@"identifier":@"test-track"}];
+                [surface renderTrackRows:choices target:app];
+                UIControl *firstRow=surface.trackRows.firstObject;
+                CHECK([firstRow.allTargets containsObject:app]);
+                [surface renderTrackRows:choices target:app];
+                CHECK(![firstRow.allTargets containsObject:app]);
+                oldControls=@[surface.exitButton,surface.lockButton,surface.rotateButton,surface.pipButton,
+                    surface.playButton,surface.settingsButton,surface.tracksButton,surface.backButton,
+                    surface.aheadButton,surface.timeline,surface.trackDismiss,surface.trackClose,
+                    surface.trackInfo,surface.trackRows.firstObject];
+                for(UIControl *control in oldControls){ CHECK([control.allTargets containsObject:app]); }
+                [surface closeTrackPopup];
                 [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=6;
             }else if(step==6 && !app->transport){
@@ -295,7 +314,26 @@ static NSString *lensProbeView(UIView *view) {
             }else if(step==7 && surface && app->transport.rate>0){
                 CHECK(!app->lensAlarm && app->generation!=token && app->transport!=original);
                 if(CMTimeGetSeconds(app->transport.currentTime)<0.5)return;
-                [app lensAction:surface.playButton];
+                CHECK(oldLens && surface!=oldLens && !oldLens.tap && !oldTap.view && !oldTap.delegate);
+                CHECK(surface.tap.delegate==app && surface.tap.view==surface);
+                [surface openTrackPopup:app local:NO];
+                UIView *popup=surface.trackOverlay;
+                AVPlayer *active=app->transport;
+                AVPictureInPictureController *pip=app->lensPiP;
+                NSUInteger activeGeneration=app->generation;
+                BOOL visible=surface.visible,diagnostic=app->trackDiagnosticVisible;
+                for(UIControl *control in oldControls){
+                    CHECK(![control.allTargets containsObject:app]);
+                    [control sendActionsForControlEvents:control==oldLens.timeline?
+                        UIControlEventValueChanged:UIControlEventTouchUpInside];
+                }
+                CHECK(popup && surface.trackOverlay==popup && surface.visible==visible);
+                CHECK(diagnostic==app->trackDiagnosticVisible && app->generation==activeGeneration);
+                CHECK(app->transport==active && active.rate>0 && surface.video.player==active && pip==app->lensPiP);
+                [surface.trackClose sendActionsForControlEvents:UIControlEventTouchUpInside];
+                CHECK(!surface.trackOverlay);
+                oldControls=nil;oldTap=nil;oldLens=nil;
+                [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(app->playback.pausePending && !app->transport.rate);
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
                 CHECK(app->handoff && ![app->handoff[@"run"] boolValue]);

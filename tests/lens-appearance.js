@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs');
 const native=fs.readFileSync('App/LensView.h','utf8');
+const palette=fs.readFileSync('App/KadrPlayerSurface.h','utf8');
 const selection=fs.readFileSync('App/MediaSelection.h','utf8');
 assert.doesNotMatch(selection,/localTrackIDsByOption|trackAssociation|armLocalAudioSelection|\.enabled\s*=\s*(YES|NO)/);
 assert.doesNotMatch(selection.slice(selection.indexOf('- (void)refreshLensTracks')),/localTrackNamesByID|localAudioEvidence/);
@@ -55,7 +56,7 @@ const wk=process.argv.includes('--webkit'),shots=process.argv.includes('--shots'
   for(const name of await p.evaluate(()=>Preferences.themes)){
     await tap('theme-'+name);
     const rgb=await p.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().slice(1));
-    assert(native.includes('@"'+name+'"])return 0x'+rgb+';'),name+' color');
+    assert(palette.includes('@"'+name+'"])return 0x'+rgb+';'),name+' color');
   }
   await tap('theme-springTheme');
   for(const [width,height] of [[320,568],[740,320],[390,844]]){

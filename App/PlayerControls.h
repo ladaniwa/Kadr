@@ -38,6 +38,7 @@
 }
 - (void)cancelPreload {
     [playback cancelPreload];
+    [startButton removeTarget:self action:NULL forControlEvents:UIControlEventTouchUpInside];
     [startButton removeFromSuperview];startButton=nil;
 }
 - (void)startBufferedVideo {
@@ -56,6 +57,7 @@
 }
 - (void)clearUndo {
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(clearUndo) object:nil];
+    [undoButton removeTarget:self action:NULL forControlEvents:UIControlEventTouchUpInside];
     [undoButton removeFromSuperview];undoButton=nil;
 }
 - (void)finishSleep {
@@ -88,9 +90,17 @@
     if(!UIAccessibilityIsVoiceOverRunning())
         [self performSelector:@selector(hideUnlock) withObject:nil afterDelay:3];
 }
+- (void)detachGesture:(UIGestureRecognizer*)gesture from:(UIView*)view {
+    if(!gesture)return;
+    [gesture removeTarget:self action:NULL];
+    gesture.delegate=nil;
+    [view removeGestureRecognizer:gesture];
+}
 - (void)unlockTouches {
     if(!lockShield)return;
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideUnlock) object:nil];
+    [self detachGesture:revealTap from:lockShield];
+    [unlockButton removeTarget:self action:NULL forControlEvents:UIControlEventTouchUpInside];
     [lockShield removeFromSuperview];lockShield=nil;unlockButton=nil;unlockPill=nil;revealTap=nil;
     startButton.hidden=NO;
     panel.hidden=NO;screen.view.accessibilityElementsHidden=NO;
@@ -332,11 +342,11 @@
     [self cancelPreload];[self clearUndo];
     [self cancelSleep];[self unlockTouches];
     [self suspendGestures];
-    if(swipe)[stage removeGestureRecognizer:swipe];
-    if(hold)[stage removeGestureRecognizer:hold];
-    if(pinch)[stage removeGestureRecognizer:pinch];
+    [self detachGesture:swipe from:stage];
+    [self detachGesture:hold from:stage];
+    [self detachGesture:pinch from:stage];
     swipe=nil;hold=nil;pinch=nil;
-    if(skipTap)[stage removeGestureRecognizer:skipTap];
+    [self detachGesture:skipTap from:stage];
     skipTap=nil;seekStep=0;
 }
 - (void)playerCommand:(NSDictionary*)msg {

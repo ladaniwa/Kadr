@@ -37,11 +37,13 @@
 }
 - (void)leaveWide {
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideExit) object:nil];
-    if(wideTap) [stage removeGestureRecognizer:wideTap];
+    [self detachGesture:wideTap from:stage];
     wideTap=nil;
+    [wideLock removeTarget:self action:NULL forControlEvents:UIControlEventTouchUpInside];
     [wideLock removeFromSuperview];wideLock=nil;
     [self endInteraction];[self clearUndo];
     wideActive=NO;
+    [exitWide removeTarget:self action:NULL forControlEvents:UIControlEventTouchUpInside];
     [exitWide removeFromSuperview];
     exitWide=nil;
     [self layoutPlayer];

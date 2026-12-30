@@ -687,7 +687,11 @@ extern NSString *const AVPlayerItemTimeJumpedNotification;
 @property(readonly) NSInteger interfaceOrientation;
 - (void)requestGeometryUpdateWithPreferences:(UIWindowSceneGeometryPreferencesIOS*)preferences errorHandler:(void(^)(NSError*))handler;
 @end
+@interface UIGestureRecognizer (KadrDetach)
+- (void)removeTarget:(id)target action:(SEL)action;
+@end
 @interface UIControl (Lens)
+- (void)removeTarget:(id)target action:(SEL)action forControlEvents:(NSUInteger)events;
 - (void)cancelTrackingWithEvent:(UIEvent*)event;
 @property(getter=isEnabled) BOOL enabled;
 @property(readonly,getter=isTracking) BOOL tracking;

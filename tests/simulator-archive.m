@@ -273,7 +273,8 @@ static NSString *storeReadFixture(void) {
         KadrStore *writes=[[KadrStore alloc] initWithDelegate:nil];
         NSString *snapshot=@"native-queue-fixture.txt";
         __block AVPlayerItem *item=nil;
-        __block NSURL *original=nil,*copy=nil;
+        __block NSURL *original=nil,*copy=nil,*cancelledCopy=nil;
+        __block NSString *deletedKey=nil;
         __block double paused=0;
         NSString *key=@"12345678-ABCD-ABCD-ABCD-123456789ABC";
         [NSTimer scheduledTimerWithTimeInterval:0.35 repeats:YES block:^(NSTimer *timer){
@@ -320,8 +321,19 @@ static NSString *storeReadFixture(void) {
                 if(writes.activeWrites.count || writes.pendingWrites.count)return;
                 VERIFY([KadrStoreRead(snapshot) isEqual:@"B"]);
                 VERIFY(KadrStoreRemoveVerified(snapshot));
+                // The active write can finish, but the superseding one must never start.
+                VERIFY([writes storeSnapshot:@"active" file:snapshot]);
+                VERIFY([writes storeSnapshot:@"pending" file:snapshot]);
+                VERIFY([writes.activeWrites[snapshot] isEqual:@"active"]);
                 [writes beginClear];
+                VERIFY(!writes.pendingWrites.count && writes.activeWrites.count==1);
+                [writes deleteWhenIdle:^(BOOL files,BOOL backup){ finish(@"FAIL premature reset"); }];
                 VERIFY(![writes storeSnapshot:@"blocked" file:snapshot] && ![writes pending:snapshot]);
+                step=-8;
+            }else if(step==-8){
+                if(writes.activeWrites.count)return;
+                VERIFY(!writes.pendingWrites.count && [KadrStoreRead(snapshot) isEqual:@"active"]);
+                VERIFY(KadrStoreRemoveVerified(snapshot));
                 [writes endClear];
                 step=-7;
             }else if(step==-7){
@@ -392,9 +404,20 @@ static NSString *storeReadFixture(void) {
                 removeTemporaryMovie(link);
                 VERIFY([fm attributesOfItemAtPath:link.path error:NULL] && movieBytes(original)>0);
                 VERIFY([fm removeItemAtURL:link error:NULL]);
+                // Cancel on the same main turn, before a queued copy can publish.
+                cancelledCopy=temp;
+                VERIFY([copyMovie(original,temp,app->archive) isEqual:@""]);
+                [app->archive importURL:temp];
+                VERIFY(app->archive.busy);
+                [app archiveCommand:@{@"action":@"cancel"}];
+                step=-9;
+            }else if(step==-9 && !app->archive.busy){
+                VERIFY(!app->archive.movies.count && movieBytes(original)>0);
+                VERIFY(!movieBytes(cancelledCopy) && !movieBytes([movieFolder() URLByAppendingPathComponent:@"pending.mp4"]));
+                NSURL *temp=cancelledCopy;
                 // Inject an owned temporary provider copy at the picker callback.
                 // AVFoundation validates the real fixture before the registry commit.
-                VERIFY([copyMovie(original,temp,app->archive) isEqual:@""]);
+                VERIFY([[NSFileManager defaultManager] copyItemAtURL:original toURL:temp error:NULL]);
                 UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc]
                     initForOpeningContentTypes:@[[UTType typeWithIdentifier:@"public.movie"]] asCopy:YES];
                 VERIFY(picker && !app->moviePicker);
@@ -410,7 +433,10 @@ static NSString *storeReadFixture(void) {
                 NSString *imported=app->archive.movies.allKeys.firstObject;
                 VERIFY([app->archive.movieInfo[imported][@"filename"] isEqual:@"archive-smoke-copy.mp4"]);
                 VERIFY([app->archive playbackAsset:imported] && movieBytes(original)>0);
+                deletedKey=imported;
+                [app->archive requestMovieThumb:imported];
                 [app archiveCommand:@{@"action":@"delete",@"key":imported}];
+                VERIFY(!app->archive.movieThumbKey && !readMovieThumb(imported));
                 VERIFY(!app->archive.movies.count && ![app->archive playbackAsset:imported]);
                 copy=[movieFolder() URLByAppendingPathComponent:[key stringByAppendingString:@".mp4"]];
                 VERIFY([copyMovie(original,copy,app->archive) isEqual:@""]);
@@ -424,6 +450,7 @@ static NSString *storeReadFixture(void) {
                 step=-4;
             }else if(step==-4 && !app->archive.movieThumbKey){
                 VERIFY(validThumb(readMovieThumb(key)));
+                VERIFY(!readMovieThumb(deletedKey) && !app->archive.movieInfo[deletedKey]);
                 VERIFY([app->archive.movieInfo[key][@"filename"] isEqual:@"Episode 08.mp4"]);
                 VERIFY([app->archive.movieInfo[key][@"checked"] isEqual:@YES]);
                 [app updatePath:@"off" online:NO costly:NO limited:NO];

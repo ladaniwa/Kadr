@@ -47,7 +47,7 @@
     pip.delegate=nil;
     if(pip.pictureInPictureActive || starting)[pip stopPictureInPicture];
     pip=nil;
-    [lens closeTrackPopup];
+    [lens unbindChrome];
     lens.video.player=nil;
     [lens removeFromSuperview];
     lens=nil;
