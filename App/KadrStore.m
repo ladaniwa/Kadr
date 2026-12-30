@@ -120,7 +120,14 @@ static BOOL writeBackup(NSString *json) {
     }
     return code==0;
 }
+#ifdef KADR_STORE_TEST
+NSString *KadrStoreFixtureBackup;
+BOOL KadrStoreFixtureLocked;
+#endif
 static NSString *readBackup(void) {
+#ifdef KADR_STORE_TEST
+    if(KadrStoreFixtureBackup)return KadrStoreFixtureBackup;
+#endif
     NSMutableDictionary *q=[NSMutableDictionary dictionaryWithDictionary:backupKey()];
     [q setObject:@YES forKey:(__bridge id)kSecReturnData];
     CFTypeRef value=0;
@@ -172,11 +179,24 @@ BOOL KadrStoreClearBackup(void) {
     return writeBackup(nil);
 }
 
+// Reading UTF-8 alone does not establish that a newer snapshot supersedes
+// legacy defaults. Match the envelope accepted by Preferences.parseSettings.
+// Never merge defaults into an existing record or fall through to Keychain.
+static BOOL settingsEnvelope(NSString *raw) {
+    if(!raw.length || raw.length>64000)return NO;
+    id root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
+    if(![root isKindOfClass:[NSDictionary class]])return NO;
+    NSArray *hosts=root[@"hosts"];
+    return [hosts isKindOfClass:[NSArray class]] && hosts.count<=15;
+}
 NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *state) {
     NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
     NSString *legacy=[defaults stringForKey:@"preferences"];
     BOOL absent=NO;
     NSURL *file=[UIApplication sharedApplication].protectedDataAvailable ? KadrStoreURL(@"settings.json") : nil;
+#ifdef KADR_STORE_TEST
+    if(KadrStoreFixtureLocked)file=nil;
+#endif
     NSString *saved=pending ?: readRecord(@"settings.json",file,&absent);
     // Only a confirmed absence permits migration or keychain restoration.
     // An existing empty settings file still counts as existing.
@@ -191,7 +211,7 @@ NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *stat
             state->ready=persist(file,saved);
         }
     }
-    if(legacy && (!absent || persist(file,legacy)))
+    if(legacy && (absent ? persist(file,legacy) : settingsEnvelope(saved)))
         [defaults removeObjectForKey:@"preferences"];
     return saved;
 }

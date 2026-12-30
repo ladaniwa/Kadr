@@ -27,6 +27,8 @@ typedef struct { BOOL ready, restored, existing; } KadrStorePreferences;
 NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *state);
 
 #ifdef KADR_STORE_TEST
+extern NSString *KadrStoreFixtureBackup;
+extern BOOL KadrStoreFixtureLocked;
 BOOL archiveNotFound(NSError *error);
 BOOL archiveAbsent(NSURL *file, NSString *name, NSError *first);
 #endif

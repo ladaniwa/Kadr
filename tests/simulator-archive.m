@@ -114,6 +114,50 @@ static NSString *storeReadFixture(void) {
             STORE_CHECK([KadrStoreRead(name) isEqual:legacy] && ![defaults objectForKey:@"preferences"],
                 "legacy defaults removed after write");
             STORE_CHECK(KadrStoreRemove(name),"remove migrated settings");
+            // Inject only the Keychain read result. File IO, defaults and
+            // migration are real. No simulator entitlements or user keys.
+            NSString *current=@"{\"hosts\":[],\"language\":\"ru\"}";
+            NSString *fallback=@"{\"hosts\":[],\"language\":\"en\"}";
+            KadrStoreFixtureBackup=fallback;
+            [defaults setObject:current forKey:@"preferences"];
+            KadrStoreFixtureLocked=YES;
+            NSString *locked=KadrStoreLoadPreferences(nil,&state);
+            KadrStoreFixtureLocked=NO;
+            STORE_CHECK(!locked && !state.ready && !state.restored &&
+                [[defaults stringForKey:@"preferences"] isEqual:current] && KadrStoreConfirmedAbsent(name),
+                "locked storage blocks both fallbacks");
+            for(NSString *broken in @[@"", @"{", @"[]", @"null", @"{\"hosts\":1}",
+                [@"x" stringByPaddingToLength:64001 withString:@"x" startingAtIndex:0]]){
+                STORE_CHECK([broken writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL],"bad settings fixture");
+                STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:broken] && state.existing && !state.restored &&
+                    [KadrStoreRead(name) isEqual:broken] && [[defaults stringForKey:@"preferences"] isEqual:current],
+                    "existing bad settings retain defaults and never restore backup");
+            }
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove bad settings");
+            STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:current] && state.ready && !state.restored &&
+                [KadrStoreRead(name) isEqual:current] && ![defaults objectForKey:@"preferences"],"defaults precede backup");
+            [defaults setObject:fallback forKey:@"preferences"];
+            STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:current] && !state.restored &&
+                ![defaults objectForKey:@"preferences"],"valid current snapshot supersedes defaults");
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove current settings");
+            KadrStoreFixtureLocked=YES;
+            locked=KadrStoreLoadPreferences(nil,&state);
+            KadrStoreFixtureLocked=NO;
+            STORE_CHECK(!locked && !state.ready && !state.restored && KadrStoreConfirmedAbsent(name),"locked backup deferred");
+            STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:fallback] && state.ready && state.restored &&
+                [KadrStoreRead(name) isEqual:fallback],"restore after unlock");
+            STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:fallback] && !state.restored,"restore only once");
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove restored backup");
+            // A malformed backup must never displace an existing usable record.
+            KadrStoreFixtureBackup=@"{";
+            STORE_CHECK([current writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL],"primary fixture");
+            STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:current] && state.ready && !state.restored &&
+                [KadrStoreRead(name) isEqual:current],"ignore malformed backup with primary");
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove primary fixture");
+            KadrStoreFixtureBackup=@"";
+            STORE_CHECK(!KadrStoreLoadPreferences(nil,&state).length && state.ready && !state.restored &&
+                KadrStoreConfirmedAbsent(name),"empty backup creates nothing");
+            KadrStoreFixtureBackup=nil;
         }
         STORE_CHECK([valid writeToURL:url atomically:YES],"valid fixture write");
         STORE_CHECK([KadrStoreRead(name) isEqual:@"{\"v\":1}"],"valid UTF8 read");
@@ -134,6 +178,12 @@ static NSString *storeReadFixture(void) {
         memset(oversize.mutableBytes,'x',oversize.length);
         STORE_CHECK([oversize writeToURL:url atomically:YES],"oversized fixture write");
         STORE_CHECK(KadrStoreRead(name)==nil,"oversize not missing");
+        STORE_CHECK(!KadrStoreConfirmedAbsent(name),"oversize cannot prove absence");
+        if([name isEqual:@"settings.json"]){
+            KadrStorePreferences blocked;
+            STORE_CHECK(!KadrStoreLoadPreferences(nil,&blocked) && !blocked.ready && !blocked.restored,
+                "oversize cannot trigger migration");
+        }
         STORE_CHECK([[NSData dataWithContentsOfURL:url] isEqual:oversize],"oversize evidence retained");
         STORE_CHECK([fm removeItemAtURL:url error:NULL],"remove oversized fixture");
         STORE_CHECK([fm createDirectoryAtURL:url withIntermediateDirectories:NO attributes:nil error:NULL],"directory fixture");

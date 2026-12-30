@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**2.7.3** is the current public release. The next work focuses on performance and energy use. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.7.3** is the published version. 2.8.6 is under review. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -40,7 +40,7 @@ The source matters. If a video has only one quality level and the connection sta
 
 ## Next steps after 2.7
 
-- **2.8 (planned):** measure and improve performance, energy use, memory and buffering.
+- **2.8.6 (candidate)** separates storage, network permission and playback sessions into modules. Statistics, track selection and appearance have changed. Paired iPhone measurements and network transitions after a pause remain open.
 - **2.9 (planned):** separate shared playback logic from platform-specific UI and system services in preparation for Android.
 
 The next iPhone checks cover VoiceOver, text size, PiP, rotation, network changes, source compatibility and in-place updates. Preserving the website sign-in session remains unresolved. There is no Android release date yet. A movie catalog and media server are outside the scope of 2.x.

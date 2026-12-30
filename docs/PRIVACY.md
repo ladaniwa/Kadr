@@ -1,5 +1,9 @@
 # Privacy in Kadr
 
+## 2.8.6 candidate
+
+Local track diagnostics read the structure of the imported copy when you tap i. Container titles stay on the device. Lens background color is part of settings. If the current settings are damaged, the older UserDefaults copy can remain until a successful save or data reset.
+
 ## On-device videos
 
 Files may download a selection from a cloud provider. Kadr’s metered permission does not control that transfer. Kadr stores a protected copy, random ID, duration, position and your chosen title separately from history and excludes them from iCloud backup. For local display only, it may retain a filtered basename supplied by Files, an embedded metadata title and a small protected JPEG thumbnail (up to 320×180 pixels and 24 KiB). A provider can supply a different basename; the external path and further access capability are not retained. These details are kept outside the settings backup and never sent to sites. Deleting the copy also removes its local display data and leaves the original intact. Clearing app data removes all copies and thumbnails. The limit is 64 copies of up to 4 GiB each. There are no stream downloads, proxies or direct NAS or LAN connections.

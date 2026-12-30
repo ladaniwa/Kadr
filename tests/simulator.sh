@@ -11,7 +11,7 @@ if [ "${1:-}" = media ]; then source_file=tests/simulator-media.m; fi
 if [ "${1:-}" = archive ]; then source_file=tests/simulator-archive.m; fi
 if [ "${1:-}" = lens ]; then source_file=tests/simulator-lens.m; fi
 xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=16.0 \
-    -fobjc-arc -fblocks -framework Foundation -framework Network -framework UIKit \
+    -fobjc-arc -fblocks -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -framework Foundation -framework Network -framework UIKit \
     -framework WebKit -framework Security -framework UniformTypeIdentifiers -framework AVFoundation -framework AVFAudio \
     -framework AVKit -framework CoreGraphics -framework CoreMedia -DKADR_STORE_TEST "$source_file" App/KadrStore.m App/KadrNetworkGuard.m App/KadrPlaybackSession.m -o "$app/Kadr"
 xcrun swift tests/fixture.swift "$app/fixture.mp4" "${1:-standard}"
@@ -99,6 +99,7 @@ for scenario in invalid oversized; do
     test "$(cat "$data/session.txt")" = "$expected" || diagnose "wrong session result"
     mv "$data/session.txt" "$data/session-$scenario.txt"
     echo "PASS local website data $expected"
+    grep -q '^PASS local AVPlayer readyForDisplay observed after ' "$data/smoke.txt" || diagnose "invalid playback result"
     cat "$data/smoke.txt"
     echo
     cmp "$app.bad" "$data/traffic.json" || diagnose "traffic evidence changed"

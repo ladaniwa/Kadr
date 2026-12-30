@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.6 · Private candidate
+
+- Reading an existing empty or malformed settings file, or one missing the expected site list, preserves the old UserDefaults copy. Kadr leaves the file in place.
+- Added checks for two 2.7 migration sources, duplicate track options and loss of protected data access. There was no separate 2.7.4 release.
+
 ## 2.8.5 · Private candidate
 
 - Lens marks the current audio and subtitle selection in a scrollable menu. Local names come from the option itself. Otherwise the menu uses language and number. Container IDs are diagnostic only.

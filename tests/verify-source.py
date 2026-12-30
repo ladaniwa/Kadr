@@ -1,5 +1,6 @@
 """Offline metadata regression cases. No IPA download or release needed."""
 import copy
+import hashlib
 import io
 import json
 import runpy
@@ -32,6 +33,16 @@ class FeedTests(unittest.TestCase):
             app.update({k: bad[0][k] for k in ("version", "downloadURL")})
             with self.assertRaises(ValueError):
                 self.check(data)
+
+    def test_candidate_identity_and_integrity(self):
+        v = dict(version="2.8.6", buildVersion="6", size=3, sha256="0" * 64)
+        key, name, url = verify["identity"](v)
+        self.assertEqual(key, (2, 8, 6))
+        self.assertEqual(name, "Kadr-2.8-build6-unsigned.ipa")
+        self.assertTrue(url.endswith("/v2.8-build.6/" + name))
+        for size, digest in [(3, "0" * 64), (4, hashlib.sha256(b"ipa").hexdigest())]:
+            with self.assertRaisesRegex(ValueError, "IPA size/hash"):
+                verify["archive"](b"ipa", {}, dict(v, size=size, sha256=digest))
 
     def test_malformed(self):
         for field, value in (("version", "2.06.1"), ("buildVersion", "01"), ("buildVersion", 1),

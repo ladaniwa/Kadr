@@ -8,8 +8,8 @@
 #include <math.h>
 // Atomic, fixture-only diagnostics survive until the shell copies them. No URLs, user data or cookies.
 static void recordProbe(NSString *name, NSDictionary *fields) {
-    NSData *json=[NSJSONSerialization dataWithJSONObject:fields options:0 error:nil];
-    if(json)[json writeToURL:KadrStoreURL(name) options:NSDataWritingAtomic error:nil];
+    NSData *json=[NSJSONSerialization dataWithJSONObject:fields options:0 error:NULL];
+    if(json)[json writeToURL:KadrStoreURL(name) options:NSDataWritingAtomic error:NULL];
 }
 #import "session-fixture.h"
 @implementation Cinema (SimulatorChecks)
@@ -111,7 +111,7 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
             if(step==0){
                 // The corrupted traffic fixture is intentionally unavailable; the absent
                 // preference/library/learning/update files on a clean install are not.
-                if(!app->storageReady || !app->libraryReady || !app->learningReady || !app->updatesReady || app->trafficReady){
+                if(!UIApplication.sharedApplication.protectedDataAvailable || !app->storageReady || !app->libraryReady || !app->learningReady || !app->updatesReady || app->trafficReady){
                     recordProbe(@"smoke-failure.json",@{@"failed":@"initial storage classification",@"details":@"player-stage.json"});
                     [timer invalidate];return;
                 }

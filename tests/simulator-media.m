@@ -149,6 +149,18 @@
                     REQUIRE(row.accessibilityTraits & UIAccessibilityTraitSelected);
                 }
                 REQUIRE(found);
+                // Duplicate the actual selected AVFoundation option in the
+                // registry for one synchronous read, without changing audio.
+                NSArray *originalOptions=app->mediaOptions[0];
+                AVMediaSelectionOption *actual=[item.currentMediaSelection
+                    selectedMediaOptionInMediaSelectionGroup:app->mediaGroups[0]];
+                REQUIRE(actual && [actual isEqual:originalOptions[selected]]);
+                app->mediaOptions[0]=@[actual,actual];
+                NSInteger ambiguous=[[app mediaSnapshot:0][@"selected"] integerValue];
+                NSInteger identity=[app selectedLocalAudio];
+                app->mediaOptions[0]=originalOptions;
+                REQUIRE(ambiguous==-3 && identity==-1);
+                REQUIRE([[app mediaSnapshot:0][@"selected"] integerValue]==selected);
                 KadrLensView *probe=[[KadrLensView alloc] initWithFrame:CGRectMake(0,0,320,240)];
                 [probe buildChrome:YES];
                 REQUIRE(lensMatteRGB(nil)==0 && lensMatteRGB(@"oled")==0 && lensMatteRGB(@"invalid")==0);

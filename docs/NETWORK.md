@@ -1,5 +1,9 @@
 # Network and playback
 
+## Returning to the app in 2.8.6
+
+Kadr rechecks saved permission for the same viewing context. That preference alone cannot start video or authorize background transfers. Expiry, revocation or inaccessible protected data block this grant. The site or WebKit may reload the page, discard the buffer or require sign-in again.
+
 ## Local playback and network permission in 2.7.3
 
 Imported MP4/MOV can play without a network or metered permission. For viewing from a website or remote player, use Mobile data for viewing: Ask each time, one hour, 24 hours, or until revoked. Auxiliary network requests still have separate rules. On iPhone 14 Pro, active website playback continued through Wi-Fi ↔ LTE; paused website video may still prompt again and reload if the app is backgrounded during a Wi-Fi-to-LTE transition. This known recovery limitation and persistent website sign-in remain unresolved.

@@ -127,6 +127,16 @@ console.log('PASS static native guards for preload, lock, teardown, stale PiP, s
 
 // The run loop retains the forwarding target. A selector declared only on
 // the session would compile, then crash on the first wall-clock tick.
+for(const path of ['build-mac.sh','tests/simulator.sh','build.ps1']){
+  const script=fs.readFileSync(path,'utf8');
+  for(const unit of ['KadrStore','KadrNetworkGuard','KadrPlaybackSession']){
+    assert(script.includes(path==='build.ps1'?"'"+unit+"'":'App/'+unit+'.m'),path+' missing '+unit);
+  }
+  assert(script.includes(path==='build.ps1'?"'main'":path==='build-mac.sh'?'App/main.m':'"$source_file"'));
+  assert.equal(script.includes('-DKADR_CROSS'),path==='build.ps1');
+  for(const flag of ['-Wall','-Werror=implicit-function-declaration','-Werror=incompatible-pointer-types'])
+    assert(script.includes(flag),path+' missing '+flag);
+}
 const service=fs.readFileSync('App/KadrPlaybackSession.m','utf8');
 assert.doesNotMatch(service,/Cinema|KadrNetworkGuard|WKWebView/);
 assert.match(service,/scheduledTimerWithTimeInterval:1 target:tick\s+selector:@selector\(tick:\)/);
@@ -139,6 +149,7 @@ assert.match(native,/!lens && lensOrigin && !handoff && !replacingLens\)\[self r
 console.log('PASS independent session ownership, timer forwarding and stale completions');
 for(const file of ['simulator','simulator-lens','simulator-media','simulator-archive']){
   const fixture=fs.readFileSync('tests/'+file+'.m','utf8');
+  assert(fixture.includes('#import "../App/main.m"'));
   assert.doesNotMatch(fixture,/app->(?:streamStarted|streamTimer|streamObserver|pausePending|initialSeekPending|restoringVOD|interruptionToken)|\[app (?:trackSeek|containsPoint):/);
 }
 assert.match(service,/canControlPlayback \{\s*return generation && transport.currentItem && \[delegate currentPlaybackAllowed\]/);

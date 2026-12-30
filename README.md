@@ -40,6 +40,12 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
+## 2.8.6 candidate
+
+- Lens marks the current audio and subtitle choices. Use language and number when AVFoundation supplies no local title. Appearance shows seasonal previews and lets you choose the background around the video.
+- When returning on mobile data after Wi-Fi, Kadr rechecks saved permission. The site may reload the page. Offline copies need no network permission.
+- Updating visible statistics took less work in panel tests. Battery use, startup and buffering still need iPhone measurements. [Changes](docs/CHANGELOG.md)
+
 ## What’s new in 2.7.3
 
 - **On Device:** import an MP4 or MOV from Files. A private copy is kept for offline playback, with saved position, title and thumbnail. Deleting the copy does not delete the original.
@@ -253,4 +259,4 @@ With Xcode, the iPhoneOS SDK and Node.js 22.15+, run `sh build-mac.sh`.
 
 ### Data migration
 
-Place the earlier and current unsigned IPAs in the project root. For available builds from 2.0 through 2.6 run `node tests/migration.js --available` and `node tests/migration.js --available --webkit`. Migration tests use sample records and local panels from the available IPAs older than the current build. The full historical chain without `--available` requires every intermediate IPA; this is not a real iPhone migration test.
+Place available older and current unsigned IPAs in the project root. Run `node tests/migration.js --available` and repeat with `--webkit`. For the internal gate with both 2.7.3 and unpublished 2.7.4, add `--require-27` to `--available`. Without `--available`, the full historical chain is required. These checks use local panels and sample records. Verify in-place updates on iPhone separately.

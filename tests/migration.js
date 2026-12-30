@@ -8,6 +8,10 @@ const {chromium,webkit}=require('../.build/node_modules/playwright-core');
 const target=require('../tools/version')(fs.readFileSync('App/Info.plist','utf8'));
 function panel(version,build){
   const path='Kadr-'+version+'-build'+build+'-unsigned.ipa';
+  if(version==='2.7' && build===4)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
+    '3ec36c17a3ad9bcfeb16d30d2e2121df515fd56629a2cbe171a85bd5c12ae2be','Use unpublished 2.7.4 cross IPA');
+  if(version==='2.7' && build===3)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
+    '39598f6aae865521b1a074e90d4dde98848feab3338ed8a6d6efa13aa0d01aa4','Use 2.7.3 cross IPA');
   if(version==='2.7' && build===2)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
     '5d6e6eeabb4b8083fd2d4d93d7bb35a4bae75ef1ef894d89f6f616b7eff79766','Use accepted private 2.7.2 candidate');
   if(version==='2.7' && build===1)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
@@ -232,6 +236,10 @@ async function learningChecks(browser,html){
       console.log('PASS 2.0 (2) fixture round trip');return;
     }
     if(process.argv.includes('--available')){
+      if(process.argv.includes('--require-27')){
+        panel('2.7',3);
+        panel('2.7',4);
+      }
       const candidate=panel(target.version,target.build);
       if(target.version==='2.7'){
         panel('2.6',7);

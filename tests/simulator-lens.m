@@ -108,6 +108,10 @@ static NSString *lensProbeView(UIView *view) {
             }
             KadrLensView *surface=app->lens;
             if(step==1){
+                if(app->transport.timeControlStatus==AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate){
+                    CHECK(![app->playback beginBoost]);
+                    return;
+                }
                 if(!surface.window || !surface.video.readyForDisplay || CMTimeGetSeconds(app->transport.currentTime)<0.5)return;
                 if(app->transport.timeControlStatus!=2)return;
                 token=app->generation;original=app->transport;
@@ -142,6 +146,7 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(!surface.pipButton.enabled || app->lensPiP.pictureInPicturePossible);
                 [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(original.rate==0 && app->playback.pausePending);
+                CHECK(![app->playback beginBoost] && original.rate==0);
                 app->costly=YES;[app->guard end];
                 [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(original.rate==0);

@@ -4,7 +4,7 @@
 
 **Can I watch without a network?** Open Library → On Device and import a permitted MP4/MOV through Files. A cloud provider may need a connection for the initial download. Playback of the app’s local copy and restoring its position do not need mobile consent. Deleting the copy leaves the original in Files; clearing app data removes local copies.
 
-**Why are audio tracks identified only by language or number?** Lens shows a specific local title only when the metadata is supported and AVFoundation confirms the track identity. In the current release the mapping can be unavailable even if another player displays the titles. Select the desired track manually; optional numeric diagnostics in the local Lens popup can help identify the limitation.
+**Why do I see a language and number instead of a studio?** In the 2.8.6 candidate, Lens uses the AVFoundation option’s own title. Several options can report one ID. Neither option order nor this ID proves which audio is playing. Select a track and listen. Tap i for diagnostics. Fragmented MP4 with mvex remains unsupported.
 
 ## Sign-in and playback
 
