@@ -16,7 +16,7 @@ function domainFixture(){
   }});
 }
 function withDomain(engine){
-  return {async launch(options){
+  return {launchPersistentContext:(...args)=>engine.launchPersistentContext(...args),async launch(options){
     const browser=await engine.launch(options);
     const fresh=browser.newPage.bind(browser);
     browser.newPage=async options=>{
