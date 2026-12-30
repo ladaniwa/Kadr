@@ -4,7 +4,7 @@
 
 **A video player for imperfect connections**
 
-**Kadr 2.9.3** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
+**Kadr 2.9.4** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
 ![Kadr demonstration on iPhone](preview/iphone-demo.webp)
 
@@ -40,12 +40,19 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
+## What’s new in 2.9.4
+
+- Shared platform-neutral logic for addresses, preferences, library, traffic, updates and adaptive playback.
+- Refined bridge capabilities, viewing ownership, stale-command rejection, cancellation, retries and network recovery. Existing iOS presentation and storage formats are retained.
+- [CI #48](https://github.com/ladaniwa/Kadr/actions/runs/52821957835) passed Windows Edge/WebKit, official Apple SDK, four native simulator suites, 843 contract vectors and panel migrations from 2.8.10/2.9.1–2.9.3. The owner confirmed operation on iPhone 14 Pro.
+- The native Android host is the next step; Android is not released yet. Website sign-in persistence, recurrent LTE prompts and comparable physical measurements remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4) · [Bridge contract](docs/BRIDGE.md).
+
 ## What’s new in 2.9.3
 
 - A versioned, shared JSON bridge validates 50 commands and 40 events, negotiates host capabilities and rejects malformed or outdated messages. Data formats and familiar playback interfaces are retained.
 - Signed media URLs no longer invalidate safe measurements; sensitive document identities are not resumable or saved. Manual playback and diagnostics continue where supported.
 - [CI #44](https://github.com/ladaniwa/Kadr/actions/runs/52761671257) passed Windows Edge/WebKit, Apple SDK, four native simulator suites, 777 contract vectors and panel migration from 2.8.10/2.9.1/2.9.2. The owner reported no bugs on iPhone 14 Pro.
-- Android is not yet available. Shared logic and the native Android host are the next steps. [Bridge contract](docs/BRIDGE.md) · [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.3).
+- At the time of 2.9.3, shared logic and the native Android host were planned. [Bridge contract](docs/BRIDGE.md) · [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.3).
 
 ## What’s new in 2.9.2
 

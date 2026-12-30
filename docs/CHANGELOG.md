@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.9.4
+
+- Shared platform-neutral logic for addresses, preferences, library, traffic, updates and adaptive playback.
+- Refined bridge capabilities, viewing ownership, stale-command rejection, cancellation, retries and network recovery. Existing iOS presentation and storage formats are retained.
+- [CI #48](https://github.com/ladaniwa/Kadr/actions/runs/52821957835) passed Windows Edge/WebKit, official Apple SDK, four native simulator suites, 843 contract vectors and panel migrations from 2.8.10/2.9.1–2.9.3. The owner confirmed operation on iPhone 14 Pro.
+- The native Android host is the next step; Android is not released yet. Website sign-in persistence, recurrent LTE prompts and comparable physical measurements remain open.
+- Corrected two Lens fixture races: controlled native test IDs now reserve the panel allocator floor; returned documents and close acknowledgments are awaited before stale-owner checks. No production safeguards were relaxed.
+
 ## 2.9.3
 
 - Added the versioned JSON command/event contract and host capability negotiation, with strict input checks on both boundaries.

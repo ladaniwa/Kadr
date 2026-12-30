@@ -1,8 +1,8 @@
 # Installation
 
-## Installing 2.9.3
+## Installing 2.9.4
 
-The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.3) targets iOS 16 or later. Before signing, compare the IPA size and SHA-256 with the release. Signing changes the file. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies, so keep originals separately. The cross-build startup fix was confirmed on iPhone 14 Pro; repeated LTE consent and other limitations are documented in the release notes. Historical builds 2.8.1–2.8.8 are not recommended for installation.
+The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4) targets iOS 16 or later. Before signing, compare the IPA size and SHA-256 with the release. Signing changes the file. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies, so keep originals separately. The cross-build startup fix was confirmed on iPhone 14 Pro; repeated LTE consent and other limitations are documented in the release notes. Historical builds 2.8.1–2.8.8 are not recommended for installation.
 
 ## AltStore Classic, SideStore and Feather
 
