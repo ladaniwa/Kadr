@@ -67,7 +67,7 @@ static BOOL checkPanelProtocol(WKWebView *panel){
         if([step[@"expect"] isEqual:@"sequence"] && valid)return NO;
         if(op && [step[@"expect"] isEqual:@"stale"] && !valid)return NO;
         if(valid && op && [bridgeSchema()[@"bindings"][@"owned"] containsObject:op])
-            valid=bridgeOwns(m[@"value"],player,0,0,0,nil);
+            valid=bridgeOwns(m[@"value"],player,0,0,0,nil,nil);
         if(!!valid!=[step[@"expect"] isEqual:@""])return NO;
         if(!valid)continue;
         if(!op)outSeq=[m[@"seq"] unsignedIntegerValue];
@@ -81,12 +81,16 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     }
     if(pauses!=1 || inSeq!=9)return NO;
     NSDictionary *cancel=@{@"id":@4,@"previousID":@3,@"resumeToken":@11,@"pathEpoch":@7};
-    if(!bridgeOwns(cancel,3,0,0,11,nil) || !bridgeOwns(cancel,4,0,0,12,cancel) ||
-       bridgeOwns(cancel,4,0,0,13,cancel) || bridgeOwns(cancel,4,0,0,12,nil) ||
-       bridgeOwns(cancel,5,0,0,12,cancel))return NO;
+    NSDictionary *issued=@{@"id":@3,@"token":@11};
+    NSDictionary *parked=@{@"id":@4,@"token":@13,@"request":cancel};
+    if(!bridgeOwns(cancel,3,0,0,11,nil,issued) || bridgeOwns(cancel,3,0,0,11,nil,nil) ||
+       !bridgeOwns(cancel,4,0,0,12,cancel,nil) ||
+       !bridgeOwns(cancel,4,0,0,13,parked[@"request"],parked) ||
+       bridgeOwns(cancel,4,0,0,13,nil,parked) || bridgeOwns(cancel,4,0,0,12,nil,nil) ||
+       bridgeOwns(cancel,5,0,0,13,cancel,parked))return NO;
     NSDictionary *close=@{@"webSession":@1,@"closeViewing":@YES};
-    if(!bridgeOwns(close,0,1,2,0,nil) || bridgeOwns(close,0,2,2,0,nil) ||
-       bridgeOwns(@{@"webSession":@1,@"documentID":@1},0,1,2,0,nil))return NO;
+    if(!bridgeOwns(close,0,1,2,0,nil,nil) || bridgeOwns(close,0,2,2,0,nil,nil) ||
+       bridgeOwns(@{@"webSession":@1,@"documentID":@1},0,1,2,0,nil,nil))return NO;
     for(NSArray *row in vectors){
         if(!!bridgeValid(row[0],row[1],row[2],caps)!=[row[3] boolValue])return NO;
     }

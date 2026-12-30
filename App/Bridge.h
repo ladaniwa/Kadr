@@ -107,12 +107,15 @@ static BOOL bridgeStage(BOOL handshake,NSNumber *seq,BOOL negotiated,BOOL ready,
     return handshake?(!negotiated && mediaNumber(seq,1)):(negotiated && ready && !clearing);
 }
 static BOOL bridgeOwns(NSDictionary *value,NSInteger player,NSInteger session,NSUInteger document,
-                       NSUInteger generation,NSDictionary *request) {
+                       NSUInteger generation,NSDictionary *request,NSDictionary *handoff) {
     if(value[@"resumeToken"]){
         if(!player || !mediaNumber(value[@"id"],[value[@"previousID"] integerValue]+1))return NO;
-        if(mediaNumber(value[@"previousID"],player))return mediaNumber(value[@"resumeToken"],generation);
-        return mediaNumber(value[@"id"],player) && generation>0 &&
-            mediaNumber(value[@"resumeToken"],generation-1) &&
+        if(mediaNumber(value[@"previousID"],player))return mediaNumber(value[@"resumeToken"],generation) &&
+            mediaNumber(handoff[@"id"],player) && [value[@"resumeToken"] isEqual:handoff[@"token"]];
+        // A route flap can park the accepted successor again. Its immutable
+        // originating request, not the new route generation, owns cancellation.
+        return mediaNumber(value[@"id"],player) && generation>[value[@"resumeToken"] unsignedIntegerValue] &&
+            mediaNumber(request[@"id"],player) &&
             [value[@"resumeToken"] isEqual:request[@"resumeToken"]] &&
             [value[@"previousID"] isEqual:request[@"previousID"]] &&
             [value[@"pathEpoch"] isEqual:request[@"pathEpoch"]];

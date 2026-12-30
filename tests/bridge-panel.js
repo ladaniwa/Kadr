@@ -6,6 +6,37 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
 (async()=>{
  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
+  // The strict bundled transport, not the loose domain adapter: local B fails
+  // while native A is still playing, before ownership(A) is delivered.
+  {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:true,caps:['core','playback','localMedia']});
+    const result=await page.evaluate(()=>{
+      const A='12345678-ABCD-ABCD-ABCD-123456789ABC',B='12345678-ABCD-ABCD-ABCD-123456789ABD';
+      const event=(type,value)=>{const e=receive({type,value});if(e)throw Error(type+' '+e)};
+      const rows=[A,B].map((key,i)=>({key,title:'Film '+i,filename:'Film.mp4',metadata:'',ext:'mp4',duration:90,pos:0,size:65536}));
+      event('stores',{});event('init',JSON.stringify({language:'en',hosts:[],auto:false}));
+      show('archive');event('archive',{busy:false,writable:true,status:'',reason:'',rows});
+      document.querySelector('[data-do="movie-play-'+A+'"]').click();
+      const a=packets.find(m=>m.op==='playLocal');
+      event('ownership',{requestSeq:a.seq,owner:{id:a.value.id}});
+      show('archive');
+      document.querySelector('[data-do="movie-play-'+B+'"]').click();
+      const b=packets.filter(m=>m.op==='playLocal').at(-1);
+      event('streamError',b.value.id);
+      const before=packets.filter(m=>m.op==='stop').map(m=>m.value);
+      const ack=receive({type:'ownership',value:{requestSeq:b.seq,owner:{id:a.value.id}}});
+      const stops=packets.filter(m=>m.op==='stop');
+      if(stops.length)event('ownership',{requestSeq:stops.at(-1).seq,owner:{}});
+      return {before,ack,after:stops.map(m=>m.value),owner:channel.owner(),opened,mode};
+    });
+    assert.deepEqual(result,{before:[],ack:'',after:[{id:1}],owner:{},opened:false,mode:'archive'});
+    await page.close();
+    console.log('PASS local replacement error before owner ACK closes actual native player');
+  }
+
   {
     const page=await browser.newPage();
     await page.evaluate(()=>{window.log=[]});

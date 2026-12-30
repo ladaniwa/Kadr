@@ -759,7 +759,30 @@ static NSString *lensProbeView(UIView *view) {
                 [app discard];
                 if(++abandonment<3){step=69;return;}
                 [app->guard clear];
-                finish(@"PASS Lens stale seek, repeat teardown, parked expiry/revoke/reject geometry, live iframe, both permitted network directions, landscape Back to portrait site, manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity");
+                // Exercise actual native ownership and discard after an accepted
+                // resume has itself been parked by a second route transition.
+                NSDictionary *request=@{@"id":@2000,@"url":@"https://example.org/a.mp4",
+                    @"host":@"example.org",@"time":@5,@"pathEpoch":@(app->pathEpoch),@"lens":@NO};
+                [app playStream:request];
+                CHECK(app->transport);
+                [app suspendForPath];
+                CHECK(app->handoff && !app->transport && [app->handoff[@"valid"] boolValue]);
+                NSUInteger issued=app->generation;
+                NSMutableDictionary *resume=[app->handoff[@"request"] mutableCopy];
+                resume[@"id"]=@2001;resume[@"previousID"]=@2000;
+                resume[@"resumeToken"]=@(issued);resume[@"pathEpoch"]=@(app->pathEpoch);
+                [app playStream:resume];
+                CHECK(app->transport && app->streamID==2001);
+                [app suspendForPath];
+                CHECK(!app->transport && app->handoff && app->generation>issued+1);
+                NSDictionary *cancel=@{@"id":@2001,@"previousID":@2000,
+                    @"resumeToken":@(issued),@"pathEpoch":resume[@"pathEpoch"]};
+                NSMutableDictionary *wrong=[cancel mutableCopy];wrong[@"pathEpoch"]=@([resume[@"pathEpoch"] integerValue]+1);
+                [app applyPanelPacket:@{@"op":@"stop",@"value":wrong}];
+                CHECK(app->handoff);
+                [app applyPanelPacket:@{@"op":@"stop",@"value":cancel}];
+                CHECK(!app->handoff && !app->transport && !app->guard.session);
+                finish(@"PASS Lens parked successor cancellation, stale seek, repeat teardown, parked expiry/revoke/reject geometry, live iframe, both permitted network directions, landscape Back to portrait site, manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity");
             }
 #undef CHECK
         }];

@@ -287,3 +287,68 @@ console.log('PASS',samples.length,'shared vectors, version, session, clear, life
  assert.equal(c.send('stop',cancel),'stale');
  console.log('PASS scoped close, confirmed owner after rejection, cancellation across resume ACK');
 }
+
+// Host may reject the replacement, then the user wants to leave the viewing.
+// A wire stop sent before that ACK cannot identify the real owner.
+for (const outcome of ['accepted','rejected','laterAccepted','laterRejected','reentrantError']) {
+ const out=[];
+ let c,n=0;
+ c=require('../App/protocol').channel(schema,m=>out.push(m),m=>{
+   if(outcome==='reentrantError' && m.type==='streamError')
+     assert.equal(c.send('stop',c.closeTarget()),'');
+ });
+ const event=(type,value)=>c.receive(packet(type,value,++n));
+ const ack=(requestSeq,owner)=>event('ownership',{requestSeq,owner});
+ assert.equal(event('hello',{capabilities:schema.capabilities,formats:['mp4'],releaseSuffix:'-x.bin'}),'');
+ for(const [k,v] of [['stores',stores],['init',''],['path',path]])assert.equal(event(k,v),'');
+ assert.equal(c.send('stream',{...stream,id:1}),'');
+ assert.equal(ack(out.at(-1).seq,{id:1}),'');
+ assert.equal(c.send('stream',{...stream,id:2}),'');
+ const replaceSeq=out.at(-1).seq;
+ if(outcome==='reentrantError')assert.equal(event('streamError',2),'');
+ else assert.equal(c.send('stop',c.closeTarget()),'');
+ assert.equal(out.at(-1).seq,replaceSeq,outcome+': close must await ownership');
+ if(outcome.startsWith('later')){
+   assert.equal(c.send('stream',{...stream,id:3}),'');
+   const cSeq=out.at(-1).seq;
+   assert.equal(ack(replaceSeq,{id:2}),'stale');
+   assert.equal(ack(cSeq,{id:outcome==='laterAccepted'?3:2}),'');
+   if(outcome==='laterAccepted'){
+     assert.equal(out.at(-1).seq,cSeq);
+     assert.deepEqual(c.owner(),{id:3});
+     continue;
+   }
+ }else assert.equal(ack(replaceSeq,{id:outcome==='accepted'?2:1}),'');
+ const stop=out.at(-1);
+ assert.equal(stop.op,'stop',outcome);
+ assert.deepEqual(stop.value,{id:outcome==='accepted'||outcome==='laterRejected'?2:1},outcome);
+ assert.equal(ack(stop.seq,{}),'');
+ assert.deepEqual(c.owner(),{});
+}
+console.log('PASS replacement close ACK ordering, reentrant error, unrelated later viewing');
+
+// Synchronous host callback during the ACK-triggered stop must not roll back
+// the inbound sequence or resurrect the viewer when the outer receive returns.
+{
+ const out=[];
+ let c,n=0,sync=false;
+ const event=(type,value)=>c.receive(packet(type,value,++n));
+ c=require('../App/protocol').channel(schema,m=>{
+   out.push(m);
+   if(sync&&m.op==='stop')assert.equal(event('ownership',{requestSeq:m.seq,owner:{}}),'');
+ },()=>{});
+ assert.equal(event('hello',{capabilities:schema.capabilities,formats:['mp4'],releaseSuffix:'-x.bin'}),'');
+ for(const [k,v] of [['stores',stores],['init',''],['path',path]])assert.equal(event(k,v),'');
+ const web={host,url,block:true,privateMode:false,pathEpoch:7,webSession:1};
+ assert.equal(c.send('open',web),'');
+ assert.equal(event('ownership',{requestSeq:out.at(-1).seq,owner:{webSession:1,documentID:2}}),'');
+ assert.equal(c.send('open',{...web,webSession:2}),'');
+ const replacement=out.at(-1).seq;
+ assert.equal(c.send('stop',c.closeTarget()),'');
+ sync=true;
+ assert.equal(event('ownership',{requestSeq:replacement,owner:{webSession:1,documentID:4}}),'');
+ assert.deepEqual(out.at(-1).value,{webSession:1,closeViewing:true});
+ assert.deepEqual(c.owner(),{});
+ assert.equal(c.receive(packet('storageError','',n)),'sequence');
+}
+console.log('PASS reentrant ACK and session-scoped deferred close');

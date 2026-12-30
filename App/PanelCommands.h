@@ -21,7 +21,7 @@
     BOOL owned=[bridgeSchema()[@"bindings"][@"owned"] containsObject:op];
     BOOL document=[bridgeSchema()[@"bindings"][@"document"] containsObject:op];
     if(owned && !bridgeOwns(target,(transport || handoff || failedStreamRequest)?streamID:0,
-        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID,generation,streamRequest))return;
+        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID,generation,streamRequest ?: handoff[@"request"] ?: failedStreamRequest,handoff))return;
     if(document && (!mediaNumber(target[@"documentID"],browser.documentID) ||
        !mediaNumber(target[@"webSession"],browser.webSession)))return;
     if(([op isEqual:@"stream"] || [op isEqual:@"playLocal"]) && [target[@"id"] integerValue]<=highestPlayerID)return;
@@ -42,7 +42,7 @@
     command=panelCommand(op,phase);
     if(command==KadrUnknown)return;
     if(owned && !bridgeOwns(target,(transport || handoff || failedStreamRequest)?streamID:0,
-        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID,generation,streamRequest))return;
+        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID,generation,streamRequest ?: handoff[@"request"] ?: failedStreamRequest,handoff))return;
     if(document && (!mediaNumber(target[@"documentID"],browser.documentID) ||
        !mediaNumber(target[@"webSession"],browser.webSession)))return;
     if(playerScope && !mediaNumber(msg[@"id"],streamID))return;

@@ -82,6 +82,9 @@ function createChannel(schema,write,dispatch) {
   let active=0,site=0,lastPolicy=-1,opening=false,hiddenDocument=false;
   let documentID=0,formats=[],releaseSuffix='',highestID=0;
   let confirmed=Object.freeze({}),transition=0;
+  const offered=new Set();
+  let closing=null;
+  const identity=v=>v.id?'player:'+v.id:v.webSession?'site:'+v.webSession:'';
   const pending=new Map();
   const sameResume=(a,b)=>a && ['id','previousID','resumeToken','pathEpoch'].every(k=>a[k]===b[k]);
   function closeTarget(){
@@ -112,15 +115,25 @@ function createChannel(schema,write,dispatch) {
     if(schema.bindings.document.includes(op)&&
        (!site||value.webSession!==site||value.documentID!==documentID||value.pathEpoch!==path))return 'stale';
     if(op==='command'&&value.action==='restore'&&hiddenDocument)return 'stale';
+    // An unacknowledged replacement may have left its predecessor running.
+    // Delay a viewing close until ownership is known; never close a later intent.
+    if(op==='stop' && transition && !value.resumeToken && !Object.hasOwn(value,'documentID')){
+      if(!closing)closing=new Set();
+      for(const candidate of offered)closing.add(candidate);
+      if(identity(confirmed))closing.add(identity(confirmed));
+      closing.add(identity(value));
+      return '';
+    }
     if(op==='stream'||op==='playLocal'){
       if(value.id<=highestID)return 'stale';
       if(value.resumeToken){
         if(active!==value.previousID)return 'stale';
         pending.set('resumeDecision',{...value});
       }else{pending.delete('resumeDecision');highestID=value.id;resetMedia(value.id);}
+      offered.add(identity(value));
       site=0;
     }
-    if(op==='open'||op==='policyOpen'){pending.delete('resumeDecision');site=value.webSession;documentID=0;resetMedia(0);}
+    if(op==='open'||op==='policyOpen'){offered.add(identity(value));pending.delete('resumeDecision');site=value.webSession;documentID=0;resetMedia(0);}
     // A stop against a document can lose to a provisional navigation. Keep
     // receiving that session until the host reports the effect of the stop.
     if(op==='stop' && !Object.hasOwn(value,'documentID')){
@@ -159,17 +172,20 @@ function createChannel(schema,write,dispatch) {
     }
     if(type==='stores')stage='init';
     if(type==='init')stage='active';
-    if(type==='cleared'){fence=m.fence;pending.clear();resetMedia(0);site=transition=0;confirmed=owner();}
+    if(type==='cleared'){fence=m.fence;pending.clear();offered.clear();closing=null;resetMedia(0);site=transition=0;confirmed=owner();}
     if(type==='ownership'){
       if(v.requestSeq!==transition)return 'stale';
       const next=v.owner;
-      if(next.webSession && next.webSession===site && next.documentID<documentID)return 'stale';
+      const nextDocument=next.webSession===site?Math.max(documentID,next.documentID||0):next.documentID||0;
       transition=0;
       if(active!==(next.id||0))resetMedia(next.id||0);
-      site=next.webSession||0;documentID=next.documentID||0;
+      site=next.webSession||0;documentID=nextDocument;
       confirmed=owner();
       highestID=Math.max(highestID,active);
+      const close=closing;closing=null;offered.clear();
       input=m.seq;
+      if(close?.has(identity(confirmed)))
+        transmit('stop',site?{webSession:site,closeViewing:true}:confirmed);
       return '';
     }
     if(type==='resumeDecision'){
