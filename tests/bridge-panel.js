@@ -6,6 +6,40 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
 (async()=>{
  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
+  // A route revision can invalidate either type of replacement while keeping A
+  // mounted. Rejection is delivered before the authoritative ownership ACK.
+  const rejectedReplacements=[];
+  for(const kind of ['policyOpen','stream']){
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:false});
+    const result=await page.evaluate(kind=>{
+      const event=(type,value)=>{const e=receive({type,value});if(e)throw Error(type+' '+e)};
+      const meter={mode:3,revision:7,remaining:0,viewing:false,canRequest:false,revokePending:false};
+      event('stores',{});event('init',JSON.stringify({language:'en',hosts:['example.org'],host:'example.org',auto:false}));
+      event('path',{kind:'wifi',allowed:true,costly:false,pathEpoch:7,meter});
+      NativeStream.open('https://example.org/a.mp4',false);
+      const a=packets.filter(m=>m.op==='stream').at(-1);
+      event('ownership',{requestSeq:a.seq,owner:{id:a.value.id}});
+      const start=packets.length;
+      if(kind==='policyOpen')openPage('https://example.org/watch',null,false,0,true);
+      else NativeStream.open('https://example.org/b.mp4',false);
+      const b=packets.slice(start).find(m=>m.op===kind);
+      if(!b||b.value.pathEpoch!==7)throw Error('missing old-epoch replacement');
+      event('path',{kind:'wifi',allowed:true,costly:false,limited:true,loaded:true,pathEpoch:8,meter});
+      event(kind==='policyOpen'?'openRejected':'streamError',kind==='policyOpen'?b.value.webSession:b.value.id);
+      const before=packets.slice(start).filter(m=>m.op==='stop').length;
+      event('ownership',{requestSeq:b.seq,owner:{id:a.value.id}});
+      const stops=packets.slice(start).filter(m=>m.op==='stop');
+      if(stops.length)event('ownership',{requestSeq:stops.at(-1).seq,owner:{}});
+      return {before,stops:stops.map(m=>m.value),owner:channel.owner(),opened,mode};
+    },kind);
+    rejectedReplacements.push({kind,...result});
+    await page.close();
+  }
+  assert.deepEqual(rejectedReplacements,['policyOpen','stream'].map(kind=>({kind,before:0,stops:[{id:1}],owner:{},opened:false,mode:'error'})));
+  console.log('PASS rejected old-epoch policyOpen and stream close retained viewing');
   // The strict bundled transport, not the loose domain adapter: local B fails
   // while native A is still playing, before ownership(A) is delivered.
   {

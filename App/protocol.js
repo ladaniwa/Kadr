@@ -81,7 +81,7 @@ function createChannel(schema,write,dispatch) {
   let panel='',caps=[],input=0,output=0,fence=0,stage='hello',path=-1,meter=-1,media=-1,revision=-1;
   let active=0,site=0,lastPolicy=-1,opening=false,hiddenDocument=false;
   let documentID=0,formats=[],releaseSuffix='',highestID=0;
-  let confirmed=Object.freeze({}),transition=0;
+  let confirmed=Object.freeze({}),transition=0,replacement='';
   const offered=new Set();
   let closing=null;
   const identity=v=>v.id?'player:'+v.id:v.webSession?'site:'+v.webSession:'';
@@ -140,7 +140,10 @@ function createChannel(schema,write,dispatch) {
       if(value.resumeToken)highestID=Math.max(highestID,value.id);
       site=0;resetMedia(0);pending.delete('resumeDecision');
     }
-    if(schema.bindings.transitions.includes(op))transition=message.seq;
+    if(schema.bindings.transitions.includes(op)){
+      transition=message.seq;
+      replacement=op==='stop'?'':identity(value);
+    }
     const reply=schema.replies[op];
     if(reply)pending.set(reply,{id:value.id,path:value.pathEpoch,host:value.host});
     output++;
@@ -172,10 +175,16 @@ function createChannel(schema,write,dispatch) {
     }
     if(type==='stores')stage='init';
     if(type==='init')stage='active';
-    if(type==='cleared'){fence=m.fence;pending.clear();offered.clear();closing=null;resetMedia(0);site=transition=0;confirmed=owner();}
+    if(type==='cleared'){fence=m.fence;pending.clear();offered.clear();closing=null;replacement='';resetMedia(0);site=transition=0;confirmed=owner();}
     if(type==='ownership'){
       if(v.requestSeq!==transition)return 'stale';
-      const next=v.owner;
+      const next=v.owner,reported=identity(next);
+      // Replacement intents supersede the old viewing immediately in the UI.
+      // A retained predecessor cannot stay hidden if the latest intent failed.
+      // Scope cleanup to known prior/offered owners, never an unknown or new one.
+      const abandoned=replacement && reported && reported!==replacement &&
+        (reported===identity(confirmed)||offered.has(reported));
+      replacement='';
       const nextDocument=next.webSession===site?Math.max(documentID,next.documentID||0):next.documentID||0;
       transition=0;
       if(active!==(next.id||0))resetMedia(next.id||0);
@@ -184,7 +193,7 @@ function createChannel(schema,write,dispatch) {
       highestID=Math.max(highestID,active);
       const close=closing;closing=null;offered.clear();
       input=m.seq;
-      if(close?.has(identity(confirmed)))
+      if(abandoned||close?.has(identity(confirmed)))
         transmit('stop',site?{webSession:site,closeViewing:true}:confirmed);
       return '';
     }

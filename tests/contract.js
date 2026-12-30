@@ -241,6 +241,46 @@ assert.equal(outgoing.length,0);
 console.log('PASS shared lifecycle, rejection before init, late A commands and clear fence');
 console.log('PASS',samples.length,'shared vectors, version, session, clear, lifecycle and request correlation');
 
+// A rejected replacement cannot leave a known predecessor mounted beneath an
+// error view. An accepted candidate and an unrelated later/unknown owner survive.
+for(const scenario of ['policyOpen','stream','accepted','laterAccepted','laterRejected','unknown']){
+ const out=[],c=require('../App/protocol').channel(schema,m=>out.push(m),()=>{});
+ let n=0;
+ const event=(type,value)=>c.receive(packet(type,value,++n));
+ const ack=(requestSeq,owner)=>event('ownership',{requestSeq,owner});
+ assert.equal(event('hello',{capabilities:schema.capabilities,formats:['mp4'],releaseSuffix:'-x.bin'}),'');
+ for(const [k,v] of [['stores',stores],['init',''],['path',path]])assert.equal(event(k,v),'');
+ assert.equal(c.send('stream',{...stream,id:1}),'');
+ assert.equal(ack(out.at(-1).seq,{id:1}),'');
+ const site={host,url,block:true,privateMode:false,pathEpoch:7,webSession:1,revision:2,requireGesture:true};
+ assert.equal(scenario==='policyOpen'?c.send('policyOpen',site):c.send('stream',{...stream,id:2}),'');
+ const b=out.at(-1).seq;
+ if(scenario.startsWith('later')){
+   assert.equal(c.send('stream',{...stream,id:3}),'');
+   const last=out.at(-1).seq;
+   assert.equal(ack(b,{id:1}),'stale');
+   assert.equal(ack(last,{id:scenario==='laterAccepted'?3:2}),'');
+   if(scenario==='laterAccepted'){assert.equal(out.at(-1).seq,last);assert.deepEqual(c.owner(),{id:3});continue;}
+ }else if(scenario==='accepted'||scenario==='unknown'){
+   const next=scenario==='accepted'?{id:2}:{id:99};
+   assert.equal(ack(b,next),'');
+   assert.equal(event('streamError',next.id),''); // ordinary runtime retry
+   assert.equal(out.at(-1).seq,b);
+   assert.deepEqual(c.owner(),next);
+   continue;
+ }else{
+   assert.equal(event('path',{...path,pathEpoch:8}),'');
+   assert.equal(event(scenario==='policyOpen'?'openRejected':'streamError',scenario==='policyOpen'?1:2),'');
+   assert.equal(ack(b,{id:1}),'');
+ }
+ const stop=out.at(-1);
+ assert.equal(stop.op,'stop',scenario);
+ assert.deepEqual(stop.value,{id:scenario==='laterRejected'?2:1},scenario);
+ assert.equal(ack(stop.seq,{}),'');
+ assert.deepEqual(c.owner(),{});
+}
+console.log('PASS replacement owner invariant and ordinary accepted/runtime behavior');
+
 // A document stop may lose a race to start(B). Closing a viewing spans only this web session.
 {
  const out=[],c=require('../App/protocol').channel(schema,m=>out.push(m),()=>{});
@@ -265,14 +305,10 @@ console.log('PASS',samples.length,'shared vectors, version, session, clear, life
  assert.equal(c.send('stop',close),'stale');
  assert.equal(c.send('stream',{...stream,id:1}),'');
  assert.equal(outcome({id:1}),'');
- for(const [op,v] of [['playLocal',{key:panel,id:2,customControls:true,lang:'en',restart:false}],
-   ['policyOpen',{...open,webSession:3,revision:2,requireGesture:true}]]){
-   assert.equal(c.send(op,v),'');
-   assert.deepEqual(c.state().confirmed,{id:1});
-   assert.equal(outcome({id:1}),'');
-   assert.deepEqual(c.owner(),{id:1});
- }
- assert.equal(c.send('stop',c.owner()),'');
+ assert.equal(c.send('playLocal',{key:panel,id:2,customControls:true,lang:'en',restart:false}),'');
+ assert.deepEqual(c.state().confirmed,{id:1});
+ assert.equal(outcome({id:1}),'');
+ assert.equal(out.at(-1).op,'stop');
  assert.deepEqual(out.at(-1).value,{id:1});
  assert.equal(outcome({}),'');
  assert.equal(c.send('stream',{...stream,id:3}),'');
@@ -285,7 +321,7 @@ console.log('PASS',samples.length,'shared vectors, version, session, clear, life
  assert.equal(outcome({}),'');
  assert.equal(c.send('stream',{...stream,id:5}),'');
  assert.equal(c.send('stop',cancel),'stale');
- console.log('PASS scoped close, confirmed owner after rejection, cancellation across resume ACK');
+ console.log('PASS scoped close, retained owner cleanup after rejection, cancellation across resume ACK');
 }
 
 // Host may reject the replacement, then the user wants to leave the viewing.
