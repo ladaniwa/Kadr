@@ -1,11 +1,24 @@
 # Changelog
 
+## 2.9.2
+
+- Moved queued snapshot writes and the clear fence into KadrStore. Extracted KadrPathMonitor, KadrRequestClient, KadrSiteSession and KadrArchiveStore.
+- Lens and AVKit mount one shared player through KadrPlayerSurface and unbind obsolete controls. Retained UI, settings, data formats and network policy.
+- Added regressions for stale surface controls, queued writes and clear, archive import cancellation and thumbnail lifetime. Corrected the palette test to follow its native source.
+- [CI #39](https://github.com/ladaniwa/Kadr/actions/runs/52741388928): Windows Edge/WebKit, Apple SDK, four native simulator suites, ABI and 2.8.10/2.9.1 panel migration passed. Owner reported no bugs on iPhone 14 Pro. Full native migration from all earlier versions and paired performance measurements remain open.
+
+## 2.9.1
+
+- Production IPA builds use the official Apple iPhoneOS SDK. Windows legacy builds are diagnostic only.
+- Validated the device linker, deployment target and Objective-C ivar layout; strengthened simulator isolation and pinned legacy migration.
+- [CI #38](https://github.com/ladaniwa/Kadr/actions/runs/52725939664) passed; owner confirmed iPhone operation.
+
 ## 2.8.10
 
 - With startup opening enabled, Kadr can open the selected saved site using valid mobile data consent without asking again. Select another saved site to switch. Restored web video waits for Play.
 - Lens now shows audio and subtitles in a compact dark menu with a white checkmark. Tap outside to dismiss. The Russian language fallback follows the track locale.
 
-- Known limits: a repeated LTE prompt on app return persisted on iPhone. Studio names are not inferred without reliable track association. Full native CI is not yet complete. Builds 2.8.1–2.8.8 are not recommended for installation because early cross-builds may crash on startup.
+- Known limits: a repeated LTE prompt on app return persisted on iPhone. Studio names are not inferred without reliable track association. The historical release tag did not pass its original CI; subsequent main and 2.9 candidates passed fresh native CI. Builds 2.8.1–2.8.8 are not recommended for installation because early cross-builds may crash on startup.
 
 ## 2.8.9 · Historical build
 

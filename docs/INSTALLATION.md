@@ -1,12 +1,12 @@
 # Installation
 
-## Installing 2.8.10
+## Installing 2.9.2
 
-The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) targets iOS 16 or later. Before signing, compare the IPA size and SHA-256 with the release. Signing changes the file. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies, so keep originals separately. The cross-build startup fix was confirmed on iPhone 14 Pro; repeated LTE consent and other limitations are documented in the release notes. Historical builds 2.8.1–2.8.8 are not recommended for installation.
+The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.2) targets iOS 16 or later. Before signing, compare the IPA size and SHA-256 with the release. Signing changes the file. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies, so keep originals separately. The cross-build startup fix was confirmed on iPhone 14 Pro; repeated LTE consent and other limitations are documented in the release notes. Historical builds 2.8.1–2.8.8 are not recommended for installation.
 
 ## AltStore Classic, SideStore and Feather
 
-The public source is already available and lists published builds only. Add the URL under Sources in your installer. If a listed download is missing, the installer may not automatically fall back to an earlier build. Private test candidates are installed manually. If the source is unavailable or the checksum differs from the release, use manual installation below.
+The public source is already available and lists published builds only. Add the URL under Sources in your installer. If a listed download is missing, the installer may not automatically fall back to an earlier build. Private test candidates and published intermediate 2.9 builds are installed manually; the feed remains on 2.8.10 for now. If the source is unavailable or the checksum differs from the release, use manual installation below.
 
 `https://raw.githubusercontent.com/ladaniwa/Kadr/main/source.json`
 

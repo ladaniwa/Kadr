@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**2.8.10** is the published version. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.9.2** is the latest published development build. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -26,6 +26,8 @@
 | [2.6.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.6-build.7) | Experimental Lens controls over AVPlayer, audio and subtitle choices for compatible streams, playback diagnostics, additional offline themes and revised network consent. |
 | [2.7.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.7-build.3) | Local MP4/MOV library, Lens controls and track choices, mobile playback consent, new seasonal illustrations. Track labels and paused-background network recovery still have known limits. |
 | [2.8.10](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) | Independent storage, network and player modules, optimized statistics, compact track menu, appearance options and startup fix. |
+| [2.9.1](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.1) | Official Apple SDK IPA, binary provenance and migration checks. |
+| [2.9.2](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.2) | Extracted storage, network, site session, archive and player surface lifecycles. |
 
 ## 2.4 results
 
@@ -39,10 +41,19 @@ We’ll repeat tests on the same iPhone with the same videos and cache condition
 
 The source matters. If a video has only one quality level and the connection stays slower than its bitrate, the buffer will eventually run out. Websites control playback in their own players. [More about networks and playback](docs/NETWORK.md).
 
-## Next steps after 2.8
+## Next steps in 2.9
 
 - **2.8.10 (published)** separates storage, network permission and playback sessions into modules. Statistics, track selection and appearance have changed. Paired iPhone measurements and network transitions after a pause remain open.
-- **2.9 (planned):** separate shared playback logic from platform-specific UI and system services in preparation for Android.
+- **2.9.1 (published):** official Apple SDK, ABI and provenance.
+- **2.9.2 (published):** dedicated storage, network, website, archive and player surface modules.
+- **2.9.3 (planned):** versioned bridge protocol, events, errors and host capabilities.
+- **2.9.4 (planned):** shared platform-neutral logic and contract tests.
+- **2.9.5 (planned):** native Android foundation with Kotlin, Jetpack Compose / Material 3, Media3 and official emulator checks.
+- **2.9.6 (planned):** performance and network recovery with comparable physical measurements.
+- **2.9.7 (planned):** user experience, preferences import/export and credits.
+- **2.9.8 (planned):** repository hygiene and release documentation.
+- **2.9.9 (planned):** final regression and release gate.
+- **3.0 (planned):** Android release and continued iOS development.
 
 The next iPhone checks cover VoiceOver, text size, PiP, rotation, network changes, source compatibility and in-place updates. Preserving the website sign-in session remains unresolved. There is no Android release date yet. A movie catalog and media server are outside the scope of 2.x.
 
