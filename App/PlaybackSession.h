@@ -243,7 +243,6 @@
         return;
     }
     if(![self currentPlaybackAllowed])return;
-    if(sourceKind==LocalImported)[self observeLocalTrackSelection];
     if(lens)[self updateLens];
     if(UIAccessibilityIsVoiceOverRunning()){
         if(lockShield && unlockPill.alpha<1)[self revealUnlock];

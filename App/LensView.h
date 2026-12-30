@@ -16,6 +16,45 @@ static NSString *lensTime(double seconds) {
 + (Class)layerClass {return [AVPlayerLayer class];}
 @end
 
+// A single accessible control, with an independent text column and selection mark.
+@interface KadrTrackButton:UIButton
+@property(strong,nonatomic) UILabel *nameLabel,*detailLabel,*mark;
+- (double)arrangeForWidth:(double)width;
+@end
+static UIFont *trackFont(double size,double weight) {
+    return [[UIFontMetrics defaultMetrics] scaledFontForFont:[UIFont systemFontOfSize:size weight:weight]
+        maximumPointSize:size+8];
+}
+@implementation KadrTrackButton
+- (double)arrangeForWidth:(double)width {
+    double textWidth=width-62;
+    CGSize fit={textWidth,4096};
+    double title=[self.nameLabel sizeThatFits:fit].height+1;
+    double detail=self.detailLabel.text.length?[self.detailLabel sizeThatFits:fit].height+5:0;
+    double height=title+detail+22;
+    if(height<52)height=52;
+    double y=(height-title-detail)/2;
+    self.nameLabel.frame=(CGRect){{15,y},{textWidth,title}};
+    self.detailLabel.frame=(CGRect){{15,y+title+4},{textWidth,detail?detail-4:0}};
+    self.mark.frame=(CGRect){{width-38,(height-26)/2},{26,26}};
+    return height;
+}
+@end
+
+// Match the dark canvas of the active theme. Only the backing view changes.
+static unsigned lensMatteRGB(id mode) {
+    if(!textValue(mode,20))return 0;
+    if([mode isEqualToString:@"graphite"])return 0x24282e;
+    if([mode isEqualToString:@"classicTheme"])return 0x0e1114;
+    if([mode isEqualToString:@"winter"])return 0x0c141e;
+    if([mode isEqualToString:@"holidayTheme"])return 0x180f17;
+    if([mode isEqualToString:@"springTheme"])return 0x0a1913;
+    if([mode isEqualToString:@"summerTheme"])return 0x061922;
+    if([mode isEqualToString:@"autumnTheme"])return 0x1f130d;
+    if([mode isEqualToString:@"halloweenTheme"])return 0x150d23;
+    if([mode isEqualToString:@"retroTheme"])return 0x210b13;
+    return 0;
+}
 @interface KadrLensView:UIView
 @property(readonly) AVPlayerLayer *video;
 @property(strong,nonatomic) KadrVideoSurface *videoSurface;
@@ -61,12 +100,18 @@ static NSString *lensTime(double seconds) {
     [self.playButton setImage:[UIImage systemImageNamed:running?@"pause.fill":@"play.fill"] forState:0];
     self.playButton.accessibilityLabel=running?(self.russian?@"Пауза":@"Pause"):(self.russian?@"Смотреть":@"Play");
 }
+- (void)applyMatte:(id)mode {
+    unsigned rgb=lensMatteRGB(mode);
+    self.backgroundColor=[UIColor colorWithRed:(rgb>>16)/255.0 green:((rgb>>8)&255)/255.0 blue:(rgb&255)/255.0 alpha:1];
+}
 - (void)buildChrome:(BOOL)ru {
     self.accessibilityIdentifier=@"LensStage";
     self.russian=ru;
     self.visible=YES;
-    self.backgroundColor=ink();
+    [self applyMatte:@"oled"];
     self.videoSurface=[KadrVideoSurface new];
+    self.videoSurface.opaque=NO;
+    self.videoSurface.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0];
     self.videoSurface.userInteractionEnabled=NO;
     self.videoSurface.accessibilityElementsHidden=YES;
     [self addSubview:self.videoSurface];
@@ -143,19 +188,21 @@ static NSString *lensTime(double seconds) {
 - (void)openTrackPopup:(id)target local:(BOOL)local {
     if(self.trackOverlay)return;
     self.trackOverlay=[UIView new];
-    self.trackOverlay.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0.28];
+    self.trackOverlay.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0.52];
     self.trackOverlay.accessibilityViewIsModal=YES;
     [self addSubview:self.trackOverlay];
-    self.trackCard=[UIView new];self.trackCard.layer.cornerRadius=20;
+    self.trackCard=[UIView new];self.trackCard.layer.cornerRadius=24;
     self.trackCard.clipsToBounds=YES;[self.trackOverlay addSubview:self.trackCard];
     self.trackHeading=[UILabel new];
     self.trackHeading.text=self.russian?@"Звук и субтитры":@"Audio and subtitles";
-    self.trackHeading.textColor=lensWhite();self.trackHeading.font=[UIFont systemFontOfSize:17 weight:0.3];
+    self.trackHeading.textColor=lensWhite();self.trackHeading.font=[UIFont systemFontOfSize:17 weight:0.5];
     self.trackHeading.numberOfLines=2;
     self.trackHeading.accessibilityTraits=UIAccessibilityTraitHeader;
     [self.trackCard addSubview:self.trackHeading];
     self.trackClose=[self button:self.trackCard symbol:@"xmark" label:self.russian?@"Закрыть выбор дорожек":@"Close tracks"];
     self.trackClose.accessibilityIdentifier=@"LensTracksClose";
+    self.trackClose.layer.cornerRadius=22;
+    self.trackClose.backgroundColor=[UIColor colorWithRed:0.13 green:0.19 blue:0.22 alpha:1];
     [self.trackClose addTarget:target action:@selector(closeLensTracks) forControlEvents:UIControlEventTouchUpInside];
     if(local){
         self.trackInfo=[self button:self.trackCard symbol:@"info.circle" label:self.russian?@"Диагностика дорожек":@"Track diagnostics"];
@@ -186,25 +233,37 @@ static NSString *lensTime(double seconds) {
         UIView *view;
         if(row[@"choice"]){
             BOOL selected=[row[@"selected"] boolValue];
-            UIButton *b=[self button:self.trackScroll symbol:nil label:label];
+            KadrTrackButton *b=[KadrTrackButton new];
+            [self.trackScroll addSubview:b];
+            b.accessibilityLabel=label;
             b.accessibilityIdentifier=row[@"identifier"];b.tag=[row[@"choice"] integerValue];
             b.accessibilityTraits=UIAccessibilityTraitButton|(selected?UIAccessibilityTraitSelected:0);
             b.accessibilityValue=selected?(self.russian?@"Выбрано":@"Selected"):@"";
-            b.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeft;
-            b.contentEdgeInsets=(UIEdgeInsets){0,12,0,8};
-            b.titleLabel.font=[UIFont systemFontOfSize:14 weight:selected?0.3:0];
-            b.titleLabel.numberOfLines=2;
-            [b setTitle:[NSString stringWithFormat:@"%@  %@",selected?@"✓":@"○",label] forState:0];
-            [b setTitleColor:selected?lensAccent():lensWhite() forState:0];
-            b.backgroundColor=[UIColor colorWithRed:0.13 green:0.19 blue:0.21 alpha:selected?0.9:0.5];
-            b.layer.cornerRadius=10;
+            b.nameLabel=[UILabel new];b.detailLabel=[UILabel new];b.mark=[UILabel new];
+            [b addSubview:b.nameLabel];[b addSubview:b.detailLabel];[b addSubview:b.mark];
+            b.nameLabel.text=row[@"title"]?:label;
+            b.nameLabel.font=trackFont(16,selected?0.4:0.2);
+            b.nameLabel.textColor=selected?ink():lensWhite();
+            b.detailLabel.text=row[@"detail"];
+            b.detailLabel.font=trackFont(13,0);
+            b.detailLabel.textColor=selected?[UIColor colorWithRed:0.08 green:0.23 blue:0.21 alpha:1]:
+                [UIColor colorWithRed:0.74 green:0.82 blue:0.85 alpha:1];
+            b.nameLabel.numberOfLines=b.detailLabel.numberOfLines=0;
+            b.mark.text=selected?@"✓":@"○";
+            b.mark.textAlignment=1;
+            b.mark.font=[UIFont systemFontOfSize:19 weight:0.5];
+            b.mark.textColor=selected?lensAccent():b.detailLabel.textColor;
+            b.mark.backgroundColor=selected?ink():nil;
+            b.mark.clipsToBounds=YES;b.mark.layer.cornerRadius=13;
+            b.backgroundColor=selected?lensAccent():[UIColor colorWithRed:0.105 green:0.16 blue:0.195 alpha:1];
+            b.layer.cornerRadius=15;
             b.enabled=![row[@"disabled"] boolValue];
             [b addTarget:target action:@selector(lensTrackChoice:) forControlEvents:UIControlEventTouchUpInside];
             view=b;
         }else{
-            UILabel *l=[UILabel new];l.text=label;l.numberOfLines=2;
+            UILabel *l=[UILabel new];l.text=label;l.numberOfLines=0;
             BOOL heading=[row[@"header"] boolValue];
-            l.font=[UIFont systemFontOfSize:heading?14:13 weight:heading?0.3:0];
+            l.font=trackFont(heading?15:14,heading?0.45:0);
             l.textColor=heading?lensAccent():lensWhite();
             if(heading)l.accessibilityTraits=UIAccessibilityTraitHeader;
             [self.trackScroll addSubview:l];view=l;
@@ -224,9 +283,10 @@ static NSString *lensTime(double seconds) {
     for(NSUInteger i=0;i<self.trackRows.count;i++){
         UIView *v=self.trackRows[i];
         BOOL button=[v isKindOfClass:[UIButton class]];
-        double rh=button?56:36; // >=44pt selectable row, two lines for title and language.
+        double rh=button?[(KadrTrackButton*)v arrangeForWidth:width-24]:
+            [v sizeThatFits:(CGSize){width-24,4096}].height+18;
         v.frame=(CGRect){{0,total},{width-24,rh}};
-        total+=rh+(button?5:0);
+        total+=rh+(button?6:0);
     }
     total+=8;
     double height=lensTrackLayout(w,h,total).height;

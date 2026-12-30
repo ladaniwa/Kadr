@@ -673,10 +673,19 @@ function render() {
       winter: '<use href="#snow-peaks" />',
       holidayTheme: '<use href="#home-screen" />'
     };
-    html = '<h1>' + t('themes') + '</h1><div class="card list theme-list">' +
+    const backdrop = ['oled','graphite','theme'].map((value,i) => {
+      const active = value === prefs.lensMatte;
+      return button('matte-' + value,
+        '<i aria-hidden="true">' + (active ? icon('check',16) : '') + '</i>' +
+        t(['matteOLED','matteGraphite','matteTheme'][i]), 'matte-option', '',
+        ' aria-pressed="' + active + '"');
+    }).join('');
+    html = '<h1>' + t('themes') + '</h1><div class="card matte-card"><h2 id="matte-name">' +
+      t('lensMatte') + '</h2><div class="matte-options" role="group" aria-labelledby="matte-name">' +
+      backdrop + '</div><p class="hint">' + t('lensMatteHint') + '</p></div><div class="card list theme-list">' +
       Preferences.themes
         .map(name => button('theme-' + name,
-          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name] || `<use href="#art-${name}"/>`}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="var(--a)"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(name === 'winter' ? 'winterHint' : name.replace('Theme','Hint'))}</small></span>` +
+          `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name] || `<use href="#obj-${name.slice(0,-5)}-settings"/>`}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="var(--a)"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(name === 'winter' ? 'winterHint' : name.replace('Theme','Hint'))}</small></span>` +
           (name === selected ? icon('check') : ''), 'row', '', ' aria-pressed="' + (name === selected) + '"'))
         .join('') + '</div>';
   } else if (mode === 'lte' && net.meter) {
@@ -967,8 +976,17 @@ function action(a) {
     openLibraryEntry(entry, true);
     return;
   }
+  if (mode === 'themes' && ['matte-oled','matte-graphite','matte-theme'].includes(a)) {
+    prefs.lensMatte = a.slice(6);
+    save();
+    PlayerTools.refreshMatte();
+    render();
+    $('content').querySelector('[data-do="' + a + '"]').focus({preventScroll:true});
+    return;
+  }
   if (mode === 'themes' && a.startsWith('theme-') && Preferences.themes.includes(a.slice(6))) {
     Preferences.selectTheme(prefs, a.slice(6));
+    if (prefs.lensMatte === 'theme') PlayerTools.refreshMatte();
     save();
     paintSeason();
     render();

@@ -819,7 +819,12 @@ extern NSString *const AVURLAssetReferenceRestrictionsKey, *const AVMediaTypeVid
 
 
 // Native track popup; cross-build declarations mirror UIKit/AVFoundation only.
+@interface UIFontMetrics:NSObject
++ (instancetype)defaultMetrics;
+- (UIFont*)scaledFontForFont:(UIFont*)font maximumPointSize:(double)cap;
+@end
 @interface UIView (TrackPopup)
+- (CGSize)sizeThatFits:(CGSize)size;
 @property NSInteger tag;
 @property unsigned long long accessibilityTraits;
 @end
@@ -830,6 +835,7 @@ extern unsigned long long const UIAccessibilityTraitButton, UIAccessibilityTrait
 @property UIEdgeInsets contentEdgeInsets;
 @end
 @interface UILabel (TrackPopup)
+@property NSInteger textAlignment;
 @property(copy) NSString *text;
 @property(strong) UIColor *textColor;
 @property NSInteger numberOfLines;

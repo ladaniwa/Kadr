@@ -86,12 +86,10 @@ int main(void){
     assert(!trackNames(buf,z+second,names,&count)); // duplicate track ID
     put32(buf,0xffffffffU);
     assert(!trackNames(buf,z,names,&count));
-    assert(trackAssociation(1,1,3,2,3,.85));
-    assert(trackAssociation(0,0,2,0,2,.85)); // initial actually selected option
-    assert(!trackAssociation(0,1,3,2,3,.85));
-    assert(!trackAssociation(1,1,2,2,2,.85)); // stale enabled track
-    assert(!trackAssociation(1,1,3,2,2,.85)); // different candidate
-    assert(!trackAssociation(1,1,3,2,3,.1));  // insufficient separation
-    assert(!trackAssociation(1,1,0,2,0,.85));
-    puts("PASS track names: real generic-handler udta/name, titl/tnam/legacy/meta, no movie-title bleed, bounded malformed/duplicate, stable selection");
+    // Reordered track IDs remain independent of their array offsets.
+    z=makeTrack(buf,9,0,0,title,sizeof title,0x746e616d);
+    second=makeTrack(buf+z,5,0,0,bare,sizeof bare,0x6e616d65);
+    assert(trackNames(buf,z+second,names,&count) && count==2);
+    assert(names[0].id==9 && names[1].id==5);
+    puts("PASS track names: real generic-handler udta/name, titl/tnam/legacy/meta, no movie-title bleed, bounded malformed/duplicate, reordered IDs");
 }

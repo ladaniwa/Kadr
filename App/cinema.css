@@ -330,3 +330,12 @@ details[open]>summary{color:var(--a)}
   }
 }
 @keyframes season-arrive{from{opacity:.3}to{opacity:1}}
+/* Letterbox choices stay legible against every seasonal palette. */
+.matte-card h2{font-size:17px;margin:0 0 12px}
+.matte-card .hint{margin:10px 0 0}
+.matte-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.matte-option{min-width:0;min-height:70px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:var(--text);font-size:13px;line-height:1.2;overflow-wrap:anywhere;border-radius:14px;border:1px solid var(--line);background:var(--raised)}
+.matte-option[aria-pressed=true]{border-color:var(--a);color:var(--a);background:var(--mint-bg)}
+.matte-option i{display:grid;place-items:center;width:48px;height:26px;border:1px solid #ffffff55;border-radius:7px;background:#000;color:#fff;pointer-events:none}
+[data-do=matte-graphite] i{background:#24282e}
+[data-do=matte-theme] i{background:var(--bg)}

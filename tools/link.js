@@ -44,7 +44,7 @@ frameworks.UIKit+=' _OBJC_METACLASS_$_UIView _OBJC_CLASS_$_UIFont _OBJC_CLASS_$_
 frameworks.AVFAudio+=' _AVAudioSessionInterruptionNotification _AVAudioSessionInterruptionTypeKey';
 frameworks.AVKit+=' _OBJC_CLASS_$_AVRoutePickerView';
 frameworks.AVFoundation+=' _OBJC_CLASS_$_AVPlayerLayer';
-frameworks.UIKit+=' _OBJC_CLASS_$_UILabel _OBJC_CLASS_$_UIScrollView _UIAccessibilityTraitButton _UIAccessibilityTraitHeader _UIAccessibilityTraitSelected';
+frameworks.UIKit+=' _OBJC_METACLASS_$_UIButton _OBJC_CLASS_$_UIFontMetrics _OBJC_CLASS_$_UILabel _OBJC_CLASS_$_UIScrollView _UIAccessibilityTraitButton _UIAccessibilityTraitHeader _UIAccessibilityTraitSelected';
 for(const [name, symbols] of Object.entries(frameworks)){
   const path = name==='System'?'/usr/lib/libSystem.B.dylib': name==='objc'?'/usr/lib/libobjc.A.dylib':'/System/Library/Frameworks/'+name+'.framework/'+name;
   fs.writeFileSync('.build/lib'+name+'.tbd', [

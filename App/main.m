@@ -123,11 +123,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSInteger mediaRevision;
     NSOperationQueue *trackNameWork;
     NSDictionary *localTrackNamesByID;
-    NSMutableDictionary *localTrackIDsByOption;
-    NSInteger localTrackTarget;
-    unsigned localTrackBeforeID,localTrackCandidate;
-    double localTrackDeadline,localTrackCandidateAt;
-    BOOL localTrackInitial,localTrackUnsafe;
+    AVURLAsset *localDiagnosticAsset;
     TrackReadStatus localTrackReadStatus;
     NSArray *localTrackEvidence;
     BOOL trackDiagnosticEnabled,trackDiagnosticVisible;
@@ -212,7 +208,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (void)closeLensTracks;
 - (void)refreshLensTracks;
 - (void)loadOwnedTrackNames:(AVURLAsset*)asset item:(AVPlayerItem*)item;
-- (void)observeLocalTrackSelection;
+- (void)captureLocalTrackDiagnostic;
 - (void)toggleLensTrackDiagnostic;
 - (void)lensTrackChoice:(UIButton*)sender;
 - (void)captureMovie:(BOOL)force;

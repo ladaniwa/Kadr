@@ -167,9 +167,3 @@ static int trackNames(const unsigned char *p,unsigned n,LocalTrackName out[KADR_
     }
     return used>0;
 }
-// A matching selection is not sufficient until the enabled audio ID is unique,
-// not the prior selection's ID, and stable across two separated observations.
-static int trackAssociation(int selected,int target,unsigned enabled,unsigned before,unsigned candidate,double elapsed){
-    return selected==target && target>=0 && enabled && (!before || enabled!=before) &&
-        candidate==enabled && elapsed>=0.4;
-}

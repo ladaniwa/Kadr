@@ -20,7 +20,7 @@ static NSString *mediaLabel(AVMediaSelectionOption *option) {
 // Only local file metadata may supply a free-form label. Exclude URLs,
 // filesystem paths, credential-like tokens and invisible/bidi controls.
 static NSString *safeLocalTrackTitle(NSString *title) {
-    if(!textValue(title,52) || !title.length)return nil;
+    if(!textValue(title,96) || !title.length)return nil;
     unsigned run=0;
     BOOL letter=NO;
     for(NSUInteger i=0;i<title.length;i++){
@@ -82,9 +82,7 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
 - (void)clearMediaSelection {
     [self closeLensTracks];
     [trackNameWork cancelAllOperations];trackNameWork=nil;
-    localTrackNamesByID=nil;localTrackIDsByOption=nil;
-    localTrackTarget=-1;localTrackBeforeID=localTrackCandidate=0;
-    localTrackDeadline=localTrackCandidateAt=0;localTrackInitial=localTrackUnsafe=NO;
+    localTrackNamesByID=nil;localDiagnosticAsset=nil;
     localTrackReadStatus=TrackReadIdle;localTrackEvidence=nil;
     trackDiagnosticVisible=trackDiagnosticEnabled=NO;trackDiagnosticSelections=nil;
     if(mediaObserver)[[NSNotificationCenter defaultCenter] removeObserver:mediaObserver];
@@ -102,28 +100,34 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
     AVMediaSelectionOption *current=group?[mediaItem.currentMediaSelection selectedMediaOptionInMediaSelectionGroup:group]:nil;
     BOOL off=slot==1 && group.allowsEmptySelection;
     NSInteger selected=!current && off?-2:-3; // -3 means unknown, never a selectable value.
+    BOOL ambiguous=NO;
     NSMutableArray *roles=[NSMutableArray new];
     for(NSUInteger i=0;i<mediaOptions[slot].count;i++){
         AVMediaSelectionOption *option=mediaOptions[slot][i];
-        if([current isEqual:option])selected=(NSInteger)i;
+        if([current isEqual:option]){
+            if(selected>=0)ambiguous=YES;
+            else selected=(NSInteger)i;
+        }
         int role=0;
         if(!slot && [option hasMediaCharacteristic:AVMediaCharacteristicDescribesVideoForAccessibility])role=1;
         else if(slot && [option hasMediaCharacteristic:AVMediaCharacteristicContainsOnlyForcedSubtitles])role=2;
         else if(slot && [option hasMediaCharacteristic:AVMediaCharacteristicTranscribesSpokenDialogForAccessibility])role=3;
         [roles addObject:@(role)];
     }
+    if(ambiguous)selected=-3; // Ambiguous equality cannot identify an option.
     return @{@"error":(mediaNames[slot]?@NO:@YES),@"roles":roles,
              @"names":mediaNames[slot]?:[NSArray new],@"off":@(off),@"selected":@(selected)};
 }
 - (void)reportMediaSelection {
     if(!ready || !mediaItem || mediaItem!=transport.currentItem)return;
+    if(trackDiagnosticEnabled)[self captureLocalTrackDiagnostic];
     [self emit:@"mediaTracks" value:@{@"id":@(streamID),@"epoch":@((NSInteger)generation),
         @"revision":@(++mediaRevision),@"audio":[self mediaSnapshot:0],@"subtitle":[self mediaSnapshot:1]}];
     [self refreshLensTracks];
 }
 - (void)loadMediaSelection:(AVURLAsset*)asset item:(AVPlayerItem*)item {
     mediaItem=item;
-    if(sourceKind==LocalImported)[self loadOwnedTrackNames:asset item:item];
+    if(sourceKind==LocalImported)localDiagnosticAsset=asset;
     NSUInteger epoch=generation;
     __weak Cinema *weakSelf=self;
     __weak AVPlayerItem *weakItem=item;
@@ -167,36 +171,6 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
         found=(NSInteger)i;
     }
     return found;
-}
-- (unsigned)enabledLocalAudioID {
-    if(sourceKind!=LocalImported || ![self ownsMediaItem:mediaItem epoch:generation] || mediaItem.status!=1)return 0;
-    NSArray *tracks=mediaItem.tracks;
-    if(!tracks.count || tracks.count>KADR_TRACK_NAME_MAX)return 0;
-    unsigned result=0;
-    for(NSUInteger i=0;i<tracks.count;i++){
-        AVPlayerItemTrack *track=tracks[i];
-        if(!track.enabled)continue;
-        AVAssetTrack *assetTrack=track.assetTrack;
-        if(!assetTrack)return 0;
-        if(![assetTrack.mediaType isEqualToString:AVMediaTypeAudio])continue;
-        int id=assetTrack.trackID;
-        if(result || id<=0 || !localTrackNamesByID[@(id)])return 0;
-        result=(unsigned)id;
-    }
-    return result;
-}
-- (void)armLocalAudioSelection:(NSInteger)target {
-    if(sourceKind!=LocalImported)return;
-    localTrackInitial=NO;localTrackTarget=-1;localTrackCandidate=0;
-    if(target<0 || localTrackUnsafe || !localTrackNamesByID)return;
-    NSInteger previous=[self selectedLocalAudio];
-    unsigned before=[self enabledLocalAudioID];
-    if(previous<0 || !before)return;
-    // Rapid/ambiguous changes cannot map a new option. Require a verified old
-    // ID before switching, or allow a tap of the already selected option.
-    if(previous!=target && [localTrackIDsByOption[@(previous)] integerValue]!=before)return;
-    localTrackTarget=target;localTrackBeforeID=previous==target?0:before;
-    localTrackDeadline=playbackClock()+4;
 }
 // Public player-track evidence before any parser lookup. Counts and IDs only.
 - (NSDictionary*)localAudioEvidence {
@@ -258,10 +232,7 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
     NSString *line=@"IDs:";
     for(NSUInteger i=0;i<ids.count;i++)line=[NSString stringWithFormat:@"%@ %@%@",line,ids[i][@"id"],[ids[i][@"on"] boolValue]?@"+":@"-"];
     [rows addObject:@{@"label":line}];
-    [rows addObject:@{@"label":[NSString stringWithFormat:ru?@"Выбран %ld · ID %@ · сопоставлено %lu":@"Selected %ld · ID %@ · mapped %lu",
-        (long)[self selectedLocalAudio]+1,now[@"id"],(unsigned long)localTrackIDsByOption.count]}];
-    [rows addObject:@{@"label":[NSString stringWithFormat:@"Map: %@ · T%ld / B%u / C%u",localTrackUnsafe?@"conflict":@"ok",
-        (long)localTrackTarget+1,localTrackBeforeID,localTrackCandidate]}];
+    [rows addObject:@{@"label":ru?@"ID плеера не определяет название дорожки.":@"A player ID cannot identify an option title."}];
     [rows addObject:@{@"header":@YES,@"label":ru?@"Наблюдения выбора":@"Selection observations"}];
     for(NSUInteger i=0;i<mediaOptions[0].count && i<8;i++){
         NSDictionary *seen=trackDiagnosticSelections[@((NSInteger)i)];
@@ -273,42 +244,16 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
 }
 - (void)toggleLensTrackDiagnostic {
     if(![self canLensTracks] || sourceKind!=LocalImported || !lens.trackOverlay)return;
-    if(!trackDiagnosticEnabled){trackDiagnosticEnabled=YES;trackDiagnosticSelections=[NSMutableDictionary new];}
+    if(!trackDiagnosticEnabled){
+        trackDiagnosticEnabled=YES;trackDiagnosticSelections=[NSMutableDictionary new];
+        // Container IDs are evidence for diagnostics only, never option indices.
+        if(localDiagnosticAsset)[self loadOwnedTrackNames:localDiagnosticAsset item:mediaItem];
+    }
     trackDiagnosticVisible=!trackDiagnosticVisible;
+    lens.trackScroll.contentOffset=(CGPoint){0,0};
     [self captureLocalTrackDiagnostic];
     [self refreshLensTracks];
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,lens.trackInfo);
-}
-- (void)observeLocalTrackSelection {
-    [self captureLocalTrackDiagnostic];
-    if(sourceKind!=LocalImported || localTrackUnsafe || !localTrackNamesByID || sceneInactive || !mediaGroups[0] ||
-       ![self ownsMediaItem:mediaItem epoch:generation] || mediaItem.status!=1)return;
-    double now=playbackClock();
-    NSInteger selected=[self selectedLocalAudio];
-    unsigned enabled=[self enabledLocalAudioID];
-    if(localTrackInitial && selected>=0 && enabled){
-        localTrackInitial=NO;localTrackTarget=selected;localTrackBeforeID=localTrackCandidate=0;
-        localTrackDeadline=now+4;
-    }
-    if(localTrackTarget<0)return;
-    if(now>localTrackDeadline){localTrackTarget=-1;localTrackCandidate=0;return;}
-    if(selected!=localTrackTarget || !enabled || (localTrackBeforeID && enabled==localTrackBeforeID)){
-        localTrackCandidate=0;return;
-    }
-    if(localTrackCandidate!=enabled){
-        localTrackCandidate=enabled;localTrackCandidateAt=now;return;
-    }
-    if(!trackAssociation((int)selected,(int)localTrackTarget,enabled,localTrackBeforeID,localTrackCandidate,now-localTrackCandidateAt))return;
-    NSNumber *option=@(selected),*trackID=@((NSInteger)enabled);
-    NSNumber *old=localTrackIDsByOption[option];
-    BOOL conflict=old && old.integerValue!=trackID.integerValue;
-    NSArray *keys=localTrackIDsByOption.allKeys;
-    for(NSUInteger i=0;i<keys.count;i++)
-        if(![keys[i] isEqual:option] && [localTrackIDsByOption[keys[i]] isEqual:trackID])conflict=YES;
-    localTrackTarget=-1;localTrackCandidate=0;
-    if(conflict){[localTrackIDsByOption removeAllObjects];localTrackUnsafe=YES;}
-    else localTrackIDsByOption[option]=trackID;
-    [self refreshLensTracks]; // no bridge, persistence, logging, or telemetry
 }
 - (BOOL)selectTrack:(NSDictionary*)msg {
     if([self startupLocked] || !ready || sceneInactive || clearing || lockShield || lensAlarm || mediaAlarm ||
@@ -321,7 +266,6 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
     AVMediaSelectionGroup *group=mediaGroups[slot];
     id choice=msg[@"index"];
     if(mediaNumber(choice,-1)){
-        if(!slot)[self armLocalAudioSelection:-1];
         [mediaItem selectMediaOptionAutomaticallyInMediaSelectionGroup:group];
     }else if(slot==1 && group.allowsEmptySelection && mediaNumber(choice,-2)){
         [mediaItem selectMediaOption:nil inMediaSelectionGroup:group];
@@ -331,7 +275,6 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
         if(!(index>=0 && index<mediaOptions[slot].count) || !mediaNumber(choice,(NSInteger)index))return NO;
         AVMediaSelectionOption *option=mediaOptions[slot][(NSUInteger)index];
         if(!option.playable)return NO;
-        if(!slot)[self armLocalAudioSelection:(NSInteger)index];
         [mediaItem selectMediaOption:option inMediaSelectionGroup:group];
     }
     // Read back actual state. A later AVKit or system change arrives via notification.
@@ -394,10 +337,6 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
             NSString *language=names[i];
             NSString *name=sourceKind==LocalImported?localTrackTitle(mediaOptions[slot][i]):nil;
             if([name isEqualToString:language])name=nil;
-            if(!name && !slot && sourceKind==LocalImported && !localTrackUnsafe){
-                NSNumber *trackID=localTrackIDsByOption[@((NSInteger)i)];
-                if(trackID)name=meaningfulTrackTitle(localTrackNamesByID[trackID],language);
-            }
             NSString *base=language.length?language:(slot?(ru?@"Субтитры":@"Subtitles"):(ru?@"Дорожка":@"Track"));
             NSInteger role=[roles[i] integerValue];
             NSString *suffix=role==1?(ru?@"Тифлокомментарий":@"Audio description"):
@@ -405,7 +344,9 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
                 role==3?(ru?@"Текст диалогов":@"Dialogue transcription"):@"";
             NSString *label=[NSString stringWithFormat:@"%lu · %@%@%@%@",(unsigned long)i+1,
                 name.length?name:base,name.length?@" · ":@"",name.length?base:@"",suffix.length?[NSString stringWithFormat:@" · %@",suffix]:@""];
-            [rows addObject:@{@"label":label,@"choice":@((NSInteger)(slot*100+3+i)),
+            NSString *detail=[NSString stringWithFormat:@"%@%lu%@%@",name.length?[NSString stringWithFormat:@"%@  ·  ",base]:@"№ ",
+                (unsigned long)i+1,suffix.length?@"  ·  ":@"",suffix];
+            [rows addObject:@{@"label":label,@"title":name.length?name:base,@"detail":detail,@"choice":@((NSInteger)(slot*100+3+i)),
                 @"identifier":[NSString stringWithFormat:@"Track-%d-%lu",slot,(unsigned long)i],@"selected":@(selected==(NSInteger)i)}];
         }
     }

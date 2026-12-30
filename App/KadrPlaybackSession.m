@@ -24,7 +24,9 @@ static double positive(double n) { return __builtin_isfinite(n) && n>0?n:0; }
     AVPlayer *transport;
     NSTimer *streamTimer;
     id streamObserver, interruptionToken;
-    NSUInteger explicitSeekSerial;
+    NSUInteger explicitSeekSerial, boostGeneration;
+    __weak AVPlayerItem *boostItem;
+    float priorRate;
     double lastNativeSample, streamStarted, seekStarted;
     KadrPreload preloadState;
     PlaybackMetrics metrics;
@@ -64,7 +66,7 @@ static double positive(double n) { return __builtin_isfinite(n) && n>0?n:0; }
 - (void)stop {
     if(!transport)return;
     delegate=nil;
-    generation=0;
+    generation=boostGeneration=0;boostItem=nil;priorRate=0;
     explicitSeekSerial++;
     initialSeekPending=explicitSeekPending=NO;
     [[NSNotificationCenter defaultCenter] removeObserver:self];
@@ -96,14 +98,30 @@ static double positive(double n) { return __builtin_isfinite(n) && n>0?n:0; }
     pausePending=NO;
     if(!restoringVOD && !initialSeekPending && startPosition<1 && !preloadGoal)[transport play];
 }
-- (void)pause { pausePending=YES;[transport pause]; }
+- (void)pause { pausePending=YES;[transport pause];[self endBoost]; }
 - (void)setSpeed:(float)rate {
     if(![self canControlPlayback])return;
+    [self endBoost];
     transport.defaultRate=rate;
     if(transport.rate>0)transport.rate=rate;
 }
-- (void)setTemporaryRate:(float)rate {
-    if([self canControlPlayback] && transport.rate>0)transport.rate=rate;
+- (BOOL)beginBoost {
+    if(![self canControlPlayback] || boostGeneration || initialSeekPending || restoringVOD ||
+       startPosition>=1 || preloadGoal || transport.timeControlStatus!=2 ||
+       !(transport.rate>0 && transport.rate<2))return NO;
+    priorRate=transport.rate;boostItem=transport.currentItem;boostGeneration=generation;
+    transport.rate=2;
+    return YES;
+}
+- (void)endBoost {
+    BOOL owns=boostGeneration && boostGeneration==generation && boostItem && boostItem==transport.currentItem;
+    float restore=priorRate;
+    boostGeneration=0;boostItem=nil;priorRate=0;
+    if(!owns || transport.rate!=2)return;
+    // A positive rate assignment can resume playback. After a denial just
+    // pause the retained item. The user's default speed was never changed.
+    if(![self canControlPlayback]){[self pause];return;}
+    transport.rate=restore;
 }
 - (void)seek:(double)target {
     if(!transport || restoringVOD || initialSeekPending || startPosition>=1 || ![delegate currentPlaybackAllowed])return;

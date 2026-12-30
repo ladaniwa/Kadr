@@ -18,6 +18,7 @@ const Preferences = (() => {
     language: systemLanguage(),
     wifi: 'fast',
     theme: 'winter',
+    lensMatte: 'oled',
     winter: true,
     newYear: false,
     pipAuto: false,
@@ -51,6 +52,7 @@ const Preferences = (() => {
       'winter'
     ])
       if (typeof p[k] === 'boolean') out[k] = p[k];
+    if (['oled','graphite','theme'].includes(p.lensMatte)) out.lensMatte = p.lensMatte;
     selectTheme(out, themes.includes(p.theme) ? p.theme :
       out.winter ? 'winter' : p.newYear === true ? 'holidayTheme' : 'classicTheme');
     // Legacy settings predate language and network profiles.

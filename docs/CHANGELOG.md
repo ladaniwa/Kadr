@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.5 · Private candidate
+
+- Lens marks the current audio and subtitle selection in a scrollable menu. Local names come from the option itself. Otherwise the menu uses language and number. Container IDs are diagnostic only.
+- Appearance adds previews for spring, summer, autumn, Halloween and Retro. Choose OLED black (default), graphite or the theme for the space around Lens video.
+- Losing access during a 2× hold pauses the retained player without changing your saved speed.
+
 ## 2.8.4 · Private candidate
 
 - Live playback statistics now update chart paths and numbers in place. Player speed changes check access inside the session. Observer cadence and buffering policy are unchanged.

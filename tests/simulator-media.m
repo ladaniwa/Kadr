@@ -79,14 +79,7 @@
                 if(!app->lens || !app->mediaOptions[0] || !app->mediaOptions[1] ||
                    app->transport.currentItem.status!=1 || CMTimeGetSeconds(app->transport.currentTime)<0.25)return;
                 REQUIRE(app->sourceKind==LocalImported && app->mediaOptions[0].count==2);
-                if(app->trackNameWork)return;
-                REQUIRE([app->localTrackNamesByID[@2] isEqual:@"LostFilm"] &&
-                        [app->localTrackNamesByID[@3] isEqual:@"NovaFilm"]);
-                REQUIRE(app->localTrackReadStatus==TrackReadDone && app->localTrackEvidence.count==2);
-                REQUIRE([app->localTrackEvidence[0][@"source"] integerValue]==TrackNameName &&
-                        [app->localTrackEvidence[1][@"source"] integerValue]==TrackNameName);
-                [app observeLocalTrackSelection];
-                if(app->localTrackTarget>=0)return; // wait for real enabled ID to settle, if exposed
+                REQUIRE(!app->trackNameWork && !app->localTrackNamesByID);
                 REQUIRE([safeLocalTrackTitle(@"LostFilm") isEqual:@"LostFilm"] && [safeLocalTrackTitle(@"NovaFilm") isEqual:@"NovaFilm"]);
                 REQUIRE(!safeLocalTrackTitle(@"https://example.org/token") && !safeLocalTrackTitle(@"secret key") &&
                         !safeLocalTrackTitle(@"D:\\private\\name") && !safeLocalTrackTitle(@"a\u202eb") &&
@@ -101,6 +94,15 @@
                 REQUIRE(app->lens.trackInfo && !app->trackDiagnosticEnabled && !app->trackDiagnosticSelections);
                 [app->lens.trackInfo sendActionsForControlEvents:UIControlEventTouchUpInside];
                 REQUIRE(app->trackDiagnosticVisible && app->trackDiagnosticEnabled);
+                phase=22;return;
+            }
+            if(phase==22){
+                if(app->trackNameWork)return;
+                REQUIRE([app->localTrackNamesByID[@2] isEqual:@"LostFilm"] &&
+                        [app->localTrackNamesByID[@3] isEqual:@"NovaFilm"]);
+                REQUIRE(app->localTrackReadStatus==TrackReadDone && app->localTrackEvidence.count==2);
+                REQUIRE([app->localTrackEvidence[0][@"source"] integerValue]==TrackNameName &&
+                        [app->localTrackEvidence[1][@"source"] integerValue]==TrackNameName);
                 NSString *diag=[[app trackDiagnosticRows] description];
                 REQUIRE(![diag containsString:@"LostFilm"] && ![diag containsString:@"NovaFilm"] &&
                         ![diag containsString:@"file:"] && ![diag containsString:@"https:"]);
@@ -115,10 +117,10 @@
                 REQUIRE(button && button.bounds.size.height>=44);
                 // The unselected option must not receive a parsed name by array
                 // position. A public option title is acceptable; otherwise the
-                // label stays generic until a verified selection is observed.
+                // label stays generic even after selection.
                 NSString *actual=localTrackTitle(app->mediaOptions[0][next]);
                 if(actual.length)REQUIRE([button.accessibilityLabel containsString:actual]);
-                else if(!app->localTrackIDsByOption[@(next)])
+                else
                     REQUIRE(![button.accessibilityLabel containsString:@"LostFilm"] &&
                             ![button.accessibilityLabel containsString:@"NovaFilm"]);
                 REQUIRE(([button.accessibilityLabel hasPrefix:[NSString stringWithFormat:@"%ld ·",(long)next+1]]));
@@ -130,27 +132,46 @@
             }
             if(phase==21){
                 if([[app mediaSnapshot:0][@"selected"] integerValue]!=[stale[@"index"] integerValue])return;
-                [app observeLocalTrackSelection];
-                if(app->localTrackTarget>=0)return;
-                // AVFoundation may not expose a unique enabled item track.
-                // Assert any learned identity agrees with the real active track.
                 NSInteger selected=[stale[@"index"] integerValue];
                 REQUIRE(app->trackDiagnosticSelections[@(selected)]!=nil);
-                NSNumber *trackID=app->localTrackIDsByOption[@(selected)];
-                if(trackID){
-                    REQUIRE(trackID.unsignedIntValue==[app enabledLocalAudioID]);
-                    NSString *title=app->localTrackNamesByID[trackID];
-                    REQUIRE([title isEqual:@"LostFilm"] || [title isEqual:@"NovaFilm"]);
-                    NSString *ident=[NSString stringWithFormat:@"Track-0-%ld",(long)selected];
-                    BOOL found=NO;
-                    for(UIView *row in app->lens.trackRows)
-                        if([row.accessibilityIdentifier isEqual:ident]){
-                            found=YES;
-                            NSString *direct=localTrackTitle(app->mediaOptions[0][selected]);
-                            REQUIRE([row.accessibilityLabel containsString:direct?:title]);
-                        }
-                    REQUIRE(found);
+                // Even a repeated observed ID must not supply the label.
+                app->trackDiagnosticSelections[@0]=@{@"id":@5};
+                app->trackDiagnosticSelections[@1]=@{@"id":@5};
+                [app refreshLensTracks];
+                NSString *ident=[NSString stringWithFormat:@"Track-0-%ld",(long)selected];
+                BOOL found=NO;
+                for(UIView *row in app->lens.trackRows)if([row.accessibilityIdentifier isEqual:ident]){
+                    found=YES;
+                    NSString *direct=localTrackTitle(app->mediaOptions[0][selected]);
+                    if(direct)REQUIRE([row.accessibilityLabel containsString:direct]);
+                    else REQUIRE(![row.accessibilityLabel containsString:@"LostFilm"] &&
+                                 ![row.accessibilityLabel containsString:@"NovaFilm"]);
+                    REQUIRE(row.accessibilityTraits & UIAccessibilityTraitSelected);
                 }
+                REQUIRE(found);
+                KadrLensView *probe=[[KadrLensView alloc] initWithFrame:CGRectMake(0,0,320,240)];
+                [probe buildChrome:YES];
+                REQUIRE(lensMatteRGB(nil)==0 && lensMatteRGB(@"oled")==0 && lensMatteRGB(@"invalid")==0);
+                REQUIRE(lensMatteRGB(@"graphite")==0x24282e && lensMatteRGB(@"springTheme")==0x0a1913);
+                CALayer *surface=probe.videoSurface.layer;
+                [probe applyMatte:@"graphite"];
+                REQUIRE(probe.videoSurface.layer==surface && !probe.videoSurface.opaque);
+                [probe openTrackPopup:app local:YES];
+                NSString *title=@"Киностудия художественного перевода и многоголосого дубляжа (полная версия)";
+                [probe renderTrackRows:@[@{@"label":title,@"title":title,@"detail":@"Русский · 1 · Тифлокомментарий",
+                    @"choice":@3,@"selected":@YES},@{@"label":@"Выключены",@"choice":@102}] target:app];
+                KadrTrackButton *row=(KadrTrackButton*)probe.trackRows[0];
+                REQUIRE(row.nameLabel.numberOfLines==0 && [row.nameLabel.text isEqual:title]);
+                REQUIRE(row.nameLabel.bounds.size.height>row.nameLabel.font.lineHeight*2);
+                REQUIRE(CGRectGetMaxX(row.nameLabel.frame)<CGRectGetMinX(row.mark.frame));
+                REQUIRE(CGRectGetMaxY(row.nameLabel.frame)<CGRectGetMinY(row.detailLabel.frame));
+                REQUIRE(CGRectGetMaxY(row.detailLabel.frame)<=row.bounds.size.height);
+                REQUIRE(CGRectGetMaxY(row.frame)<CGRectGetMinY(((UIView*)probe.trackRows[1]).frame));
+                REQUIRE(probe.trackScroll.contentSize.height>probe.trackScroll.bounds.size.height);
+                REQUIRE(CGRectContainsRect(probe.bounds,probe.trackCard.frame) && probe.trackClose.bounds.size.width>=44);
+                [probe closeTrackPopup];
+                REQUIRE(![app selectTrack:[app trackCommand:@"audio" index:@999]]);
+                REQUIRE([[app mediaSnapshot:0][@"selected"] integerValue]==selected);
                 REQUIRE(app->transport==player && player.currentItem==item && epoch==app->generation &&
                         player.rate==0 && player.defaultRate==1.25 && !app->expanded &&
                         __builtin_fabs(CMTimeGetSeconds(player.currentTime)-position)<0.5);

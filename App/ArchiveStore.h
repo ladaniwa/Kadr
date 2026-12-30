@@ -147,7 +147,6 @@ static NSDictionary *ownedTrackNameTable(NSURL *file,NSURL *root,TrackReadStatus
         isEqualToString:file.URLByResolvingSymlinksInPath.path])return;
     localTrackReadStatus=TrackReadReading;
     trackNameWork=[NSOperationQueue new];trackNameWork.maxConcurrentOperationCount=1;
-    localTrackInitial=YES;localTrackTarget=-1;
     NSUInteger epoch=generation;
     __weak Cinema *weakSelf=self;
     __weak AVPlayerItem *weakItem=item;
@@ -161,8 +160,6 @@ static NSDictionary *ownedTrackNameTable(NSURL *file,NSURL *root,TrackReadStatus
             owner->trackNameWork=nil;
             owner->localTrackNamesByID=names;
             owner->localTrackReadStatus=status;owner->localTrackEvidence=evidence;
-            owner->localTrackIDsByOption=[NSMutableDictionary new];
-            [owner observeLocalTrackSelection];
             if(owner->trackDiagnosticVisible)[owner refreshLensTracks];
         });
     }];

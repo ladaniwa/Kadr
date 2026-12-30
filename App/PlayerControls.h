@@ -218,9 +218,7 @@
     [self gestureFeedback];[self dismissIndicator];
 }
 - (void)endInteraction {
-    if(lens){
-        if(heldRate>0 && transport.rate==2)[playback setTemporaryRate:heldRate];
-    }else if(heldRate>0 && screen.player.rate==2)[playback setTemporaryRate:heldRate];
+    [playback endBoost];
     heldRate=0;dragMode=DragNone;
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(clearSeek) object:nil];
     [self clearSeek];
@@ -241,7 +239,9 @@
         AVPlayer *p=transport;
         if(lockShield || expanded || p.timeControlStatus!=2 || p.rate<=0 || p.rate>=2)return;
         [self endInteraction];
-        heldRate=p.rate;[playback setTemporaryRate:2];
+        float prior=p.rate;
+        if(![playback beginBoost])return;
+        heldRate=prior;
         [self indicator:@"2×" symbol:@"forward.fill"];[self gestureFeedback];
     }else if(heldRate && gesture.state!=UIGestureRecognizerStateChanged)[self endInteraction];
 }
@@ -345,7 +345,15 @@
 - (void)playerCommand:(NSDictionary*)msg {
     NSString *op=msg[@"op"];
     if(numberValue(msg[@"ru"]))playerRU=[msg[@"ru"] boolValue];
-    if([op isEqualToString:@"gestures"] && [self startupLocked]){deferredGestures=msg;return;}
+    if([op isEqualToString:@"gestures"]){
+        if(msg[@"matte"])[lens applyMatte:msg[@"matte"]];
+        if(!msg[@"step"])return;
+        if([self startupLocked]){
+            NSMutableDictionary *pending=[NSMutableDictionary dictionaryWithDictionary:msg];
+            [pending removeObjectForKey:@"matte"];
+            deferredGestures=pending;return;
+        }
+    }
     if([op isEqualToString:@"gestures"] && numberValue(msg[@"step"])){
         NSInteger step=[msg[@"step"] integerValue];
         seekStep=(step==5||step==10||step==15||step==30)?step:0;

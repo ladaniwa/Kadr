@@ -90,7 +90,7 @@ assert.match(native,/if\(finished && !visible && button\.alpha<0\.5\)button.alph
 assert.match(native,/if\(voice \|\| !autoHide\)visible=YES/);
 assert.match(native,/exitWide\.alpha<0\.5/);
 assert.match(playerControls,/gesture==revealTap\)return lockShield && touch\.view==lockShield/);
-assert.match(playerControls,/if\(heldRate>0 && screen.player.rate==2\)\[playback setTemporaryRate:heldRate\]/);
+assert.match(playerControls,/endInteraction \{\s*\[playback endBoost\];\s*heldRate=0/);
 assert.match(playerControls,/gesture.state==UIGestureRecognizerStateEnded\)\{\s*if\(dragMode==DragTime\)\{\s*\[playback seek:dragTarget\]/);
 assert.match(playerControls,/if\(!pinch.enabled\)screen.videoGravity=AVLayerVideoGravityResizeAspect;/);
 assert.match(playerControls,/if\(!brightnessEnabled\)\[self restoreBrightness\]/);
@@ -143,5 +143,7 @@ for(const file of ['simulator','simulator-lens','simulator-media','simulator-arc
 }
 assert.match(service,/canControlPlayback \{\s*return generation && transport.currentItem && \[delegate currentPlaybackAllowed\]/);
 assert.match(service,/play \{\s*if\(!\[self canControlPlayback\]\)return;\s*pausePending=NO/);
-assert.match(service,/setSpeed:\(float\)rate \{\s*if\(!\[self canControlPlayback\]\)return;\s*transport.defaultRate=rate/);
-assert.match(service,/if\(\[self canControlPlayback\] && transport.rate>0\)transport.rate=rate/);
+assert.match(service,/setSpeed:\(float\)rate \{\s*if\(!\[self canControlPlayback\]\)return;\s*\[self endBoost\];\s*transport.defaultRate=rate/);
+assert.match(service,/beginBoost \{\s*if\(!\[self canControlPlayback\][^]*?priorRate=transport.rate;[^]*?transport.rate=2/);
+assert.match(service,/boostGeneration==generation && boostItem && boostItem==transport.currentItem/);
+assert.match(service,/if\(!owns \|\| transport.rate!=2\)return;[^]*?if\(!\[self canControlPlayback\]\)\{\[self pause\];return;\}\s*transport.rate=restore/);

@@ -49,7 +49,8 @@
 - (void)pause;
 - (void)seek:(double)target;
 - (void)setSpeed:(float)rate;
-- (void)setTemporaryRate:(float)rate;
+- (BOOL)beginBoost;
+- (void)endBoost;
 - (void)cancelPreload;
 - (void)resetTiming;
 - (void)pathOnline:(BOOL)online;

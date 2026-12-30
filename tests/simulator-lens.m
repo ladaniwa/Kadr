@@ -109,7 +109,20 @@ static NSString *lensProbeView(UIView *view) {
             KadrLensView *surface=app->lens;
             if(step==1){
                 if(!surface.window || !surface.video.readyForDisplay || CMTimeGetSeconds(app->transport.currentTime)<0.5)return;
+                if(app->transport.timeControlStatus!=2)return;
                 token=app->generation;original=app->transport;
+                AVPlayerItem *boosted=original.currentItem;
+                [app->playback setSpeed:1.25];
+                CHECK([app->playback beginBoost] && original.rate==2);
+                [app->playback endBoost];
+                CHECK(original.rate==1.25 && [app->playback beginBoost]);
+                [app updatePath:@"off" online:NO costly:NO limited:NO];
+                CHECK(app->transport==original && original.currentItem==boosted && !original.rate && original.defaultRate==1.25);
+                [app->playback setSpeed:1.75];[app->playback play];
+                CHECK(![app->playback beginBoost] && !original.rate && original.defaultRate==1.25);
+                [app updatePath:@"wifi" online:YES costly:NO limited:NO];
+                CHECK(app->generation==token && original.currentItem==boosted && !original.rate && original.defaultRate==1.25);
+                [app->playback setSpeed:1];[app->playback play];
                 CHECK(app->stage==surface && ![surface.layer isKindOfClass:[AVPlayerLayer class]]);
                 CHECK([surface.video isKindOfClass:[AVPlayerLayer class]] && surface.video==surface.videoSurface.layer);
                 CHECK(surface.subviews.firstObject==surface.videoSurface && surface.videoSurface.superview==surface);
@@ -530,7 +543,7 @@ static NSString *lensProbeView(UIView *view) {
                 BOOL up=app->online;
                 app->online=NO;
                 float before=app->transport.defaultRate;
-                [app->playback setSpeed:1.75];[app->playback setTemporaryRate:2];[app->playback play];
+                [app->playback setSpeed:1.75];CHECK(![app->playback beginBoost]);[app->playback play];
                 CHECK(app->playback.pausePending && app->transport.defaultRate==before && !app->transport.rate);
                 app->online=up;
                 void (^superseded)(BOOL)=[app->playback trackSeek:2];

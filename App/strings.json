@@ -1,4 +1,9 @@
 {
+"lensMatte": ["Фон Lens","Lens background"],
+"lensMatteHint": ["Только вокруг видео. Цвета кадра не меняются.","Only the space around the video changes."],
+"matteOLED": ["OLED","OLED"],
+"matteGraphite": ["Графит","Graphite"],
+"matteTheme": ["По теме","Theme"],
 "springTheme": [
 "Весна",
 "Spring"

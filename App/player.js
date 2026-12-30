@@ -49,8 +49,13 @@ const PlayerTools = (() => {
       height: heightOK(p?.height) ? p.height : 0
     };
   }
+  const matte = () => prefs.lensMatte === 'theme' ? prefs.theme :
+    prefs.lensMatte === 'graphite' ? 'graphite' : 'oled';
+  function refreshMatte() {
+    if (active() && direct.lens) send('gestures', { matte: matte() });
+  }
   function gestures() {
-    send('gestures', { ...prefs.gestures, step: prefs.player.step, ru: language === 'ru' });
+    send('gestures', { ...prefs.gestures, matte: matte(), step: prefs.player.step, ru: language === 'ru' });
   }
   function speed() {
     direct.speed = rate = prefs.player.rate;
@@ -342,5 +347,5 @@ const PlayerTools = (() => {
       if (minutes.includes(m)) setSleep(now + m * 60000);
     }
   }
-  return { init, start, settings, quick, currentSpeed: () => speedLabel(rate || prefs.player.rate), render: screen, action, sample, receive, stop, quality };
+  return { init, start, settings, quick, refreshMatte, currentSpeed: () => speedLabel(rate || prefs.player.rate), render: screen, action, sample, receive, stop, quality };
 })();

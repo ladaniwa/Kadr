@@ -33,6 +33,12 @@ int main(int argc,char **argv){
     unsigned char boxes[]={0,0,0,60,'t','r','a','k',0,0,0,52,'m','d','i','a',0,0,0,44,'m','i','n','f',
         0,0,0,36,'d','i','n','f',0,0,0,28,'d','r','e','f',0,0,0,0,0,0,0,1,0,0,0,12,'u','r','l',' ',0,0,0,1};
     assert(localBoxes(boxes,sizeof boxes,0));
+    // A self-contained dref alone is insufficient for fragmented movie data.
+    unsigned char fragmented[sizeof boxes+8];
+    for(unsigned i=0;i<sizeof boxes;i++)fragmented[i]=boxes[i];
+    const unsigned char mvex[]={0,0,0,8,'m','v','e','x'};
+    for(unsigned i=0;i<8;i++)fragmented[sizeof boxes+i]=mvex[i];
+    assert(!localBoxes(fragmented,sizeof fragmented,0));
     for(unsigned n=0;n<sizeof boxes;n++)assert(!localBoxes(boxes,n,0));
     boxes[59]=0;assert(!localBoxes(boxes,sizeof boxes,0));
     for(int i=1;i<argc;i++){
