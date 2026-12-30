@@ -36,7 +36,10 @@ cp -R .build/Payload/Kadr.app "$app"
 plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
 plutil -remove UIRequiredDeviceCapabilities "$app/Info.plist"
 source_file=tests/simulator.m
-if [ "${1:-standard}" = standard ]; then node tests/contract.js "$app/bridge-vectors.json"; fi
+if [ "${1:-standard}" = standard ]; then
+  node tests/contract.js "$app/bridge-vectors.json"
+  cp tests/lifecycle.json "$app/bridge-lifecycle.json"
+fi
 if [ "${1:-}" = media ]; then source_file=tests/simulator-media.m; fi
 if [ "${1:-}" = archive ]; then source_file=tests/simulator-archive.m; fi
 if [ "${1:-}" = lens ]; then source_file=tests/simulator-lens.m; fi

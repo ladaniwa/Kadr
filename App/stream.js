@@ -161,7 +161,7 @@ const NativeStream = (() => {
     Adaptive.reset();
     bufferGoal = playerTotal = 0;
     bytePath = net.pathEpoch; byteKind = net.kind;
-    post('pip', { auto: prefs.pipAuto });
+    if(supports('pip'))post('pip', { auto: prefs.pipAuto });
     const preload =
       prefs.wifi !== 'save' && net.kind === 'wifi' && !net.costly && !net.limited ? prefs.comfort.preload : 0;
     const checkpoint = checkpointForStream();

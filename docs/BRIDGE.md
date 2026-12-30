@@ -1,4 +1,4 @@
-# Panel protocol v1
+# Panel protocol v2
 
 [Русский](BRIDGE.ru.md)
 
@@ -6,7 +6,7 @@
 
 ## Messages
 
-Each JSON object contains `v` (1), `panel` (uppercase UUID), `seq` (positive safe integer increasing independently in each direction), `fence` (clear counter starting at zero), `value` and exactly one of `op` for commands or `type` for events. Events in `bindings.site` also require the active `webSession`. The dictionary and JSON string transports carry the same object.
+Each JSON object contains `v` (2), `panel` (uppercase UUID), `seq` (positive safe integer increasing independently in each direction), `fence` (clear counter starting at zero), `value` and exactly one of `op` for commands or `type` for events. Events in `bindings.site` also require the active `webSession` and `documentID`. The dictionary and JSON string transports carry the same object.
 
 Records are closed. A leading `?` marks an optional key. Null requires an explicit null rule. Strings use UTF-16 lengths. Numeric and list bounds are inclusive. Integers must be safe, numbers finite and booleans distinct. `match` covers the entire string. `enum` lists literal values and `one` lists alternatives.
 
@@ -24,10 +24,14 @@ Only the internal handshake can send before `init`. The panel becomes active bef
 
 An additional `also` capability is mandatory. The `ifPresent` map requires its named capability whenever the corresponding field exists. Recovery requires playback. Local recovery and local play require both playback and local media. Ineligible optional media URLs are omitted or empty at the sensor, while the episode and playback measurements remain available. The host reports `officialInstall` from its expected application identifier. This flag cannot authenticate a signing certificate. The original identifier stays on the host.
 
-`stop {}` cancels the current session globally. Unticketed `pauseUsage {}` pauses the current presentation, including web media. Both are ordered within a panel and clear fence, but a delayed call created after a switch can affect the new item. Ticketed pauses check the player ID and ticket. A web session can also span several top-level navigations. Its ID alone cannot distinguish all delayed callbacks from an earlier document in the same view.
+In v2, `stop` and `pauseUsage` require a player `id` or the site's `webSession` and `documentID`. A player alert with acknowledgment also checks `ticket` and `ask`. There is no empty global action. Capture `channel.owner()` at intent time for delayed sends. Looking up the owner after a switch targets the new item. A navigation start advances the document number. Page commands also require the current route. The first observation of a frame is checked against its isolated WebKit world. A same-document SPA transition can retain the document number, so restoration still requires the exact page, frame and episode.
+
+Use `channel.hasCapability(name)` or the immutable `channel.state()` after negotiation. The `hello` value includes `formats` exactly when offering `localMedia` (unique mp4 and/or mov) and `releaseSuffix` exactly when offering `updates`. The host chooses the file suffix and builds the permitted link from the validated tag. The `error` event requires `reason` (closed, timeout, dns, offline, tls, other) with optional diagnostic code. The supported BCP-47 tags for `lang` are ru and en. Stored language preferences are unchanged. Omitted `errors` or `drops` mean unknown. Numeric v1 traffic rows retain their layout with an optional `missing` map keyed by hour and network, using bits 1 and 2 respectively.
+
+DOM-free modules are `addresses.js`, `adaptive.js`, `core.js`, `accounting.js` and `protocol.js`. Inject the clock and persistence callbacks. Run `node tests/core.js`. The JS channel and simulator packet guards exercise startup, player replacement and clear using `tests/lifecycle.json`. B3 compatibility covers persisted data. Host and panel must upgrade to v2 together.
 
 For an authorized page whose address cannot be shared, `page`, `finish` and `sample.url` carry `{"resumable":false}`. The panel clears the previous identity. Measurements and manual commands remain available. The marker cannot create history, a bookmark or a restore ticket. Ordinary permitted queries retain their exact identity.
 
 ## Verification
 
-Run `node tools/contract.js`, `node tests/contract.js` and, after resource staging, `node tests/bridge-panel.js`. Repeat the last test with `--webkit`. The standard simulator runs the shared value vectors. The browser hosts are doubles. Partial UI fixtures use a separate domain adapter. Legacy hosts cannot negotiate v1. [Migration checks](../tests/STABILIZATION.md) load historic panels with their original message format and transfer data to the current panel.
+Run `node tools/contract.js`, `node tests/contract.js` and, after resource staging, `node tests/bridge-panel.js`. Repeat the last test with `--webkit`. The standard simulator runs the shared value vectors. The browser hosts are doubles. Partial UI fixtures use a separate domain adapter. Legacy hosts cannot negotiate v2. [Migration checks](../tests/STABILIZATION.md) load historic panels with their original message format and transfer data to the current panel.

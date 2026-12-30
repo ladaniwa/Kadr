@@ -6,7 +6,7 @@ const boundary={},ctx={URL,mode:'watch',net:{kind:'wifi',allowed:true},streamID:
  window:{addEventListener(){}},document:{addEventListener(){}},setTimeout(fn){timer=fn;return 1},clearTimeout(){},
  post:(op,m)=>{assert.equal(op,'traffic');encoded=m.data},Adaptive:{reset(){},update(){throw boundary}},Usage:{bytes(n,native,ambiguous){assert.equal(ambiguous,n===400000)}}};
 function run(code){return vm.runInNewContext(code,ctx)}
-run(source('traffic')+';Traffic.init("")');
+run(source('accounting')+';'+source('traffic')+';Traffic.init("")');
 const S=run(source('stream')+';NativeStream');
 function sample(v){try{S.sample(v)}catch(e){if(e!==boundary)throw e}}
 sample({id:1,epoch:1,bytes:100000}); // first access-log poll recorded on Wi-Fi

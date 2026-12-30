@@ -1,7 +1,7 @@
 // Release metadata is plain text. Only a validated tag crosses the bridge to open GitHub.
 const Updates = (() => {
-  const root = 'https://github.com/ladaniwa/Kadr/releases/',
-    day = 86400000;
+  const day=86400000, version=Shared.releases.version;
+  const parse=raw=>Shared.releases.parse(raw,buildInfo,hostState().releaseSuffix);
   const statuses = ['ready', 'current', 'missing', 'invalid', 'network', 'limited', 'service', 'interrupted'];
   let data,
     pending,
@@ -28,78 +28,8 @@ const Updates = (() => {
     started = true;
     notice = '';
   }
-  function version(tag) {
-    if (typeof tag !== 'string') return null;
-    const m = /^v((?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){1,2})-build\.([1-9]\d{0,8})$/.exec(tag);
-    return m ? { version: m[1], build: +m[2] } : null;
-  }
-  function compare(release) {
-    const numbers = (x) => {
-      const [major, minor, patch = 0] = x.version.split('.').map(Number);
-      return [major, minor, patch, Number(x.build)];
-    };
-    const a = numbers(release),
-      b = numbers(buildInfo);
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
-    return 0;
-  }
-  function parse(raw) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { status: 'invalid' };
-    if (raw.draft === true || raw.prerelease === true) return { status: 'missing' };
-    const tag = raw.tag_name,
-      info = version(tag);
-    if (
-      !info ||
-      raw.draft !== false ||
-      raw.prerelease !== false ||
-      raw.html_url !== root + 'tag/' + tag ||
-      !Array.isArray(raw.assets) ||
-      typeof raw.published_at !== 'string' ||
-      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(raw.published_at) ||
-      !Number.isFinite(Date.parse(raw.published_at)) ||
-      new Date(raw.published_at).toISOString().replace('.000Z', 'Z') !== raw.published_at ||
-      !(raw.body == null || typeof raw.body === 'string')
-    )
-      return { status: 'invalid' };
-    const order = compare(info);
-    const name = 'Kadr-' + info.version + '-build' + info.build + '-unsigned.ipa';
-    const matching = raw.assets.filter((a) => a?.name === name);
-    if (!matching.length) return { status: order > 0 ? 'missing' : 'current' };
-    const asset = matching[0];
-    if (
-      matching.length !== 1 ||
-      asset.state !== 'uploaded' ||
-      !Number.isSafeInteger(asset.size) ||
-      asset.size <= 0 ||
-      asset.browser_download_url !== root + 'download/' + tag + '/' + name
-    )
-      return { status: order > 0 ? 'invalid' : 'current' };
-    if (order <= 0) return { status: 'current', aside: order < 0 ? 'updateFuture' : null };
-    const [major, minor] = info.version.split('.').map(Number);
-    const [localMajor, localMinor] = buildInfo.version.split('.').map(Number);
-    const notes = (raw.body || '')
-      .slice(0, 6000)
-      .replace(/\r\n?/g, '\n')
-      .replace(/[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, '')
-      .trim();
-    // Retain only the fields needed to revalidate a cached release on the next launch.
-    return {
-      status: 'ready',
-      aside: major > localMajor || (major === localMajor && minor >= localMinor + 2) ? 'updateMuseum' : null,
-      release: {
-        tag_name: tag,
-        draft: false,
-        prerelease: false,
-        html_url: raw.html_url,
-        published_at: raw.published_at,
-        body: notes,
-        assets: [
-          { name, state: 'uploaded', size: asset.size, browser_download_url: asset.browser_download_url }
-        ]
-      }
-    };
-  }
   function init(raw) {
+    if(!supports('updates'))return;
     reset();
     initialized = true;
     started = false;
@@ -146,6 +76,7 @@ const Updates = (() => {
           ? 'permission'
           : '';
   function check() {
+    if(!supports('updates'))return;
     if (pending || !initialized) return;
     aside = null;
     notice = blocked();
@@ -164,6 +95,7 @@ const Updates = (() => {
     post('checkUpdates', { id: pending.id, wifiOnly: data.wifiOnly });
   }
   function path() {
+    if(!supports('updates'))return;
     if (aside && (blocked() || aside.epoch !== net.pathEpoch)) aside = null;
     if (!initialized) return;
     notice = '';
@@ -254,7 +186,7 @@ const Updates = (() => {
       <h2>${label(version(tag()))}</h2>
       <p>${date(r.published_at)} · ${size(r.assets[0].size)}</p>
       ${notes ? `<div class="upd-notes" dir="auto">${safe(notes)}</div>` : ''}
-      ${button('update-download', t('updatesDownloadIPA'), 'primary', 'next')}
+      ${button('update-download', t('downloadBuild'), 'primary', 'next')}
       ${button('update-release', t('updatesOpenRelease'), 'secondary', 'globe')}
       <p>${t('updatesLinksOpenInYourBrowserSignThe')}</p>
       <div class="upd-choices">${button('update-skip', skipped() ? t('updatesUnskip') : t('updatesSkipVersion'), 'upd-link')}
@@ -285,6 +217,7 @@ const Updates = (() => {
     return `<div id="update-settings" class="card list">${item('update-open', 'reload', name(), status())}</div>`;
   }
   function banner() {
+    if(!supports('updates'))return '';
     const visible = tag() && !skipped() && !deferred();
     const entry = visible
       ? `<div class="upd-banner">
@@ -310,6 +243,7 @@ const Updates = (() => {
     }
   }
   function action(a) {
+    if(!supports('updates'))return;
     if (a === 'update-open') {
       show('updates');
       return true;

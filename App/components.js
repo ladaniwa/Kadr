@@ -63,11 +63,6 @@ const networkName = (kind) =>
     kind
   ];
 
-const episodeID = (value) => {
-  if (typeof value !== 'string') return '';
-  const id = value.replace(/^Сезон (\d+) · Серия (\d+)$/, 'S$1E$2');
-  return /^S\d{1,4}E\d{1,4}$/.test(id) ? id : '';
-};
 const episodeLabel = (value) => {
   const match = /^S(\d+)E(\d+)$/.exec(episodeID(value));
   return match ? t('episode', { season: match[1], episode: match[2] }) : '';
@@ -86,4 +81,3 @@ function clock(sec) {
 const size = (n) =>
   n > 0 ? (n >= 1e6 ? decimal(n / 1e6, 2) + t('mb') : Math.ceil(n / 1000) + t('kb')) : t('noData');
 const ms = (n) => (n ? Math.round(n) + t('ms') : '—');
-const seconds = (x) => (Number.isFinite(x) && x >= 0 && x < 31536000 ? x : 0);

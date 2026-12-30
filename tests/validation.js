@@ -7,7 +7,7 @@ const buildPanel = require('../tools/shared.js');
 const file = (name) => fs.readFileSync('App/' + name, 'utf8').replace(/\r\n/g, '\n');
 const strings = JSON.parse(file('strings.json'));
 const ctx = { URL, strings, language: 'ru', navigator: { language: 'ru' } };
-const code = ['i18n', 'components', 'addresses', 'preferences'].map((n) => file(n + '.js')).join(';\n');
+const code = ['i18n', 'addresses', 'core', 'components', 'preferences'].map((n) => file(n + '.js')).join(';\n');
 const {
   Address: A,
   Preferences: P,

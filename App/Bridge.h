@@ -93,6 +93,24 @@ static id bridgeDocument(NSURL *url,NSString *host) {
     }
     return raw;
 }
+static NSString *bridgeReason(NSInteger code) {
+    switch(code){
+        case -1001:return @"timeout";
+        case -1003:return @"dns";
+        case -1009:return @"offline";
+        case -1200:return @"tls";
+        default:return @"other";
+    }
+}
+// IDs are monotonically issued per panel. Never reinterpret a missing target as global.
+static BOOL bridgeStage(BOOL handshake,NSNumber *seq,BOOL negotiated,BOOL ready,BOOL clearing) {
+    return handshake?(!negotiated && mediaNumber(seq,1)):(negotiated && ready && !clearing);
+}
+static BOOL bridgeOwns(NSDictionary *value,NSInteger player,NSInteger session,NSUInteger document) {
+    if(value[@"id"])return player>0 && mediaNumber(value[@"id"],player);
+    return !player && session>0 && mediaNumber(value[@"webSession"],session) &&
+        mediaNumber(value[@"documentID"],document);
+}
 static BOOL bridgeValid(NSString *direction,NSString *name,id value,NSArray *caps) {
     if(!textValue(name,24))return NO;
     NSDictionary *rule=bridgeSchema()[direction][name];
@@ -106,6 +124,10 @@ static BOOL bridgeValid(NSString *direction,NSString *name,id value,NSArray *cap
         if(v[fields[i]] && ![caps containsObject:conditional[fields[i]]])return NO;
     if(v[@"capabilities"] && ![caps isEqual:v[@"capabilities"]])return NO;
     if(v[@"host"] && v[@"url"] && !allowed([NSURL URLWithString:v[@"url"]],v[@"host"]))return NO;
+    if([name isEqual:@"hello"] && ((!![caps containsObject:@"updates"]!=(v[@"releaseSuffix"]!=nil)) ||
+       (!![caps containsObject:@"localMedia"]!=(v[@"formats"]!=nil))))return NO;
+    NSArray *formats=v[@"formats"];
+    if(formats.count==2 && [formats[0] isEqual:formats[1]])return NO;
     NSArray *choices=v[@"choices"];
     for(NSUInteger i=0;i<choices.count;i++)
         if(!allowed([NSURL URLWithString:choices[i][@"url"]],v[@"host"]))return NO;
@@ -123,7 +145,7 @@ static BOOL bridgePacket(NSDictionary *packet,NSString *field,NSString *session,
     NSMutableDictionary *header=[NSMutableDictionary dictionaryWithDictionary:packet];
     [header removeObjectForKey:field];[header removeObjectForKey:@"value"];
     BOOL site=[field isEqual:@"type"] && [bridgeSchema()[@"bindings"][@"site"] containsObject:packet[field]];
-    if(site!=(header[@"webSession"]!=nil))return NO;
+    if(site!=(header[@"webSession"]!=nil) || site!=(header[@"documentID"]!=nil))return NO;
     return bridgeMatches(bridgeSchema()[@"envelope"],header) &&
         [header[@"panel"] isEqual:session] && [header[@"seq"] unsignedIntegerValue]>last &&
         mediaNumber(header[@"fence"],fence) &&

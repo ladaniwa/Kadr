@@ -133,7 +133,7 @@ static double playbackClock(void) {
     NSArray *resolutions;
     CGSize quality;
     double cellularLimit;
-    NSInteger streamID;
+    NSInteger streamID, highestPlayerID;
     StreamTraffic traffic;
     NSUInteger logTicks;
     KadrPathMonitor *paths;
@@ -191,6 +191,7 @@ static double playbackClock(void) {
     else if([event isEqual:@"streamRecovered"]){
         NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:value];
         if(state[@"lens"]){state[@"customControls"]=state[@"lens"];[state removeObjectForKey:@"lens"];}
+        if(state[@"ru"]){state[@"lang"]=[state[@"ru"] boolValue]?@"ru":@"en";[state removeObjectForKey:@"ru"];}
         [state removeObjectForKey:@"op"];
         if(state[@"localID"])value=state;
         else {
@@ -205,7 +206,8 @@ static double playbackClock(void) {
         @"type":event,@"value":value ?: @""};
     if([bridgeSchema()[@"bindings"][@"site"] containsObject:event]){
         NSMutableDictionary *bound=[NSMutableDictionary dictionaryWithDictionary:payload];
-        bound[@"webSession"]=@(browser.webSession);payload=bound;
+        bound[@"webSession"]=@(browser.webSession);
+        bound[@"documentID"]=@((NSInteger)browser.documentID);payload=bound;
     }
     if(!bridgePacket(payload,@"type",panelSession,eventSequence,clearFence,bridgeSchema()[@"capabilities"]))return;
     if(![NSJSONSerialization isValidJSONObject:payload])return;
@@ -356,7 +358,7 @@ static double playbackClock(void) {
 #import "SiteBrowser.h"
 #import "PanelCommands.h"
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)view {
-    if (view == browser.site) [self emit:@"error" value:@{@"code":@0L}];
+    if (view == browser.site) [self emit:@"error" value:@{@"reason":@"closed",@"code":@0L}];
     if (view == panel) {
         ready = negotiated = NO;panelSession=nil;[browser resetIdentity];
         if(lens)panel.alertHeight=0;

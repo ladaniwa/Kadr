@@ -21,7 +21,7 @@ const Tracks = (() => {
   }
   function render() {
     const root=$('media-tracks');
-    if (!root || !['settings','tracks'].includes(mode) || !direct || !opened) return;
+    if (!supports('tracks') || !root || !['settings','tracks'].includes(mode) || !direct || !opened) return;
     const focused=document.activeElement?.id;
     root.replaceChildren();
     const state=direct.tracks;

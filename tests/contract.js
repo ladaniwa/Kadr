@@ -43,11 +43,11 @@ const samples=[
  ['commands','stream',{...stream,url:'https://example.org/?token=secret'},false],
  ['commands','stream',{...stream,url:'https://user'+'@example.org/'},false],
  ['commands','stream',{...stream,cookies:[]},false],
- ['commands','playLocal',{id:3,key:panel,customControls:true,ru:true,restart:false},true],
+ ['commands','playLocal',{id:3,key:panel,customControls:true,lang:'ru',restart:false},true],
  ['commands','archive',{action:'rename',title:'Film',key:panel},true],
  ['commands','archive',{action:'thumbnail',key:panel.toLowerCase()},false],
  ['commands','archive',{action:'rename',key:panel,title:'/private/file'},false],
- ['commands','command',{action:'fill',id:'v',pathEpoch:3,webSession:5,target:20},false],
+ ['commands','command',{action:'fill',id:'v',pathEpoch:3,webSession:5,documentID:1,target:20},false],
  ['commands','releaseLink',{download:false,tag:'v2.9-build.3'},true],
  ['commands','releaseLink',{download:true,tag:url},false],
  ['commands','probe',{host:'127.0.0.1',id:2,pathEpoch:1},false],
@@ -67,6 +67,11 @@ const samples=[
  ['events','page',url+'?token=PRIVATE',false],['events','finish',url+'?token=PRIVATE',false],
  ['events','sample',{frame,top:true,pathEpoch:2,webSession:1,url:{resumable:false}},true],
  ['events','sample',{frame,top:true,pathEpoch:2,webSession:1,url:url+'?token=PRIVATE'},false],
+ ['commands','stop',{},false],['commands','pauseUsage',{},false],
+ ['commands','lock',{id:1,ru:true},false],['commands','lock',{id:1,lang:'ru'},true],
+ ['events','error',{code:-1009},false],['events','error',{reason:'offline'},true],
+ ['events','counters',{kind:'wifi',stats:{rx:0,tx:0,in:0,out:0,found:1}},true],
+ ['events','counters',{kind:'wifi',stats:{rx:0,tx:0,in:0,out:0,found:1,drops:null}},false],
  ['events','storageError','',true],['events','unknown','',false]
 ];
 // Sensitive query keys are rejected for every document/media URL, even when the page identity is hidden.
@@ -100,6 +105,7 @@ for(const d of ['commands','events'])for(const [k,rule] of Object.entries(schema
   const t=rule.value;
   for(const variant of Array.isArray(t)&&t[0]==='one'?t.slice(1):[t]){
     const v=example(variant);
+    if(k==='hello')Object.assign(v,{formats:['mp4'],releaseSuffix:'-sample.bin'});
     if(v?.action==='restore')v.duration=60;
     samples.push([d,k,v,true]);
     if(typeof v==='object' && v!==null){
@@ -112,18 +118,30 @@ for(const d of ['commands','events'])for(const [k,rule] of Object.entries(schema
     }
   }
 }
+samples.push(
+ ['events','hello',{capabilities:schema.capabilities},false],
+ ['events','hello',{capabilities:schema.capabilities,formats:['mov','mov'],releaseSuffix:'-x.bin'},false],
+ ['commands','archive',{action:'rename',key:panel,title:'🎬'.repeat(30)},true],
+ ['commands','archive',{action:'rename',key:panel,title:'🎬'.repeat(31)},false],
+ ['commands','stop',{id:Number.MAX_SAFE_INTEGER},true],
+ ['commands','stop',{id:2**53},false]
+);
 for(const [d,k,v,expected] of samples)assert.equal(codec.valid(d,k,v),expected,d+' '+k+' '+JSON.stringify(v));
 if(process.argv[2])fs.writeFileSync(process.argv[2],JSON.stringify(samples));
 const sent=[],events=[];
 const channel=require('../App/protocol').channel(schema,m=>sent.push(m),m=>events.push(m));
-const packet=(type,value,seq,extra={})=>({v:1,panel,seq,fence:0,type,value,...extra});
+const packet=(type,value,seq,extra={})=>({v:schema.version,panel,seq,fence:0,type,value,...extra});
 const take=(...args)=>channel.receive(packet(...args));
-const offer={capabilities:['core','playback','tracks','updates','web']};
+const offer={capabilities:['core','playback','tracks','updates','web'],releaseSuffix:'-sample.bin'};
 assert.equal(channel.send('clear',{}),'state');
-assert.equal(take('hello',offer,1,{v:2}),'version');
+assert.equal(take('hello',offer,1,{v:1}),'version');
 assert.equal(take('hello',{capabilities:['core','core']},1),'schema');
 assert.equal(take('hello',{capabilities:['tracks']},1),'schema');
 assert.equal(take('hello',offer,1),'');
+assert(channel.hasCapability('web') && !channel.hasCapability('pip'));
+assert.throws(()=>channel.state().capabilities.push('pip'));
+assert.throws(()=>channel.state().stage='active');
+assert(!channel.hasCapability('pip'));
 assert.equal(take('hello',offer,1),'sequence');
 for(const op of ['clear','save','ready'])assert.equal(channel.send(op,op==='save'?{data:'{}'}:{}),'state');
 assert.equal(sent.length,1);
@@ -156,16 +174,16 @@ assert.deepEqual(sent.map(m=>m.op),['ready','stream','checkUpdates','clear']);
 assert.deepEqual(events.map(m=>m.type),['stores','init','path','mediaTracks','updateResult','cleared']);
 assert.equal(channel.send('open',{host,url,block:true,privateMode:false,pathEpoch:7,webSession:4}),'');
 assert.equal(take('page',url,8,{fence:1}),'schema');
-assert.equal(take('page',url,8,{fence:1,webSession:3}),'stale');
-assert.equal(take('page',url,8,{fence:1,webSession:4}),'');
-const local={id:3,localID:panel,time:0,customControls:true,ru:false,bytes:0,quality:0};
+assert.equal(take('page',url,8,{fence:1,webSession:3,documentID:1}),'stale');
+assert.equal(take('page',url,8,{fence:1,webSession:4,documentID:1}),'');
+const local={id:3,localID:panel,time:0,customControls:true,lang:'en',bytes:0,quality:0};
 for(const caps of [['core'],['core','localMedia'],['core','playback'],schema.capabilities]){
   const out=[];
   const c=require('../App/protocol').channel(schema,m=>out.push(m),m=>{
     if(m.type==='init')assert.equal(c.send('save',{data:'{}'}),'');
   });
   const receive=(...args)=>c.receive(packet(...args));
-  assert.equal(receive('hello',{capabilities:caps},1),'');
+  assert.equal(receive('hello',{capabilities:caps,...(caps.includes('localMedia')?{formats:['mp4']}:{}),...(caps.includes('updates')?{releaseSuffix:'-sample.bin'}:{})},1),'');
   assert.equal(receive('stores',stores,2),'');
   const full=caps===schema.capabilities;
   assert.equal(receive('streamRecovered',local,3),full?'':'unsupported');
@@ -186,6 +204,27 @@ for(const caps of [['core'],['core','localMedia'],['core','playback'],schema.cap
   assert.equal(c.send('probe',{...query,id:3,pathEpoch:8}),'');
   assert.equal(receive('probeResult',{...ok,id:3,pathEpoch:8},8),'');
 }
+const A=channel.owner();
+assert.equal(channel.receive(packet('start','',9,{fence:1,webSession:4,documentID:2})),'');
+assert.equal(channel.send('stop',A),'stale');
+assert.equal(channel.send('pauseUsage',A),'stale');
+assert.equal(channel.receive(packet('page',url,10,{fence:1,webSession:4,documentID:1})),'stale');
+assert.equal(channel.send('stream',{...stream,id:5}),'');
+const first=channel.owner();
+assert.equal(channel.send('stream',{...stream,id:6}),'');
+assert.equal(channel.send('pauseUsage',first),'stale');
+assert.equal(channel.send('stop',first),'stale');
+assert.equal(channel.send('stop',{}),'schema');
+assert.equal(channel.send('stop',channel.owner()),'');
 assert.equal(Object.keys(schema.commands).length,50);
 assert.doesNotMatch(JSON.stringify(schema),/lens|avkit|keychain/i);
+const outgoing=[];
+const golden=require('../App/protocol').channel(schema,m=>outgoing.push(m),()=>{});
+for(const {packet:m,expect} of require('./lifecycle.json')){
+  const result=m.type?golden.receive(m):m.op==='ready'?'':golden.send(m.op,m.value);
+  assert.equal(result,expect,JSON.stringify(m));
+  if(m.op&&!result)assert.deepEqual(outgoing.shift(),m);
+}
+assert.equal(outgoing.length,0);
+console.log('PASS shared lifecycle, rejection before init, late A commands and clear fence');
 console.log('PASS',samples.length,'shared vectors, version, session, clear, lifecycle and request correlation');

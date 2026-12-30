@@ -54,12 +54,16 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
     WKWebView *site;
     NSString *domain;
     NSInteger webSession;
-    NSUInteger presenceRevision;
+    NSUInteger presenceRevision, documentID;
+    WKNavigation *currentNavigation;
+    BOOL documentCommitted;
+    NSMutableArray *verifiedFrames;
     NSMutableArray *webCommands;
     WKContentRuleList *filter,*hostFilter;
     NSURL *waitingURL;
     BOOL preparingRules,blocking,privateMode,episodeAdapter,loginHints,requireWebGesture;
 }
+@synthesize documentID=documentID;
 @synthesize site=site,domain=domain,webSession=webSession,blocking=blocking,privateMode=privateMode;
 @synthesize preparingRules=preparingRules,waitingURL=waitingURL;
 - (instancetype)initWithHost:(id<KadrSiteHost>)host {
@@ -75,7 +79,34 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
 - (void)resetIdentity { webSession=0; presenceRevision++; webCommands=nil; }
 - (void)forgetPrivateMode { privateMode=NO; }
 - (void)invalidateCommands { webCommands=nil; }
-- (void)navigationStarted { presenceRevision++; webCommands=nil; }
+- (void)navigationStarted:(WKNavigation*)navigation {
+    presenceRevision++; webCommands=nil;documentID++;
+    documentCommitted=NO;verifiedFrames=nil;currentNavigation=navigation;
+}
+- (BOOL)currentNavigation:(WKNavigation*)navigation { return currentNavigation==navigation; }
+- (void)committedDocument { documentCommitted=YES; }
+// A WKWebView can survive navigation. Confirm each isolated sensor against
+// the currently loaded frame before accepting its first observation.
+- (void)verifyFrame:(WKScriptMessage*)message completion:(void (^)(BOOL))completion {
+    if(!documentCommitted || !site || site!=message.webView){completion(NO);return;}
+    NSString *frame=message.body[@"frame"];
+    if([verifiedFrames containsObject:frame]){completion(YES);return;}
+    NSUInteger serial=documentID;
+    WKWebView *view=site;
+    __weak KadrSiteSession *weakSelf=self;
+    [view evaluateJavaScript:@"globalThis.kadrSensorFrame"
+        inFrame:message.frameInfo.isMainFrame?nil:message.frameInfo
+        inContentWorld:[WKContentWorld defaultClientWorld] completionHandler:^(id result,NSError *error){
+            KadrSiteSession *owner=weakSelf;
+            BOOL valid=owner && !error && owner->site==view && owner->documentCommitted &&
+                owner->documentID==serial && [frame isEqual:result];
+            if(valid){
+                if(!owner->verifiedFrames)owner->verifiedFrames=[NSMutableArray new];
+                if(owner->verifiedFrames.count<32)[owner->verifiedFrames addObject:frame];
+            }
+            completion(valid);
+        }];
+}
 #ifdef KADR_STORE_TEST
 - (void)installFixtureView:(WKWebView*)view { site=view; webCommands=[NSMutableArray new]; }
 - (BOOL)hasCommands { return webCommands!=nil; }
@@ -124,6 +155,7 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
     }];
 }
 - (void)closeSite {
+    currentNavigation=nil;documentCommitted=NO;verifiedFrames=nil;
     waitingURL=nil;
     presenceRevision++;
     webCommands = nil;
@@ -207,6 +239,7 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
     });
 }
 - (void)begin:(NSDictionary*)msg url:(NSURL*)url gesture:(BOOL)required {
+    documentID=0;
     webSession=numberValue(msg[@"webSession"])?[msg[@"webSession"] integerValue]:0;
     requireWebGesture=required;
     domain = msg[@"host"];
@@ -240,7 +273,7 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
     for(NSUInteger i=0;i<webCommands.count;){
         NSDictionary *row=webCommands[i], *command=row[@"command"];
         if([row[@"expires"] doubleValue]<now || !mediaNumber(row[@"generation"],generation) ||
-           !mediaNumber(command[@"pathEpoch"],pathEpoch) || !mediaNumber(command[@"webSession"],webSession)){
+           !mediaNumber(command[@"documentID"],documentID) || !mediaNumber(command[@"pathEpoch"],pathEpoch) || !mediaNumber(command[@"webSession"],webSession)){
             [webCommands removeObjectAtIndex:i];
         }else if([command[@"action"] isEqual:@"restore"] &&
                  (!top || ![site.URL.absoluteString isEqual:command[@"page"]])){

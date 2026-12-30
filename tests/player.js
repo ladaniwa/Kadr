@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 const events=[],fields={ptMinutes:{setAttribute(){}},ptError:{}};
 let now=Date.UTC(2026,10,1,12),writes=0;
 class Clock extends Date{static now(){return now}}
-const view={Date:Clock,prefs:{},mode:'playerTools',language:'en',opened:true,direct:{},streamID:1,
+const view={supports:()=>true,Date:Clock,prefs:{},mode:'playerTools',language:'en',opened:true,direct:{},streamID:1,
   requestedHeight:0,media:{pos:200,duration:3200,paused:false},
   post:(op,v)=>events.push({op,...v}),save:()=>writes++,refresh(){},render(){},
   show:name=>view.mode=name,$:id=>fields[id],document:{querySelector:()=>null},

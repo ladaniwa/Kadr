@@ -44,6 +44,9 @@ function createProtocol(schema) {
     if(!record(value))return true;
     if(value.capabilities && (new Set(value.capabilities).size!==value.capabilities.length ||
        !schema.required.every(k=>value.capabilities.includes(k))))return false;
+    if(name==='hello' && (value.capabilities.includes('updates')!==!!value.releaseSuffix ||
+       value.capabilities.includes('localMedia')!==!!value.formats))return false;
+    if(value.formats && new Set(value.formats).size!==value.formats.length)return false;
     if(value.rows && new Set(value.rows.map(row=>row.key)).size!==value.rows.length)return false;
     try {
       if(value.url && value.host && new URL(value.url).hostname!==value.host)return false;
@@ -60,7 +63,8 @@ function createProtocol(schema) {
     if(!Object.hasOwn(message,field)||!Object.hasOwn(message,'value'))return 'schema';
     const header={...message};delete header[field];delete header.value;
     if(!matches(schema.envelope,header)||!valid(direction,name,message.value))return 'schema';
-    if((direction==='events' && schema.bindings.site.includes(name))!==Object.hasOwn(header,'webSession'))return 'schema';
+    const bound=direction==='events'&&schema.bindings.site.includes(name);
+    if(bound!==Object.hasOwn(header,'webSession')||bound!==Object.hasOwn(header,'documentID'))return 'schema';
     const rule=schema[direction][name];
     if(!caps.includes(rule.cap)||(rule.also&&!caps.includes(rule.also)))return 'unsupported';
     for(const [field,cap] of Object.entries(rule.ifPresent||{}))
@@ -76,7 +80,16 @@ function createChannel(schema,write,dispatch) {
   const codec=createProtocol(schema);
   let panel='',caps=[],input=0,output=0,fence=0,stage='hello',path=-1,meter=-1,media=-1,revision=-1;
   let active=0,site=0,lastPolicy=-1,opening=false,hiddenDocument=false;
+  let documentID=0,formats=[],releaseSuffix='',highestID=0;
   const pending=new Map();
+  const hasCapability=name=>caps.includes(name);
+  const owner=()=>Object.freeze(active?{id:active}:site?{webSession:site,documentID}:{});
+  const state=()=>Object.freeze({stage,version:schema.version,capabilities:Object.freeze([...caps]),
+    formats:Object.freeze([...formats]),releaseSuffix,owner:owner(),pathEpoch:path,fence});
+  function owns(value){
+    return value.id!==undefined ? active>0&&value.id===active :
+      site>0&&value.webSession===site&&value.documentID===documentID;
+  }
   function resetMedia(id){active=id;lastPolicy=media=revision=-1;}
   function send(op,value){
     if(stage!=='active'||op==='ready')return 'state';
@@ -86,13 +99,19 @@ function createChannel(schema,write,dispatch) {
     const message={v:schema.version,panel,seq:output+1,fence,op,value};
     const error=codec.inspect('commands',message,caps);
     if(error)return error;
+    if(schema.bindings.owned.includes(op)&&!owns(value))return 'stale';
+    if(schema.bindings.document.includes(op)&&
+       (!site||value.webSession!==site||value.documentID!==documentID||value.pathEpoch!==path))return 'stale';
     if(op==='command'&&value.action==='restore'&&hiddenDocument)return 'stale';
     if(op==='stream'||op==='playLocal'){
-      if(value.resumeToken)pending.set('resumeDecision',value);
-      else resetMedia(value.id);
+      if(value.id<=highestID)return 'stale';
+      if(value.resumeToken){
+        if(active!==value.previousID)return 'stale';
+        pending.set('resumeDecision',value);
+      }else{pending.delete('resumeDecision');highestID=value.id;resetMedia(value.id);}
       site=0;
     }
-    if(op==='open'||op==='policyOpen'){site=value.webSession;resetMedia(0);}
+    if(op==='open'||op==='policyOpen'){pending.delete('resumeDecision');site=value.webSession;documentID=0;resetMedia(0);}
     if(op==='stop'){site=0;resetMedia(0);pending.delete('resumeDecision');}
     const reply=schema.replies[op];
     if(reply)pending.set(reply,{id:value.id,path:value.pathEpoch,host:value.host});
@@ -106,6 +125,7 @@ function createChannel(schema,write,dispatch) {
     const {type,value:v}=m;
     if(!panel){
       if(type!=='hello'||m.seq!==1||m.fence!==0)return 'state';
+      formats=(v.formats||[]).slice();releaseSuffix=v.releaseSuffix||'';
       caps=v.capabilities.slice();panel=m.panel;input=1;stage='stores';
       return transmit('ready',{capabilities:caps.slice()});
     }
@@ -116,10 +136,11 @@ function createChannel(schema,write,dispatch) {
     if(type==='stores' && stage!=='stores')return 'state';
     if(stage==='init' && !['archive','streamRecovered','init'].includes(type))return 'state';
     if((type==='streamRecovered'||type==='init') && stage!=='init')return 'state';
+    if(type==='archive'&&v.rows?.some(row=>!formats.includes(row.ext)))return 'unsupported';
     if(type==='streamRecovered'){
       if(opening)return 'state';
       opening=true;
-      resetMedia(v.request?.id||v.id);
+      highestID=v.request?.id||v.id;resetMedia(highestID);
     }
     if(type==='stores')stage='init';
     if(type==='init')stage='active';
@@ -128,11 +149,12 @@ function createChannel(schema,write,dispatch) {
       const request=pending.get(type);
       if(!request||!['id','previousID','resumeToken','pathEpoch'].every(k=>v[k]===request[k]))return 'stale';
       pending.delete(type);
-      if(v.accepted)resetMedia(v.id);
+      if(v.accepted){highestID=v.id;resetMedia(v.id);}
     }
     if(schema.bindings.media.includes(type) && v.id!==active)return 'stale';
     if(schema.bindings.stream.includes(type) && v!==active)return 'stale';
     if(schema.bindings.site.includes(type) && (site!==m.webSession || (type==='sample' && site!==v.webSession)))return 'stale';
+    if(schema.bindings.site.includes(type)&&m.documentID<documentID)return 'stale';
     if(type==='streamSample'){
       if(v.epoch<lastPolicy)return 'stale';
       lastPolicy=v.epoch;
@@ -156,10 +178,11 @@ function createChannel(schema,write,dispatch) {
       if(!request||v.id!==request.id||(v.pathEpoch!==undefined && request.path!==v.pathEpoch))return 'stale';
       pending.delete(type);
     }
+    if(schema.bindings.site.includes(type))documentID=m.documentID;
     input=m.seq;
     dispatch(m);
     return '';
   }
-  return {send,receive};
+  return Object.freeze({send,receive,state,owner,hasCapability});
 }
 if(typeof module!=='undefined')module.exports.channel=createChannel;

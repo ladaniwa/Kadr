@@ -2,6 +2,7 @@
 (() => {
   const send = window.webkit.messageHandlers.sensor;
   const frame = Math.random().toString(36).slice(2);
+  globalThis.kadrSensorFrame=frame;
   const videos=document.getElementsByTagName('video');
   const topFrame=window===window.top;
   // Give iOS semantic hints only. Never inspect field values or submit a form.

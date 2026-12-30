@@ -79,15 +79,7 @@ const Usage = (() => {
     state[k] += delta;
     const totals = [state[k], ...Traffic.charge(k, delta)];
     const cfg = prefs.usage[k];
-    const hits = [];
-    for (let i = 0; i < 3; i++) {
-      const limit = cfg.limits[i] * 1e6;
-      if (!limit) continue;
-      const threshold = [100, 80, 50].find(
-        (n) => totals[i] >= (limit * n) / 100 && totals[i] - delta < (limit * n) / 100
-      );
-      if (threshold) hits.push(labels()[i] + ' ' + threshold + '%');
-    }
+    const hits=thresholds(totals,cfg.limits,delta).map(({i,percent})=>labels()[i]+' '+percent+'%');
     if (!hits.length) return;
     // A crossed boundary is durable before presenting the prompt.
     Traffic.flush();
@@ -96,7 +88,7 @@ const Usage = (() => {
       if (native && direct?.lens) {
         alarm.ticket = ++serial;
         post('pauseUsage', { id: streamID, ticket: alarm.ticket, ask: cfg.action === 'ask' });
-      } else post('pauseUsage');
+      } else post('pauseUsage',native?{id:alarm.owner}:hostState().owner);
     }
     notice();
   }

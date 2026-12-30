@@ -91,6 +91,7 @@ function finished(pos, duration, tail) {
   );
 }
 function openLibraryEntry(entry, decided = false) {
+  if(!supports(entry?.kind==='video'?'playback':'web'))return;
   const u = Address.https(entry?.url);
   if (!u || !['site', 'video'].includes(entry.kind)) return;
   const permanent = entry.kind === 'video' ? Address.stableVideo(entry.url) : Address.bookmark(u);
@@ -366,6 +367,7 @@ function refresh() {
     if (direct) nativeChart = [];
   }
   updateCandidate();
+  markUnavailable();
   const nav = $('nav'),
     player = direct ? 'native' : 'web';
   if (nav.dataset.player !== player) {
@@ -506,6 +508,7 @@ function preloadPanel() {
   );
 }
 function sources() {
+  if(!supports('web')&&supports('playback'))inputMode='video';
   const video = inputMode === 'video';
   const saved = video ? '' : Sources.list();
   const primary = video ? '' : Sources.list(true);
@@ -589,6 +592,30 @@ function settingsIndex() {
   ];
   return '<div class="sg-index">'+settingIcons.map((key,i)=>button('section-'+i,
     icon(key,19)+'<span>'+t(settingTitles[i])+'</span><small>'+safe(values[i])+'</small>','sg-jump')).join('')+'</div>';
+}
+const supports=cap=>hostState().capabilities.includes(cap);
+const requirements=[
+  ['backup',/^backup$/],['pip',/^pip$/],['updates',/^update-/],['artwork',/^cover-/],
+  ['probe',/^src-probe$/],['haptics',/^pt-toggle-feedback$/],['tracks',/^tracks$/],
+  ['quality',/^(quality|quality-|height-|pt-height|adapt-rate)/],['rate',/^(speed-|pt-rate)/],
+  ['localMedia',/^movie-/],['web',/^(pick-|site-|src-|webTab$|home$|reload$|presence$|zoom$|resetZoom$|ad$|restore-sites$|extra-sites$)/],
+  ['playback',/^(player$|startPlayer$|videoTab$|lens$|wide$|pt-|speed-|quality|pip$|tracks$)/]
+];
+function available(action){
+  if(action==='sites')return supports('web')||supports('playback');
+  if(action==='add')return supports(inputMode==='video'?'playback':'web');
+  if(action.startsWith('lib-open-'))return supports(Library.kind(+action.slice(9))==='video'?'playback':'web');
+  return requirements.every(([cap,match])=>!match.test(action)||supports(cap));
+}
+function markUnavailable(){
+  const caps=hostState().capabilities;
+  if(!caps.length || caps.length===bridgeSchema.capabilities.length)return;
+  for(const control of document.querySelectorAll('button[data-do]')){
+    if(available(control.dataset.do))continue;
+    control.disabled=true;
+    control.setAttribute('aria-disabled','true');
+    control.title=t('featureUnavailable');
+  }
 }
 function render() {
   if (mode === 'stats' && $('dx-status')) {
@@ -833,10 +860,13 @@ function render() {
   if (['settings', 'library', 'sites', 'traffic'].includes(mode)) html = Updates.banner() + html;
   if (libraryNotice && mode === 'settings')
     html = '<p class="warning" role="status">' + t(libraryNotice) + '</p>' + html;
+  if(mode==='settings'&&hostState().capabilities.length<bridgeSchema.capabilities.length)
+    html+='<p role="status" data-unavailable>'+t('featureUnavailable')+'</p>';
   $('content').innerHTML = html;
   if (['settings','tracks'].includes(mode) && direct && opened) Tracks.render();
   decorateHeading();
   updateCandidate();
+  markUnavailable();
   if (focused && document.activeElement === document.body) {
     for (const control of $('content').querySelectorAll('button[data-do]')) {
       if (control.dataset.do === focused) {
@@ -897,6 +927,7 @@ function invalidSource(key) {
   $('invalid').textContent = t(key);
 }
 function choose(h, url) {
+  if(!supports('web'))return;
   if (!prefs.hosts.includes(h)) {
     if (prefs.hosts.length >= 15) return invalidSource('removeFirst');
     prefs.hosts.push(h);
@@ -910,6 +941,7 @@ function addSource() {
   const raw = $('domain').value.trim();
   const url = Address.https(raw);
   if (inputMode === 'video' || (url && Address.isVideo(url.pathname))) {
+    if(!supports('playback'))return invalidSource('featureUnavailable');
     if (!url || url.pathname === '/' || /\.html?$/i.test(url.pathname)) {
       return invalidSource(url ? 'srcPage' : 'invalidVideo');
     }
@@ -928,7 +960,7 @@ function addSource() {
 }
 let creditTaps=0, creditDeadline=0;
 function action(a) {
-  if (clearing) return;
+  if (clearing || !available(a)) return;
   if (a==='about-logo' && mode==='settings') {
     const now=performance.now();
     if(!creditTaps || now>creditDeadline){creditTaps=0;creditDeadline=6500+now;}

@@ -5,7 +5,7 @@ module.exports=function connectMock({caps,android=false,strict=true}){
   if(!strict)return;
   const panel='12345678-ABCD-ABCD-ABCD-123456789ABC';
   const deliver=window.receive,wire=createProtocol(bridgeSchema);
-  let seq=0,out=0,fence=0,site=0;
+  let seq=0,out=0,fence=0,site=0,documentID=0;
   const capabilities=caps||bridgeSchema.capabilities;
   window.packets=[];
   const postMessage=m=>{
@@ -24,9 +24,15 @@ module.exports=function connectMock({caps,android=false,strict=true}){
     if(type==='path')value={limited:false,loaded:false,networkSession:false,pathEpoch:1,
       meter:{mode:0,revision:0,remaining:0,viewing:false,canRequest:false,revokePending:false},...value};
     if(type==='cleared')fence++;
-    const context=bridgeSchema.bindings.site.includes(type)?{webSession:site}:{};
-    return deliver({...context,panel,v:1,type,value,seq:++seq,fence});
+    if(type==='start')documentID++;
+    const context=bridgeSchema.bindings.site.includes(type)?{webSession:site,...(bridgeSchema.version===2?{documentID}:{})}:{};
+    return deliver({...context,panel,v:bridgeSchema.version,type,value,seq:++seq,fence});
   };
-  const error=receive({type:'hello',value:{capabilities}});
+  const offer={capabilities};
+  if(bridgeSchema.version===2){
+    if(capabilities.includes('updates'))offer.releaseSuffix='-unsigned.ipa';
+    if(capabilities.includes('localMedia'))offer.formats=android?['mp4']:['mp4','mov'];
+  }
+  const error=receive({type:'hello',value:offer});
   if(error||packets[0]?.op!=='ready')throw Error('handshake '+error);
 };

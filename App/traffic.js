@@ -1,53 +1,13 @@
 // Local, sparse hourly buckets. Keep interface totals and app observations separate.
 const Traffic = (() => {
-  const kinds = ['wifi', 'cell', 'other'];
-  const fields = ['rx', 'tx', 'in', 'out', 'errors', 'drops'];
-  // Indices 6–9 hold measured milliseconds, peak receive bits/s, player and web bytes.
-  const blank = () => Array(10).fill(0);
-  const pad = (n) => String(n).padStart(2, '0');
-  const key = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  const days = (now) =>
-    Array.from({ length: 90 }, (_, i) =>
-      key(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12))
-    );
-  let table = new Map(),
-    today = '',
-    dates = [],
-    period = 1,
-    offset = 0,
-    filter = 'all',
-    confirming = false;
-  let custom = false;
-  let timer = null,
-    nextPaint = 0;
-  // Hourly charts roll off after 30 days. Preserve the current calendar
-  // month's app-only total separately, including day 1 of a 31-day month.
-  const fresh = () => ({ day: '', month: '', wifi: [0, 0], cell: [0, 0] });
-  let totals = fresh();
-  function charge(kind, delta = 0) {
-    const date = key(new Date()),
-      month = date.slice(0, 7);
-    if (totals.month !== month) {
-      totals = fresh();
-      totals.month = month;
-    }
-    if (totals.day !== date) {
-      totals.day = date;
-      totals.wifi[0] = totals.cell[0] = 0;
-    }
-    if (!['wifi', 'cell'].includes(kind)) return [0, 0];
-    if (valid(delta) && delta > 0 && Number.isSafeInteger(totals[kind][1] + delta)) {
-      totals[kind][0] += delta;
-      totals[kind][1] += delta;
-      dirty();
-    }
-    return totals[kind].slice();
-  }
+  const ledger=createLedger(()=>new Date(),dirty,paint);
+  const {table,pad,blank,merge,charge,add,calendar}=ledger;
+  let period=1,offset=0,filter='all',confirming=false,custom=false,timer=null,nextPaint=0;
   function flush() {
     if (timer === null) return;
     clearTimeout(timer);
     timer = null;
-    post('traffic', { data: JSON.stringify({ version: 1, hours: Object.fromEntries(table), totals }) });
+    post('traffic', { data: ledger.encode() });
   }
   function dirty() {
     if (timer === null) timer = setTimeout(flush, 30000);
@@ -56,128 +16,17 @@ const Traffic = (() => {
     if (document.hidden) flush();
   });
   window.addEventListener('pagehide', flush);
-  function calendar(now) {
-    if (today === key(now)) return;
-    today = key(now);
-    dates = days(now);
-    compact();
-  }
-  // After 30 days fold each network into one daily row, retaining all counters.
-  function compact() {
-    for (const [id, row] of table) {
-      const age = dates.indexOf(id.slice(0, 10));
-      if (age < 0) {
-        table.delete(id);
-        dirty();
-        continue;
-      }
-      if (age < 30 || id.slice(11, 13) === '00') continue;
-      const day = id.slice(0, 11) + '00' + id.slice(13);
-      const total = table.get(day) || blank();
-      merge(total, row);
-      table.set(day, total);
-      table.delete(id);
-      dirty();
-    }
-  }
-  function reset() {
-    totals = fresh();
+  function reset(){
     clearTimeout(timer);
-    timer = null;
-    table.clear();
-    custom = false;
-    today = '';
-    period = 1;
-    offset = 0;
-    filter = 'all';
-    confirming = false;
-    nextPaint = 0;
+    timer=null;nextPaint=offset=0;period=1;filter='all';custom=confirming=false;
+    ledger.reset();
   }
-  function init(raw) {
-    reset();
-    calendar(new Date());
-    if (typeof raw !== 'string' || !raw || raw.length > 512000) return;
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    if (
-      parsed?.version !== 1 ||
-      !parsed.hours ||
-      typeof parsed.hours !== 'object' ||
-      Array.isArray(parsed.hours)
-    )
-      return;
-    charge('wifi');
-    for (const [id, row] of Object.entries(parsed.hours)) {
-      if (
-        !/^\d{4}-\d\d-\d\dT([01]\d|2[0-3])\/(wifi|cell|other)$/.test(id) ||
-        !Array.isArray(row) ||
-        row.length !== 10 ||
-        !row.every((n) => Number.isSafeInteger(n) && n >= 0 && n < 96e12)
-      )
-        continue;
-      if (dates.includes(id.slice(0, 10))) table.set(id, row);
-      else dirty();
-      const kind = id.slice(14),
-        date = id.slice(0, 10);
-      if (kind !== 'other' && date <= today && date.startsWith(totals.month)) {
-        const n = row[8] + row[9];
-        if (Number.isSafeInteger(totals[kind][1] + n)) {
-          totals[kind][1] += n;
-          if (date === today) totals[kind][0] += n;
-        }
-      }
-    }
-    compact();
-    const old = parsed.totals;
-    if (old?.month === totals.month) {
-      for (const kind of ['wifi', 'cell']) {
-        const pair = old[kind];
-        if (
-          Array.isArray(pair) &&
-          pair.length === 2 &&
-          pair.every((n) => Number.isSafeInteger(n) && n >= 0) &&
-          pair[1] >= pair[0]
-        ) {
-          totals[kind][1] = Math.max(totals[kind][1], pair[1]);
-          if (old.day === today) totals[kind][0] = Math.max(totals[kind][0], pair[0]);
-        }
-      }
-    }
-  }
-  const valid = (n) => Number.isSafeInteger(n) && n >= 0 && n < 4e12;
-  function merge(dst, src) {
-    for (let i = 0; i < 10; i++) dst[i] = i === 7 ? Math.max(src[i], dst[i]) : dst[i] + src[i];
-  }
-  function record(kind, data) {
-    if (!kinds.includes(kind)) return;
-    const now = new Date();
-    calendar(now);
-    const id = today + 'T' + pad(now.getHours()) + '/' + kind;
-    const row = table.get(id)?.slice() || blank();
-    merge(row, data);
-    if (!row.every(valid)) return;
-    table.set(id, row);
-    dirty();
+  function init(raw){ reset();ledger.init(raw); }
+  function paint(){
     if (mode === 'traffic' && !custom && !confirming && Date.now() >= nextPaint && !document.hidden) {
       nextPaint = Date.now() + 5000;
       render();
     }
-  }
-  function add(kind, diff, dt) {
-    if (!diff || !['wifi', 'cell'].includes(kind) || !(dt > 500 && dt < 6500)) return;
-    const data = fields.map((k) => diff[k]);
-    if (data.some((n, i) => !valid(n) || n >= (i < 2 ? 2e9 : 1e7))) return;
-    record(kind, [...data, Math.round(dt), Math.round((diff.rx * 8000) / dt), 0, 0]);
-  }
-  function observed(index, delta, kind = net.kind) {
-    if (!valid(delta) || !delta) return;
-    const data = blank();
-    data[index] = delta;
-    record(kind, data);
   }
   const size = (n) => {
     const units = [t('trafficB'), t('trafficKB'), t('usageMB'), t('trafficGB'), t('trafficTB')];
@@ -220,6 +69,7 @@ const Traffic = (() => {
   function view() {
     calendar(new Date());
     nextPaint = Date.now() + 5000;
+    const dates=ledger.dates();
     const single = period === 1,
       selected = dates[offset],
       hourly = single && offset < 30;
@@ -371,7 +221,7 @@ const Traffic = (() => {
       ${pair(t('trafficAverageDownload'), speed((total[0] * 8000) / total[6]))}
       ${pair(t('trafficPeakDownloadSample'), speed(total[7]))}
       ${pair(t('packets'), total[2] + ' / ' + total[3])}
-      ${pair(t('trafficInterfaceErrors'), total[4])}${pair(t('trafficInputQueueDrops'), total[5])}</div>
+      ${pair(t('trafficInterfaceErrors'), total[4]??'—')}${pair(t('trafficInputQueueDrops'), total[5]??'—')}</div>
       <p class="hint">${t('trafficInterfaceErrorsAndQueueDropsAreLocal')}</p>`
           : ''
       }
@@ -393,6 +243,7 @@ const Traffic = (() => {
   }
   function action(a) {
     if (mode !== 'traffic' || !a.startsWith('traffic-')) return false;
+    const dates=ledger.dates();
     const op = a.slice(8);
     if (['1', '7', '30', '90'].includes(op)) {
       period = +op;
@@ -437,7 +288,7 @@ const Traffic = (() => {
     add,
     charge,
     flush,
-    player: (n, kind) => observed(8, n, kind),
-    web: (n) => observed(9, n)
+    player: (n, kind) => ledger.observed(8,n,kind ?? net.kind),
+    web: (n) => ledger.observed(9,n,net.kind)
   };
 })();

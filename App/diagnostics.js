@@ -16,23 +16,26 @@ const Diagnostics = (() => {
       dt = now - (baseline?.now ?? now);
     rate = null;
     if (!['rx','tx','in','out','errors','drops','found'].every(k =>
-      Number.isInteger(stats?.[k]) && stats[k] >= 0 && stats[k] <= 0xffffffff) || !stats.found) {
+      ((k==='errors'||k==='drops') && stats && !Object.hasOwn(stats,k)) ||
+      (Number.isInteger(stats?.[k]) && stats[k] >= 0 && stats[k] <= 0xffffffff)) || !stats.found) {
       baseline = null;
       return;
     }
     if (baseline && dt > 500 && dt < 6500 && baseline.found === stats.found) {
       const diff = {};
       for (const key of ['rx', 'tx', 'in', 'out', 'errors', 'drops']) {
+        if(stats[key]===undefined||baseline[key]===undefined)continue;
         diff[key] = (stats[key] - baseline[key]) >>> 0;
       }
       // Ignore counter resets and implausible deltas. Unsigned subtraction also handles wraparound.
-      if (diff.rx < 2e9 && diff.tx < 2e9 && Math.max(diff.in, diff.out, diff.errors, diff.drops) < 1e7) {
+      if (diff.rx < 2e9 && diff.tx < 2e9 && Math.max(diff.in, diff.out, diff.errors??0, diff.drops??0) < 1e7) {
         packetTotals ??= { rx: 0, tx: 0, in: 0, out: 0, errors: 0, drops: 0 };
         Traffic.add(kind, diff, dt);
-        for (const key in diff) packetTotals[key] += diff[key];
+        for (const key in packetTotals)
+          packetTotals[key]=packetTotals[key]===null || diff[key]===undefined ? null : packetTotals[key]+diff[key];
         rate = (diff.rx * 8) / (dt * 1000);
         if (diff.errors || diff.drops)
-          record(() => t('errorsLabel') + diff.errors + t('dropsLabel') + diff.drops);
+          record(() => t('errorsLabel') + (diff.errors??'—') + t('dropsLabel') + (diff.drops??'—'));
       }
     }
     baseline = { ...stats, now };
@@ -259,7 +262,7 @@ const Diagnostics = (() => {
     <details id="sessionDetails"${direct ? "" : " open"}><summary>${t('diagDetails')}</summary>
     ${slot('timing',direct ? sessionTiming(m?.timing, fields(timingValues)) : '', timingValues)}
     ${slot('interface',`<div class="kicker">${t('interface')} · ${networkName(net.kind)}</div>
-    <div class="card list">${row(t('rx'), p && rate != null ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? p.in + ' / ' + p.out : '—')}${row(t('errors'), p ? p.errors + ' / ' + p.drops : '—')}</div>
+    <div class="card list">${row(t('rx'), p && rate != null ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? p.in + ' / ' + p.out : '—')}${row(t('errors'), p ? (p.errors??'—') + ' / ' + (p.drops??'—') : '—')}</div>
     <p class="hint">${t('deviceHint')}</p>
     ${
       direct

@@ -68,6 +68,11 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
       if(openURL!==safe||loading)throw Error('ordinary query lost');
       post('stop');
     }
+    if(android){
+      action('sites');
+      if(mode!=='sites'||inputMode!=='video'||!document.querySelector('[data-do="webTab"]').disabled)
+        throw Error('playback-only source picker unavailable');
+    }
     NativeStream.open('https://example.org/test.mp4?token=PRIVATE',false);
     if(loading||!direct?.failed||packets.some(m=>m.op==='stream'))throw Error('unsafe stream not rejected locally');
     NativeStream.open('https://example.org/test.mp4',false);
@@ -88,6 +93,29 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
    assert.deepEqual(errors,[]);
    await page.close();
    console.log('PASS strict bundled panel transport',android?'mock Android JSON':'mock iOS dictionary',res.names.join(','));
+  }
+  {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:true,caps:['core']});
+    const result=await page.evaluate(()=>{
+      receive({type:'stores',value:{}});
+      receive({type:'init',value:JSON.stringify({language:'en',hosts:['example.org'],host:'example.org',auto:true,backup:true})});
+      receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
+      const initial=mode;
+      show('settings');
+      const disabled=['backup','pip','cover-toggle','update-open','sites'].map(a=>
+        document.querySelector('[data-do="'+a+'"]')?.disabled??true);
+      const before=packets.length;
+      action('backup');action('sites');action('update-open');Updates.path();
+      return {initial,disabled,mode,notice:!!document.querySelector('[data-unavailable]'),
+        unchanged:prefs.backup&&packets.length===before,ops:packets.map(p=>p.op)};
+    });
+    assert(result.initial==='library'&&result.mode==='settings'&&result.notice&&result.unchanged&&
+      result.disabled.every(Boolean)&&!result.ops.includes('checkUpdates'),JSON.stringify(result));
+    await page.close();
+    console.log('PASS partial host, unavailable settings and preserved preferences');
   }
   for(const caps of [['core','playback'],['core','localMedia'],['core','localMedia','playback']]){
     const page=await browser.newPage({locale:'en-US',reducedMotion:'reduce'});

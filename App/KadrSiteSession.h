@@ -33,7 +33,11 @@
 - (void)finishRules;
 - (void)checkSessionPresence:(NSNumber*)ticket savedHost:(NSString*)saved;
 - (void)invalidateCommands;
-- (void)navigationStarted;
+@property(nonatomic,readonly) NSUInteger documentID;
+- (void)navigationStarted:(WKNavigation*)navigation;
+- (BOOL)currentNavigation:(WKNavigation*)navigation;
+- (void)committedDocument;
+- (void)verifyFrame:(WKScriptMessage*)message completion:(void (^)(BOOL))completion;
 - (void)enqueue:(NSDictionary*)msg generation:(NSUInteger)generation now:(double)now;
 - (NSArray*)commandsFor:(NSDictionary*)v top:(BOOL)top guard:(KadrNetworkGuard*)guard
              generation:(NSUInteger)generation epoch:(NSUInteger)pathEpoch now:(double)now;

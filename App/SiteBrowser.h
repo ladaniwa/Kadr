@@ -88,12 +88,7 @@
     [browser begin:msg url:url gesture:requireWebGesture];
     if(meterLaunching)[self reportNetwork];
 }
-// A separate isolated world sees only the one-shot commands for its own player.
-- (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m
-    replyHandler:(void (^)(id,NSString*))reply {
-    if(!browser.site || m.webView!=browser.site || ![m.name isEqual:@"sensor"] || !bridgeMatches(@"frame",m.body)){
-        reply(@{@"op":@""},nil);return;
-    }
+- (void)consumeSensor:(WKScriptMessage*)m reply:(void (^)(id,NSString*))reply {
     [self refreshMeterPolicy];
     if (!online || (costly && !guard.permitted) || m.webView!=browser.site) {
         reply(@{@"op":@""},nil); return;
@@ -145,6 +140,21 @@
     if(batch.count)reply(@{@"id":v[@"id"],@"commands":batch},nil);
     else reply(@{@"op":@""},nil);
 }
+// A separate isolated world sees only the one-shot commands for its own player.
+- (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m
+    replyHandler:(void (^)(id,NSString*))reply {
+    if(!browser.site || m.webView!=browser.site || ![m.name isEqual:@"sensor"] || !bridgeMatches(@"frame",m.body)){
+        reply(@{@"op":@""},nil);return;
+    }
+    NSUInteger owner=generation, route=pathEpoch;
+    __weak Cinema *weakSelf=self;
+    [browser verifyFrame:m completion:^(BOOL ok){
+        Cinema *current=weakSelf;
+        if(!ok || !current || current->generation!=owner || current->pathEpoch!=route ||
+           current->clearing || current->browser.site!=m.webView){reply(@{@"op":@""},nil);return;}
+        [current consumeSensor:m reply:reply];
+    }];
+}
 // A navigation or SPA transition cannot inherit a different viewing grant.
 - (BOOL)allowDocument:(NSURL*)url {
     if(!guard.session || [guard.page isEqual:url.absoluteString])return YES;
@@ -195,10 +205,12 @@
     decide(WKNavigationResponsePolicyAllow);
 }
 - (void)webView:(WKWebView*)view didStartProvisionalNavigation:(WKNavigation*)n {
-    if(view==browser.site)[browser navigationStarted];
+    if(view==browser.site)[browser navigationStarted:n];
     if (view == browser.site && online && (!costly || guard.permitted)) { [browser invalidateCommands]; [self emit:@"start" value:nil]; }
 }
 - (void)webView:(WKWebView*)view didCommitNavigation:(WKNavigation*)n {
+    if(view!=browser.site || ![browser currentNavigation:n])return;
+    [browser committedDocument];
     if (view == browser.site && online && (!costly || guard.permitted)) {
         [self applyPageZoom];
         id document=bridgeDocument(view.URL,browser.domain);
@@ -211,18 +223,20 @@
         if(!panelSession && [view.URL.absoluteString isEqual:@"about:blank"]){
             panelSession=[NSUUID UUID].UUIDString;
             commandSequence=eventSequence=clearFence=0;negotiated=NO;
-            [self emit:@"hello" value:@{@"capabilities":bridgeSchema()[@"capabilities"]}];
+            highestPlayerID=(transport || failedStreamRequest)?streamID:0;
+            [self emit:@"hello" value:@{@"capabilities":bridgeSchema()[@"capabilities"],
+                @"releaseSuffix":@"-unsigned.ipa",@"formats":@[@"mp4",@"mov"]}];
         }
     }
-    if (view == browser.site && online && (!costly || guard.permitted)) {
+    if (view == browser.site && [browser currentNavigation:n] && online && (!costly || guard.permitted)) {
         [self applyPageZoom];
         id document=bridgeDocument(view.URL,browser.domain);
         if(document)[self emit:@"finish" value:document];
     }
 }
 - (void)webView:(WKWebView*)view didFailProvisionalNavigation:(WKNavigation*)n withError:(NSError*)e {
-    if (view == browser.site && online && (!costly || guard.permitted) && e.code != -999 && e.code != 102)
-        [self emit:@"error" value:@{@"code":@(e.code)}];
+    if (view == browser.site && [browser currentNavigation:n] && online && (!costly || guard.permitted) && e.code != -999 && e.code != 102)
+        [self emit:@"error" value:@{@"reason":bridgeReason(e.code),@"code":@(e.code)}];
 }
 - (void)webView:(WKWebView*)view didFailNavigation:(WKNavigation*)n withError:(NSError*)e {
     [self webView:view didFailProvisionalNavigation:n withError:e];

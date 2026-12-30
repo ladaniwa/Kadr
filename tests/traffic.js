@@ -14,7 +14,7 @@ const ctx={Date:Clock,language:'en',mode:'watch',net:{kind:'wifi'},
   setTimeout:fn=>{assert.equal(timer,null);timer=fn;return 1},clearTimeout:()=>timer=null};
 ctx.strings=require('../App/strings.json');
 vm.runInNewContext(fs.readFileSync('App/i18n.js','utf8'),ctx);
-const t=vm.runInNewContext(fs.readFileSync('App/traffic.js','utf8')+';Traffic',ctx);
+const t=vm.runInNewContext(fs.readFileSync('App/accounting.js','utf8')+';'+fs.readFileSync('App/traffic.js','utf8')+';Traffic',ctx);
 const diff={rx:2000000,tx:1000000,in:150,out:75,errors:2,drops:1};
 t.init('');
 assert.equal(t.action('traffic-7'),false);

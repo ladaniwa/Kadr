@@ -6,8 +6,16 @@
     NSString *op=packet[@"op"];
     KadrCommand command=panelCommand(op,KadrIdle);
     BOOL handshake=command==KadrOp_ready;
-    if(handshake?(negotiated || !mediaNumber(packet[@"seq"],1)):(!negotiated || !ready || clearing))return;
+    if(!bridgeStage(handshake,packet[@"seq"],negotiated,ready,clearing))return;
     commandSequence=[packet[@"seq"] unsignedIntegerValue];
+    NSDictionary *target=packet[@"value"];
+    BOOL owned=[bridgeSchema()[@"bindings"][@"owned"] containsObject:op];
+    BOOL document=[bridgeSchema()[@"bindings"][@"document"] containsObject:op];
+    if(owned && !bridgeOwns(target,(transport || handoff || failedStreamRequest)?streamID:0,
+        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID))return;
+    if(document && (!mediaNumber(target[@"documentID"],browser.documentID) ||
+       !mediaNumber(target[@"webSession"],browser.webSession)))return;
+    if(([op isEqual:@"stream"] || [op isEqual:@"playLocal"]) && [target[@"id"] integerValue]<=highestPlayerID)return;
     BOOL playerScope=[bridgeSchema()[@"commands"][op][@"scope"] isEqual:@"Player"];
     if(panelCommand(op,kadrPhase(clearing,transport!=nil,browser.site!=nil,browser.waitingURL!=nil))==KadrUnknown ||
        (playerScope && !mediaNumber(packet[@"value"][@"id"],streamID)))return;
@@ -18,11 +26,16 @@
     }
     NSMutableDictionary *msg=[NSMutableDictionary dictionaryWithDictionary:packet[@"value"]];
     if(msg[@"customControls"]){msg[@"lens"]=msg[@"customControls"];[msg removeObjectForKey:@"customControls"];}
+    if(msg[@"lang"]){msg[@"ru"]=@([msg[@"lang"] isEqual:@"ru"]);[msg removeObjectForKey:@"lang"];}
     msg[@"op"]=op;
     [self refreshMeterPolicy];
     KadrPhase phase=kadrPhase(clearing,transport!=nil,browser.site!=nil,browser.waitingURL!=nil);
     command=panelCommand(op,phase);
     if(command==KadrUnknown)return;
+    if(owned && !bridgeOwns(target,(transport || handoff || failedStreamRequest)?streamID:0,
+        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID))return;
+    if(document && (!mediaNumber(target[@"documentID"],browser.documentID) ||
+       !mediaNumber(target[@"webSession"],browser.webSession)))return;
     if(playerScope && !mediaNumber(msg[@"id"],streamID))return;
     if(sceneInactive && (command==KadrOp_open || command==KadrOp_policyOpen || command==KadrOp_permit ||
         command==KadrOp_networkSession || command==KadrOp_reloadPage || command==KadrOp_back ||
@@ -309,7 +322,7 @@
         if(online && (!costly || guard.permitted) && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
            mediaNumber(msg[@"webSession"],browser.webSession) && allowed(browser.site.URL,browser.domain)){
             // Refresh the committed HTTPS page with a GET, never resubmit a POST.
-            [browser navigationStarted];
+            [browser invalidateCommands];
             [browser.site loadRequest:[NSURLRequest requestWithURL:browser.site.URL]];
         }
     } else if (command==KadrOp_open) [self open:msg];

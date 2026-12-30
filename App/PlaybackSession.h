@@ -104,6 +104,7 @@
     permissiveAsset=guard.session || (costly && guard.permitted);
     cellularAsset=guard.session || (guard.permitted && [link isEqualToString:@"cell"]);
     streamID = [msg[@"id"] integerValue];
+    highestPlayerID=streamID;
     if(saved)[self answerResume:msg accepted:YES];
     policyEpoch++;policyPaused=NO;
     traffic=(StreamTraffic){0};policyBytes=0;

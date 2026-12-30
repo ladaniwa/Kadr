@@ -58,6 +58,7 @@ const PlayerTools = (() => {
     send('gestures', { ...prefs.gestures, matte: matte(), step: prefs.player.step, ru: language === 'ru' });
   }
   function speed() {
+    if(!supports('rate')){direct.speed=rate=1;return;}
     direct.speed = rate = prefs.player.rate;
     send('speed', { rate });
   }
@@ -65,7 +66,7 @@ const PlayerTools = (() => {
     if (owner !== direct) stop();
     owner = direct;
     if (!recovery) {
-      requestedHeight = prefs.player.height;
+      requestedHeight = supports('quality')?prefs.player.height:0;
       speed();
     }
     gestures();

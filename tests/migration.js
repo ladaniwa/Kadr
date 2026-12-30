@@ -73,7 +73,7 @@ async function launch(browser,html,stores,seed=false,expected=null){
     receive({type:'init',value:seed?JSON.stringify(profile):stores.save});
     receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
     if(seed){
-      if(buildInfo.version==='2.8'||['2.9.1','2.9.2'].includes(buildInfo.display)){
+      if(buildInfo.version==='2.8'||['2.9.1','2.9.2','2.9.3'].includes(buildInfo.display)){
         Object.assign(prefs,controls,{sources});
         Library.later(later);
       }
@@ -248,7 +248,7 @@ async function migratePanel(browser,previous,candidate,display){
   const browser=process.argv.includes('--webkit')?await webkit.launch():
     await chromium.launch(require('./browser-options')());
   try{
-    const previousBuild=process.argv.includes('--from-b1')?1:process.argv.includes('--from-b2')?2:0;
+    const previousBuild=process.argv.includes('--from-b1')?1:process.argv.includes('--from-b2')?2:process.argv.includes('--from-b3')?3:0;
     if(process.argv.includes('--from-28')||previousBuild){
       const previous=previousBuild?require('./history')(previousBuild,previousBuild===1 && process.env.KADR_B1?panel('2.9',1):undefined):panel('2.8',10);
       const staged=fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8');

@@ -8,24 +8,10 @@ const Posters = (() => {
     serial = 0,
     scheduled = false,
     cleared = false;
-  const enabled = () => prefs.covers === true;
+  const enabled = () => supports('artwork') && prefs.covers === true;
   const allowed = () =>
     enabled() && net.allowed && !(net.costly && net.networkSession) && (prefs.coverData === true || (net.kind === 'wifi' && !net.costly));
-  function clean(raw, page) {
-    if (typeof raw !== 'string' || raw.length > 512 || raw.includes('?') || raw.includes('#')) return '';
-    const u = Address.https(raw),
-      origin = Address.https(page);
-    if (!u || !origin || u.origin !== origin.origin || u.href !== raw || !Address.bookmark(origin)) return '';
-    if (
-      !/^\/[a-z0-9./_~-]+\.(?:jpg|jpeg|png|webp)$/i.test(u.pathname) ||
-      /(?:^|\/)(?:account|auth|login|password|token|session|private|api|oauth|callback|users?|signed|signature|secret|bearer|key|access_token|credentials?)(?:\/|[._-])/i.test(
-        u.pathname
-      )
-    )
-      return '';
-    if (/(?:^|\/)[a-z0-9_-]{32,}(?:\/|\.)/i.test(u.pathname) || u.pathname.includes('..')) return '';
-    return u.href;
-  }
+  const clean = Shared.cleanPoster;
   function image(entry) {
     if (!enabled() || entry.kind !== 'site') return '';
     const url = clean(entry.poster, entry.url);

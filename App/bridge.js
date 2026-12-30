@@ -25,13 +25,18 @@ const channel=createChannel(bridgeSchema,packet=>{
   if(type==='streamRecovered'){
     const {request,bytes,quality}=value;
     value=request?{...request,bytes,quality}:{...value};
+    if(value.lang){value.ru=value.lang==='ru';delete value.lang;}
     value.lens=value.customControls===true;
     delete value.customControls;
   }
   handlePanelEvent({type,value});
 });
+let hostState=()=>channel.state();
 let sendPanelCommand=message=>{
   const {op,...value}=message;
+  if(bridgeSchema.bindings.owned.includes(op)&&!Object.keys(value).length)Object.assign(value,channel.owner());
+  if(bridgeSchema.bindings.document.includes(op)&&!Object.hasOwn(value,'documentID'))value.documentID=channel.owner().documentID;
+  if('ru' in value){value.lang=value.ru?'ru':'en';delete value.ru;}
   // A new document cannot reuse a previous playback gesture.
   if(op==='command' && value.action==='restore')value.paused=true;
   if((op==='wide'||op==='limit'||op==='resumeUsage') && !Object.hasOwn(value,'id'))value.id=streamID;
@@ -410,7 +415,8 @@ const handlePanelEvent = (() => {
       case 'counters':
         return (
           object(v.stats) &&
-          ['rx', 'tx', 'in', 'out', 'drops', 'errors', 'found'].every((k) => metric(v.stats[k]))
+          ['rx', 'tx', 'in', 'out', 'found'].every((k) => metric(v.stats[k])) &&
+          ['drops','errors'].every(k=>v.stats[k]===undefined||metric(v.stats[k]))
         );
       case 'streamSample':
         return (
@@ -431,7 +437,8 @@ const handlePanelEvent = (() => {
       case 'http':
         return Number.isInteger(v) && v >= 100 && v <= 599;
       case 'error':
-        return Number.isInteger(v.code);
+        return ['closed','timeout','dns','offline','tls','other'].includes(v.reason) &&
+          (v.code===undefined||Number.isInteger(v.code));
       case 'init':
       case 'blocked':
       case 'playbackPosition':
@@ -500,7 +507,7 @@ const handlePanelEvent = (() => {
         libraryUnavailable = false;
         Traffic.init(trafficState);
         libraryState = trafficState = '';
-        post('zoom', { enabled: prefs.zoom });
+        if(supports('web'))post('zoom', { enabled: prefs.zoom });
         renderChrome();
         NativeStream.restorePosition(storedPosition);
         storedPosition = '';
@@ -510,7 +517,7 @@ const handlePanelEvent = (() => {
         const primary = Sources.primary();
         if (primary) prefs.host = primary;
         openURL = primary ? home() : resume();
-        if (prefs.remember && prefs.pinned && Address.stableVideo(prefs.pinned.url)) {
+        if (supports('playback') && prefs.remember && prefs.pinned && Address.stableVideo(prefs.pinned.url)) {
           const saved = prefs.pinned;
           direct = {
             url: saved.url,
@@ -521,7 +528,7 @@ const handlePanelEvent = (() => {
             failed: false
           };
         }
-        if ((!direct && (!prefs.host || Sources.suppressed(prefs.host))) || !prefs.auto) show('library');
+        if ((!direct && (!supports('web') || !prefs.host || Sources.suppressed(prefs.host))) || !prefs.auto) show('library');
         else if (!direct && stored.auto === true && prefs.host && mode === 'wait')
           queuedSite = openURL;
         return;
@@ -724,22 +731,16 @@ const handlePanelEvent = (() => {
         }
         break;
       case 'error':
-        if (!net.allowed && v.code === -1009) {
+        if (!net.allowed && v.reason === 'offline') {
           opened = loading = false;
           post('stop');
           show('gate');
           return;
         }
         loading = false;
-        failure = () =>
-          ({
-            0: t('tabClosed'),
-            [-1001]: t('timeout'),
-            [-1003]: t('dnsError'),
-            [-1009]: t('noInternet'),
-            [-1200]: t('tlsError')
-          })[v.code] || t('pageFailure') + ' (' + v.code + ')';
-        Diagnostics.record(() => t('error') + v.code);
+        failure = () => t(({closed:'tabClosed',timeout:'timeout',dns:'dnsError',offline:'noInternet',
+          tls:'tlsError'})[v.reason]||'pageFailure')+(v.reason==='other'&&Number.isInteger(v.code)?' ('+v.code+')':'');
+        Diagnostics.record(() => t('error') + (v.code??v.reason));
         if (mode === 'watch') show('error');
         break;
       case 'sample':

@@ -50,7 +50,32 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     NSArray *caps=bridgeSchema()[@"capabilities"];
     NSData *data=[resource(@"bridge-vectors",@"json") dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *vectors=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
-    if(!panel || vectors.count<751)return NO;
+    NSData *sequence=[resource(@"bridge-lifecycle",@"json") dataUsingEncoding:NSUTF8StringEncoding];
+    NSArray *steps=sequence?[NSJSONSerialization JSONObjectWithData:sequence options:0 error:NULL]:nil;
+    if(!panel || steps.count!=16 || vectors.count<821)return NO;
+    NSUInteger inSeq=0,outSeq=0,fence=0;
+    NSInteger player=0;
+    BOOL negotiated=NO,active=NO,clearing=NO;
+    NSString *identityKey=steps[0][@"packet"][@"panel"];
+    for(NSDictionary *step in steps){
+        NSDictionary *m=step[@"packet"];
+        NSString *op=m[@"op"],*type=m[@"type"];
+        BOOL advance=[type isEqual:@"cleared"];
+        BOOL valid=bridgePacket(m,op?@"op":@"type",identityKey,op?inSeq:outSeq,fence+advance,caps);
+        if(op && valid){
+            valid=bridgeStage([op isEqual:@"ready"],m[@"seq"],negotiated,active,clearing);
+            if([bridgeSchema()[@"bindings"][@"owned"] containsObject:op])
+                valid=valid && bridgeOwns(m[@"value"],player,0,0);
+        }
+        if(!!valid!=[step[@"expect"] isEqual:@""])return NO;
+        if(!valid)continue;
+        if(op)inSeq=[m[@"seq"] unsignedIntegerValue];else outSeq=[m[@"seq"] unsignedIntegerValue];
+        if([op isEqual:@"ready"])negotiated=YES;
+        if([type isEqual:@"init"])active=YES;
+        if([op isEqual:@"stream"])player=[m[@"value"][@"id"] integerValue];
+        if([op isEqual:@"clear"])clearing=YES;
+        if(advance){fence++;player=0;clearing=NO;}
+    }
     for(NSArray *row in vectors){
         if(!!bridgeValid(row[0],row[1],row[2],caps)!=[row[3] boolValue])return NO;
     }
@@ -60,7 +85,7 @@ static BOOL checkPanelProtocol(WKWebView *panel){
         bridgeSource(panel,panel,YES,@"sensor",@"about:blank") ||
         bridgeSource(panel,panel,YES,@"controls",@"https://example.org/"))return NO;
     NSString *session=[NSUUID UUID].UUIDString;
-    NSDictionary *packet=@{@"v":@1,@"panel":session,@"seq":@2,@"fence":@0,
+    NSDictionary *packet=@{@"v":@2,@"panel":session,@"seq":@2,@"fence":@0,
         @"op":@"pip",@"value":@{@"auto":@YES}};
     NSURL *signedPage=[NSURL URLWithString:@"https://example.org/watch?token=PRIVATE"];
     id identity=bridgeDocument(signedPage,@"example.org");
@@ -70,7 +95,7 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     NSString *safe=@"https://example.org/series?ep=2";
     if(![bridgeDocument([NSURL URLWithString:safe],@"example.org") isEqual:safe])return NO;
     NSDictionary *local=@{@"id":@3,@"localID":session,@"time":@0,@"customControls":@YES,
-        @"ru":@NO,@"bytes":@0,@"quality":@0};
+        @"lang":@"en",@"bytes":@0,@"quality":@0};
     if(bridgeValid(@"events",@"streamRecovered",local,@[@"core",@"playback"]) ||
        bridgeValid(@"events",@"streamRecovered",local,@[@"core",@"localMedia"]) ||
        !bridgeValid(@"events",@"streamRecovered",local,caps))return NO;

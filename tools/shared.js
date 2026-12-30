@@ -5,8 +5,10 @@ const fs = require('node:fs'),
 
 const modules = [
   'i18n',
-  'components',
   'addresses',
+  'core',
+  'accounting',
+  'components',
   'preferences',
   'sources',
   'adaptive',

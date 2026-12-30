@@ -288,6 +288,7 @@ const Sources = (() => {
     if (button) button.disabled = false;
   }
   function check() {
+    if(!supports('probe'))return;
     if (probe) return;
     const host = Address.host($('src-host').value);
     if (!host) return error('host', t('sourcesCheckTheDomain'));

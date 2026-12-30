@@ -177,6 +177,7 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 @property BOOL allowsInlineMediaPlayback;
 @property(strong) WKUserContentController *userContentController;
 @end
+@class WKFrameInfo;
 @interface WKWebView:UIView
 @property(readonly) WKWebViewConfiguration *configuration;
 - (instancetype)initWithFrame:(CGRect)f configuration:(WKWebViewConfiguration*)c;
@@ -191,6 +192,7 @@ extern int UIApplicationMain(int,char**,NSString*,NSString*);
 - (void)stopLoading;
 - (void)setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void(^)(void))handler;
 - (void)pauseAllMediaPlaybackWithCompletionHandler:(void(^)(void))cb;
+- (void)evaluateJavaScript:(NSString*)s inFrame:(WKFrameInfo*)frame inContentWorld:(WKContentWorld*)world completionHandler:(void(^)(id,NSError*))cb;
 - (void)evaluateJavaScript:(NSString*)s completionHandler:(void(^)(id,NSError*))cb;
 @end
 @interface WKFrameInfo:NSObject

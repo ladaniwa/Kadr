@@ -7,7 +7,7 @@ class Clock extends Date{
   static now(){return now}
 }
 const messages=[];
-const c={Date:Clock,performance:{now:()=>now},language:'en',mode:'watch',streamID:20,
+const c={hostState:()=>({owner:{webSession:5,documentID:2}}),Date:Clock,performance:{now:()=>now},language:'en',mode:'watch',streamID:20,
   net:{kind:'wifi',allowed:true},prefs:{},direct:{speed:1},opened:true,
   row:(key,val)=>key+' '+val,clock:String,size:String,safe:String,networkName:String,icon:String,button:String,
   setTimeout:()=>1,clearTimeout:()=>{},innerHeight:600,
@@ -17,7 +17,7 @@ const c={Date:Clock,performance:{now:()=>now},language:'en',mode:'watch',streamI
 c.strings=require('../App/strings.json');
 vm.runInNewContext(fs.readFileSync('App/i18n.js','utf8'),c);
 const context=vm.createContext(c);
-const [u,t,a]=vm.runInContext(['traffic','adaptive','playback','usage'].map(f=>fs.readFileSync('App/'+f+'.js','utf8')).join('\n')+';[Usage,Traffic,Adaptive]',context);
+const [u,t,a]=vm.runInContext(['accounting','traffic','adaptive','playback','usage'].map(f=>fs.readFileSync('App/'+f+'.js','utf8')).join('\n')+';[Usage,Traffic,Adaptive]',context);
 const get=op=>messages.filter(x=>x.op===op);
 const charge=n=>{t.player(n);u.bytes(n,true)};
 t.init('');u.init({usage:{wifi:{action:'unknown',limits:[-1,1.2,'99']}}});

@@ -1,66 +1,11 @@
 // Explicit collections remain available when automatic history is disabled.
 const Library = (() => {
-  const historyLimit = 120,
-    favoriteLimit = 80,
-    pageSize = 12;
+  const pageSize=12;
+  const {historyLimit,favoriteLimit,host,page,key,indexOf,normalize,entries,decode,clean,privateTitle}=Shared.library;
   let history, favorites, queue, tab, limit, query, confirmation, message, view, sort, filter;
   let readOnly = false, toolsOpen = false;
   const blocked = new Set();
-  const host = (e) => Address.https(e.url)?.hostname || '';
-  const page = (e) => e.kind + '|' + e.url;
-  const key = (e) => page(e) + '|' + (e.episode || '');
-  function indexOf(list, e) {
-    const target = key(e);
-    return list.findIndex((item) => key(item) === target);
-  }
   const pinned = (e) => e.kind === 'video' && prefs.pinned?.url === e.url;
-  const clean = (s) =>
-    typeof s === 'string'
-      ? s
-          .slice(0, 120)
-          .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-      : '';
-  const privateTitle = (s) => /https?:\/\/|[?&]\S+=/i.test(s);
-  const stamp = (n) => (Number.isSafeInteger(n) && n > 0 && n < 8640000000000000 ? n : 0);
-  function normalize(raw) {
-    if (!raw || !['video', 'site'].includes(raw.kind)) return;
-    const u = Address.https(raw.url);
-    if (!u || u.search) return;
-    const kind = raw.kind,
-      url = kind === 'video' ? Address.stableVideo(raw.url) : Address.bookmark(u);
-    if (!url || url !== u.href) return;
-    const title =
-      typeof raw.title !== 'string' || privateTitle(raw.title) || raw.title === u.hostname
-        ? ''
-        : clean(raw.title);
-    const episode = typeof raw.episode === 'string' ? episodeID(raw.episode) : '',
-      duration = Math.floor(seconds(raw.duration)),
-      pos = Math.floor(seconds(raw.pos));
-    const type = episode
-      ? 'series'
-      : kind === 'video'
-        ? 'video'
-        : ['movie', 'series'].includes(raw.type)
-          ? raw.type
-          : '';
-    const poster =
-      typeof raw.poster === 'string' && raw.poster.length <= 512 ? Posters.clean(raw.poster, url) : '';
-    return {
-      kind,
-      url,
-      title,
-      episode,
-      duration,
-      pos: raw.watched === true || (duration && pos >= duration) ? 0 : pos,
-      type,
-      poster,
-      watched: raw.watched === true,
-      lastViewed: stamp(raw.lastViewed),
-      renamed: !!title && raw.renamed === true
-    };
-  }
   const lists = () => [history, favorites, queue];
   const current = () => (tab === 'history' ? history : tab === 'favorites' ? favorites : queue);
   const find = (e) =>
@@ -87,48 +32,6 @@ const Library = (() => {
   function persist() {
     if (readOnly) return;
     post('library', { data: JSON.stringify({ v: 1, history, favorites, later: queue }) });
-  }
-  function entries(raw, max, state) {
-    const list = [];
-    const seen = new Set();
-    if (Array.isArray(raw))
-      for (const item of raw.slice(0, max)) {
-        const e = normalize(item);
-        if (!e) {
-          if (state) state.incomplete = true;
-          continue;
-        }
-        const id = key(e);
-        if (seen.has(id)) continue;
-        seen.add(id);
-        list.push(e);
-      }
-    return list;
-  }
-  function decode(raw) {
-    if (typeof raw !== 'string' || !raw.length || raw.length > 1000000) return null;
-    let data;
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      return null;
-    }
-    // Never replace a newer schema with an older recovery copy.
-    if (Number.isInteger(data?.v) && data.v > 1) return 'newer';
-    if (data?.v !== 1) return null;
-    const snapshot = { data: {}, incomplete: false };
-    for (const [name, max] of [
-      ['history', historyLimit],
-      ['favorites', favoriteLimit],
-      ['later', favoriteLimit]
-    ]) {
-      const list = name === 'later' && data.later === undefined ? [] : data[name];
-      if (!Array.isArray(list) || list.length > max) return null;
-      snapshot.data[name] = entries(list, max, snapshot);
-    }
-    // A previously accepted URL may now fail the address policy. Keep valid
-    // entries visible without ever replacing the original file with a subset.
-    return snapshot;
   }
   function init(raw, copy = '', unavailable = false) {
     reset();
@@ -689,6 +592,7 @@ const Library = (() => {
   });
   reset();
   return {
+    kind:index=>view?.[index]?.kind,
     init,
     render,
     action,

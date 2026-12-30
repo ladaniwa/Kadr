@@ -108,7 +108,7 @@ const LocalMovies = (() => {
         (!busy?actions:'')+'</div>'+(!busy?extra:'')+'</article>';
     });
     scheduleThumbnails();
-    return '<h1>'+t('movieTitle')+'</h1><p class="hint">'+t('movieHint')+'</p>'+
+    return '<h1>'+t('movieTitle')+'</h1><p class="hint">'+(hostState().formats.length===2?t('movieHint'):hostState().formats.join(' / ').toUpperCase())+'</p>'+
       (busy?button('movie-cancel',t('cancel')):writable?button('movie-import',t('movieImport'),'primary','plus'):'')+
       '<p role="status">'+(status?t(`movie_${status}`)+(status==='read'?reason:''):'')+'</p>'+items.join('');
   }
@@ -121,7 +121,7 @@ const LocalMovies = (() => {
     if(!row || (busy && !live))return;
     const lens=live?live.lens===true:prefs.lens===true;
     if(!live){
-      post('pip',{auto:prefs.pipAuto});
+      if(supports('pip'))post('pip',{auto:prefs.pipAuto});
       if(post('playLocal',{key,id:streamID+1,lens,ru:language==='ru',restart})){
         status='unavailable';render();return;
       }

@@ -194,7 +194,7 @@ const kadrNavigation = (() => {
       $('sheet').scrollTo({ top: 0, behavior: reduced.matches ? 'auto' : 'smooth' });
       return;
     }
-    post('haptic');
+    if(supports('haptics'))post('haptic');
     show(where);
   }
   document.getElementById('tabs').addEventListener('click', (e) => {

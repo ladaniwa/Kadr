@@ -99,6 +99,8 @@ if ($Test) {
     Assert-KadrExit
     node tests/inputs.js
     Assert-KadrExit
+    node tests/core.js
+    Assert-KadrExit
     node tests/shared.js
     Assert-KadrExit
     node tests/library.js
