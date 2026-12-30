@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9.3
+
+- Added the versioned JSON command/event contract and host capability negotiation, with strict input checks on both boundaries.
+- Guarded startup, recovery, stale network replies and unsupported local media actions. Safe telemetry continues when media or page URLs must remain private; no automatic restoration for non-resumable document identities.
+- [CI #44](https://github.com/ladaniwa/Kadr/actions/runs/52761671257) passed Windows Edge/WebKit, Apple SDK, four simulator suites, binary ABI, 777 contract vectors and B10/B1/B2 panel migrations. Owner reported no bugs on iPhone 14 Pro.
+- The Android mock verifies transport, not a native Android implementation. Some global stop/pause commands and same-WebView document identity still have documented lifecycle limitations. See [Bridge protocol](BRIDGE.md).
+
 ## 2.9.2
 
 - Moved queued snapshot writes and the clear fence into KadrStore. Extracted KadrPathMonitor, KadrRequestClient, KadrSiteSession and KadrArchiveStore.

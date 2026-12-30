@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**2.9.2** is the latest published development build. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.9.3** is the latest published development build. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -28,6 +28,7 @@
 | [2.8.10](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) | Independent storage, network and player modules, optimized statistics, compact track menu, appearance options and startup fix. |
 | [2.9.1](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.1) | Official Apple SDK IPA, binary provenance and migration checks. |
 | [2.9.2](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.2) | Extracted storage, network, site session, archive and player surface lifecycles. |
+| [2.9.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.3) | Versioned bridge, capabilities and strict command/event validation. |
 
 ## 2.4 results
 
@@ -46,7 +47,7 @@ The source matters. If a video has only one quality level and the connection sta
 - **2.8.10 (published)** separates storage, network permission and playback sessions into modules. Statistics, track selection and appearance have changed. Paired iPhone measurements and network transitions after a pause remain open.
 - **2.9.1 (published):** official Apple SDK, ABI and provenance.
 - **2.9.2 (published):** dedicated storage, network, website, archive and player surface modules.
-- **2.9.3 (planned):** versioned bridge protocol, events, errors and host capabilities.
+- **2.9.3 (published):** versioned bridge protocol, validated events and negotiated host capabilities.
 - **2.9.4 (planned):** shared platform-neutral logic and contract tests.
 - **2.9.5 (planned):** native Android foundation with Kotlin, Jetpack Compose / Material 3, Media3 and official emulator checks.
 - **2.9.6 (planned):** performance and network recovery with comparable physical measurements.
