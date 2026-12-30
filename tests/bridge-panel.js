@@ -6,6 +6,39 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
 (async()=>{
  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
+  // Use Lens's exact step-65 readiness probe with the strict bundled panel.
+  // A URL/open ACK or provisional start alone must never authorize a stale-doc test.
+  {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:false});
+    const fixture=fs.readFileSync('tests/simulator-lens.m','utf8');
+    const line=fixture.split('\n').find(l=>l.includes('const o=channel.owner(),s=channel.state(),c=s.confirmed;return {ready:'));
+    assert(line,'Lens returned site must have a committed panel owner');
+    const probe=line.slice(line.indexOf('@"')+2,line.lastIndexOf('"')).replace('%ld','1').replace('%lu','1');
+    await page.evaluate(()=>{
+      receive({type:'stores',value:{}});
+      receive({type:'init',value:JSON.stringify({language:'en',hosts:['example.org'],host:'example.org',auto:false})});
+      receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
+      openPage('https://example.org/rc2.html?ep=2');
+      const request=packets.find(m=>m.op==='open');
+      receive({type:'ownership',value:{requestSeq:request.seq,owner:{webSession:1,documentID:0}}});
+    });
+    assert.equal((await page.evaluate(probe)).ready,false);
+    await page.evaluate(()=>receive({type:'start',value:''}));
+    assert.equal((await page.evaluate(probe)).ready,false);
+    await page.evaluate(()=>receive({type:'page',value:'https://example.org/rc2.html?ep=2'}));
+    assert.equal((await page.evaluate(probe)).ready,false);
+    await page.evaluate(()=>receive({type:'finish',value:'https://example.org/rc2.html?ep=2'}));
+    assert.equal((await page.evaluate(probe)).ready,true);
+    const close=await page.evaluate(()=>{closeViewing();return packets.filter(m=>m.op==='stop').at(-1)});
+    assert.deepEqual(close.value,{webSession:1,closeViewing:true});
+    await page.evaluate(seq=>receive({type:'ownership',value:{requestSeq:seq,owner:{}}}),close.seq);
+    assert.equal(await page.evaluate(()=>{const s=channel.state();return !Object.keys(s.owner).length&&!Object.keys(s.confirmed).length&&!s.transition}),true);
+    await page.close();
+    console.log('PASS Lens exact returned-site probe waits for commit and finish, then closes confirmed owner');
+  }
   // Native-only negative-seek fixture allocates 900/901 outside the panel.
   // Execute its actual reservation statement against the strict bundled JS.
   {

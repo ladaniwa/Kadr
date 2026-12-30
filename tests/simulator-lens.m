@@ -84,7 +84,8 @@ static NSString *lensProbeView(UIView *view) {
         __block NSInteger origin=0;
         __block NSUInteger rotationStable=0;
         __block BOOL rotationBaseSettled=NO, rotationRevealed=NO;
-        __block double rotationDeadline=0,fromPageDeadline=0;
+        __block double rotationDeadline=0,fromPageDeadline=0,returnDeadline=0;
+        __block NSDictionary *returnProbe=nil;
         __block NSInteger fromPageID=0;
         __block NSArray<NSValue*> *rotationPrevious=nil;
         [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *timer){
@@ -691,22 +692,56 @@ static NSString *lensProbeView(UIView *view) {
                     }
                 }
                 [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
-                step=65;
-            }else if(step==65 && app->browser.site && !app->transport && !app->lensOrigin && app.view.window.windowScene.interfaceOrientation==origin && app->browser.site.bounds.size.width<app->browser.site.bounds.size.height){
-                CHECK(app->browser.site!=page && app.view.window.windowScene.interfaceOrientation==origin);
-                CHECK(app->browser.site.bounds.size.width<app->browser.site.bounds.size.height && app->guard.session);
-                if(!app->browser.site.URL)return;
-                CHECK([app->browser.site.URL.absoluteString isEqual:app->guard.page]);
+                returnDeadline=playbackClock()+25;returnProbe=nil;step=65;
+            }else if(step==65){
+                // URL can be non-nil while the fresh view is still provisional.
+                // A stale-document stop must test a real committed replacement.
                 WKWebView *current=app->browser.site;
                 NSUInteger doc=app->browser.documentID;
-                CHECK(doc>0);
-                NSDictionary *obsolete=@{@"webSession":@(app->browser.webSession),@"documentID":@(doc-1)};
-                [app applyPanelPacket:@{@"op":@"stop",@"value":obsolete}];
-                CHECK(app->browser.site==current && app->guard.session);
-                [app->panel evaluateJavaScript:@"closeViewing()" completionHandler:nil];
-                step=66;
-            }else if(step==66 && !app->browser.site){
-                CHECK(!app->guard.session && !app->guard.permitted);
+                NSInteger session=app->browser.webSession;
+                BOOL portrait=current && app.view.window.windowScene.interfaceOrientation==origin &&
+                    current.bounds.size.width<current.bounds.size.height && !app->lensOrigin;
+                BOOL matching=current.URL && [current.URL.absoluteString isEqual:app->guard.page];
+                if(playbackClock()>=returnDeadline){
+                    finish([NSString stringWithFormat:@"FAIL Lens step 65 returned document timeout newView=%d player=%d portrait=%d matching=%d session=%ld doc=%lu grant=%d panel=%@",
+                        current!=nil && current!=page,app->transport!=nil,portrait,matching,(long)session,(unsigned long)doc,app->guard.session,returnProbe?:@{}]);
+                    return;
+                }
+                if(!current || current==page || app->transport || !portrait || !matching || !app->guard.session || !session || !doc)return;
+                busy=YES;
+                NSString *probe=[NSString stringWithFormat:
+                    @"(()=>{const o=channel.owner(),s=channel.state(),c=s.confirmed;return {ready:o.webSession===%ld&&o.documentID===%lu&&c.webSession===o.webSession&&c.documentID===o.documentID&&s.transition===0&&opened&&committed&&!loading,session:o.webSession||0,doc:o.documentID||0,confirmed:c.documentID||0,transition:s.transition,opened,committed,loading}})()",
+                    (long)session,(unsigned long)doc];
+                [app->panel evaluateJavaScript:probe completionHandler:^(id state,NSError *error){
+                    if(error || ![state isKindOfClass:[NSDictionary class]]){finish(@"FAIL Lens step 65 committed owner probe");return;}
+                    returnProbe=state;
+                    if(![state[@"ready"] boolValue] || app->browser.site!=current ||
+                       app->browser.webSession!=session || app->browser.documentID!=doc){busy=NO;return;}
+                    NSDictionary *obsolete=@{@"webSession":@(session),@"documentID":@(doc-1)};
+                    [app applyPanelPacket:@{@"op":@"stop",@"value":obsolete}];
+                    CHECK(app->browser.site==current && app->browser.documentID==doc && app->guard.session);
+                    [app->panel evaluateJavaScript:@"closeViewing()===''" completionHandler:^(id ok,NSError *closeError){
+                        if(closeError || ![ok isEqual:@YES]){finish(@"FAIL Lens step 65 scoped close request");return;}
+                        returnDeadline=playbackClock()+15;returnProbe=nil;step=66;busy=NO;
+                    }];
+                }];
+            }else if(step==66){
+                if(playbackClock()>=returnDeadline){
+                    finish([NSString stringWithFormat:@"FAIL Lens step 66 close ACK timeout site=%d transport=%d session=%d permitted=%d panel=%@",
+                        app->browser.site!=nil,app->transport!=nil,app->guard.session,app->guard.permitted,returnProbe?:@{}]);
+                    return;
+                }
+                if(app->browser.site || app->transport || app->guard.session || app->guard.permitted)return;
+                busy=YES;
+                [app->panel evaluateJavaScript:@"(()=>{const s=channel.state();return {ready:!Object.keys(s.owner).length&&!Object.keys(s.confirmed).length&&s.transition===0,owner:s.owner,confirmed:s.confirmed,transition:s.transition}})()"
+                    completionHandler:^(id state,NSError *error){
+                        if(error || ![state isKindOfClass:[NSDictionary class]]){finish(@"FAIL Lens step 66 close ACK probe");return;}
+                        returnProbe=state;
+                        if([state[@"ready"] boolValue])step=166;
+                        busy=NO;
+                    }];
+            }else if(step==166){
+                CHECK(!app->browser.site && !app->guard.session && !app->guard.permitted && !app->transport);
                 // Force A -> B on the same turn, before the obsolete completion drains.
                 NSDictionary *first=@{@"id":@1800,@"url":@"https://example.org/a.mp4",
                     @"host":@"example.org",@"pathEpoch":@(app->pathEpoch),@"lens":@YES};
@@ -786,6 +821,7 @@ static NSString *lensProbeView(UIView *view) {
                 [app discard];
                 if(++abandonment<3){step=69;return;}
                 [app->guard clear];
+                CHECK(app->online && !app->costly && !app->guard.session && !app->guard.suspended && !app->handoff && !app->transport);
                 // Exercise actual native ownership and discard after an accepted
                 // resume has itself been parked by a second route transition.
                 NSDictionary *request=@{@"id":@2000,@"url":@"https://example.org/a.mp4",
