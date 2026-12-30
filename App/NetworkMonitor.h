@@ -34,7 +34,7 @@
           @"returnToken":@(returning?(NSInteger)generation:0),
           @"returnSession":@(returning?browser.webSession:0),@"returnFrame":returning?(guard.frame ?: @""):@"",
           @"networkSession":@(guard.session),@"pathEpoch":@((NSInteger)pathEpoch),@"resumeID":handoff[@"id"] ?: @0,
-          @"resumeToken":handoff[@"token"] ?: @0,@"allowed":@(!guard.suspended && online && (!costly || guard.permitted)), @"loaded":@(browser.site != nil || transport != nil)}];
+          @"resumeToken":handoff[@"token"] ?: @0,@"allowed":@((BOOL)(!guard.suspended && online && (!costly || guard.permitted))), @"loaded":@((BOOL)(browser.site != nil || transport != nil))}];
 }
 - (void)updatePath:(NSString*)kind online:(BOOL)up costly:(BOOL)paid limited:(BOOL)constrained {
     [self refreshMeterPolicy];

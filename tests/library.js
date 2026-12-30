@@ -2,7 +2,7 @@
 // Offline integration with real panel helpers and mock native persistence.
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const file=name=>readFileSync('App/'+name,'utf8').replace(/\r\n/g,'\n');
 const html=require('../tools/shared.js')(file);
 (async()=>{

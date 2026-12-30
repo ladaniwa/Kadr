@@ -176,7 +176,7 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
     if(episodeAdapter)source=[NSString stringWithFormat:@"globalThis.kadrEpisodes=true;%@",source];
     [uc addUserScript:[[WKUserScript alloc] initWithSource:source
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:world]];
-    [sink emit:@"filter" value:@{@"core":@(blocking && filter!=nil),@"hosts":@(blocking && hostFilter!=nil)}];
+    [sink emit:@"filter" value:@{@"core":@((BOOL)(blocking && filter!=nil)),@"hosts":@((BOOL)(blocking && hostFilter!=nil))}];
     site = [[WKWebView alloc] initWithFrame:bounds configuration:config];
     site.navigationDelegate=sink;
     return site;

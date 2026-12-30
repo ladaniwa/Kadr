@@ -164,7 +164,7 @@
     }
     if(lens)[lens.tap requireGestureRecognizerToFail:skipTap];
     [self.view setNeedsLayout];
-    [self emit:@"pipSupport" value:@(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
+    [self emit:@"pipSupport" value:@((BOOL)(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported]))];
     if(sourceKind==RemoteHTTPS)[self inspectVariants:asset];
     [self loadMediaSelection:asset item:item];
     [playback start];
@@ -265,7 +265,7 @@
     if(sceneInactive || !ready)return;
     [self emit:@"streamSample" value:@{@"id":@(streamID),@"buffer":@(positive(buffer)),@"epoch":@(policyEpoch),
         @"pos":@(pos),@"duration":@(duration),@"height":@(positive(item.presentationSize.height)),
-        @"paused":@(p.timeControlStatus==0),@"stalled":@(p.timeControlStatus==1),
+        @"paused":@((BOOL)(p.timeControlStatus==0)),@"stalled":@((BOOL)(p.timeControlStatus==1)),
         @"bytes":@(traffic.bytes),@"stalls":@(traffic.stalls),@"rate":@(traffic.bytes>policyBytes?traffic.rate:0),
         @"peak":@(traffic.bytes>policyBytes?traffic.peak:0),
         @"sleepUntil":@(sleepUntil),@"sleepEnd":@(sleepEnd),@"speed":@((double)p.defaultRate),

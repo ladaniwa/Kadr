@@ -2,7 +2,7 @@
 // The shipping Panel.html, through the same theme, tab and range controls as the iPhone.
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 (async()=>{
  const wk=process.argv.includes('--webkit'),baseline=process.argv.includes('--baseline');
  const browser=wk?await webkit.launch():await chromium.launch(require('./browser-options')());

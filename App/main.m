@@ -140,6 +140,9 @@ static double playbackClock(void) {
     BOOL expanded, ready, online, costly, limited, slowWiFi;
     NSString *link;
     NSUInteger generation;
+    NSString *panelSession;
+    NSUInteger commandSequence,eventSequence,clearFence;
+    BOOL negotiated;
     NSUInteger pathEpoch;
     NSDictionary *handoff, *deferredGestures;
     BOOL paidSite;
@@ -180,12 +183,36 @@ static double playbackClock(void) {
 #import "LensPresentation.h"
 #import "PlayerPresentation.h"
 - (void)emit:(NSString*)event value:(id)value {
-    if (!ready) return;
-    NSDictionary *payload=@{@"type":event,@"value":value ?: @""};
+    BOOL hello=[event isEqual:@"hello"];
+    if(!panelSession || (!hello && (!negotiated || !ready)))return;
+    if([event isEqual:@"lensUsage"])event=@"controlsUsage";
+    else if([event isEqual:@"lensSettings"])event=@"controlsSettings";
+    else if([event isEqual:@"lensExit"])event=@"controlsExit";
+    else if([event isEqual:@"streamRecovered"]){
+        NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:value];
+        if(state[@"lens"]){state[@"customControls"]=state[@"lens"];[state removeObjectForKey:@"lens"];}
+        [state removeObjectForKey:@"op"];
+        if(state[@"localID"])value=state;
+        else {
+            NSNumber *bytes=state[@"bytes"],*qualityValue=state[@"quality"];
+            [state removeObjectForKey:@"bytes"];[state removeObjectForKey:@"quality"];
+            value=@{@"request":state,@"bytes":bytes,@"quality":qualityValue};
+        }
+    }
+    if([event isEqual:@"cleared"])clearFence++;
+    NSDictionary *payload=@{@"v":bridgeSchema()[@"version"],@"panel":panelSession,
+        @"seq":@((NSInteger)(eventSequence+1)),@"fence":@((NSInteger)clearFence),
+        @"type":event,@"value":value ?: @""};
+    if([bridgeSchema()[@"bindings"][@"site"] containsObject:event]){
+        NSMutableDictionary *bound=[NSMutableDictionary dictionaryWithDictionary:payload];
+        bound[@"webSession"]=@(browser.webSession);payload=bound;
+    }
+    if(!bridgePacket(payload,@"type",panelSession,eventSequence,clearFence,bridgeSchema()[@"capabilities"]))return;
     if(![NSJSONSerialization isValidJSONObject:payload])return;
     NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:0];
     if (!data) return;
     NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    eventSequence++;
     [panel evaluateJavaScript:[NSString stringWithFormat:@"window.receive(%@)",s] completionHandler:0];
 }
 - (void)releaseLink:(NSString*)tag download:(BOOL)download {
@@ -331,7 +358,7 @@ static double playbackClock(void) {
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)view {
     if (view == browser.site) [self emit:@"error" value:@{@"code":@0L}];
     if (view == panel) {
-        ready = NO;[browser resetIdentity];
+        ready = negotiated = NO;panelSession=nil;[browser resetIdentity];
         if(lens)panel.alertHeight=0;
         waitingForUnlock=NO;
         [requests cancelResources];

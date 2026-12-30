@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n'));
 (async()=>{
   const browser=process.argv.includes('--webkit')?await webkit.launch():

@@ -1,13 +1,26 @@
 // The controls bridge exists only in the bundled, non-navigable panel.
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m {
-    if (m.webView != panel || ![m.name isEqualToString:@"controls"] || !m.frameInfo.isMainFrame || ![m.body isKindOfClass:[NSDictionary class]]) return;
-    NSDictionary *msg = m.body;
-    NSString *op = msg[@"op"];
-    if(!textValue(op,24))return;
-    KadrPhase phase=kadrPhase(clearing,transport!=nil,browser.site!=nil,browser.waitingURL!=nil);
-    KadrCommand command=panelCommand(op,phase);
-    if(command==KadrUnknown)return;
+    if(!panelSession || !bridgeSource(panel,m.webView,m.frameInfo.isMainFrame,m.name,panel.URL.absoluteString))return;
+    NSDictionary *packet=m.body;
+    if(!bridgePacket(packet,@"op",panelSession,commandSequence,clearFence,bridgeSchema()[@"capabilities"]))return;
+    NSString *op=packet[@"op"];
+    KadrCommand command=panelCommand(op,KadrIdle);
+    BOOL handshake=command==KadrOp_ready;
+    if(handshake?(negotiated || !mediaNumber(packet[@"seq"],1)):(!negotiated || !ready || clearing))return;
+    commandSequence=[packet[@"seq"] unsignedIntegerValue];
+    if(handshake){
+        negotiated=YES;
+        [self initializePanel];
+        return;
+    }
+    NSMutableDictionary *msg=[NSMutableDictionary dictionaryWithDictionary:packet[@"value"]];
+    if(msg[@"customControls"]){msg[@"lens"]=msg[@"customControls"];[msg removeObjectForKey:@"customControls"];}
+    msg[@"op"]=op;
     [self refreshMeterPolicy];
+    KadrPhase phase=kadrPhase(clearing,transport!=nil,browser.site!=nil,browser.waitingURL!=nil);
+    command=panelCommand(op,phase);
+    if(command==KadrUnknown)return;
+    if([bridgeSchema()[@"commands"][op][@"scope"] isEqual:@"Player"] && !mediaNumber(msg[@"id"],streamID))return;
     if(sceneInactive && (command==KadrOp_open || command==KadrOp_policyOpen || command==KadrOp_permit ||
         command==KadrOp_networkSession || command==KadrOp_reloadPage || command==KadrOp_back ||
         command==KadrOp_command || command==KadrOp_stream))return;
@@ -79,9 +92,7 @@
     if (command==KadrOp_open && (!numberValue(msg[@"block"]) || !numberValue(msg[@"privateMode"]))) return;
     if (command==KadrOp_stream && (!numberValue(msg[@"id"]) || !numberValue(msg[@"time"]) ||
         !numberValue(msg[@"limit"]) || !textValue(msg[@"wifi"],8))) return;
-    if (command==KadrOp_ready) {
-        [self initializePanel];
-    } else if (command==KadrOp_poster || command==KadrOp_probe) {
+    if (command==KadrOp_poster || command==KadrOp_probe) {
         [requests requestResource:msg image:command==KadrOp_poster];
     } else if (command==KadrOp_cancelPoster) {
         [requests cancelPoster:msg];

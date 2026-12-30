@@ -2,7 +2,7 @@
 // Packaged panel and sensor, synthetic HTML and disposable loopback state only.
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {pathToFileURL}=require('node:url'),{spawn}=require('node:child_process');
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kadr-compat-')),port=path.join(dir,'port');
 const fixture=spawn(process.execPath,['tests/session-fixture.js',port],{stdio:'inherit'});
 const base='.build/Payload/Kadr.app/';

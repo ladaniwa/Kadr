@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
-const { chromium, webkit } = require('../.build/node_modules/playwright-core');
+const { chromium, webkit } = require('./domain-browser');
 
 const html = readFileSync('.build/Payload/Kadr.app/Panel.html', 'utf8');
 const url = 'https://example.org/film';

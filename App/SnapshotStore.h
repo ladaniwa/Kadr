@@ -39,7 +39,7 @@
     }
     trafficReady=usage!=nil;
     [self emit:@"stores" value:@{@"library":library?:@"",@"mirrored":@(mirrored),@"playbackPosition":playbackPosition?:@"",
-      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":(libraryReady ? @NO : @YES),@"learningUnavailable":@(!learningReady),@"learning":learningReady?learning:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
+      @"libraryCopy":mirrored?@"":(libraryCopy?:@""),@"libraryUnavailable":(libraryReady ? @NO : @YES),@"learningUnavailable":@((BOOL)(!learningReady)),@"learning":learningReady?learning:@"",@"traffic":usage?:@"",@"updates":updatePrefs?:@"{\"v\":1,\"auto\":false}"}];
     if((transport && streamRequest) || failedStreamRequest){
         NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:streamRequest ?: failedStreamRequest];
         if(checkpointEntry)state[@"checkpoint"]=checkpointEntry;
@@ -61,7 +61,7 @@
     if(transport){
         [self reportMediaSelection];
         if(resolutions)[self emit:@"variants" value:@{@"id":@(streamID),@"sizes":resolutions}];
-        [self emit:@"pipSupport" value:@(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
+        [self emit:@"pipSupport" value:@((BOOL)(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported]))];
         [self sampleStream];
     }
     [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
@@ -113,7 +113,7 @@
                 self->updatesReady=removed;
                 self->learningReady=removed;
                 if(!self->ready){[self initializePanel];return;}
-                [self emit:@"cleared" value:@(removed && backupRemoved && ![self->guard.status[@"revokePending"] boolValue])];
+                [self emit:@"cleared" value:@((BOOL)(removed && backupRemoved && ![self->guard.status[@"revokePending"] boolValue]))];
                 [self reportMovies:@""];
                 [self reportNetwork];
             }];

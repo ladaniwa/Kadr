@@ -105,8 +105,8 @@ static BOOL current(MeterPolicy p){
     double remaining=self.timed?meterDuration(_policy.mode)-(meterClock()-_policy.uptime):0;
     if(!(remaining>0 && remaining<=86400))remaining=0;
     return @{@"mode":@((NSInteger)_policy.mode),@"revision":@((NSInteger)_revision),
-        @"remaining":@((NSInteger)remaining),@"viewing":@(_host!=nil && !_suspended),
-        @"canRequest":@(!_inactive && !_locked && !_pending && !_suspended && current(_policy)),
+        @"remaining":@((NSInteger)remaining),@"viewing":@((BOOL)(_host!=nil && !_suspended)),
+        @"canRequest":@((BOOL)(!_inactive && !_locked && !_pending && !_suspended && current(_policy))),
         @"revokePending":@(_pending)};
 }
 - (BOOL)acceptsChange:(NSDictionary*)msg {

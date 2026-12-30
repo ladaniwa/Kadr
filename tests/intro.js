@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { chromium, webkit } = require('../.build/node_modules/playwright-core');
+const { chromium, webkit } = require('./domain-browser');
 const html = process.argv.includes('--source')
   ? require('../tools/shared.js')((n) => fs.readFileSync('App/' + n, 'utf8').replace(/\r\n/g, '\n'))
   : fs.readFileSync('.build/Payload/Kadr.app/Panel.html', 'utf8');

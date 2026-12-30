@@ -176,7 +176,7 @@ const NativeStream = (() => {
       : {};
     if (!recovery) Usage.endLens();
     if (!recovery) stream.lens = prefs.lens === true;
-    post('stream', {
+    const rejected = post('stream', {
       ...(stream.lens ? { lens: true, ru: language === 'ru' } : {}),
       ...source,
       ...(stream.noProgress ? { noProgress: true } : {}),
@@ -189,6 +189,11 @@ const NativeStream = (() => {
       limit: prefs.limit,
       wifi: prefs.wifi
     });
+    if (rejected) {
+      if (recovery) decide({ ...stream.pendingResume, accepted:false });
+      else streamFailure();
+      return;
+    }
     if (recovery) {
       const request = stream.pendingResume;
       setTimeout(() => {

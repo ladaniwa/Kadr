@@ -37,6 +37,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.15.0'
@@ -44,6 +45,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node tools/contract.js
+          node tests/contract.js
           node tests/architecture.js
           node tests/privacy.js
           node tests/playback.js
@@ -68,7 +71,7 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
+          foreach ($suite in 'bridge-panel', 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -131,7 +134,7 @@ jobs:
           } > provenance.txt
           shasum -a 256 "$1" provenance.txt > SHA256SUMS.txt
           shasum -a 256 -c SHA256SUMS.txt
-      - name: Migrate B10 and B1 stores into the verified SDK IPA panel and relaunch
+      - name: Migrate B10, B1 and B2 stores into the verified SDK IPA panel and relaunch
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -139,10 +142,14 @@ jobs:
           npm install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
           node .build/node_modules/playwright-core/cli.js install chromium webkit
           shasum -a 256 -c SHA256SUMS.txt
+          node tests/bridge-panel.js
+          node tests/bridge-panel.js --webkit
           node tests/migration.js --from-28
           node tests/migration.js --from-28 --webkit
           node tests/migration.js --from-b1
           node tests/migration.js --from-b1 --webkit
+          node tests/migration.js --from-b2
+          node tests/migration.js --from-b2 --webkit
           shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: runner.os == 'macOS'

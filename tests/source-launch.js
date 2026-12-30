@@ -1,6 +1,6 @@
 'use strict';
 // Real packaged UI, offline bridge. Only synthetic hosts and in-memory responses.
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const wk=process.argv.includes('--webkit'),base=process.argv.includes('--base');

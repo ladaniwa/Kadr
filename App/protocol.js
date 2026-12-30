@@ -1,0 +1,153 @@
+// Pure codec shared by the panel and headless contract tests. No UI or native APIs.
+function createProtocol(schema) {
+  const record = v => v !== null && typeof v === 'object' &&
+    (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+  const patterns = new Map();
+  function matches(t, v) {
+    if (typeof t === 'string') {
+      if (t === 'bool') return typeof v === 'boolean';
+      if (t === 'null') return v === null;
+      return Object.hasOwn(schema.types,t) && matches(schema.types[t],v);
+    }
+    if (Array.isArray(t)) {
+      const [kind,a,b,item]=t;
+      switch(kind) {
+        case 'int': return Number.isSafeInteger(v) && a<=v && v<=b;
+        case 'num': return Number.isFinite(v) && a<=v && v<=b;
+        case 'str': return typeof v==='string' && a<=v.length && v.length<=b;
+        case 'enum': return t.slice(1).includes(v);
+        case 'one': return t.slice(1).some(x=>matches(x,v));
+        case 'match':
+          if(typeof v!=='string'||v.length>a)return false;
+          if(!patterns.has(b))patterns.set(b,new RegExp('^(?:'+b+')(?![\\s\\S])'));
+          return patterns.get(b).test(v);
+        case 'list':
+          if(!Array.isArray(v)||v.length<a||v.length>b)return false;
+          for(let j=0;j<v.length;j++)if(!Object.hasOwn(v,j)||!matches(item,v[j]))return false;
+          return true;
+        default: return false;
+      }
+    }
+    if(!record(v))return false;
+    let count=0;
+    for(const [field,rule] of Object.entries(t)){
+      const optional=field.startsWith('?'), key=optional?field.slice(1):field;
+      if(!Object.hasOwn(v,key)){if(optional)continue;return false;}
+      if(!matches(rule,v[key]))return false;
+      count++;
+    }
+    return Object.keys(v).length===count;
+  }
+  function valid(direction,name,value){
+    const rules=schema[direction];
+    if(typeof name!=='string'||!rules||!Object.hasOwn(rules,name)||!matches(rules[name].value,value))return false;
+    if(!record(value))return true;
+    if(value.capabilities && (new Set(value.capabilities).size!==value.capabilities.length ||
+       !schema.required.every(k=>value.capabilities.includes(k))))return false;
+    if(value.rows && new Set(value.rows.map(row=>row.key)).size!==value.rows.length)return false;
+    try {
+      if(value.url && value.host && new URL(value.url).hostname!==value.host)return false;
+      if(value.choices && !value.choices.every(c=>new URL(c.url).hostname===value.host))return false;
+    } catch {return false;}
+    if(value.action==='restore' && value.time>=value.duration)return false;
+    return true;
+  }
+  function inspect(direction,message,caps){
+    if(!record(message))return 'schema';
+    const field=direction==='commands'?'op':'type';
+    const name=message[field];
+    if(message.v!==schema.version)return 'version';
+    if(!Object.hasOwn(message,field)||!Object.hasOwn(message,'value'))return 'schema';
+    const header={...message};delete header[field];delete header.value;
+    if(!matches(schema.envelope,header)||!valid(direction,name,message.value))return 'schema';
+    if((direction==='events' && schema.bindings.site.includes(name))!==Object.hasOwn(header,'webSession'))return 'schema';
+    if(!caps.includes(schema[direction][name].cap))return 'unsupported';
+    return '';
+  }
+  return {matches,valid,inspect};
+}
+if(typeof module!=='undefined')module.exports=createProtocol;
+
+// One instance per document. Only the host can introduce the panel UUID.
+function createChannel(schema,write,dispatch) {
+  const codec=createProtocol(schema);
+  let panel='',caps=[],input=0,output=0,fence=0,stage='hello',path=-1,media=-1,revision=-1;
+  let active=0,site=0,lastPolicy=-1,opening=false;
+  const pending=new Map();
+  function resetMedia(id){active=id;lastPolicy=media=revision=-1;}
+  function send(op,value){
+    if(!panel || (op==='ready' && output))return 'state';
+    const message={v:schema.version,panel,seq:output+1,fence,op,value};
+    const error=codec.inspect('commands',message,caps);
+    if(error)return error;
+    if(op==='stream'||op==='playLocal'){
+      if(value.resumeToken)pending.set('resumeDecision',value);
+      else resetMedia(value.id);
+      site=0;
+    }
+    if(op==='open'||op==='policyOpen'){site=value.webSession;resetMedia(0);}
+    if(op==='stop'){site=0;resetMedia(0);pending.delete('resumeDecision');}
+    const reply=schema.replies[op];
+    if(reply)pending.set(reply,{id:value.id,path:value.pathEpoch});
+    output++;
+    write(message);
+    return '';
+  }
+  function receive(m){
+    const error=codec.inspect('events',m,panel?caps:schema.capabilities);
+    if(error)return error;
+    const {type,value:v}=m;
+    if(!panel){
+      if(type!=='hello'||m.seq!==1||m.fence!==0)return 'state';
+      caps=v.capabilities.slice();panel=m.panel;input=1;stage='stores';
+      return send('ready',{capabilities:caps.slice()});
+    }
+    if(panel!==m.panel)return 'session';
+    if(m.seq<=input)return 'sequence';
+    if(type==='hello'||m.fence!==fence+(type==='cleared'?1:0))return 'stale';
+    if(stage==='stores' && type!=='stores')return 'state';
+    if(type==='stores' && stage!=='stores')return 'state';
+    if(stage==='init' && !['archive','streamRecovered','init'].includes(type))return 'state';
+    if((type==='streamRecovered'||type==='init') && stage!=='init')return 'state';
+    if(type==='streamRecovered'){
+      if(opening)return 'state';
+      opening=true;
+      resetMedia(v.request?.id||v.id);
+    }
+    if(type==='stores')stage='init';
+    if(type==='init')stage='active';
+    if(type==='cleared'){fence=m.fence;pending.clear();resetMedia(0);site=0;}
+    if(type==='resumeDecision'){
+      const request=pending.get(type);
+      if(!request||!['id','previousID','resumeToken','pathEpoch'].every(k=>v[k]===request[k]))return 'stale';
+      pending.delete(type);
+      if(v.accepted)resetMedia(v.id);
+    }
+    if(schema.bindings.media.includes(type) && v.id!==active)return 'stale';
+    if(schema.bindings.stream.includes(type) && v!==active)return 'stale';
+    if(schema.bindings.site.includes(type) && (site!==m.webSession || (type==='sample' && site!==v.webSession)))return 'stale';
+    if(type==='streamSample'){
+      if(v.epoch<lastPolicy)return 'stale';
+      lastPolicy=v.epoch;
+    }
+    if(type==='path'){
+      if(v.pathEpoch<path)return 'stale';
+      path=v.pathEpoch;
+    }
+    if(type==='sample' && v.pathEpoch!==path)return 'stale';
+    if(type==='mediaTracks'){
+      if(v.epoch<media || (v.epoch===media && v.revision<=revision))return 'stale';
+      media=v.epoch;revision=v.revision;
+    }
+    if(Object.values(schema.replies).includes(type)){
+      const request=pending.get(type);
+      if(!request||v.id!==request.id||(v.pathEpoch!==undefined && request.path!==v.pathEpoch))return 'stale';
+      pending.delete(type);
+    }
+    input=m.seq;
+    dispatch(m);
+    return '';
+  }
+  return {send,receive};
+}
+if(typeof module!=='undefined')module.exports.channel=createChannel;

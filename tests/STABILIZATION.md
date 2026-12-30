@@ -1,4 +1,4 @@
-# Kadr 2.9.2 verification
+# Kadr 2.9.3 verification
 
 Build before running panel checks. Use the same checkout for the binary, packaged HTML and test scripts. Keep the public feed untouched.
 
@@ -6,13 +6,13 @@ Build before running panel checks. Use the same checkout for the binary, package
 
 - Run `node tests/player.js`, `node tests/shared.js`, `node tests/lens-appearance.js`, `node tests/metered-policy.js`, `node tests/continuity.js`, `node tests/intro.js`, `node tests/archive.js`, `node tests/lens.js` and `node tests/tracks.js`. Repeat the browser checks with `--webkit`. Browser screenshots show the settings panel only.
 - With published 2.0 build 2 and 2.8.10 beside the SDK candidate run `node tests/migration.js --available --require-28` and repeat with `--webkit`. With additional internal fixtures run `node tests/migration.js --available --require-27`, then repeat with `--webkit`. This gate requires the pinned 2.7.3 and unpublished 2.7.4 cross builds. Read the list of tested IPAs. The 2.0 build 2 case uses the original test state. This gate cannot test native storage or prove a complete historical chain.
-- Run `python3 tests/verify-source.py`, `node tools/check-release.js Kadr-2.9-build2-unsigned.ipa` and `python3 tools/verify-source.py --candidate .build/offline-check.json --tag v2.9-build.2` with a fresh output filename. The generated record is for offline validation only. Keep the SDK IPA, provenance.txt and SHA256SUMS.txt together. Require green metadata, Windows and macOS jobs for the same commit. Windows produces only diagnostic fixtures.
+- Run `python3 tests/verify-source.py`, `node tools/check-release.js Kadr-2.9-build3-unsigned.ipa` and `python3 tools/verify-source.py --candidate .build/offline-check.json --tag v2.9-build.3` with a fresh output filename. The generated record is for offline validation only. Keep the SDK IPA, provenance.txt and SHA256SUMS.txt together. Require green metadata, Windows and macOS jobs for the same commit. Windows produces only diagnostic fixtures.
 
-## Required B10 and B1 migrations
+## Required B10, B1 and B2 migrations
 
 CI pins the published B10 IPA by SHA-256. Windows runs `node tests/migration.js --learning-only --require-28` in Edge and WebKit. After IPA verification, macOS runs `node tests/migration.js --from-28` in Chromium and repeats with `--webkit`. Set `KADR_B10` to the B10 IPA path or place it in the project root after building. This checks panel stores from both IPAs and a restart. Native container migration still requires an iPhone.
 
-Run `node tests/migration.js --from-b1` with both engines against the SDK candidate. Set `KADR_B1` to the CI 38 IPA to verify its hash and read the original panel. Without it, CI rebuilds the B1 panel and requires the identical SHA-256 from CI 38. Local `--staged` exercises resources only. Test clean installation and separate updates from B10 and B1 with the same signing identity on iPhone.
+Run `node tests/migration.js --from-b1` and `node tests/migration.js --from-b2` with both engines against the SDK candidate. Set `KADR_B1` to the CI 38 IPA to verify its hash and read the original panel. Without it, CI rebuilds the B1 panel and requires the identical SHA-256 from CI 38. B2 uses its original pinned Git tree and panel digest. Both rebuilds require full Git history. Local `--staged` exercises resources only. Test clean installation and separate updates from B10, B1 and B2 with the same signing identity on iPhone.
 
 An upload alone is insufficient. Check that the same workflow run for the exact candidate SHA succeeded in metadata, Windows and macOS, and match the downloaded provenance and checksums before device testing.
 

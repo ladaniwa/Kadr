@@ -35,7 +35,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         imageSession=nil;
         NSString *data=status==200?[imageBody base64EncodedStringWithOptions:0]:nil;
         if(![sink requestClearing])[sink emit:@"posterResult" value:@{@"id":imageID,@"pathEpoch":imageEpoch,
-            @"cancelled":@(!mediaNumber(imageEpoch,[sink requestEpoch])),@"data":data?:@""}];
+            @"cancelled":@((BOOL)(!mediaNumber(imageEpoch,[sink requestEpoch]))),@"data":data?:@""}];
         imageURL=nil;imageID=nil;imageEpoch=nil;imageBody=nil;
     }
 }
@@ -90,7 +90,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSString *body=status==200?[[NSString alloc] initWithData:releaseBody encoding:NSUTF8StringEncoding]:nil;
     releaseBody=nil;
     if(![sink requestClearing])[sink emit:@"updateResult" value:@{@"id":releaseID,@"pathEpoch":releaseEpoch,
-        @"status":@(status),@"body":body?:@"",@"cancelled":@(!mediaNumber(releaseEpoch,[sink requestEpoch]))}];
+        @"status":@(status),@"body":body?:@"",@"cancelled":@((BOOL)(!mediaNumber(releaseEpoch,[sink requestEpoch])))}];
     releaseID=nil;releaseEpoch=nil;
 }
 - (BOOL)canCheck {

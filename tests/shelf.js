@@ -1,5 +1,5 @@
 'use strict';
-const {webkit,chromium}=require('../.build/node_modules/playwright-core');
+const {webkit,chromium}=require('./domain-browser');
 const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 const baseline=process.argv.includes('--base'),wk=process.argv.includes('--webkit');
 (async()=>{

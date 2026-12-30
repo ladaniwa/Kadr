@@ -66,12 +66,14 @@ async function launch(browser,html,stores,seed=false,expected=null){
     window.webkit={messageHandlers:{controls:{postMessage:m=>log.push(m)}}};
   });
   await page.setContent(html);
+  await page.evaluate(require('./mock-host'),{strict:html.includes('const bridgeSchema=')});
   const {calls,version,build}=await page.evaluate(({stores,profile,seed,controls,sources,later,expected})=>{
-    receive({type:'stores',value:stores});
+    const {save:priorSave,probe:passes,...snapshots}=stores;
+    receive({type:'stores',value:snapshots});
     receive({type:'init',value:seed?JSON.stringify(profile):stores.save});
-    receive({type:'path',value:{kind:'wifi',allowed:1,costly:false}});
+    receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
     if(seed){
-      if(buildInfo.version==='2.8'||buildInfo.display==='2.9.1'){
+      if(buildInfo.version==='2.8'||['2.9.1','2.9.2'].includes(buildInfo.display)){
         Object.assign(prefs,controls,{sources});
         Library.later(later);
       }
@@ -169,6 +171,7 @@ async function learningRoundTrip(browser,html,raw,op){
     window.webkit={messageHandlers:{controls:{postMessage:m=>log.push(m)}}};
   });
   await page.setContent(html);
+  await page.evaluate(require('./mock-host'),{strict:html.includes('const bridgeSchema=')});
   const result=await page.evaluate(({profile,raw,op})=>{
     const emit=(type,value)=>receive({type,value});
     emit('stores',{library:'',traffic:'',learning:raw,learningUnavailable:op==='unavailable'});
@@ -234,17 +237,6 @@ async function learningChecks(browser,html,previous=html){
   assert.equal(damaged.before,74);
   console.log('PASS Wi-Fi opt-in, persisted restart, opt-out, clear with stale events, invalid scores, backup isolation');
 }
-function b1Panel(){
-  // CI artifacts expire. Only accept a byte-for-byte match with run 52725939664.
-  const html=process.env.KADR_B1?panel('2.9',1):require('../tools/shared')(name=>{
-    const source=fs.readFileSync('App/'+name,'utf8').replace(/\r\n/g,'\n');
-    return name!=='Info.plist'?source:source.replace('2.9.2<','2.9.1<')
-      .replace('CFBundleVersion</key><string>2<','CFBundleVersion</key><string>1<');
-  });
-  assert.equal(createHash('sha256').update(html).digest('hex'),
-    'ba7b50e45f8a6aa2646e739a11d817b5bada04c5e709860092ac7e8f951fa6fa','B1 panel mismatch');
-  return html;
-}
 async function migratePanel(browser,previous,candidate,display){
   const original=await launch(browser,previous,{},true,display);
   const migrated=await launch(browser,candidate,original,false,target.display);
@@ -256,17 +248,19 @@ async function migratePanel(browser,previous,candidate,display){
   const browser=process.argv.includes('--webkit')?await webkit.launch():
     await chromium.launch(require('./browser-options')());
   try{
-    const b1=process.argv.includes('--from-b1');
-    if(process.argv.includes('--from-28')||b1){
-      const previous=b1?b1Panel():panel('2.8',10);
+    const previousBuild=process.argv.includes('--from-b1')?1:process.argv.includes('--from-b2')?2:0;
+    if(process.argv.includes('--from-28')||previousBuild){
+      const previous=previousBuild?require('./history')(previousBuild,previousBuild===1 && process.env.KADR_B1?panel('2.9',1):undefined):panel('2.8',10);
       const staged=fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8');
       const candidate=process.argv.includes('--staged')?staged:panel(target.version,target.build);
       assert.equal(candidate,staged);
-      await migratePanel(browser,previous,candidate,b1?'2.9.1':'2.8.10');
+      assert(candidate.includes('const bridgeSchema='));
+      await migratePanel(browser,previous,candidate,previousBuild?'2.9.'+previousBuild:'2.8.10');
       return;
     }
     if(process.argv.includes('--learning-only')){
       const candidate=fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8');
+      assert(candidate.includes('const bridgeSchema='));
       const previous=process.argv.includes('--require-28')?panel('2.8',10):candidate;
       await learningChecks(browser,candidate,previous);
       return;

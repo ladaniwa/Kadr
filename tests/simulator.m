@@ -46,6 +46,27 @@ static BOOL checkFixtureKeychain(void) {
     return ok;
 }
 #import "session-fixture.h"
+static BOOL checkPanelProtocol(WKWebView *panel){
+    NSArray *caps=bridgeSchema()[@"capabilities"];
+    NSData *data=[resource(@"bridge-vectors",@"json") dataUsingEncoding:NSUTF8StringEncoding];
+    NSArray *vectors=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
+    if(!panel || vectors.count<737)return NO;
+    for(NSArray *row in vectors){
+        if(!!bridgeValid(row[0],row[1],row[2],caps)!=[row[3] boolValue])return NO;
+    }
+    if(!bridgeSource(panel,panel,YES,@"controls",@"about:blank") ||
+        bridgeSource(panel,panel,NO,@"controls",@"about:blank") ||
+        bridgeSource(panel,nil,YES,@"controls",@"about:blank") ||
+        bridgeSource(panel,panel,YES,@"sensor",@"about:blank") ||
+        bridgeSource(panel,panel,YES,@"controls",@"https://example.org/"))return NO;
+    NSString *session=[NSUUID UUID].UUIDString;
+    NSDictionary *packet=@{@"v":@1,@"panel":session,@"seq":@2,@"fence":@0,
+        @"op":@"pip",@"value":@{@"auto":@YES}};
+    return bridgePacket(packet,@"op",session,1,0,caps) &&
+        !bridgePacket(packet,@"op",session,2,0,caps) && !bridgePacket(packet,@"op",session,1,1,caps) &&
+        !bridgePacket(packet,@"op",[NSUUID UUID].UUIDString,1,0,caps) &&
+        !bridgePacket(packet,@"op",session,1,0,@[@"core"]);
+}
 @implementation Cinema (SimulatorChecks)
 // Exercise only Kadr-owned views; keep every individual assertion in the diagnostic.
 - (void)checkPlayerSurface:(void (^)(BOOL))done {
@@ -146,6 +167,10 @@ static BOOL checkFixtureKeychain(void) {
             if(step==0){
                 if(!keychainChecked){
                     keychainChecked=YES;
+                    if(!checkPanelProtocol(app->panel)){
+                        recordProbe(@"smoke-failure.json",@{@"failed":@"bridge contract"});
+                        [timer invalidate];return;
+                    }
                     if(!checkFixtureKeychain()){
                         recordProbe(@"smoke-failure.json",@{@"failed":@"simulator Keychain preflight",@"details":@"keychain-probe.json"});
                         [timer invalidate];return;

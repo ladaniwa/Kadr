@@ -470,8 +470,8 @@ static NSString *lensProbeView(UIView *view) {
                      "window.rejected=[];window.receive=m=>{if(m.value?.id===991||m.value?.id===992){"
                      "if(m.value.pathEpoch===epoch && m.value.cancelled)rejected.push(m.type);return}receivePanel(m)};"
                      "for(const [id,op] of [[991,'checkUpdates'],[992,'poster']])"
-                     "webkit.messageHandlers.controls.postMessage({op,id,wifiOnly:true,pathEpoch:epoch,"
-                     "host:'example.org',url:'https://example.org/public/a.jpg'});})()"
+                     "channel.send(op,{id,wifiOnly:true,pathEpoch:epoch,...(op==='poster'?"
+                     "{host:'example.org',url:'https://example.org/public/a.jpg'}:{})});})()"
                     completionHandler:nil];
                 step=56;
             }else if(step==56){

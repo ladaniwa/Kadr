@@ -7,12 +7,35 @@ const post = (op, values = {}) => {
     message.pathEpoch = net.pathEpoch;
     if (op === 'command' || op === 'back' || op === 'reloadPage') message.webSession = webSession;
   }
-  if (window.webkit?.messageHandlers?.controls) window.webkit.messageHandlers.controls.postMessage(message);
-  else window.KadrHost.postMessage(JSON.stringify(message));
+  return sendPanelCommand(message);
+};
+
+// Only these adapters know the names used by the existing presentation layer.
+const channel=createChannel(bridgeSchema,packet=>{
+  if(window.webkit?.messageHandlers?.controls)window.webkit.messageHandlers.controls.postMessage(packet);
+  else window.KadrHost.postMessage(JSON.stringify(packet));
+},packet=>{
+  const type=({controlsExit:'lensExit',controlsSettings:'lensSettings',controlsUsage:'lensUsage'})[packet.type] || packet.type;
+  let value=packet.value;
+  if(type==='streamRecovered'){
+    const {request,bytes,quality}=value;
+    value=request?{...request,bytes,quality}:{...value};
+    value.lens=value.customControls===true;
+    delete value.customControls;
+  }
+  handlePanelEvent({type,value});
+});
+let sendPanelCommand=message=>{
+  const {op,...value}=message;
+  // A new document cannot reuse a previous playback gesture.
+  if(op==='command' && value.action==='restore')value.paused=true;
+  if((op==='wide'||op==='limit'||op==='resumeUsage') && !Object.hasOwn(value,'id'))value.id=streamID;
+  if('lens' in value){value.customControls=value.lens;delete value.lens;}
+  return channel.send(op,value);
 };
 
 // A restart sends the stored data and any active player before the init message.
-window.receive = (() => {
+const handlePanelEvent = (() => {
   let storedPosition = '',
     libraryCopy = '',
     libraryUnavailable = false;

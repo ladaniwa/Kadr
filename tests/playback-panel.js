@@ -2,7 +2,7 @@
 // Local panel replay. No media, decoder, network or energy measurement.
 // node tests/playback-panel.js [baseline Panel.html] [candidate Panel.html]
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
-const engines=require('../.build/node_modules/playwright-core');
+const engines=require('./domain-browser');
 const paths=process.argv.slice(2);
 if(!paths.length)paths.push('.build/Payload/Kadr.app/Panel.html');
 const panels=paths.map(p=>fs.readFileSync(p,'utf8'));

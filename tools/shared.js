@@ -24,6 +24,7 @@ const modules = [
   'tracks',
   'archive',
   'stream',
+  'protocol',
   'bridge',
   'panel'
 ];
@@ -55,6 +56,10 @@ function translations(raw, code) {
 function buildPanel(file) {
   const plist = file('Info.plist');
   const buildInfo = require('./version.js')(plist);
+  const schema=JSON.parse(file('Bridge.json'));
+  const generated=require('./contract')(schema);
+  assert.equal(file('Bridge.def').replace(/\r\n/g,'\n'),generated['Bridge.def'],'invalid bridge declaration');
+  assert.equal(file('BridgeSchema.h').replace(/\r\n/g,'\n'),generated['BridgeSchema.h'],'stale native bridge');
   const commands = file('Bridge.def')
     .trim()
     .split(/\r?\n/)
@@ -69,6 +74,7 @@ function buildPanel(file) {
   const strings = translations(file('strings.json'), code);
   const script = [
     '"use strict";',
+    'const bridgeSchema=' + JSON.stringify(schema).replaceAll('<', '\\u003c') + ';',
     'const bridgeCommands=' + JSON.stringify(commands) + ';',
     'const buildInfo=' + JSON.stringify(buildInfo) + ';',
     'const strings=' + JSON.stringify(strings).replaceAll('<', '\\u003c') + ';',

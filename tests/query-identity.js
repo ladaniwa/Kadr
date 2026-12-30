@@ -1,6 +1,6 @@
 // Offline regression for the packaged panel and a recording native bridge.
 'use strict';
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());try{

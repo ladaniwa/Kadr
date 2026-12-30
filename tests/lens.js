@@ -1,6 +1,6 @@
 'use strict';
 // Exercise the actual packaged panel. The native side is a recording bridge.
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{

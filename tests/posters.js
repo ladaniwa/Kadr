@@ -1,6 +1,6 @@
 'use strict';
 // Exercise the packaged panel. The native transfer is simulated. No network.
-const {webkit,chromium}=require('../.build/node_modules/playwright-core');
+const {webkit,chromium}=require('./domain-browser');
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const base='.build/Payload/Kadr.app/';
 const png=fs.readFileSync(base+'AppIcon60x60@2x.png');

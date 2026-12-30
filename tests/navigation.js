@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {mkdirSync,writeFileSync,readFileSync}=require('node:fs');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {webkit}=require('../.build/node_modules/playwright-core');
+const {webkit}=require('./domain-browser');
 const out='.build/qa21/';
 mkdirSync(out,{recursive:true});
 const source=process.argv.includes('--source');

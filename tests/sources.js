@@ -1,7 +1,7 @@
 'use strict';
 // Simulate the native HEAD result and storage locally. Never contact a website.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n'));
 (async()=>{
   const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});

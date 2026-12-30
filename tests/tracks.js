@@ -1,6 +1,6 @@
 'use strict';
 // Real packaged UI with a recording bridge. No media, network or account.
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 (async()=>{

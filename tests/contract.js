@@ -1,0 +1,141 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const schema=require('../App/Bridge.json');
+const codec=require('../App/protocol')(schema);
+const yes=(op,value)=>assert(codec.valid('commands',op,value),op);
+const no=(op,value)=>assert(!codec.valid('commands',op,value),op);
+yes('ready',{capabilities:['core']});no('ready',{});no('ready',{other:0});no('__proto__',{});no('clear',null);
+for(const [name,rule] of Object.entries(schema.commands)){
+  if(rule.scope!=='Player')continue;
+  for(const variant of rule.value[0]==='one'?rule.value.slice(1):[rule.value])
+    assert.equal(variant.id,'positive',name+' needs player identity');
+}
+yes('learning',{scores:[]});yes('learning',{scores:[0,1,2,3,101]});
+for(const bad of [null,{},[1],[0,1,2,3,102],[true,1,2,3,4]])no('learning',{scores:bad});
+for(const bad of [null,true,'1',NaN,Infinity,1.5,-1,2**53])no('speed',{id:bad,rate:1});
+no('save',{data:'x'.repeat(64001)});no('backup',{enabled:1});no('backup',{enabled:true});
+yes('backup',{enabled:false});no('archive',{action:'list',key:'x'});
+no('archive',{action:'thumbnail',key:'file:///private/a'});no('archive',{action:'rename',key:'12345678-ABCD-ABCD-ABCD-123456789ABC',title:'/tmp/private'});
+for(const url of ['file:///abc','http://example.org','https://a:b'+'@example.org/','https://example.org:444/','https://other.org/'])
+ no('poster',{url,host:'example.org',pathEpoch:1,id:1,wifiOnly:true});
+assert(!codec.valid('events','init',null));assert(codec.valid('events','init',''));
+assert(!codec.valid('events','unknown',{}));
+const panel='12345678-ABCD-ABCD-ABCD-123456789ABC';
+const host='example.org',url='https://example.org/clip.mp4';
+const stores={library:'',libraryCopy:'',traffic:'',playbackPosition:'',mirrored:false,libraryUnavailable:false,
+ learning:'',learningUnavailable:false,updates:''};
+const path={kind:'wifi',limited:false,costly:false,allowed:true,loaded:false,pathEpoch:7,networkSession:false,
+ meter:{mode:0,revision:2,remaining:0,viewing:false,revokePending:false,canRequest:false}};
+const media={id:3,epoch:21,revision:4,audio:{loading:true},subtitle:{loading:true}};
+const stream={id:3,url,host,wifi:'fast',limit:0,time:0,pathEpoch:7};
+const rows=[{key:panel,ext:'mp4',size:4294967296,pos:1,title:'Film',duration:60,filename:'Film.mp4',metadata:''}];
+const archive={rows,busy:false,writable:true,status:'',reason:''};
+const frame={id:'a',frame:'f',bytes:0,hiddenSizes:0,resources:0,ads:0,adAttempts:0,timing:null};
+const samples=[
+ ['commands','ready',{capabilities:schema.capabilities},true],
+ ['commands','clear',{},true],['commands','clear',{id:1},false],
+ ['commands','speed',{id:1,rate:1.25},true],['commands','speed',{id:true,rate:1},false],
+ ['commands','speed',{id:1.25,rate:1},false],['commands','speed',{id:1,rate:'1'},false],
+ ['commands','speed',{id:1,rate:true},false],['commands','backup',{enabled:1},false],
+ ['commands','save',{data:''},true],['commands','learning',{scores:[0,1,2,3,101]},true],
+ ['commands','learning',{scores:[0,1,2,3,102]},false],
+ ['commands','stream',stream,true],['commands','stream',{...stream,url:'https://other.org/movie'},false],
+ ['commands','stream',{...stream,url:'https://example.org/?token=secret'},false],
+ ['commands','stream',{...stream,url:'https://user'+'@example.org/'},false],
+ ['commands','stream',{...stream,cookies:[]},false],
+ ['commands','playLocal',{id:3,key:panel,customControls:true,ru:true,restart:false},true],
+ ['commands','archive',{action:'rename',title:'Film',key:panel},true],
+ ['commands','archive',{action:'thumbnail',key:panel.toLowerCase()},false],
+ ['commands','archive',{action:'rename',key:panel,title:'/private/file'},false],
+ ['commands','command',{action:'fill',id:'v',pathEpoch:3,webSession:5,target:20},false],
+ ['commands','releaseLink',{download:false,tag:'v2.9-build.3'},true],
+ ['commands','releaseLink',{download:true,tag:url},false],
+ ['commands','probe',{host:'127.0.0.1',id:2,pathEpoch:1},false],
+ ['events','archive',archive,true],['events','archive',{...archive,rows:rows.concat(rows)},false],
+ ['events','archive',{...archive,rows:[{...rows[0],size:4294967297}]},false],
+ ['events','stores',stores,true],['events','stores',{...stores,mirrored:0},false],
+ ['events','init','',true],['events','init',null,false],['events','mediaTracks',media,true],
+ ['events','path',path,true],['events','path',{...path,allowed:1},false],
+ ['events','sample',{frame,top:true,pathEpoch:2,webSession:1,url},true],
+ ['events','sample',{frame:{...frame,password:'x'},top:true,pathEpoch:2,webSession:1,url},false],
+ ['events','storageError','',true],['events','unknown','',false]
+];
+// Exercise every registered command/event on both endpoints. Include each
+// action variant and remove one required field at a time.
+function example(t){
+  if(typeof t==='string'){
+    const known={uuid:panel,host,https:url,bool:true,null:null,caps:schema.capabilities};
+    return Object.hasOwn(known,t)?known[t]:example(schema.types[t]);
+  }
+  if(!Array.isArray(t))return Object.fromEntries(Object.entries(t).filter(([k])=>!k.startsWith('?')).map(([k,v])=>[k,example(v)]));
+  const [kind,a,b,item]=t;
+  switch(kind){
+    case 'one':return example(a);
+    case 'enum':case 'num':case 'int':return a;
+    case 'str':return 'x'.repeat(a);
+    case 'list':return Array.from({length:a},()=>example(item));
+    case 'match':return b.startsWith('https:')?url:b.startsWith('v(')?'v2.9-build.3':'';
+    default:throw Error(kind);
+  }
+}
+for(const d of ['commands','events'])for(const [k,rule] of Object.entries(schema[d])){
+  const t=rule.value;
+  for(const variant of Array.isArray(t)&&t[0]==='one'?t.slice(1):[t]){
+    const v=example(variant);
+    if(v?.action==='restore')v.duration=60;
+    samples.push([d,k,v,true]);
+    if(typeof v==='object' && v!==null){
+      samples.push([d,k,{...v,unknown:0},false]);
+      for(const field of Object.keys(v)){
+        const minus={...v};delete minus[field];
+        samples.push([d,k,minus,false]);
+        samples.push([d,k,{...v,[field]:null},false]);
+      }
+    }
+  }
+}
+for(const [d,k,v,expected] of samples)assert.equal(codec.valid(d,k,v),expected,d+' '+k+' '+JSON.stringify(v));
+if(process.argv[2])fs.writeFileSync(process.argv[2],JSON.stringify(samples));
+const sent=[],events=[];
+const channel=require('../App/protocol').channel(schema,m=>sent.push(m),m=>events.push(m));
+const packet=(type,value,seq,extra={})=>({v:1,panel,seq,fence:0,type,value,...extra});
+const take=(...args)=>channel.receive(packet(...args));
+const offer={capabilities:['core','playback','tracks','updates','web']};
+assert.equal(channel.send('clear',{}),'state');
+assert.equal(take('hello',offer,1,{v:2}),'version');
+assert.equal(take('hello',{capabilities:['core','core']},1),'schema');
+assert.equal(take('hello',{capabilities:['tracks']},1),'schema');
+assert.equal(take('hello',offer,1),'');
+assert.equal(take('hello',offer,1),'sequence');
+assert.equal(take('init','',2),'state');
+assert.equal(take('stores',stores,2),'');
+assert.equal(take('init',null,3),'schema');
+assert.equal(take('init','',3,{panel:panel.replace('1','2')}),'session');
+assert.equal(take('init','',3),'');
+assert.equal(take('path',path,4),'');
+assert.equal(take('path',{...path,pathEpoch:6},5),'stale');
+assert.equal(channel.send('pip',{auto:true}),'unsupported');
+assert.equal(channel.send('ready',offer),'state');
+assert.equal(channel.send('stream',stream),'');
+assert.equal(take('mediaTracks',media,5),'');
+assert.equal(take('mediaTracks',media,6),'stale');
+assert.equal(take('mediaTracks',{...media,epoch:20,revision:8},6),'stale');
+assert.equal(take('mediaTracks',{...media,id:4},6),'stale');
+assert.equal(channel.send('checkUpdates',{id:2,wifiOnly:true,pathEpoch:7}),'');
+const result={id:2,pathEpoch:7,status:0};
+assert.equal(take('updateResult',{...result,id:1},6),'stale');
+assert.equal(take('updateResult',{...result,pathEpoch:6},6),'stale');
+assert.equal(take('updateResult',result,6),'');
+assert.equal(take('updateResult',result,7),'stale');
+assert.equal(channel.send('clear',{}),'');
+assert.equal(take('cleared',true,7,{fence:1}),'');
+assert.equal(take('storageError','',8),'stale');
+assert.deepEqual(sent.map(m=>m.op),['ready','stream','checkUpdates','clear']);
+assert.deepEqual(events.map(m=>m.type),['stores','init','path','mediaTracks','updateResult','cleared']);
+assert.equal(channel.send('open',{host,url,block:true,privateMode:false,pathEpoch:7,webSession:4}),'');
+assert.equal(take('page',url,8,{fence:1}),'schema');
+assert.equal(take('page',url,8,{fence:1,webSession:3}),'stale');
+assert.equal(take('page',url,8,{fence:1,webSession:4}),'');
+assert.equal(Object.keys(schema.commands).length,50);
+assert.doesNotMatch(JSON.stringify(schema),/lens|avkit|keychain/i);
+console.log('PASS',samples.length,'shared vectors, version, session, clear, lifecycle and request correlation');

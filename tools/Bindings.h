@@ -909,3 +909,15 @@ extern NSString *const AVMetadataIdentifierQuickTimeUserDataTrackName, *const AV
 @interface AVURLAsset (TrackNames)
 @property(readonly) NSURL *URL;
 @end
+
+@interface NSPredicate:NSObject
++ (instancetype)predicateWithFormat:(NSString*)format,...;
+- (BOOL)evaluateWithObject:(id)value;
+@end
+@interface NSNull:NSObject
++ (instancetype)null;
+@end
+@interface NSArray (Bridge)
+- (BOOL)isEqual:(id)other;
+- (BOOL)containsObject:(id)value;
+@end

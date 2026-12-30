@@ -1,6 +1,6 @@
 'use strict';
 // Exercise the packaged controls. Simulated host path events, no external traffic.
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{

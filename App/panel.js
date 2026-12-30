@@ -265,7 +265,7 @@ function openPage(url, request = null, reconnecting = false, returning = 0, user
   webSession++;
   if (policyLaunch && !request?.returnToken)
     awaitingSite = { webSession, epoch:net.pathEpoch, revision:net.meter.revision };
-  post(policyLaunch?'policyOpen':'open', {
+  const rejected = post(policyLaunch?'policyOpen':'open', {
     ...(policyLaunch ? { revision:net.meter.revision, pathEpoch:net.pathEpoch } : {}),
     ...(net.pathEpoch === undefined ? {} : { webSession }),
     ...(returning ? { returning } : {}),
@@ -279,6 +279,13 @@ function openPage(url, request = null, reconnecting = false, returning = 0, user
     privateMode: prefs.sources?.items[prefs.host]?.privateMode === true,
     adapter: Sources.adapter(prefs.host)
   });
+  if (rejected) {
+    awaitingSite = null;
+    opened = loading = false;
+    failure = () => t('pageFailure');
+    show('error');
+    return;
+  }
   show('watch');
   refresh();
 }
@@ -1304,4 +1311,4 @@ setInterval(() => {
 setInterval(() => {
   if (!direct?.localID && opened && net.allowed && !document.hidden) post('counters');
 }, 2000);
-post('ready');
+window.receive = channel.receive;

@@ -91,12 +91,15 @@
 // A separate isolated world sees only the one-shot commands for its own player.
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m
     replyHandler:(void (^)(id,NSString*))reply {
+    if(!browser.site || m.webView!=browser.site || ![m.name isEqual:@"sensor"] || !bridgeMatches(@"frame",m.body)){
+        reply(@{@"op":@""},nil);return;
+    }
     [self refreshMeterPolicy];
-    if (!online || (costly && !guard.permitted) || !browser.site || m.webView != browser.site || ![m.name isEqualToString:@"sensor"] || ![m.body isKindOfClass:[NSDictionary class]] ||
-        !textValue(m.body[@"id"],48) || (m.body[@"direct"] && !textValue(m.body[@"direct"],8192))) {
+    if (!online || (costly && !guard.permitted) || m.webView!=browser.site) {
         reply(@{@"op":@""},nil); return;
     }
     NSDictionary *v = m.body;
+    if(episodeDeadline && !m.frameInfo.isMainFrame){reply(@{@"op":@""},nil);return;}
     if(episodeDeadline){
         NSString *part=m.frameInfo.isMainFrame && textValue(v[@"episode"],48)?v[@"episode"]:nil;
         BOOL movie=guard.episode && !guard.episode.length && part && !part.length && [v[@"kind"] isEqual:@"movie"];
@@ -191,7 +194,14 @@
     if (view == browser.site && online && (!costly || guard.permitted)) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
 }
 - (void)webView:(WKWebView*)view didFinishNavigation:(WKNavigation*)n {
-    if (view == panel) [self normalizePanel];
+    if(view==panel){
+        [self normalizePanel];
+        if(!panelSession && [view.URL.absoluteString isEqual:@"about:blank"]){
+            panelSession=[NSUUID UUID].UUIDString;
+            commandSequence=eventSequence=clearFence=0;negotiated=NO;
+            [self emit:@"hello" value:@{@"capabilities":bridgeSchema()[@"capabilities"]}];
+        }
+    }
     if (view == browser.site && online && (!costly || guard.permitted)) {
         [self applyPageZoom];
         [self emit:@"finish" value:view.URL.absoluteString];
@@ -199,7 +209,7 @@
 }
 - (void)webView:(WKWebView*)view didFailProvisionalNavigation:(WKNavigation*)n withError:(NSError*)e {
     if (view == browser.site && online && (!costly || guard.permitted) && e.code != -999 && e.code != 102)
-        [self emit:@"error" value:@{@"code":@(e.code),@"message":e.localizedDescription}];
+        [self emit:@"error" value:@{@"code":@(e.code)}];
 }
 - (void)webView:(WKWebView*)view didFailNavigation:(WKNavigation*)n withError:(NSError*)e {
     [self webView:view didFailProvisionalNavigation:n withError:e];

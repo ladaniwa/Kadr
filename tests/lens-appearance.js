@@ -1,6 +1,6 @@
 'use strict';
 // Actual packaged panel. UIKit, AVPlayerLayer and VoiceOver need device tests.
-const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const {chromium,webkit}=require('./domain-browser');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs');

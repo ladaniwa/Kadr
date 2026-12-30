@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
-const { webkit } = require('../.build/node_modules/playwright-core');
+const { webkit } = require('./domain-browser');
 const html = readFileSync('.build/Payload/Kadr.app/Panel.html', 'utf8');
 const rows = (group, count) => Array.from({ length: count }, (_, i) => ({
   kind: 'site', url: `https://example.org/${group}-${i}.html`,

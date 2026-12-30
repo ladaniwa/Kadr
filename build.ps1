@@ -79,6 +79,8 @@ if ($Test) {
     Assert-KadrExit
     & .\.build\metered-policy.exe
     Assert-KadrExit
+    node tests/bridge-panel.js
+    Assert-KadrExit
     node tests/player.js
     Assert-KadrExit
     & $zig cc -target x86_64-windows-gnu -Oz -g0 tests/archive.c -o .build/archive.exe

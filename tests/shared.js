@@ -1,7 +1,7 @@
 'use strict';
 // Smoke-test the JSON host contract with no WebKit command object.
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const {webkit,chromium}=require('../.build/node_modules/playwright-core');
+const {webkit,chromium}=require('./domain-browser');
 const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n'));
 assert.throws(()=>require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8')+(n==='panel.js'?'\n// </ScRiPt>':'')),/closing script/);
 assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
