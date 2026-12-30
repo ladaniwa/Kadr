@@ -1,4 +1,4 @@
-name: Kadr unsigned builds
+name: Kadr iPhoneOS SDK and diagnostics
 on:
   workflow_dispatch:
   push:
@@ -47,7 +47,7 @@ jobs:
           node tests/playback-baseline.js
           node tests/playback-traces.js
           node tests/playback-traces.js --cached-log
-      - name: Cross-compile and test in Edge
+      - name: Legacy ABI diagnostics and Edge tests (no IPA)
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./build.ps1 -Test
@@ -67,12 +67,20 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node tests/ui.js --webkit --en
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Ensure Windows staged only web resources and fixtures
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ((Get-ChildItem -Filter '*.ipa') -or (Test-Path '.build/Payload/Kadr.app/Kadr')) {
+            throw 'Unexpected Windows release output'
+          }
       - name: Compile with the iPhoneOS SDK
         if: runner.os == 'macOS'
         run: sh build-mac.sh
       - name: Native rules and one disposable boot for cold launch, relaunch, Archive, Lens and Media
         if: runner.os == 'macOS'
         run: |
+          node tests/sdk-binary.js "$(cat .build/device-path)"
           clang tests/rule-key.c -o .build/rule-key
           .build/rule-key
           clang tests/lens.c -o .build/lens-layout
@@ -80,29 +88,45 @@ jobs:
           clang -std=c11 -Wall -Wextra -Werror tests/archive.c -o .build/archive
           .build/archive
           sh tests/simulator.sh all
-      - name: Verify unsigned IPA and record SHA-256
+      - name: Verify the device executable, offline candidate and build provenance
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code HEAD
           set -- Kadr-*-unsigned.ipa
           test "$#" -eq 1
-          node tools/check-release.js "$1"
-          if [ "$RUNNER_OS" = Windows ]; then
-            sha256sum "$1" > SHA256SUMS.txt
+          test -f "$1"
+          device=$(cat .build/device-path)
+          KADR_DEVICE_BINARY="$device" node tools/check-release.js "$1"
+          python3 tools/verify-source.py --candidate .build/candidate.json
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 tools/verify-source.py --source .build/candidate.json --tag "$GITHUB_REF_NAME"
           else
-            python3 tools/verify-source.py --candidate .build/candidate.json
-            if [ "$GITHUB_REF_TYPE" = tag ]; then
-              python3 tools/verify-source.py --source .build/candidate.json --tag "$GITHUB_REF_NAME"
-            else
-              python3 tools/verify-source.py --source .build/candidate.json
-            fi
-            shasum -a 256 "$1" > SHA256SUMS.txt
+            python3 tools/verify-source.py --source .build/candidate.json
           fi
+          {
+            echo "repository=$GITHUB_REPOSITORY"
+            echo "commit=$GITHUB_SHA"
+            echo "workflow=$GITHUB_WORKFLOW_REF"
+            echo "run=$GITHUB_RUN_ID"
+            echo "attempt=$GITHUB_RUN_ATTEMPT"
+            xcodebuild -version
+            echo "iphoneos=$(xcrun --sdk iphoneos --show-sdk-version)"
+            echo "sdk_build=$(xcrun --sdk iphoneos --show-sdk-build-version)"
+            echo "executable_sha256=$(shasum -a 256 < "$device" | awk '{print $1}')"
+            echo "ipa_sha256=$(shasum -a 256 < "$1" | awk '{print $1}')"
+          } > provenance.txt
+          shasum -a 256 "$1" provenance.txt > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: runner.os == 'macOS'
         with:
-          name: Kadr-${{ matrix.os }}-${{ github.sha }}
+          name: Kadr-iphoneos-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             Kadr-*-unsigned.ipa
             SHA256SUMS.txt
+            provenance.txt
           if-no-files-found: error
           retention-days: 7

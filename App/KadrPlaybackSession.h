@@ -1,10 +1,5 @@
 #pragma once
-#ifdef KADR_CROSS
-#if __has_include(<UIKit/UIKit.h>)
-#error Use the iOS SDK when available
-#endif
-#import "../tools/Bindings.h"
-#else
+#ifndef KADR_CROSS
 #import <AVFoundation/AVFoundation.h>
 #import <AVFAudio/AVFAudio.h>
 #endif

@@ -3,7 +3,7 @@
 // Direct NSObject subclasses can use immediate offsets even though the
 // runtime can slide ivars of UIKit subclasses. Never overlap the isa word.
 const assert = require('node:assert/strict');
-const data = require('node:fs').readFileSync(process.argv[2] || '.build/Kadr');
+const data = require('node:fs').readFileSync(process.argv[2] || '.build/legacy-abi');
 const u = at => data.readUInt32LE(at);
 const word = at => data.readBigUInt64LE(at);
 const str = at => {
@@ -89,3 +89,6 @@ for (let p=classes.offset; p<classes.offset+classes.length; p+=8) {
 assert.equal(expected.size, 0);
 assert.equal(errors.length, 0, errors.join('\n'));
 console.log('PASS arm64 cross Objective-C headers, superclass bindings and ivar bounds');
+require('../tools/check-release').checkExecutable(data);
+assert.throws(()=>require('../tools/sdk-binary')(data),/LLD fixture|missing Apple linker record/);
+console.log('PASS legacy image excluded from SDK packaging');

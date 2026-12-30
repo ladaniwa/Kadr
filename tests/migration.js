@@ -8,6 +8,10 @@ const {chromium,webkit}=require('../.build/node_modules/playwright-core');
 const target=require('../tools/version')(fs.readFileSync('App/Info.plist','utf8'));
 function panel(version,build){
   const path='Kadr-'+version+'-build'+build+'-unsigned.ipa';
+  if(version==='2.8' && build===10)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
+    '429e16e3fe88ebaf7156f185d14a50b9f0c1d3a2fff4e2f8ce3787d63a717164','Use published 2.8.10');
+  if(version===target.version && build===target.build)
+    execFileSync(process.execPath,['tools/check-release.js',path],{stdio:'inherit'});
   if(version==='2.7' && build===4)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
     '3ec36c17a3ad9bcfeb16d30d2e2121df515fd56629a2cbe171a85bd5c12ae2be','Use unpublished 2.7.4 cross IPA');
   if(version==='2.7' && build===3)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
@@ -188,7 +192,7 @@ async function learningRoundTrip(browser,html,raw,op){
     assert(!/learning|scores/i.test(call.data));
   return result;
 }
-async function learningChecks(browser,html){
+async function learningChecks(browser,html,previous=html){
   const themes=await browser.newPage();
   await themes.evaluate(()=>{window.KadrHost={postMessage(){}}});
   await themes.setContent(html);
@@ -202,7 +206,7 @@ async function learningChecks(browser,html){
   assert.deepEqual(values,[winter,winter,classic,holiday,holiday,classic,classic,winter,holiday,
     ...['springTheme','summerTheme','autumnTheme','halloweenTheme','retroTheme'].map(n=>[n,false,false])]);
   console.log('PASS eight themes and malformed/legacy precedence');
-  const first=await learningRoundTrip(browser,html,'','enable');
+  const first=await learningRoundTrip(browser,previous,'','enable');
   const writes=r=>r.log.filter(m=>m.op==='learning');
   assert(first.enabled && first.after>60 && writes(first).length===3);
   const stored=JSON.stringify([1,...writes(first).at(-1).scores]);
@@ -226,7 +230,8 @@ async function learningChecks(browser,html){
   try{
     if(process.argv.includes('--learning-only')){
       const candidate=fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8');
-      await learningChecks(browser,candidate);
+      const previous=process.argv.includes('--require-28')?panel('2.8',10):candidate;
+      await learningChecks(browser,candidate,previous);
       return;
     }
     const legacy=panel('2.0',2);
@@ -245,7 +250,8 @@ async function learningChecks(browser,html){
         panel('2.6',7);
         for(let i=1;i<target.build;i++)panel(target.version,i);
       }
-      await learningChecks(browser,candidate);
+      const previous=process.argv.includes('--require-28')?panel('2.8',10):candidate;
+      await learningChecks(browser,candidate,previous);
       let state=original;
       for(const name of fs.readdirSync('.').sort()){
         const m=/^Kadr-(2\.\d+)-build(\d+)-unsigned\.ipa$/.exec(name);

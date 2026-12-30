@@ -1,3 +1,6 @@
+#if __has_include(<UIKit/UIKit.h>)
+#error Use the iOS SDK when available
+#endif
 #if !defined(KADR_CROSS) || !defined(__arm64__) || !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
 #error These fallback declarations require an explicit arm64 iOS cross-build
 #endif

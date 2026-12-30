@@ -123,35 +123,17 @@ function check(file){
     inspect(raw);
     if(name.endsWith('.png'))checkImage(raw);
     if(name==='Payload/Kadr.app/Kadr'){
-      assert.equal(raw.readUInt32LE(0),0xfeedfacf);
-      assert.equal(raw.readUInt32LE(4),0x100000c);
-      checkRuntimeImports(raw);
-      assert(!raw.includes('__DWARF'));
-      for(let i=32;i<32+raw.readUInt32LE(20);i+=raw.readUInt32LE(i+4)){
-        assert(raw.readUInt32LE(i+4)>=8);
-        assert.notEqual(raw.readUInt32LE(i),0x1d,'IPA must be unsigned');
-        // Inspect Objective-C names separately from JSON keys such as "enabled".
-        if(raw.readUInt32LE(i)===0x19){ // LC_SEGMENT_64
-          const end=i+raw.readUInt32LE(i+4);
-          const sections=raw.readUInt32LE(i+64);
-          assert(i+72+80*sections<=end && end<=raw.length);
-          for(let j=i+72;j<i+72+80*sections;j+=80){
-            if(raw.toString('ascii',j,j+16).split('\0')[0]!=='__objc_methname')continue;
-            const offset=raw.readUInt32LE(j+48),size=Number(raw.readBigUInt64LE(j+40));
-            assert(offset+size<=raw.length);
-            const names=raw.toString('utf8',offset,offset+size).split('\0');
-            for(const getter of ['enabled','hidden','opaque','userInteractionEnabled']){
-              const expected='is'+getter[0].toUpperCase()+getter.slice(1);
-              assert(!names.includes(getter),'Invalid UIKit getter '+getter+', expected '+expected);
-            }
-          }
-        }
-      }
+      assert.equal(u(cursor+38)>>>16,0o100755,'executable mode');
+      checkExecutable(raw);
+      require('./sdk-binary')(raw);
+      if(process.env.KADR_DEVICE_BINARY)
+        assert(raw.equals(fs.readFileSync(process.env.KADR_DEVICE_BINARY)),'IPA binary differs from device build');
     }
     if(ipa && name.endsWith('/Info.plist')){
       info=raw.toString();
       const field=key=>info.split('<key>'+key+'</key>')[1]?.trim().match(/^<string>([^<]+)<\/string>/)?.[1];
       assert.equal(field('CFBundleIdentifier'),'app.ladaniwa.kadr');
+      assert.equal(field('CFBundleExecutable'),'Kadr');
       assert.equal(field('MinimumOSVersion'),'16.0');
       const {version,build}=require('./version.js')(info);
       assert.equal(path.basename(file),'Kadr-'+version+'-build'+build+'-unsigned.ipa');
@@ -177,4 +159,33 @@ function check(file){
 if(require.main===module){
 assert(process.argv.length>2,'Supply an unsigned IPA or source ZIP');
 for(const file of process.argv.slice(2))check(file);
-} else module.exports=inspect;
+} else module.exports=Object.assign(inspect,{checkExecutable});
+
+function checkExecutable(raw){
+  assert.equal(raw.readUInt32LE(0),0xfeedfacf);
+  assert.equal(raw.readUInt32LE(4),0x100000c);
+  checkRuntimeImports(raw);
+  assert(!raw.includes('__DWARF'));
+  for(let i=32;i<32+raw.readUInt32LE(20);i+=raw.readUInt32LE(i+4)){
+    assert(raw.readUInt32LE(i+4)>=8);
+    assert.notEqual(raw.readUInt32LE(i),0x1d,'IPA must be unsigned');
+    // Inspect Objective-C names separately from JSON keys such as "enabled".
+    if(raw.readUInt32LE(i)===0x19){ // LC_SEGMENT_64
+      const end=i+raw.readUInt32LE(i+4);
+      const sections=raw.readUInt32LE(i+64);
+      assert(i+72+80*sections<=end && end<=raw.length);
+      for(let j=i+72;j<i+72+80*sections;j+=80){
+        const section=raw.toString('ascii',j,j+16).split('\0')[0];
+        assert(!['__entitlements','__ents_der'].includes(section),'embedded test entitlements');
+        if(section!=='__objc_methname')continue;
+        const offset=raw.readUInt32LE(j+48),size=Number(raw.readBigUInt64LE(j+40));
+        assert(offset+size<=raw.length);
+        const names=raw.toString('utf8',offset,offset+size).split('\0');
+        for(const getter of ['enabled','hidden','opaque','userInteractionEnabled']){
+          const expected='is'+getter[0].toUpperCase()+getter.slice(1);
+          assert(!names.includes(getter),'Invalid UIKit getter '+getter+', expected '+expected);
+        }
+      }
+    }
+  }
+}

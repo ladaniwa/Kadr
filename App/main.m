@@ -1,9 +1,4 @@
-#if defined(KADR_CROSS) && __has_include(<UIKit/UIKit.h>)
-#error Use the iOS SDK when available
-#endif
-#ifdef KADR_CROSS
-#import "../tools/Bindings.h"
-#else
+#ifndef KADR_CROSS
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <QuartzCore/QuartzCore.h>

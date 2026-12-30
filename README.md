@@ -217,7 +217,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 The unsigned build ends in `-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
-The [GitHub Actions workflow](.github/workflows/build.yml) runs manually. It produces separate Windows and macOS builds with SHA-256 checksums and leaves releases unpublished.
+Only macOS with the iPhoneOS SDK produces an unsigned IPA in [GitHub Actions](.github/workflows/build.yml). The artifact includes SHA-256 checksums and build provenance. Releases remain unpublished.
 
 ### Windows x64
 
@@ -227,7 +227,7 @@ Use Node.js 22.15 or newer, PowerShell, curl and bsdtar. From the project root, 
 .\build.ps1 -Test
 ```
 
-The script downloads Zig 0.13.0 and rust-lld from Rust 1.83.0, verifies the archive hashes and extracts the tools under `.build`. The cross-build uses declarations in `tools/Bindings.h` and links against iOS system libraries. The `-Test` switch checks the library, traffic, playback, update handling, sensor replies and ad filtering, then runs both UI languages in Edge through Playwright. Set the EDGE environment variable to select a different executable.
+The script downloads Zig 0.13.0 and rust-lld from Rust 1.83.0, verifies the archive hashes and extracts the tools under `.build`. Windows uses `tools/Bindings.h` only for ABI diagnostics and stages panel resources without creating an IPA. The `-Test` switch checks the library, traffic, playback, update handling, sensor replies and ad filtering, then runs both UI languages in Edge through Playwright. Set the EDGE environment variable to select a different executable.
 
 On GitHub Actions, WebKit checks for input handling, persistence, the library and navigation follow the Edge tests. To run WebKit locally after the test build, use
 

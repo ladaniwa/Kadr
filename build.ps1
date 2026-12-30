@@ -31,16 +31,17 @@ Get-ChildItem -Path App -Filter '*.js' -File | ForEach-Object {
     node --check $_.FullName
     if ($LASTEXITCODE -ne 0) { throw "Invalid JavaScript in $($_.Name)" }
 }
+Write-Output 'Legacy ABI and browser fixtures only. No installable IPA.'
 $darwin = Join-Path (Split-Path -Parent $zig) 'lib\libc\include\any-macos-any'
 foreach ($unit in 'main', 'KadrStore', 'KadrNetworkGuard', 'KadrPlaybackSession') {
-    & $zig cc -target aarch64-ios.16.0 -isystem $darwin -fobjc-arc -fblocks -DKADR_CROSS -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Oz -g0 -c "App/$unit.m" -o ".build/$unit.o"
+    & $zig cc -target aarch64-ios.16.0 -isystem $darwin -fobjc-arc -fblocks -DKADR_CROSS -include tools/Bindings.h -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Oz -g0 -c "App/$unit.m" -o ".build/$unit.o"
     Assert-KadrExit
 }
 node tools/link.js $lld
 Assert-KadrExit
-node tests/objc-layout.js .build/Kadr
+node tests/objc-layout.js .build/legacy-abi
 Assert-KadrExit
-node tools/package.js
+node tools/resources.js
 Assert-KadrExit
 if ($Test) {
     # Use the same installed browser for all Edge tests, including on clean runners.

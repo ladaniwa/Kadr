@@ -55,4 +55,4 @@ for(const [name, symbols] of Object.entries(frameworks)){
 }
 execFileSync(lld,['-flavor','darwin','-arch','arm64','-platform_version','ios','16.0','18.0',
    '-no_adhoc_codesign','-headerpad','0x1000','-dead_strip','-x','.build/main.o','.build/KadrStore.o','.build/KadrNetworkGuard.o','.build/KadrPlaybackSession.o',
-   '-L.build',...libs,'-o','.build/Kadr'],{stdio:'inherit'});
+   '-L.build',...libs,'-o','.build/legacy-abi'],{stdio:'inherit'});

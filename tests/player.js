@@ -133,10 +133,23 @@ for(const path of ['build-mac.sh','tests/simulator.sh','build.ps1']){
     assert(script.includes(path==='build.ps1'?"'"+unit+"'":'App/'+unit+'.m'),path+' missing '+unit);
   }
   assert(script.includes(path==='build.ps1'?"'main'":path==='build-mac.sh'?'App/main.m':'"$source_file"'));
-  assert.equal(script.includes('-DKADR_CROSS'),path==='build.ps1');
+  if(path==='build.ps1'){
+    assert.match(script,/-DKADR_CROSS -include tools\/Bindings\.h/);
+    assert.match(script,/node tests\/objc-layout.js \.build\/legacy-abi/);
+    assert.match(script,/node tools\/resources.js/);
+    assert.doesNotMatch(script,/package\.js|\.ipa/);
+  }else{
+    assert.doesNotMatch(script,/KADR_CROSS|Bindings\.h/);
+    if(path==='build-mac.sh'){
+      assert.match(script,/xcrun --sdk iphoneos clang .* -include tools\/device-build.h/);
+      assert.match(script,/node tools\/package.js "\$version" "\$device\/Kadr"/);
+    }
+  }
   for(const flag of ['-Wall','-Werror=implicit-function-declaration','-Werror=incompatible-pointer-types'])
     assert(script.includes(flag),path+' missing '+flag);
 }
+for(const unit of ['main.m','KadrStore.h','KadrNetworkGuard.h','KadrPlaybackSession.h'])
+  assert.doesNotMatch(fs.readFileSync('App/'+unit,'utf8'),/Bindings\.h/);
 const service=fs.readFileSync('App/KadrPlaybackSession.m','utf8');
 assert.doesNotMatch(service,/Cinema|KadrNetworkGuard|WKWebView/);
 assert.match(service,/scheduledTimerWithTimeInterval:1 target:tick\s+selector:@selector\(tick:\)/);
