@@ -4,7 +4,8 @@
     if(!guard.suspended || !mediaNumber(ticket,generation))return;
     [self endPolicyViewing];[self reportNetwork];
 }
-- (void)reportNetwork {
+- (void)reportNetwork { [self reportNetworkReturning:NO]; }
+- (void)reportNetworkReturning:(BOOL)returningToApp {
     if(imageSession && (!mediaNumber(imageEpoch,pathEpoch) || ![self canLoadResource:imageWiFi]))[self finishResource:imageSession status:0];
     if(probeSession && (!mediaNumber(probeEpoch,pathEpoch) || ![self canLoadResource:NO]))[self finishResource:probeSession status:0];
     if(releaseSession && (!mediaNumber(releaseEpoch,pathEpoch) || ![self canCheck]))[self finishUpdate:0];
@@ -31,7 +32,8 @@
         }else returning=YES;
     }
     [self emit:@"path" value:@{@"kind":link ?: @"wait", @"limited":@(limited), @"costly":@(costly),
-          @"meter": [guard status],@"returnToken":@(returning?(NSInteger)generation:0),
+          @"meter": [guard status],@"foregroundSession":@(returningToApp && !sceneInactive ? webSession : 0),
+          @"returnToken":@(returning?(NSInteger)generation:0),
           @"returnSession":@(returning?webSession:0),@"returnFrame":returning?(guard.frame ?: @""):@"",
           @"networkSession":@(guard.session),@"pathEpoch":@((NSInteger)pathEpoch),@"resumeID":handoff[@"id"] ?: @0,
           @"resumeToken":handoff[@"token"] ?: @0,@"allowed":@(!guard.suspended && online && (!costly || guard.permitted)), @"loaded":@(site != nil || transport != nil)}];

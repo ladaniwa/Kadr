@@ -742,7 +742,7 @@
   "meterPolicy": ["Мобильная сеть · LTE","Mobile data · LTE"],
   "meterShort": ["Мобильная сеть","Mobile data"],
   "meterRetry": ["Повторить отзыв","Retry revocation"],
-  "meterScope": ["Для сохранённых сайтов, открытых вручную. В фоне не действует. «Спрашивать» отменяет сохранённое разрешение. Возможен расход трафика.","Only for saved sites you open while Kadr is active. Excludes background access. Ask each time cancels saved consent. Data charges may apply."],
+  "meterScope": ["Для сохранённых сайтов, включая выбранный для запуска. В фоне не действует. «Спрашивать» отменяет сохранённое разрешение. Возможен расход трафика.","Covers saved sites, including your selected startup site. Excludes background access. Ask each time cancels saved consent. Data charges may apply."],
   "meterAsk": ["Спрашивать каждый раз","Ask each time"],
   "meterHour": ["Разрешить на час","Allow for 1 hour"],
   "meterDay": ["Разрешить на сутки","Allow for 24 hours"],

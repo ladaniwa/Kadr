@@ -64,6 +64,59 @@ const assert=require('node:assert/strict');
    assert.deepEqual(errors,[]);
    console.log('PASS',lang,'manual persisted policy, restored startup deny, native ACK, saved host A/B, route flaps, side request deny, revoke');
   }
+ // A real foreground signal and a configured startup site are both required.
+ const foreground=(epoch,mode=3,changes={},kind='cell')=>send('path',{
+   kind,pathEpoch:epoch,allowed:kind==='wifi',costly:kind==='cell',networkSession:false,loaded:false,
+   meter:{...policy(mode,21),canRequest:true,...changes}
+ });
+ for(const mode of [1,2,3]){
+   await init('ru',true);
+   await foreground(1,mode);
+   const first=(await all('policyOpen'))[0];
+   assert.equal(first?.url,'https://example.org/');
+   assert.equal(first.requireGesture,true);
+   assert.equal(await p.evaluate(()=>window.document.querySelector('#sheet').dataset.mode),'watch');
+   await foreground(1,mode);
+   assert.equal((await all('policyOpen')).length,1);
+   assert.equal((await all('permit')).length+(await all('stream')).length+(await all('open')).length,0);
+   await path('cell',2,true,mode,21,true,true);
+   await send('page',first.url);
+   await p.evaluate(()=>show('sites'));await tap('site-1');
+   assert.equal((await all('policyOpen')).at(-1).url,'https://example.net/');
+ }
+ for(const [mode,changes] of [[0,{}],[1,{remaining:0}],[3,{revokePending:true}],[3,{canRequest:false}]]){
+   await init('en',true);await foreground(1,mode,changes);
+   assert.equal((await all('policyOpen')).length,0);
+   assert.equal((await all('open')).length,0);
+ }
+ await init('en',false);await foreground(1);
+ assert.equal((await all('policyOpen')).length,0);
+ await init('en',true);await foreground(1,3,{},'off');
+ assert.equal((await all('policyOpen')).length,0);
+ await foreground(2);
+ assert.equal((await all('policyOpen')).length,1);
+ await send('openRejected',1);await foreground(2);
+ assert.equal((await all('policyOpen')).length,1);
+ await init('ru',true);await foreground(1,0);await tap('stay');await foreground(2);
+ assert.equal(await p.evaluate(()=>mode),'stay');
+ assert.equal((await all('policyOpen')).length+(await all('open')).length,0);
+ await foreground(3,3,{},'wifi');assert.equal((await all('open')).length,1);
+ await init('ru',true);await foreground(1,3,{},'off');
+ await p.evaluate(()=>{prefs.host='example.net'});await foreground(2);
+ assert.equal((await all('policyOpen')).length,0);
+ await init('en',true);await foreground(1,3,{},'wifi');
+ assert.equal((await all('policyOpen')).length,1);
+ console.log('PASS foreground startup, offline return, source switch, no implicit permit, denial, stay and wrong host');
+ for(const mismatch of [false,true]){
+   await init('ru',true);await foreground(1,3,{},'wifi');
+   const initial=(await all('policyOpen'))[0];
+   await path('wifi',2,true,3,21,true,true);await send('page',initial.url);
+   await send('path',{kind:'cell',costly:true,allowed:false,loaded:false,networkSession:false,
+      foregroundSession:initial.webSession+Number(mismatch),pathEpoch:4,meter:{...policy(3,21),canRequest:true}});
+   const launches=await all('policyOpen');
+   assert.equal(launches.length,mismatch?1:2);
+   if(!mismatch)assert(launches[1].requireGesture && launches[1].url===initial.url);
+ }
  // Recreate the production foreground handshake. No page receives a
  // permit from an idle saved preference or a background path notification.
  const url='https://example.org/show.html';

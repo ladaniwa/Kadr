@@ -19,6 +19,7 @@ static NSString *lensTime(double seconds) {
 // A single accessible control, with an independent text column and selection mark.
 @interface KadrTrackButton:UIButton
 @property(strong,nonatomic) UILabel *nameLabel,*detailLabel,*mark;
+@property(strong,nonatomic) UIView *separator;
 - (double)arrangeForWidth:(double)width;
 @end
 static UIFont *trackFont(double size,double weight) {
@@ -27,16 +28,17 @@ static UIFont *trackFont(double size,double weight) {
 }
 @implementation KadrTrackButton
 - (double)arrangeForWidth:(double)width {
-    double textWidth=width-62;
+    double textWidth=width-44;
     CGSize fit={textWidth,4096};
     double title=[self.nameLabel sizeThatFits:fit].height+1;
     double detail=self.detailLabel.text.length?[self.detailLabel sizeThatFits:fit].height+5:0;
-    double height=title+detail+22;
-    if(height<52)height=52;
+    double height=title+detail+14;
+    if(height<44)height=44;
     double y=(height-title-detail)/2;
-    self.nameLabel.frame=(CGRect){{15,y},{textWidth,title}};
-    self.detailLabel.frame=(CGRect){{15,y+title+4},{textWidth,detail?detail-4:0}};
-    self.mark.frame=(CGRect){{width-38,(height-26)/2},{26,26}};
+    self.nameLabel.frame=(CGRect){{4,y},{textWidth,title}};
+    self.detailLabel.frame=(CGRect){{4,y+title+4},{textWidth,detail?detail-4:0}};
+    self.mark.frame=(CGRect){{width-30,(height-26)/2},{26,26}};
+    self.separator.frame=(CGRect){{4,height-0.5},{width-8,0.5}};
     return height;
 }
 @end
@@ -65,7 +67,9 @@ static unsigned lensMatteRGB(id mode) {
 @property(strong,nonatomic) UISlider *timeline;
 @property(strong,nonatomic) UITapGestureRecognizer *tap;
 @property(nonatomic) BOOL visible, running, russian;
-@property(strong,nonatomic) UIView *trackOverlay,*trackCard;
+@property(strong,nonatomic) UIView *trackOverlay,*trackCard,*trackDivider;
+@property(strong,nonatomic) UIVisualEffectView *trackBlur;
+@property(strong,nonatomic) UIButton *trackIcon,*trackDismiss;
 @property(strong,nonatomic) UIScrollView *trackScroll;
 @property(strong,nonatomic) UILabel *trackHeading;
 @property(strong,nonatomic) UIButton *trackClose,*trackInfo;
@@ -92,8 +96,9 @@ static unsigned lensMatteRGB(id mode) {
         alpha:UIAccessibilityIsReduceTransparencyEnabled()?1:0.87];
     self.topBar.backgroundColor=glass;
     self.deck.backgroundColor=glass;
-    self.trackCard.backgroundColor=[UIColor colorWithRed:0.045 green:0.079 blue:0.105
-        alpha:UIAccessibilityIsReduceTransparencyEnabled()?1:0.96];
+    BOOL solid=UIAccessibilityIsReduceTransparencyEnabled();
+    self.trackBlur.hidden=solid;
+    self.trackCard.backgroundColor=[UIColor colorWithRed:0.13 green:0.13 blue:0.14 alpha:solid?1:0.42];
 }
 - (void)setRunningIcon:(BOOL)running {
     self.running=running;
@@ -188,21 +193,31 @@ static unsigned lensMatteRGB(id mode) {
 - (void)openTrackPopup:(id)target local:(BOOL)local {
     if(self.trackOverlay)return;
     self.trackOverlay=[UIView new];
-    self.trackOverlay.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0.52];
+    self.trackOverlay.backgroundColor=[UIColor colorWithRed:0 green:0 blue:0 alpha:0.32];
     self.trackOverlay.accessibilityViewIsModal=YES;
     [self addSubview:self.trackOverlay];
-    self.trackCard=[UIView new];self.trackCard.layer.cornerRadius=24;
+    self.trackDismiss=[self button:self.trackOverlay symbol:nil label:@""];
+    self.trackDismiss.accessibilityElementsHidden=YES;
+    [self.trackDismiss addTarget:target action:@selector(closeLensTracks) forControlEvents:UIControlEventTouchUpInside];
+    self.trackCard=[UIView new];self.trackCard.layer.cornerRadius=30;
     self.trackCard.clipsToBounds=YES;[self.trackOverlay addSubview:self.trackCard];
-    self.trackHeading=[UILabel new];
+    self.trackBlur=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+    [self.trackCard addSubview:self.trackBlur];
+    self.trackDivider=[UIView new];
+    self.trackDivider.backgroundColor=[UIColor colorWithRed:1 green:1 blue:1 alpha:0.2];
+    [self.trackCard addSubview:self.trackDivider];
+    self.trackIcon=[self button:self.trackCard symbol:@"captions.bubble" label:@""];
+    self.trackIcon.userInteractionEnabled=NO;
+    self.trackIcon.accessibilityElementsHidden=YES;
+    self.trackHeading=[UILabel new];self.trackHeading.textAlignment=1;
     self.trackHeading.text=self.russian?@"Звук и субтитры":@"Audio and subtitles";
-    self.trackHeading.textColor=lensWhite();self.trackHeading.font=[UIFont systemFontOfSize:17 weight:0.5];
+    self.trackHeading.textColor=lensWhite();self.trackHeading.font=[UIFont systemFontOfSize:16 weight:0.4];
     self.trackHeading.numberOfLines=2;
     self.trackHeading.accessibilityTraits=UIAccessibilityTraitHeader;
     [self.trackCard addSubview:self.trackHeading];
     self.trackClose=[self button:self.trackCard symbol:@"xmark" label:self.russian?@"Закрыть выбор дорожек":@"Close tracks"];
     self.trackClose.accessibilityIdentifier=@"LensTracksClose";
-    self.trackClose.layer.cornerRadius=22;
-    self.trackClose.backgroundColor=[UIColor colorWithRed:0.13 green:0.19 blue:0.22 alpha:1];
+    self.trackClose.tintColor=[UIColor colorWithRed:0.84 green:0.84 blue:0.86 alpha:1];
     [self.trackClose addTarget:target action:@selector(closeLensTracks) forControlEvents:UIControlEventTouchUpInside];
     if(local){
         self.trackInfo=[self button:self.trackCard symbol:@"info.circle" label:self.russian?@"Диагностика дорожек":@"Track diagnostics"];
@@ -220,6 +235,7 @@ static unsigned lensMatteRGB(id mode) {
 - (void)closeTrackPopup {
     [self.trackOverlay removeFromSuperview];
     self.trackOverlay=nil;self.trackCard=nil;self.trackScroll=nil;self.trackHeading=nil;self.trackClose=nil;self.trackInfo=nil;
+    self.trackBlur=nil;self.trackIcon=nil;self.trackDivider=nil;self.trackDismiss=nil;
     self.trackRows=nil;
     self.topBar.accessibilityElementsHidden=self.deck.accessibilityElementsHidden=!self.visible;
 }
@@ -242,29 +258,29 @@ static unsigned lensMatteRGB(id mode) {
             b.nameLabel=[UILabel new];b.detailLabel=[UILabel new];b.mark=[UILabel new];
             [b addSubview:b.nameLabel];[b addSubview:b.detailLabel];[b addSubview:b.mark];
             b.nameLabel.text=row[@"title"]?:label;
-            b.nameLabel.font=trackFont(16,selected?0.4:0.2);
-            b.nameLabel.textColor=selected?ink():lensWhite();
+            b.nameLabel.font=trackFont(16,0);
+            b.nameLabel.textColor=lensWhite();
             b.detailLabel.text=row[@"detail"];
             b.detailLabel.font=trackFont(13,0);
-            b.detailLabel.textColor=selected?[UIColor colorWithRed:0.08 green:0.23 blue:0.21 alpha:1]:
-                [UIColor colorWithRed:0.74 green:0.82 blue:0.85 alpha:1];
+            b.detailLabel.textColor=[UIColor colorWithRed:0.82 green:0.82 blue:0.84 alpha:1];
             b.nameLabel.numberOfLines=b.detailLabel.numberOfLines=0;
-            b.mark.text=selected?@"✓":@"○";
+            b.mark.text=selected?@"✓":@"";
             b.mark.textAlignment=1;
-            b.mark.font=[UIFont systemFontOfSize:19 weight:0.5];
-            b.mark.textColor=selected?lensAccent():b.detailLabel.textColor;
-            b.mark.backgroundColor=selected?ink():nil;
-            b.mark.clipsToBounds=YES;b.mark.layer.cornerRadius=13;
-            b.backgroundColor=selected?lensAccent():[UIColor colorWithRed:0.105 green:0.16 blue:0.195 alpha:1];
-            b.layer.cornerRadius=15;
+            b.mark.font=[UIFont systemFontOfSize:19 weight:0.2];
+            b.mark.textColor=lensWhite();
+            if(n+1<rows.count){
+                b.separator=[UIView new];b.separator.userInteractionEnabled=NO;
+                b.separator.backgroundColor=[UIColor colorWithRed:1 green:1 blue:1 alpha:0.16];
+                [b addSubview:b.separator];
+            }
             b.enabled=![row[@"disabled"] boolValue];
             [b addTarget:target action:@selector(lensTrackChoice:) forControlEvents:UIControlEventTouchUpInside];
             view=b;
         }else{
             UILabel *l=[UILabel new];l.text=label;l.numberOfLines=0;
             BOOL heading=[row[@"header"] boolValue];
-            l.font=trackFont(heading?15:14,heading?0.45:0);
-            l.textColor=heading?lensAccent():lensWhite();
+            l.font=trackFont(heading?13:14,heading?0.3:0);
+            l.textColor=heading?[UIColor colorWithRed:0.8 green:0.8 blue:0.82 alpha:1]:lensWhite();
             if(heading)l.accessibilityTraits=UIAccessibilityTraitHeader;
             [self.trackScroll addSubview:l];view=l;
         }
@@ -279,23 +295,27 @@ static unsigned lensMatteRGB(id mode) {
     CGSize size=self.bounds.size;
     double w=size.width-s.left-s.right,h=size.height-s.top-s.bottom;
     double width=lensTrackLayout(w,h,0).width;
-    double total=8;
+    double total=6;
     for(NSUInteger i=0;i<self.trackRows.count;i++){
         UIView *v=self.trackRows[i];
         BOOL button=[v isKindOfClass:[UIButton class]];
         double rh=button?[(KadrTrackButton*)v arrangeForWidth:width-24]:
-            [v sizeThatFits:(CGSize){width-24,4096}].height+18;
+            [v sizeThatFits:(CGSize){width-24,4096}].height+12;
         v.frame=(CGRect){{0,total},{width-24,rh}};
-        total+=rh+(button?6:0);
+        total+=rh+(button?1:0);
     }
     total+=8;
-    double height=lensTrackLayout(w,h,total).height;
+    double height=lensTrackLayout(w,h,total+9).height;
     self.trackOverlay.frame=self.bounds;
+    self.trackDismiss.frame=self.trackOverlay.bounds;
     self.trackCard.frame=(CGRect){{s.left+(w-width)/2,s.top+(h-height)/2},{width,height}};
-    self.trackHeading.frame=(CGRect){{12,4},{width-(self.trackInfo?114:70),46}};
-    self.trackInfo.frame=(CGRect){{width-96,3},{44,44}};
-    self.trackClose.frame=(CGRect){{width-52,3},{44,44}};
-    self.trackScroll.frame=(CGRect){{12,52},{width-24,height-56}};
+    self.trackBlur.frame=self.trackCard.bounds;
+    self.trackIcon.frame=(CGRect){{(width-28)/2,6},{28,24}};
+    self.trackHeading.frame=(CGRect){{52,30},{width-104,24}};
+    self.trackInfo.frame=(CGRect){{6,7},{44,44}};
+    self.trackClose.frame=(CGRect){{width-50,7},{44,44}};
+    self.trackDivider.frame=(CGRect){{0,60},{width,0.5}};
+    self.trackScroll.frame=(CGRect){{12,61},{width-24,height-65}};
     self.trackScroll.contentSize=(CGSize){width-24,total};
 }
 @end

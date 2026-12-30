@@ -337,6 +337,10 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
             NSString *language=names[i];
             NSString *name=sourceKind==LocalImported?localTrackTitle(mediaOptions[slot][i]):nil;
             if([name isEqualToString:language])name=nil;
+            // Only the system language fallback follows the panel locale.
+            AVMediaSelectionOption *option=mediaOptions[slot][i];
+            NSString *code=option.locale.languageCode;
+            if([code isEqual:@"ru"] || [code isEqual:@"rus"])language=ru?@"Русский":@"Russian";
             NSString *base=language.length?language:(slot?(ru?@"Субтитры":@"Subtitles"):(ru?@"Дорожка":@"Track"));
             NSInteger role=[roles[i] integerValue];
             NSString *suffix=role==1?(ru?@"Тифлокомментарий":@"Audio description"):

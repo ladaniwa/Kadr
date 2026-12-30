@@ -11,6 +11,14 @@ let pagePoster = '',
   bufferGoal = 0;
 const libraryName = () => t('libraryHeading');
 const trafficName = () => t('trafficTitle');
+// A saved policy permits asking native for a single foreground document.
+// It is never a general path grant or permission to start a stream.
+let queuedSite = '', awaitingSite = null;
+function savedSitePolicy() {
+  const m = net.meter;
+  return m?.mode > 0 && !m.revokePending && (m.mode === 3 || m.remaining > 0) &&
+    net.pathEpoch > 0 && !['off','wait'].includes(net.kind) && prefs.hosts.includes(prefs.host);
+}
 let ignoredEntry = '',
   resumeRequest = null;
 const entryKey = (url, episode) => url + '|' + (episode || '');
@@ -238,9 +246,12 @@ function openPage(url, request = null, reconnecting = false, returning = 0, user
   resumeRequest = request;
   pagePoster = pageType = pageTitle = '';
   openURL = pageURL(url)?.href || home();
-  const policyLaunch = userSelected && net.meter?.mode > 0 && net.pathEpoch &&
-    !['off','wait'].includes(net.kind) && prefs.hosts.includes(prefs.host);
+  const policyLaunch = userSelected && savedSitePolicy();
+  queuedSite = '';
+  awaitingSite = null;
   if (!net.allowed && !policyLaunch) {
+    if (userSelected && ['off','wait'].includes(net.kind) && !request?.returnToken)
+      queuedSite = openURL;
     post('stop');
     opened = loading = false;
     reset();
@@ -252,13 +263,15 @@ function openPage(url, request = null, reconnecting = false, returning = 0, user
   opened = true;
   filter = null;
   webSession++;
+  if (policyLaunch && !request?.returnToken)
+    awaitingSite = { webSession, epoch:net.pathEpoch, revision:net.meter.revision };
   post(policyLaunch?'policyOpen':'open', {
     ...(policyLaunch ? { revision:net.meter.revision, pathEpoch:net.pathEpoch } : {}),
     ...(net.pathEpoch === undefined ? {} : { webSession }),
     ...(returning ? { returning } : {}),
     ...(request?.returnToken ? { returnToken:request.returnToken, frame:request.id,
       episode:request.episode, requireGesture:true } :
-      request?.transient && request.paused ? { requireGesture: true } : {}),
+      policyLaunch || (request?.transient && request.paused) ? { requireGesture: true } : {}),
     url: openURL,
     host: prefs.host,
     block: prefs.block,
@@ -624,7 +637,7 @@ function render() {
           net.kind,
           mobile ? t('allowCell') : t('meteredTitle'),
           t('stopped') + sourceHost() + t('permitHint') + (resumeRequest?.manual ? ' ' + t('webManual') : ''),
-          (!direct && net.meter?.mode>0 && prefs.hosts.includes(prefs.host) ?
+          (!direct && savedSitePolicy() ?
             button('policy-use',t('meterUse'),'primary','cell', ` data-path="${net.pathEpoch ?? 0}" data-revision="${net.meter.revision}"`) : '') +
           button('permit', t('permit'), 'secondary', '', ` data-path="${net.pathEpoch ?? 0}"`) + button('stay', t('stay')) + sites
         )
@@ -1164,7 +1177,7 @@ function action(a) {
     opened = loading = false;
     reset();
     show('library');
-  } else if (a === 'policy-use' && mode==='gate' && !direct && net.meter?.mode>0 && prefs.hosts.includes(prefs.host))
+  } else if (a === 'policy-use' && mode==='gate' && !direct && savedSitePolicy())
     openPage(openURL || resume(), {transient:true,manual:true,paused:true,url:openURL},false,0,true);
   else if (/^meter-[0-3]$/.test(a) && mode==='lte' && net.meter)
     post('meterPolicy',{mode:Number(a.slice(6)),revision:net.meter.revision});

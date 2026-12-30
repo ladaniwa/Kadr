@@ -181,7 +181,20 @@
                 REQUIRE(CGRectGetMaxY(row.frame)<CGRectGetMinY(((UIView*)probe.trackRows[1]).frame));
                 REQUIRE(probe.trackScroll.contentSize.height>probe.trackScroll.bounds.size.height);
                 REQUIRE(CGRectContainsRect(probe.bounds,probe.trackCard.frame) && probe.trackClose.bounds.size.width>=44);
+                REQUIRE(row.bounds.size.height>=44 && [row.mark.text isEqual:@"✓"] && row.separator);
+                REQUIRE(!((KadrTrackButton*)probe.trackRows[1]).mark.text.length);
+                REQUIRE(probe.trackHeading.textAlignment==NSTextAlignmentCenter && probe.trackIcon && probe.trackDismiss);
+                REQUIRE(probe.trackBlur.hidden==UIAccessibilityIsReduceTransparencyEnabled());
+                REQUIRE(!CGRectIntersectsRect(probe.trackHeading.frame,probe.trackClose.frame));
+                REQUIRE(!CGRectIntersectsRect(probe.trackHeading.frame,probe.trackInfo.frame));
+                NSMutableArray *many=[NSMutableArray new];
+                for(int j=0;j<120;j++)[many addObject:@{@"label":title,@"choice":@(j+3)}];
+                probe.frame=CGRectMake(0,0,844,390);
+                [probe renderTrackRows:many target:app];
+                REQUIRE(probe.trackCard.bounds.size.width<=344 && probe.trackRows.count==120);
+                REQUIRE(probe.trackScroll.contentSize.height>probe.trackScroll.bounds.size.height);
                 [probe closeTrackPopup];
+                REQUIRE(!probe.trackOverlay && !probe.trackDismiss && !probe.trackBlur);
                 REQUIRE(![app selectTrack:[app trackCommand:@"audio" index:@999]]);
                 REQUIRE([[app mediaSnapshot:0][@"selected"] integerValue]==selected);
                 REQUIRE(app->transport==player && player.currentItem==item && epoch==app->generation &&

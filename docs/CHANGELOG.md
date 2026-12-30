@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.10 · Private candidate
+
+- With startup opening enabled, Kadr can open the selected saved site using valid mobile data consent without asking again. Select another saved site to switch. Restored web video waits for Play.
+- Lens now shows audio and subtitles in a compact dark menu with a white checkmark. Tap outside to dismiss. The Russian language fallback follows the track locale.
+
 ## 2.8.9 · Private candidate
 
 - Fixed a cross-build error that could close Kadr before the interface appeared. The fix also protects the playback session and timer objects. The build checks field offsets in the linked arm64 executable before packaging. Launch on iPhone still needs confirmation.

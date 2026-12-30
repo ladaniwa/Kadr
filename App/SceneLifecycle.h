@@ -13,5 +13,5 @@
     if(sleepUntil>0 && sleepUntil<=[self milliseconds])[self finishSleep];
     if(lockShield)[self revealUnlock];else [self restoreLensChrome];
     if(wideActive)[self setExitVisible:YES];
-    if(ready)[self reportNetwork];
+    if(ready)[self reportNetworkReturning:YES];
 }

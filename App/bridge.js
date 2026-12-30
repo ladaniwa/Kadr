@@ -226,6 +226,14 @@ window.receive = (() => {
       if (v.allowed) { reopen(); return; }
     }
     if (v.kind === 'wait' || (mode === 'intro' && !opened)) return;
+    if (awaitingSite) {
+      // Native may report the same path before it accepts or rejects the request.
+      if (!direct && opened && !v.allowed && !v.loaded && awaitingSite.webSession === webSession &&
+          awaitingSite.epoch === v.pathEpoch && awaitingSite.revision === v.meter?.revision &&
+          v.meter?.canRequest && savedSitePolicy()) return;
+      awaitingSite = null;
+    }
+    if (mode === 'stay' && !v.allowed) { render(); return; }
     if (!direct && !prefs.host) {
       if (mode === 'stats') render();
       if (mode === 'wait') show('library');
@@ -234,6 +242,28 @@ window.receive = (() => {
     if (mode === 'wait' && !prefs.auto) {
       show('library');
       return;
+    }
+    // A parked video must use the verified return ticket above. A plain
+    // homepage has no frame to park. Reopen only that exact visible home
+    // on a native foreground transition for the same web session.
+    if (v.foregroundSession && v.foregroundSession === webSession && mode === 'watch' &&
+        opened && !direct && !media && !episode && !webPoint && !resumeRequest &&
+        !v.loaded && !v.networkSession && old.networkSession && old.meter?.viewing &&
+        v.pathEpoch > old.pathEpoch && v.meter?.revision === old.meter.revision &&
+        v.meter?.canRequest && savedSitePolicy() && !Sources.suppressed(prefs.host) &&
+        openURL === home() && pageURL(openURL)?.href === openURL) {
+      openPage(openURL, null, true, 0, true);
+      return;
+    }
+    if (queuedSite && !direct && !opened && !v.loaded && !v.networkSession &&
+        (mode === 'wait' || mode === 'gate') && !['off','wait'].includes(v.kind)) {
+      const target = queuedSite;
+      queuedSite = '';
+      if (target === openURL && pageURL(target)?.href === target &&
+          !Sources.suppressed(prefs.host) && v.meter?.canRequest && savedSitePolicy()) {
+        openPage(target, resumeRequest, true, 0, true);
+        return;
+      }
     }
     if (!v.allowed && !direct && opened && v.pathEpoch !== undefined && !v.loaded) {
       const page = Address.bookmark(pageURL(openURL));
@@ -334,11 +364,11 @@ window.receive = (() => {
         return (
           ['wait', 'wifi', 'cell', 'other', 'off'].includes(v.kind) &&
           flag(v.allowed) &&
-          ['pathEpoch','resumeID','resumeToken','returnToken','returnSession'].every(k =>
+          ['pathEpoch','resumeID','resumeToken','foregroundSession','returnToken','returnSession'].every(k =>
             v[k] === undefined || (Number.isSafeInteger(v[k]) && v[k] >= 0)) &&
           (!v.returnToken || (v.returnSession>0 && typeof v.returnFrame==='string' && v.returnFrame.length<=48)) &&
           ['costly', 'loaded', 'limited', 'networkSession', 'holding'].every((k) => v[k] === undefined || flag(v[k])) &&
-          (v.meter===undefined || (object(v.meter) && [0,1,2,3].includes(v.meter.mode) && Number.isSafeInteger(v.meter.revision) && v.meter.revision>=0 && Number.isSafeInteger(v.meter.remaining) && v.meter.remaining>=0 && v.meter.remaining<=86400 && flag(v.meter.viewing) && (v.meter.revokePending===undefined || flag(v.meter.revokePending))))
+          (v.meter===undefined || (object(v.meter) && [0,1,2,3].includes(v.meter.mode) && Number.isSafeInteger(v.meter.revision) && v.meter.revision>=0 && Number.isSafeInteger(v.meter.remaining) && v.meter.remaining>=0 && v.meter.remaining<=86400 && flag(v.meter.viewing) && (v.meter.canRequest===undefined || flag(v.meter.canRequest)) && (v.meter.revokePending===undefined || flag(v.meter.revokePending))))
         );
       case 'counters':
         return (
@@ -415,6 +445,8 @@ window.receive = (() => {
         return;
       case 'init':
         emptyInstall = !v && !libraryState && !libraryCopy && !libraryUnavailable && !storedPosition;
+        queuedSite = '';
+        awaitingSite = null;
         const stored = Preferences.parse(v);
         prefs = Preferences.read(stored);
         Preferences.resetBackup();
@@ -452,6 +484,8 @@ window.receive = (() => {
           };
         }
         if ((!direct && (!prefs.host || Sources.suppressed(prefs.host))) || !prefs.auto) show('library');
+        else if (!direct && stored.auto === true && prefs.host && mode === 'wait')
+          queuedSite = openURL;
         return;
       case 'sleepEnded':
         PlayerTools.receive(v);
@@ -559,6 +593,13 @@ window.receive = (() => {
         NativeStream.sample(v);
         return;
       case 'openRejected':
+        if (awaitingSite && awaitingSite.webSession === v && v === webSession && !direct && opened) {
+          awaitingSite = null;
+          opened = loading = false;
+          resumeRequest = null;
+          if (mode === 'watch') show('gate');
+          return;
+        }
         if (!direct && opened && v === webSession && (net.allowed || resumeRequest?.returnToken)) {
           opened = loading = false;
           resumeRequest = null;

@@ -12,6 +12,8 @@ int main(void) {
     for(int w=320;w<=1024;w+=16)for(int h=240;h<=1024;h+=16){
         TrackPopupLayout p=lensTrackLayout(w,h,120*56);
         assert(p.width>=296 && p.width<=400 && p.width<=w-24);
+        assert(p.width<=344 && p.height-65>=44);
+        assert(52+150<=p.width-52);
         assert(p.height<=420 && p.height<=h-24 && p.height-56>=44);
         p=lensTrackLayout(w,h,100);
         assert(p.height==156);

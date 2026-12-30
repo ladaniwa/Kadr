@@ -112,6 +112,7 @@ const kadrNavigation = (() => {
     if (old === 'library' && where !== old) Library.cancelDialog();
     for (const node of [sheet, tabs, $('content')]) node.getAnimations().forEach((a) => a.cancel());
     if (watch && animate) dismiss(sheet);
+    if (where !== 'gate' && where !== 'wait') queuedSite = '';
     mode = where;
     sheet.dataset.mode = where;
     sheet.dataset.art = settingsPages.includes(where) ? 'settings' :
