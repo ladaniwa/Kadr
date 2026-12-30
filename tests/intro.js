@@ -129,6 +129,23 @@ const html = process.argv.includes('--source')
         kind:'site', url:'https://example.org/new-film.html',
         title:'Isolated fixture', pos:30, duration:500
       }));
+      for (const [settingsIssue,key] of [[1,'backupLocked'],[2,'backupInvalid'],[3,'settingsConflict'],[0,'']]) {
+        await start({existing:1,restored:0,settingsIssue},'',{stores});
+        const view=await page.evaluate(key=>{
+          if(key)receive({type:'storageError',value:''});
+          show('settings');
+          if(key)action('backup');
+          return {message:document.querySelector('.warning[role=status]')?.textContent || '',
+            expected:key ? t(key) : '', backup:!!document.querySelector('[data-do=backup]'),
+            writes:calls.filter(m=>m.op==='backup').length};
+        },key);
+        assert.equal(view.message,view.expected);
+        assert.equal(view.backup,!key);
+        assert.equal(view.writes,0);
+        await neutral();
+        await record();
+        assert.equal(JSON.parse((await snapshot()).library.at(-1)).history[0].title,'Isolated fixture');
+      }
       for (const pathFirst of [false, true]) {
         await start({existing:0,restored:0},'',{stores,trafficError:true,pathFirst});
         assert.equal(await mode(),'intro');

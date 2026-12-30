@@ -167,6 +167,9 @@ let heights = null,
 let popups = 0;
 const hiddenByFrame = new Map();
 const attemptsByFrame = new Map();
+function settingsIssue() {
+  return ['','backupLocked','backupInvalid','settingsConflict'][installation?.settingsIssue] || '';
+}
 let installation = null,
   backupError = false;
 // A site handoff is scoped to this panel and one exact top-level document.
@@ -731,7 +734,8 @@ function render() {
     const progress = recent?.pos > 0 && recent.duration > recent.pos;
     const elapsed = recent?.pos ? clock(recent.pos) + (progress ? ' / ' + clock(recent.duration) : '') : '';
     html = `<h1>${t('settings')}</h1>${warning ? '<div class="warning">' + safe(warning()) + '</div>' : ''}
-    ${storageError ? '<div class="warning">' + t('storageError') + '</div>' : ''}
+    ${settingsIssue() ? '<div class="warning" role="status">' + t(settingsIssue()) + '</div>' :
+      storageError ? '<div class="warning">' + t('storageError') + '</div>' : ''}
     ${settingsIndex()}
     ${groupHeading(0)}
     <div class="card list">${item('themes', 'snow', t('themes'), t(currentTheme()))}
@@ -789,7 +793,7 @@ function render() {
     ${item('remember', 'clock', t('remember'), t('rememberHint'), prefs.remember)}</div>
     ${Posters.settings()}
     <div class="card list">
-    ${item('backup', 'shield', t('backup'), t('backupHint'), !!prefs.backup)}</div>
+    ${settingsIssue() ? row(t('backup'),t('settingsSession')) : item('backup', 'shield', t('backup'), t('backupHint'), !!prefs.backup)}</div>
     ${backupError ? '<div class="warning">' + t('backupError') + '</div>' : ''}
     <div class="card list">${item('erase', 'trash', t('erase'), t('eraseHint'))}</div>
     ${groupHeading(5)}
@@ -797,7 +801,7 @@ function render() {
     <div class="card list guide-link">${item('intro-open', 'logo', t('introGuide'), t('introGuideHint'))}</div>
     <div class="card list">
     ${row('Bundle ID', installation?.bundle || '—')}
-    ${row(t('onStart'), installation ? t(installation.restored ? 'fromBackup' : installation.existing ? 'dataFound' : 'newData') : '—')}</div>
+    ${row(t('onStart'), settingsIssue() ? t('settingsSession') : installation ? t(installation.restored ? 'fromBackup' : installation.existing ? 'dataFound' : 'newData') : '—')}</div>
     ${button('about-logo', t('brand')+' · '+buildInfo.display, 'about-logo', 'logo')}
     <dialog id="credits" aria-labelledby="credits-brand">
       <div><h2 id="credits-brand">${t('brand')}</h2><p>${t('creditsRole')}</p>
@@ -1062,6 +1066,7 @@ function action(a) {
     post('pip', { auto: prefs.pipAuto });
     render();
   } else if (a === 'backup') {
+    if(settingsIssue())return;
     prefs.backup = !prefs.backup;
     backupError = false;
     save();

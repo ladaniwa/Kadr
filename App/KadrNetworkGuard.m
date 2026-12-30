@@ -24,31 +24,26 @@ static BOOL current(MeterPolicy p){
 }
 @implementation KadrNetworkGuard {
     MeterPolicy _policy;
-    BOOL _pending, _inactive, _locked, _cleared, _playing;
-    double _observed, _runUntil;
+    BOOL _pending, _inactive, _locked, _cleared;
+    double _observed;
     NSUInteger _parkGeneration, _parkRevision;
     NSInteger _parkSession;
     double _parkTime;
 }
 @synthesize permitted=_permitted, session=_session, revision=_revision, suspended=_suspended;
 @synthesize host=_host, page=_page, episode=_episode, frame=_frame;
-- (void)observeFrame:(NSString*)frame playing:(BOOL)playing {
+- (void)observeFrame:(NSString*)frame {
     if(_suspended || !_host)return;
-    _frame=frame;_playing=playing;_observed=meterClock();
-    if(!frame)_runUntil=0;
+    _frame=frame;_observed=meterClock();
 }
 - (BOOL)freshFrame {
     double now=meterClock();
     return _frame.length && _observed>=0 && now>=_observed && now-_observed<4.2;
 }
-- (BOOL)wasPlaying { return _suspended && _playing && _frame.length; }
-- (void)armContinuation {
-    double now=meterClock();
-    if(_host && !_inactive && now>=0)_runUntil=now+10;
-}
-- (BOOL)consumeContinuation {
-    double until=_runUntil,now=meterClock();_runUntil=0;
-    return _host && !_inactive && !_suspended && !_pending && current(_policy) && now>=0 && now<until;
+// A recent sensor observation identifies a frame, never play intent.
+- (BOOL)canRestoreFrame:(NSString*)frame episode:(NSString*)episode {
+    return _host && _session && !_inactive && !_suspended && !_locked && !_pending &&
+        current(_policy) && [_frame isEqual:frame] && [_episode isEqual:episode];
 }
 - (BOOL)timed { return meterDuration(_policy.mode)>0; }
 - (BOOL)forget {
@@ -90,7 +85,6 @@ static BOOL current(MeterPolicy p){
     if(_locked)return NO;
     _locked=YES;_policy=(MeterPolicy){0};_revision++;
     if(!_session || _host)_permitted=NO;
-    _runUntil=0;
     return YES;
 }
 - (BOOL)reloadAfterUnlock {
@@ -173,7 +167,7 @@ static BOOL current(MeterPolicy p){
     _page=page;_episode=episode;
 }
 - (void)end {
-    _frame=nil;_playing=NO;_runUntil=0;
+    _frame=nil;
     _host=_page=_episode=nil;_session=_permitted=_suspended=NO;
 }
 - (void)updateOnline:(BOOL)up paid:(BOOL)paid sameRoute:(BOOL)same {

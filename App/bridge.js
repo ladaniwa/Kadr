@@ -131,8 +131,8 @@ window.receive = (() => {
             req.id !== v.id && freshWebPoint(req) && Math.abs(req.duration - v.duration) < 0.5 &&
             req.pos > 0 && req.pos < v.duration && v.pos < req.pos) {
           post('command', { action: 'restore', webSession, id: v.id, page, episode,
-            duration: req.duration, time: req.pos, paused: req.paused,
-            ...(req.returnToken && !req.paused ? {continuePlaying:true} : {}),
+            // A destroyed document cannot confirm the last user gesture.
+            duration: req.duration, time: req.pos, paused: req.returnToken ? true : req.paused,
             ...(req.rate ? { rate: req.rate } : {}) });
         } else {
           warning = () => t('webManual');
@@ -184,7 +184,7 @@ window.receive = (() => {
           v.meter.revision===old.meter?.revision && v.networkSession &&
           v.pathEpoch>old.pathEpoch && prefs.hosts.includes(prefs.host) &&
           !['wait','off'].includes(v.kind)) {
-        openPage(point.url,{...point,returnToken:v.returnToken,returnRevision:v.meter.revision},true,0,true);
+        openPage(point.url,{...point,paused:true,returnToken:v.returnToken,returnRevision:v.meter.revision},true,0,true);
       } else {
         opened=loading=false;reset();resumeRequest=null;
         post('stop');failure=()=>t('webManual');show('error');

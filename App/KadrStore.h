@@ -22,7 +22,10 @@ BOOL KadrStoreRemoveVerified(NSString *name);
 BOOL KadrStoreRemove(NSString *name);
 BOOL KadrStoreClearBackup(void);
 
-typedef struct { BOOL ready, restored, existing; } KadrStorePreferences;
+typedef enum {
+    KadrSettingsOK=0, KadrBackupUnavailable=1, KadrBackupInvalid=2, KadrSettingsConflict=3
+} KadrSettingsIssue;
+typedef struct { BOOL ready, restored, existing; KadrSettingsIssue issue; } KadrStorePreferences;
 // Pending edits win over disk, legacy defaults and optional device backup.
 NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *state);
 

@@ -1,6 +1,6 @@
 # Installation
 
-## Testing 2.8.7
+## Testing 2.8.8
 
 The candidate is unpublished. Before signing, compare the unsigned IPA size and SHA-256 with the build record. Signing changes the file. Install over the previous version with the same bundle ID and team. Check the library, position, settings and mobile permission after launch. The site also controls whether sign-in survives.
 

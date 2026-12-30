@@ -99,6 +99,29 @@ vm.runInNewContext(source,{
   assert.equal(plays,0);
   run=true;v.currentTime=0;pending=sample();doc.hidden=true;resolve();await pending;
   assert.equal(plays,0);doc.hidden=false;
-  pending=sample();resolve();await pending;assert.equal(plays,1);
+  pending=sample();resolve();await pending;
+  assert.equal(plays,0);assert.equal(v.paused,true);assert.equal(v.currentTime,3.4);
   console.log('PASS isolated restore, late episode, unavailable range, paused short clip');
+})().catch(error=>{console.error(error);process.exitCode=1});
+// Pause arrives while the playing sample is awaiting the native reply.
+// Once hidden, the old WebView need never get another chance to send.
+(async()=>{
+  class HTMLVideoElement {}
+  const listeners={}, published=[];
+  let tick,release,plays=0;
+  const v=Object.assign(new HTMLVideoElement(),{buffered:{length:0},isConnected:true,currentTime:97.5,
+    currentSrc:'blob:vod',duration:560,paused:false,play(){plays++;return Promise.resolve()},
+    pause(){this.paused=true},seekable:{length:1,start:()=>0,end:()=>560}});
+  const location=new URL('https://example.org/show.html');
+  const doc={hidden:false,addEventListener:(k,f)=>listeners[k]=f,getElementsByTagName:()=>[v],
+    querySelector:s=>s.startsWith('[data-season]')?{dataset:{season:'1',episode:'2'}}:null};
+  const win={webkit:{messageHandlers:{sensor:{postMessage(m){
+    published.push(m.paused);return new Promise(done=>{release=()=>done({id:m.id})});
+  }}}}};win.top=win;
+  vm.runInNewContext(source,{window:win,HTMLVideoElement,document:doc,location,URL,performance:{getEntriesByType:()=>[]},
+    setInterval:f=>tick=f});
+  const pending=tick();v.pause();listeners.pause({target:v});doc.hidden=true;listeners.visibilitychange();
+  release();await pending;await Promise.resolve();
+  assert.equal(v.paused,true);assert.deepEqual(published,[false]);assert.equal(plays,0);
+  console.log('PASS pause then Home during in-flight sample leaves only stale playing observation');
 })().catch(error=>{console.error(error);process.exitCode=1});

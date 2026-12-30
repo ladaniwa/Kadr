@@ -116,7 +116,7 @@ static NSString *storeReadFixture(void) {
             STORE_CHECK(KadrStoreRemove(name),"remove migrated settings");
             // Inject only the Keychain read result. File IO, defaults and
             // migration are real. No simulator entitlements or user keys.
-            NSString *current=@"{\"hosts\":[],\"language\":\"ru\"}";
+            NSString *current=@"{\"hosts\":[],\"language\":\"ru\",\"extra\":\"a\\\",}\"}";
             NSString *fallback=@"{\"hosts\":[],\"language\":\"en\"}";
             KadrStoreFixtureBackup=fallback;
             [defaults setObject:current forKey:@"preferences"];
@@ -126,11 +126,14 @@ static NSString *storeReadFixture(void) {
             STORE_CHECK(!locked && !state.ready && !state.restored &&
                 [[defaults stringForKey:@"preferences"] isEqual:current] && KadrStoreConfirmedAbsent(name),
                 "locked storage blocks both fallbacks");
-            for(NSString *broken in @[@"", @"{", @"[]", @"null", @"{\"hosts\":1}",
+            for(NSString *broken in @[@"{\"hosts\":[], }", @"{\"hosts\":[\"a\",]}", @"\uFEFF{\"hosts\":[]}",
+                @"", @"{", @"[]", @"null", @"{\"hosts\":1}",
                 [@"x" stringByPaddingToLength:64001 withString:@"x" startingAtIndex:0]]){
-                STORE_CHECK([broken writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL],"bad settings fixture");
+                NSData *primaryBytes=[broken dataUsingEncoding:NSUTF8StringEncoding];
+                STORE_CHECK([primaryBytes writeToURL:url atomically:YES],"bad settings fixture");
                 STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:broken] && state.existing && !state.restored &&
-                    [KadrStoreRead(name) isEqual:broken] && [[defaults stringForKey:@"preferences"] isEqual:current],
+                    !state.ready && state.issue==KadrSettingsConflict && [[NSData dataWithContentsOfURL:url] isEqual:primaryBytes] &&
+                    [KadrStoreFixtureBackup isEqual:fallback] && [KadrStoreRead(name) isEqual:broken] && [[defaults stringForKey:@"preferences"] isEqual:current],
                     "existing bad settings retain defaults and never restore backup");
             }
             STORE_CHECK(KadrStoreRemoveVerified(name),"remove bad settings");
@@ -154,25 +157,32 @@ static NSString *storeReadFixture(void) {
             STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:current] && state.ready && !state.restored &&
                 [KadrStoreRead(name) isEqual:current],"ignore malformed backup with primary");
             STORE_CHECK(KadrStoreRemoveVerified(name),"remove primary fixture");
-            for(NSString *broken in @[@"{", @"null", @"[]", @"{}", @"{\"hosts\":null}",
+            for(NSString *broken in @[@"\uFEFF{\"hosts\":[]}", @"{", @"null", @"[]", @"{}", @"{\"hosts\":null}",
                 @"{\"hosts\":[null]}", @"{\"hosts\":[], }", @"{\"hosts\":[\"a\",]}",
                 [@"x" stringByPaddingToLength:64001 withString:@"x" startingAtIndex:0]]){
                 KadrStoreFixtureBackup=broken;
                 STORE_CHECK(!KadrStoreLoadPreferences(nil,&state) && !state.ready && !state.restored &&
-                    state.existing && KadrStoreConfirmedAbsent(name) && [KadrStoreFixtureBackup isEqual:broken],
+                    state.issue==KadrBackupInvalid && state.existing && KadrStoreConfirmedAbsent(name) && [KadrStoreFixtureBackup isEqual:broken],
                     "bad backup cannot create settings or report success");
             }
             KadrStoreFixtureBackup=nil;
             KadrStoreFixtureBytes=bad;
             STORE_CHECK(!KadrStoreLoadPreferences(nil,&state) && !state.ready && !state.restored &&
-                KadrStoreConfirmedAbsent(name) && [KadrStoreFixtureBytes isEqual:bad],"invalid Keychain UTF8 preserved");
+                state.issue==KadrBackupInvalid && KadrStoreConfirmedAbsent(name) && [KadrStoreFixtureBytes isEqual:bad],"invalid Keychain UTF8 preserved");
             KadrStoreFixtureBytes=nil;
             KadrStoreFixtureStatus=errSecInteractionNotAllowed;
             STORE_CHECK(!KadrStoreLoadPreferences(nil,&state) && !state.ready && !state.restored &&
-                KadrStoreConfirmedAbsent(name),"inaccessible Keychain is not an empty installation");
+                state.issue==KadrBackupUnavailable && KadrStoreConfirmedAbsent(name),"inaccessible Keychain is not an empty installation");
+            KadrStoreFixtureStatus=0;
+            KadrStoreFixtureBackup=fallback;
+            STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:fallback] && state.ready &&
+                state.restored && state.issue==KadrSettingsOK && [KadrStoreRead(name) isEqual:fallback],
+                "new launch recovers after Keychain access returns");
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove recovered settings");
+            KadrStoreFixtureBackup=nil;
             KadrStoreFixtureStatus=errSecItemNotFound;
             STORE_CHECK(!KadrStoreLoadPreferences(nil,&state).length && state.ready && !state.restored &&
-                !state.existing && KadrStoreConfirmedAbsent(name),"no Keychain item permits clean launch");
+                state.issue==KadrSettingsOK && !state.existing && KadrStoreConfirmedAbsent(name),"no Keychain item permits clean launch");
             KadrStoreFixtureStatus=0;
             KadrStoreFixtureBackup=fallback;
             STORE_CHECK([malformed writeToURL:url atomically:YES],"damaged primary with usable backup");

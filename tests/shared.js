@@ -32,7 +32,7 @@ assert(requests.includes('@"reason":reason'));
 assert(requests.includes('token:probeID status:status'));
 assert(requests.includes('emitProbeForHost:host token:token status:0'));
 const storage=fs.readFileSync('App/KadrStore.m','utf8');
-assert.match(storage,/if\(absent\)\{\s*saved=legacy \?: readBackup\(\);\s*if\(!legacy\)/);
+assert.match(storage,/if\(absent\)\{\s*saved=legacy \?: readBackup\(state\);\s*if\(!legacy\)/);
 assert.match(storage,/!saved \|\| \(saved.length && !settingsEnvelope\(saved,YES\)\)[^]*?state->ready=NO;[^]*?return nil;[^]*?state->ready=KadrStoreConfirmedAbsent\(@"settings.json"\) && persist\(file,saved\);\s*state->restored=state->ready;/);
 assert.match(native,/command==KadrOp_backup[^]*?if\(!storageReady\)\{\[self emit:@"backupResult" value:@NO\];return;\}[^]*?file:@"keychain"/);
 assert.match(storage,/NSDataWritingAtomic\s*\|\s*NSDataWritingFileProtectionComplete/);
@@ -66,6 +66,11 @@ assert.match(native,/\[pendingWrites removeAllObjects\]/);
       await page.evaluate(()=>{window.log=[];window.KadrHost={postMessage:s=>log.push(JSON.parse(s))}});
       await page.setContent(html);
       assert.equal(await page.evaluate(()=>log[0].op),'ready');
+      // Keep the simulator's competing-primary cases aligned with the actual panel parser.
+      assert.deepEqual(await page.evaluate(()=>[
+        '{"hosts":[], }','{"hosts":["a",]}','\uFEFF{"hosts":[]}',
+        '{"hosts":[],"extra":"a\\",}"}'
+      ].map(raw=>Array.isArray(Preferences.parse(raw).hosts))),[false,false,false,true]);
       assert.equal(await page.evaluate(()=>{
         const count=log.length;
         post('unknownOp',{op:'clear'});

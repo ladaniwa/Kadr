@@ -15,11 +15,9 @@
 @property(nonatomic,readonly) BOOL permitted, session, timed, suspended;
 @property(nonatomic,readonly) NSUInteger revision;
 @property(nonatomic,readonly) NSString *host, *page, *episode, *frame;
-- (void)observeFrame:(NSString*)frame playing:(BOOL)playing;
+- (void)observeFrame:(NSString*)frame;
 - (BOOL)freshFrame;
-- (BOOL)wasPlaying;
-- (void)armContinuation;
-- (BOOL)consumeContinuation;
+- (BOOL)canRestoreFrame:(NSString*)frame episode:(NSString*)episode;
 - (NSDictionary*)status;
 - (void)load;
 - (void)clear;

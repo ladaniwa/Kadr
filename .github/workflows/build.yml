@@ -70,10 +70,7 @@ jobs:
       - name: Compile with the iPhoneOS SDK
         if: runner.os == 'macOS'
         run: sh build-mac.sh
-      - name: Cold launch and offline playback in iOS Simulator
-        if: runner.os == 'macOS'
-        run: sh tests/simulator.sh
-      - name: Lens on a separate disposable simulator
+      - name: Native rules and one disposable boot for cold launch, relaunch, Archive, Lens and Media
         if: runner.os == 'macOS'
         run: |
           clang tests/rule-key.c -o .build/rule-key
@@ -82,9 +79,7 @@ jobs:
           .build/lens-layout
           clang -std=c11 -Wall -Wextra -Werror tests/archive.c -o .build/archive
           .build/archive
-          sh tests/simulator.sh archive
-          sh tests/simulator.sh lens
-          sh tests/simulator.sh media
+          sh tests/simulator.sh all
       - name: Verify unsigned IPA and record SHA-256
         shell: bash
         run: |

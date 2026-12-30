@@ -103,7 +103,7 @@
         [self sampleStream];
     }
     [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
-        @"restored":@(preferences.restored),@"existing":@(preferences.existing)}];
+        @"settingsIssue":@((NSInteger)preferences.issue),@"restored":@(preferences.restored),@"existing":@(preferences.existing)}];
     if (!storageReady || !trafficReady || !updatesReady || !learningReady) [self emit:@"storageError" value:nil];
     [self reportNetwork];
 }

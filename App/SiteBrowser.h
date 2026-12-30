@@ -212,7 +212,6 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
     if (!allowed(url,msg[@"host"]) || !online || (costly && !guard.permitted && !meterLaunching)) {
         [self reportNetwork]; return;
     }
-    BOOL resumePlay=meterLaunching && msg[@"returnToken"] && [guard wasPlaying];
     carryingNetwork=!meterLaunching && guard.session && transport && mediaNumber(msg[@"returning"],streamID) &&
         [guard.page isEqual:msg[@"url"]] && [streamRequest[@"fromPage"] isEqual:@YES] &&
         [msg[@"host"] isEqual:streamRequest[@"siteHost"]] && [msg[@"url"] isEqual:streamRequest[@"pageURL"]];
@@ -221,7 +220,6 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
     if(meterLaunching){
         [guard beginHost:msg[@"host"] page:msg[@"url"] episode:msg[@"returnToken"]?msg[@"episode"]:nil costly:costly];
         pathEpoch++;webCommands=nil;
-        if(resumePlay)[guard armContinuation];
         if(!guard.session){[self reportNetwork];[self emit:@"openRejected" value:msg[@"webSession"]];return;}
     }
     if(costly && !guard.permitted)return;
@@ -275,18 +273,18 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
     }
     if(guard.host && allowed(site.URL,guard.host) && m.frameInfo.isMainFrame && textValue(v[@"episode"],48)){
         if(![guard.page isEqual:site.URL.absoluteString]){
-            [guard observeFrame:nil playing:NO];webCommands=nil;
+            [guard observeFrame:nil];webCommands=nil;
         }
         if(![guard.episode isEqual:v[@"episode"]]){
-            [guard observeFrame:nil playing:NO];webCommands=nil;
+            [guard observeFrame:nil];webCommands=nil;
         }
         [guard observePage:site.URL.absoluteString episode:v[@"episode"]];
         // Tie the panel checkpoint to this exact top-level player. No stream
         // URL or arbitrary sample dictionary enters the continuation ticket.
         BOOL known=[v[@"single"] isEqual:@YES] && textValue(v[@"id"],48) &&
             (guard.episode.length || [v[@"kind"] isEqual:@"movie"]);
-        if(known)[guard observeFrame:v[@"id"] playing:[v[@"paused"] isEqual:@NO]];
-        else if([v[@"video"] isEqual:@YES])[guard observeFrame:nil playing:NO];
+        if(known)[guard observeFrame:v[@"id"]];
+        else if([v[@"video"] isEqual:@YES])[guard observeFrame:nil];
     }else if(guard.session && m.frameInfo.isMainFrame && textValue(v[@"episode"],48) &&
        ![guard.episode isEqual:v[@"episode"]])[guard observePage:nil episode:guard.episode];
     if(![self allowDocument:site.URL]){reply(@{@"op":@""},nil);return;}
@@ -304,9 +302,15 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
             if(m.frameInfo.isMainFrame)[webCommands removeObjectAtIndex:i];else i++;
         }else if([command[@"id"] isEqualToString:v[@"id"]]){
             if(!batch)batch=[NSMutableArray new];
-            if(!command[@"continuePlaying"] ||
-                ([command[@"action"] isEqual:@"restore"] && [guard consumeContinuation]))
-                [batch addObject:command];
+            if([command[@"action"] isEqual:@"restore"] && guard.host){
+                if([guard canRestoreFrame:v[@"id"] episode:command[@"episode"]] &&
+                   [v[@"single"] isEqual:@YES] && [v[@"episode"] isEqual:command[@"episode"]]){
+                    NSMutableDictionary *seek=[NSMutableDictionary dictionaryWithDictionary:command];
+                    seek[@"paused"]=@YES;
+                    [seek removeObjectForKey:@"continuePlaying"];
+                    [batch addObject:seek];
+                }
+            }else if(!command[@"continuePlaying"])[batch addObject:command];
             [webCommands removeObjectAtIndex:i];
         }else i++;
     }
@@ -317,7 +321,7 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
 - (BOOL)allowDocument:(NSURL*)url {
     if(!guard.session || [guard.page isEqual:url.absoluteString])return YES;
     if(guard.host && !episodeDeadline && allowed(url,guard.host)){
-        [guard observeFrame:nil playing:NO];
+        [guard observeFrame:nil];
         [guard observePage:url.absoluteString episode:nil];webCommands=nil;
         return YES;
     }

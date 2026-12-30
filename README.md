@@ -40,10 +40,10 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
-## 2.8.7 candidate
+## 2.8.8 candidate
 
 - Lens marks the current audio and subtitle choices. Use language and number when AVFoundation supplies no local title. Appearance shows seasonal previews and lets you choose the background around the video.
-- When returning on mobile data after Wi-Fi, Kadr rechecks saved permission. The site may reload the page. Offline copies need no network permission.
+- When returning on mobile data after Wi-Fi, Kadr rechecks saved permission. The page may reload. If Kadr can verify the same video, it seeks to the saved position and waits for Play. Offline copies need no network permission.
 - Updating visible statistics took less work in panel tests. Battery use, startup and buffering still need iPhone measurements. [Changes](docs/CHANGELOG.md)
 
 ## What’s new in 2.7.3

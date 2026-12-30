@@ -41,7 +41,6 @@
     BOOL changed=up!=online || paid!=costly || constrained!=limited || ![kind isEqualToString:link];
     if(changed){
         pathEpoch++;webCommands=nil;
-        if(guard.host && !guard.suspended)[guard consumeContinuation];
     }
     if(costly && guard.permitted && (!paid || ![kind isEqualToString:link])){
         [self cancelResources];

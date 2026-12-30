@@ -74,7 +74,7 @@
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startHints,{once:true});
     else startHints();
   }
-  let busy=false, pausePending=false, pauseSerial=0, reportedAds=0, reportedAttempts=0;
+  let busy=false, pausePending=false, reportedAds=0, reportedAttempts=0;
   let player, playerSource, serial=0, id=frame, bytes=0, hiddenSizes=0, resources=0;
   let stalls=0, lost=0, waiting=0, active=false, bufferJob=null, note='', next=0;
   const finite = n => Number.isFinite(n) ? Math.round(n*10)/10 : 0;
@@ -153,7 +153,6 @@
         if(['seeking','pause','ended','error'].includes(name))active=false;
         // Capture an explicit pause without waiting for the periodic sample.
         if(name==='pause'){
-          pauseSerial++;
           if(!document.hidden){
             next=0;
             // Finish the command that caused a synchronous pause before
@@ -232,7 +231,7 @@
     }
     // Each frame can have only one native request in flight. A reused player
     // may already be showing a different episode when the reply arrives.
-    const src=v?.currentSrc, observedPause=pauseSerial;
+    const src=v?.currentSrc;
     let cmd;
     busy=true;
     try{
@@ -257,16 +256,12 @@
            episode()!==action.episode || (!action.episode && message.kind!=='movie') ||
            !(Math.abs(v.duration-action.duration)<0.5 && action.time>v.currentTime && action.time<v.duration))continue;
         try{
-          if(action.paused)v.pause();
+          if(action.paused || action.continuePlaying)v.pause();
           note='seekFailed';
           for(let i=0;i<v.seekable.length;i++){
             if(v.seekable.start(i)<=action.time && action.time<v.seekable.end(i)){
               v.currentTime=action.time;
               if(Number.isFinite(action.rate) && action.rate>=0.5 && action.rate<=2)v.playbackRate=action.rate;
-              // Only a verified foreground continuation can carry play intent.
-              // WebKit may still require a gesture. Never retry a rejected play.
-              if(action.continuePlaying===true && action.paused===false && v.paused && observedPause===pauseSerial &&
-                 !document.hidden && !v.ended)v.play().catch(()=>{});
               note='seekDone';break;
             }
           }

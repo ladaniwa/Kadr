@@ -48,6 +48,10 @@ STORE_PRIVATE BOOL archiveAbsent(NSURL *file,NSString *name,NSError *first) {
     return missing && storeParentDirectory(fm,file) &&
            [UIApplication sharedApplication].protectedDataAvailable;
 }
+static BOOL utf8BOM(NSData *data) {
+    const unsigned char *p=data.bytes;
+    return data.length>=3 && p[0]==0xef && p[1]==0xbb && p[2]==0xbf;
+}
 static NSString *readRecord(NSString *name, NSURL *file, BOOL *absent) {
     if(absent)*absent=NO;
     // An inaccessible protected file is not an empty store.
@@ -88,6 +92,11 @@ static NSString *readRecord(NSString *name, NSURL *file, BOOL *absent) {
        !storeParentDirectory(fm,file) ||
        ![UIApplication sharedApplication].protectedDataAvailable)return nil;
     NSString *raw=[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
+    // Some Foundation versions consume a leading BOM. Keep it visible to
+    // the same strict JSON check used before retiring legacy defaults.
+    if(raw && [name isEqual:@"settings.json"] && utf8BOM(bytes) &&
+       (!raw.length || [raw characterAtIndex:0]!=0xfeff))
+        raw=[NSString stringWithFormat:@"\uFEFF%@",raw];
     // An existing zero-byte library is damaged, not a fresh installation.
     if((archive || limit==1000000) && raw && !raw.length)return @"null";
     return raw.length>limit?nil:raw;
@@ -127,24 +136,25 @@ int KadrStoreFixtureStatus;
 BOOL KadrStoreFixtureLocked;
 #endif
 // Empty means no backup. A nil result is never evidence of absence.
-static NSString *decodeBackup(int status,NSData *data) {
+static NSString *decodeBackup(int status,NSData *data,KadrStorePreferences *state) {
     if(status==errSecItemNotFound)return @"";
-    if(status || ![data isKindOfClass:[NSData class]] || data.length>3*64000)return nil;
+    if(status){state->issue=KadrBackupUnavailable;return nil;}
+    if(![data isKindOfClass:[NSData class]] || data.length>3*64000 || utf8BOM(data))return nil;
     if(!data.length)return @"";
     NSString *raw=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     return raw.length?raw:nil;
 }
-static NSString *readBackup(void) {
+static NSString *readBackup(KadrStorePreferences *state) {
 #ifdef KADR_STORE_TEST
     if(KadrStoreFixtureStatus || KadrStoreFixtureBytes || KadrStoreFixtureBackup)
         return decodeBackup(KadrStoreFixtureStatus,KadrStoreFixtureBytes ?:
-            [KadrStoreFixtureBackup dataUsingEncoding:NSUTF8StringEncoding]);
+            [KadrStoreFixtureBackup dataUsingEncoding:NSUTF8StringEncoding],state);
 #endif
     NSMutableDictionary *q=[NSMutableDictionary dictionaryWithDictionary:backupKey()];
     [q setObject:@YES forKey:(__bridge id)kSecReturnData];
     CFTypeRef value=0;
     int status=SecItemCopyMatching((__bridge CFDictionaryRef)q,&value);
-    return decodeBackup(status,(__bridge_transfer NSData*)value);
+    return decodeBackup(status,(__bridge_transfer NSData*)value,state);
 }
 
 // Background work uses only captured strings and local Foundation objects.
@@ -199,8 +209,7 @@ static BOOL settingsEnvelope(NSString *raw,BOOL restoring) {
     if(![root isKindOfClass:[NSDictionary class]])return NO;
     NSArray *hosts=root[@"hosts"];
     if(![hosts isKindOfClass:[NSArray class]] || hosts.count>15)return NO;
-    if(!restoring)return YES;
-    for(NSUInteger i=0;i<hosts.count;i++)
+    if(restoring)for(NSUInteger i=0;i<hosts.count;i++)
         if(![hosts[i] isKindOfClass:[NSString class]] || ![hosts[i] length])return NO;
     // Foundation can accept trailing commas that the panel's JSON.parse
     // rejects. Ignore punctuation inside strings (including escaped quotes).
@@ -229,16 +238,18 @@ NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *stat
     NSString *saved=pending ?: readRecord(@"settings.json",file,&absent);
     // Only a confirmed absence permits migration or keychain restoration.
     // An existing empty settings file still counts as existing.
+    state->issue=KadrSettingsOK;
     state->existing=!absent || legacy!=nil;
     state->restored=NO;
     state->ready=file && saved!=nil;
     if(!state->ready || pending)return saved;
     if(absent){
-        saved=legacy ?: readBackup();
+        saved=legacy ?: readBackup(state);
         if(!legacy){
             if(!saved || (saved.length && !settingsEnvelope(saved,YES))){
                 // Do not create settings from a read error or damaged backup.
                 // Block both snapshot channels until a fresh load or explicit clear.
+                if(state->issue==KadrSettingsOK)state->issue=KadrBackupInvalid;
                 state->ready=NO;
                 state->existing=YES;
                 return nil;
@@ -250,7 +261,13 @@ NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *stat
             }
         }
     }
-    if(legacy && (absent ? persist(file,legacy) : settingsEnvelope(saved,NO)))
+    if(legacy && !absent && !settingsEnvelope(saved,NO)){
+        // Neither copy can safely supersede the other. Block subsequent
+        // automatic saves too, while leaving unrelated stores writable.
+        state->ready=NO;state->issue=KadrSettingsConflict;
+        return saved;
+    }
+    if(legacy && (!absent || persist(file,legacy)))
         [defaults removeObjectForKey:@"preferences"];
     return saved;
 }

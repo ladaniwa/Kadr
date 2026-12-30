@@ -67,7 +67,7 @@ const assert=require('node:assert/strict');
  // Recreate the production foreground handshake. No page receives a
  // permit from an idle saved preference or a background path notification.
  const url='https://example.org/show.html';
- for(const variant of ['paused','playing','episode','expired','frame','signed','revoke','late','offline','flap']){
+ for(const variant of ['paused','playing','delayed','episode','expired','frame','signed','revoke','late','offline','flap']){
    await init('en');
    await path('wifi',1,true,3,10);
    const doc=variant==='signed'?url+'?token=private':url;
@@ -76,7 +76,7 @@ const assert=require('node:assert/strict');
    await path('wifi',2,true,3,10,true,true);
    await send('start');await send('page',doc);
    const frame={id:'a-1',frame:'a',video:true,single:true,episode:'S1E2',duration:560,pos:97.5,
-     buffer:11,stalls:0,wait:0,paused:variant!=='playing',playbackRate:1.25};
+     buffer:11,stalls:0,wait:0,paused:!['playing','delayed'].includes(variant),playbackRate:1.25};
    await send('sample',{top:true,webSession:opened.webSession,pathEpoch:2,url:doc,frame});
    if(variant==='expired')await p.evaluate(()=>{webPoint.capturedAt-=120001});
    const back={kind:'cell',pathEpoch:5,allowed:false,costly:true,loaded:false,networkSession:true,
@@ -104,6 +104,8 @@ const assert=require('node:assert/strict');
    assert.equal(await p.evaluate(()=>mode),'watch');
    await path('cell',6,true,3,10,true,true);
    await send('start');await send('page',url);
+   // A verified identity can outlive the former 10 s autoplay window.
+   if(variant==='delayed')await p.evaluate(()=>{resumeRequest.capturedAt-=11000;resumeRequest.observedAt-=11000;});
    const sample={top:true,webSession:next.webSession,pathEpoch:6,url,frame:{...frame,id:'b-1',frame:'b',pos:0,
      episode:variant==='episode'?'S1E3':'S1E2',paused:true}};
    if(variant==='flap'){
@@ -118,7 +120,8 @@ const assert=require('node:assert/strict');
    const ops=await all('command');
    if(['episode','late','flap'].includes(variant)){assert.equal(ops.length,0);continue;}
    assert.equal(ops.length,1);assert.equal(ops[0].time,97.5);
-   assert.equal(ops[0].paused,frame.paused);assert.equal(!!ops[0].continuePlaying,!frame.paused);
+   assert.equal(ops[0].paused,true);assert(!('continuePlaying' in ops[0]));
+   assert.equal((await all('permit')).length,0);
    assert.equal(ops[0].rate,1.25);assert.equal((await all('stream')).length,0);
  }
  assert.deepEqual(errors,[]);

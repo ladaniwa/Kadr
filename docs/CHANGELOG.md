@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.8 · Private candidate
+
+- After a mobile network handoff that recreates the page, Kadr requests a paused seek when it can verify the same video and position. Press Play to continue. A stale playing sample cannot request autoplay.
+- Trailing commas and a leading UTF-8 BOM in the settings file no longer cause earlier defaults to be discarded. Settings explains when changes last only for this session. If Keychain is unavailable, unlock the phone and fully restart Kadr.
+
 ## 2.8.7 · Private candidate
 
 - When settings are missing, Kadr checks the Keychain backup before writing. An unreadable or damaged backup blocks settings and backup changes. Restoration is reported only after a successful write.
