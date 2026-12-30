@@ -73,7 +73,7 @@
     if(clearing || ![UIApplication sharedApplication].protectedDataAvailable)return;
     [self retryMeterRevocation];
     [snapshots flush];
-    if(ready && !movieBusy && (!movieTimes || !movieLabels))[self reportMovies:@""];
+    if(ready && !archive.busy && archive.needsReload)[self reportMovies:@""];
     if(waitingForUnlock)[self initializePanel];
     else if(!sceneInactive){[self consumeAcknowledgedPosition];[self reportPlaybackCheckpoint];}
 }
@@ -82,9 +82,6 @@
     if(![UIApplication sharedApplication].protectedDataAvailable){ [self emit:@"clearUnavailable" value:nil]; return; }
     clearing=YES;
     moviePicker.delegate=nil;moviePicker=nil;
-    if(movieBusy){self.cancelMovie=YES;[movieCoordinator cancel];}
-    [self stopMovieThumb];
-    movies=movieTimes=movieLabels=movieInfo=nil;
     [snapshots beginClear];
     acknowledgedCheckpoint=nil;
     [requests cancelResources];
@@ -92,7 +89,8 @@
     [self discard];
     [guard clear];pathEpoch++;
     [browser forgetPrivateMode];zoomAllowed=NO;
-    if(movieAsset)[self cancelMovieImport];else [self finishClearWhenIdle];
+    [archive beginClear];
+    [self finishClearWhenIdle];
 }
 // Only the last outstanding completion can start deletion. No writes enter while clearing.
 // Only the confirmed reset and the disposable simulator fixture call this primitive.
@@ -101,10 +99,11 @@
         modifiedSince:[NSDate distantPast] completionHandler:done];
 }
 - (void)finishClearWhenIdle {
-    if(movieBusy)return;
+    if(archive.busy)return;
     if(!clearing)return;
     [snapshots deleteWhenIdle:^(BOOL removed,BOOL backupRemoved){
             [Cinema purgeWebsiteData:^{
+                [self->archive endClear];
                 [self->snapshots endClear];
                 self->clearing=NO;
                 [self retryMeterRevocation];

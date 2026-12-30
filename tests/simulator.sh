@@ -53,7 +53,7 @@ xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-mi
     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker "$ent.der" \
     -fobjc-arc -fblocks -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -framework Foundation -framework Network -framework UIKit \
     -framework WebKit -framework Security -framework UniformTypeIdentifiers -framework AVFoundation -framework AVFAudio \
-    -framework AVKit -framework CoreGraphics -framework CoreMedia -DKADR_STORE_TEST "$source_file" App/KadrStore.m App/KadrNetworkGuard.m App/KadrPathMonitor.m App/KadrRequestClient.m App/KadrSiteSession.m App/KadrPlaybackSession.m -o "$app/Kadr"
+    -framework AVKit -framework CoreGraphics -framework CoreMedia -DKADR_STORE_TEST "$source_file" App/KadrStore.m App/KadrNetworkGuard.m App/KadrPathMonitor.m App/KadrRequestClient.m App/KadrSiteSession.m App/KadrArchiveStore.m App/KadrPlaybackSession.m -o "$app/Kadr"
 xcrun swift tests/fixture.swift "$app/fixture.mp4" "${1:-standard}"
 if [ "${1:-}" = media ]; then cp tests/udta-titled-tracks.mp4 "$app/titled-tracks.mp4"; fi
 # Test container only. No ATS changes to the shipping application.

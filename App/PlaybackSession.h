@@ -89,18 +89,17 @@
 }
 - (void)playLocal:(NSDictionary*)input {
     NSString *key=input[@"key"];
-    NSURL *file=validMovieID(key)?movies[key]:nil;
     NSNumber *request=input[@"id"];
     if(!numberValue(request) || [request integerValue]<=0)return;
-    if(!file || movieBytes(file)<=0 || movieBusy || sceneInactive || clearing || !expanded ||
+    if(archive.busy || sceneInactive || clearing || !expanded ||
        !numberValue(input[@"lens"]) || !numberValue(input[@"ru"])){
         [self emit:@"streamError" value:request];return;
     }
-    AVURLAsset *asset=ownedMovie(file);
+    AVURLAsset *asset=[archive playbackAsset:key];
     if(!asset){[self emit:@"streamError" value:request];return;}
     [self discard];
     sourceKind=LocalImported;movieKey=key;
-    NSNumber *time=[input[@"restart"] isEqual:@YES]?@0:(movieTimes[key]?:@0);
+    NSNumber *time=[input[@"restart"] isEqual:@YES]?@0:[archive positionFor:key];
     NSDictionary *msg=@{@"id":request,@"localID":key,@"time":time,
         @"lens":@([input[@"lens"] boolValue]),@"ru":@([input[@"ru"] boolValue])};
     [self beginAsset:asset request:msg saved:nil];

@@ -61,25 +61,15 @@ static double playbackClock(void) {
 @end
 
 #import "LensView.h"
+#import "KadrArchiveStore.h"
 #import "ArchiveRules.h"
 #import "TrackNames.h"
 #import "KadrNetworkGuard.h"
-@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, UIDocumentPickerDelegate, KadrPathSink, KadrRequestPolicy, UIGestureRecognizerDelegate, KadrSiteHost, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, KadrArchiveHost, UIDocumentPickerDelegate, KadrPathSink, KadrRequestPolicy, UIGestureRecognizerDelegate, KadrSiteHost, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
     KadrSourceKind sourceKind;
-    NSMutableDictionary *movies,*movieTimes,*movieLabels,*movieInfo;
-    AVAssetImageGenerator *movieThumbGenerator;
-    NSOperationQueue *movieThumbWork;
-    AVURLAsset *movieThumbAsset;
-    NSString *movieThumbKey;
-    NSUInteger movieThumbSerial;
+    KadrArchiveStore *archive;
     NSString *movieKey;
     UIDocumentPickerViewController *moviePicker;
-    NSFileCoordinator *movieCoordinator;
-    NSOperationQueue *movieQueue;
-    AVURLAsset *movieAsset;
-    NSURL *movieStage;
-    NSUInteger movieSerial;
-    BOOL movieBusy;
     KadrSiteSession *browser;
     KadrPanel *panel;
     KadrRequestClient *requests;
@@ -161,7 +151,6 @@ static double playbackClock(void) {
     double episodeDeadline;
     NSUInteger episodePath;
 }
-@property(atomic) BOOL cancelMovie;
 - (void)configurePlayer;
 - (BOOL)canLensTracks;
 - (void)openLensTracks;
@@ -173,7 +162,6 @@ static double playbackClock(void) {
 - (void)lensTrackChoice:(UIButton*)sender;
 - (void)captureMovie:(BOOL)force;
 - (void)reportMovies:(NSString*)status;
-- (void)cancelMovieImport;
 - (void)invalidatePolicy;
 - (void)capturePosition;
 - (void)sampleStream;
@@ -252,11 +240,12 @@ static double playbackClock(void) {
     }
 }
 #import "MediaSelection.h"
-#import "ArchiveStore.h"
+#import "ArchivePresentation.h"
 #import "PlaybackSession.h"
 - (void)viewDidLoad {
     [super viewDidLoad];
     snapshots=[[KadrStore alloc] initWithDelegate:self];
+    archive=[[KadrArchiveStore alloc] initWithStore:snapshots host:self];
     guard=[KadrNetworkGuard new];
     self.view.backgroundColor = ink();
     expanded = YES;

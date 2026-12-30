@@ -129,7 +129,7 @@ console.log('PASS static native guards for preload, lock, teardown, stale PiP, s
 // the session would compile, then crash on the first wall-clock tick.
 for(const path of ['build-mac.sh','tests/simulator.sh','build.ps1']){
   const script=fs.readFileSync(path,'utf8');
-  for(const unit of ['KadrStore','KadrNetworkGuard','KadrPathMonitor', 'KadrRequestClient', 'KadrSiteSession', 'KadrPlaybackSession']){
+  for(const unit of ['KadrStore','KadrNetworkGuard','KadrPathMonitor', 'KadrRequestClient', 'KadrSiteSession', 'KadrArchiveStore', 'KadrPlaybackSession']){
     assert(script.includes(path==='build.ps1'?"'"+unit+"'":'App/'+unit+'.m'),path+' missing '+unit);
   }
   assert(script.includes(path==='build.ps1'?"'main'":path==='build-mac.sh'?'App/main.m':'"$source_file"'));

@@ -286,7 +286,7 @@ static NSString *storeReadFixture(void) {
                 if(!app->expanded)return;
                 VERIFY([KadrStoreRead(@"archive-times.json") isEqual:@""]);
                 VERIFY([KadrStoreRead(@"archive-labels.json") isEqual:@""]);
-                VERIFY(app->movies && app->movies.count==0 && app->movieTimes && app->movieLabels);
+                VERIFY(app->archive.movies && app->archive.movies.count==0 && app->archive.movieTimes && app->archive.movieLabels);
                 step=-1;
                 [app->panel evaluateJavaScript:
                     @"(()=>{if(!installation)return false;if(mode==='intro')action('intro-skip');"
@@ -322,13 +322,13 @@ static NSString *storeReadFixture(void) {
                         NSData *bytes=[bad dataUsingEncoding:NSUTF8StringEncoding];
                         VERIFY([bytes writeToURL:url atomically:YES]);
                         VERIFY(!archiveAbsent(url,name,[NSError errorWithDomain:NSPOSIXErrorDomain code:2 userInfo:nil]));
-                        app->movieTimes=app->movieLabels=nil;
+                        [app->archive dropIndexes];
                         [app reportMovies:@""];
-                        VERIFY(!app->movieTimes || !app->movieLabels);
+                        VERIFY(!app->archive.movieTimes || !app->archive.movieLabels);
                         VERIFY([[NSData dataWithContentsOfURL:url] isEqual:bytes]);
                         VERIFY([[NSFileManager defaultManager] removeItemAtURL:url error:NULL]);
                         [app flushPendingWrites];
-                        VERIFY(app->movieTimes && app->movieLabels);
+                        VERIFY(app->archive.movieTimes && app->archive.movieLabels);
                     }
                 }
                 VERIFY([archiveName(@"Episode 08.mp4") isEqual:@"Episode 08.mp4"]);
@@ -351,20 +351,20 @@ static NSString *storeReadFixture(void) {
                 NSURL *temp=[tempFolder URLByAppendingPathComponent:@"archive-smoke-copy.mp4"];
                 NSURL *stage=[movieFolder() URLByAppendingPathComponent:@"pending.mp4"];
                 VERIFY(!privateMovie(original,YES));
-                VERIFY([copyMovie(original,temp,app) isEqual:@""]);
+                VERIFY([copyMovie(original,temp,app->archive) isEqual:@""]);
                 VERIFY(privateMovie(temp,NO) && privateMovie(temp,YES));
-                VERIFY([stageTemporaryMovie(temp,stage,app) isEqual:@""]);
+                VERIFY([stageTemporaryMovie(temp,stage,app->archive) isEqual:@""]);
                 VERIFY(!movieBytes(temp) && movieBytes(stage)==movieBytes(original));
                 VERIFY([fm removeItemAtURL:stage error:NULL]);
-                VERIFY([copyMovie(original,temp,app) isEqual:@""]);
-                app.cancelMovie=YES;
-                VERIFY([stageTemporaryMovie(temp,stage,app) isEqual:@"cancel"]);
+                VERIFY([copyMovie(original,temp,app->archive) isEqual:@""]);
+                app->archive.cancelMovie=YES;
+                VERIFY([stageTemporaryMovie(temp,stage,app->archive) isEqual:@"cancel"]);
                 VERIFY(movieBytes(temp)>0 && !movieBytes(stage));
                 removeTemporaryMovie(temp);
-                app.cancelMovie=NO;
+                app->archive.cancelMovie=NO;
                 VERIFY(![fm fileExistsAtPath:temp.path] && movieBytes(original)>0);
                 VERIFY([fm createFileAtPath:temp.path contents:[NSData data] attributes:nil]);
-                VERIFY([stageTemporaryMovie(temp,stage,app) isEqual:@"size"]);
+                VERIFY([stageTemporaryMovie(temp,stage,app->archive) isEqual:@"size"]);
                 removeTemporaryMovie(temp);
                 VERIFY(![fm fileExistsAtPath:temp.path]);
                 NSURL *link=[tempFolder URLByAppendingPathComponent:@"archive-smoke-link.mp4"];
@@ -373,20 +373,40 @@ static NSString *storeReadFixture(void) {
                 removeTemporaryMovie(link);
                 VERIFY([fm attributesOfItemAtPath:link.path error:NULL] && movieBytes(original)>0);
                 VERIFY([fm removeItemAtURL:link error:NULL]);
+                // Inject an owned temporary provider copy at the picker callback.
+                // AVFoundation validates the real fixture before the registry commit.
+                VERIFY([copyMovie(original,temp,app->archive) isEqual:@""]);
+                UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc]
+                    initForOpeningContentTypes:@[[UTType typeWithIdentifier:@"public.movie"]] asCopy:YES];
+                VERIFY(picker && !app->moviePicker);
+                app->moviePicker=picker;
+                [app documentPicker:picker didPickDocumentsAtURLs:@[temp]];
+                VERIFY(!app->moviePicker && app->archive.busy);
+                [app documentPicker:picker didPickDocumentsAtURLs:@[original]];
+                [app documentPickerWasCancelled:picker];
+                VERIFY(app->archive.busy);
+                step=-5;
+            }else if(step==-5 && !app->archive.busy){
+                VERIFY(app->archive.movies.count==1);
+                NSString *imported=app->archive.movies.allKeys.firstObject;
+                VERIFY([app->archive.movieInfo[imported][@"filename"] isEqual:@"archive-smoke-copy.mp4"]);
+                VERIFY([app->archive playbackAsset:imported] && movieBytes(original)>0);
+                [app archiveCommand:@{@"action":@"delete",@"key":imported}];
+                VERIFY(!app->archive.movies.count && ![app->archive playbackAsset:imported]);
                 copy=[movieFolder() URLByAppendingPathComponent:[key stringByAppendingString:@".mp4"]];
-                VERIFY([copyMovie(original,copy,app) isEqual:@""]);
+                VERIFY([copyMovie(original,copy,app->archive) isEqual:@""]);
                 [app reportMovies:@""];
-                VERIFY(app->movies[key] && app->movieTimes);
+                VERIFY(app->archive.movies[key] && app->archive.movieTimes);
                 [app archiveCommand:@{@"action":@"rename",@"key":key,@"title":@"Test 42"}];
-                VERIFY(app->movieInfo);
-                app->movieInfo[key]=@{@"filename":@"Episode 08.mp4",@"metadata":@"",@"checked":@NO};
-                [app saveMovieInfo];
-                [app requestMovieThumb:key];
+                VERIFY(app->archive.movieInfo);
+                app->archive.movieInfo[key]=@{@"filename":@"Episode 08.mp4",@"metadata":@"",@"checked":@NO};
+                [app->archive saveMovieInfo];
+                [app->archive requestMovieThumb:key];
                 step=-4;
-            }else if(step==-4 && !app->movieThumbKey){
+            }else if(step==-4 && !app->archive.movieThumbKey){
                 VERIFY(validThumb(readMovieThumb(key)));
-                VERIFY([app->movieInfo[key][@"filename"] isEqual:@"Episode 08.mp4"]);
-                VERIFY([app->movieInfo[key][@"checked"] isEqual:@YES]);
+                VERIFY([app->archive.movieInfo[key][@"filename"] isEqual:@"Episode 08.mp4"]);
+                VERIFY([app->archive.movieInfo[key][@"checked"] isEqual:@YES]);
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
                 [app->panel evaluateJavaScript:@"if(mode==='intro')action('intro-skip');prefs.lens=true;show('archive');action('movie-play-12345678-ABCD-ABCD-ABCD-123456789ABC')" completionHandler:nil];
                 step=1;
@@ -404,14 +424,14 @@ static NSString *storeReadFixture(void) {
             }else if(step==2 && !app->snapshots.pendingWrites[@"archive-times.json"]){
                 VERIFY(app->transport.currentItem==item && app->transport.rate==0 && !app->traffic.bytes);
                 VERIFY(__builtin_fabs(CMTimeGetSeconds(app->transport.currentTime)-paused)<0.2);
-                VERIFY([app->movieTimes[key] integerValue]>=1 && [app currentPlaybackAllowed]);
+                VERIFY([app->archive.movieTimes[key] integerValue]>=1 && [app currentPlaybackAllowed]);
                 [app->panel evaluateJavaScript:@"action('return')" completionHandler:nil];
                 step=3;
             }else if(step==3 && !app->transport && app->expanded && !app->snapshots.pendingWrites[@"archive-times.json"]){
-                app->movieTimes=app->movieLabels=nil;
+                [app->archive dropIndexes];
                 [app reportMovies:@""];
-                VERIFY([app->movieTimes[key] integerValue]>=1);
-                VERIFY([app->movieLabels[key][@"title"] isEqual:@"Test 42"]);
+                VERIFY([app->archive.movieTimes[key] integerValue]>=1);
+                VERIFY([app->archive.movieLabels[key][@"title"] isEqual:@"Test 42"]);
                 [app->panel evaluateJavaScript:@"prefs.lens=false;action('movie-play-12345678-ABCD-ABCD-ABCD-123456789ABC')" completionHandler:nil];
                 step=4;
             }else if(step==4 && app->screen && ![app startupLocked] && app->transport.rate>0){
@@ -420,8 +440,8 @@ static NSString *storeReadFixture(void) {
                 step=5;
             }else if(step==5 && !app->transport && app->expanded){
                 [app archiveCommand:@{@"action":@"delete",@"key":key}];
-                VERIFY(movieBytes(original)>0 && !movieBytes(copy) && !app->movies[key]);
-                VERIFY(!readMovieThumb(key) && !app->movieInfo[key]);
+                VERIFY(movieBytes(original)>0 && !movieBytes(copy) && !app->archive.movies[key]);
+                VERIFY(!readMovieThumb(key) && !app->archive.movieInfo[key]);
                 finish(@"PASS archive native store classification, owned copy, Lens offline pause and paths, AVKit resume, selective deletion");
             }
 #undef VERIFY

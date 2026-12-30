@@ -1,6 +1,28 @@
+#import "KadrArchiveStore.h"
+#import "KadrStore.h"
+#import "KadrValues.h"
+#import "KadrTrackTitle.h"
+#import "ArchiveRules.h"
+#ifndef KADR_CROSS
+#import <UIKit/UIKit.h>
+#include <string.h>
+#endif
+
+#ifdef KADR_STORE_TEST
+#define ARCHIVE_PRIVATE
+#else
+#define ARCHIVE_PRIVATE static
+#endif
+@interface KadrArchiveStore ()
+#ifndef KADR_STORE_TEST
+@property(atomic) BOOL cancelMovie;
+#endif
+- (void)reportMovies:(NSString*)status;
+@end
+
 // Registry = regular UUID.mp4 / UUID.mov files in the versioned private directory.
 // External paths and bookmarks never survive the security-scoped read.
-static NSURL *movieFolder(void) {
+ARCHIVE_PRIVATE NSURL *movieFolder(void) {
     NSURL *dir=KadrStoreURL(@"Archive-v1");
     if(!dir || ![[NSFileManager defaultManager] createDirectoryAtURL:dir withIntermediateDirectories:YES
         attributes:nil error:NULL])return nil;
@@ -18,7 +40,7 @@ static AVURLAsset *ownedMovie(NSURL *file) {
         AVURLAssetReferenceRestrictionsKey:@((NSInteger)AVAssetReferenceRestrictionForbidAll),
         AVURLAssetAllowsCellularAccessKey:@NO,AVURLAssetAllowsExpensiveNetworkAccessKey:@NO}];
 }
-static NSInteger movieBytes(NSURL *file) {
+ARCHIVE_PRIVATE NSInteger movieBytes(NSURL *file) {
     if(!file.isFileURL)return 0;
     NSDictionary *attr=[[NSFileManager defaultManager] attributesOfItemAtPath:file.path error:NULL];
     return [attr[NSFileType] isEqual:NSFileTypeRegular]?[attr[NSFileSize] integerValue]:0;
@@ -31,7 +53,7 @@ static BOOL movieUnder(NSURL *file,NSString *folder) {
     NSURL *root=[NSURL fileURLWithPath:folder].URLByResolvingSymlinksInPath;
     return archiveDescendant(root.path.UTF8String,file.URLByResolvingSymlinksInPath.path.UTF8String);
 }
-static NSURL *privateMovie(NSURL *file,BOOL temporary) {
+ARCHIVE_PRIVATE NSURL *privateMovie(NSURL *file,BOOL temporary) {
     if(!file.isFileURL)return nil;
     NSFileManager *fm=[NSFileManager defaultManager];
     NSDictionary *attr=[fm attributesOfItemAtPath:file.path error:NULL];
@@ -45,7 +67,7 @@ static NSURL *privateMovie(NSURL *file,BOOL temporary) {
        [resolvedAttr[NSFileReferenceCount] unsignedIntegerValue]!=1))return nil;
     return resolved;
 }
-static void removeTemporaryMovie(NSURL *file) {
+ARCHIVE_PRIVATE void removeTemporaryMovie(NSURL *file) {
     NSURL *owned=privateMovie(file,YES);
     if(owned)[[NSFileManager defaultManager] removeItemAtURL:owned error:NULL];
 }
@@ -136,35 +158,7 @@ static NSDictionary *ownedTrackNameTable(NSURL *file,NSURL *root,TrackReadStatus
     *status=TrackReadDone;*evidence=diagnostic;
     return result;
 }
-- (void)loadOwnedTrackNames:(AVURLAsset*)asset item:(AVPlayerItem*)item {
-    NSURL *file=movies[movieKey],*root=KadrStoreURL(@"Archive-v1");
-    localTrackReadStatus=TrackReadRegistry;
-    if(!file || !root)return;
-    localTrackReadStatus=TrackReadURL;
-    // Compare canonical paths inside the own archive; URL spellings may differ
-    // (e.g. percent-escaping or /var vs /private/var).
-    if(!asset.URL.isFileURL || ![asset.URL.URLByResolvingSymlinksInPath.path
-        isEqualToString:file.URLByResolvingSymlinksInPath.path])return;
-    localTrackReadStatus=TrackReadReading;
-    trackNameWork=[NSOperationQueue new];trackNameWork.maxConcurrentOperationCount=1;
-    NSUInteger epoch=generation;
-    __weak Cinema *weakSelf=self;
-    __weak AVPlayerItem *weakItem=item;
-    [trackNameWork addOperationWithBlock:^{
-        TrackReadStatus status=TrackReadReading;
-        NSArray *evidence=nil;
-        NSDictionary *names=ownedTrackNameTable(file,root,&status,&evidence);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            Cinema *owner=weakSelf;
-            if(![owner ownsMediaItem:weakItem epoch:epoch] || owner->sourceKind!=LocalImported)return;
-            owner->trackNameWork=nil;
-            owner->localTrackNamesByID=names;
-            owner->localTrackReadStatus=status;owner->localTrackEvidence=evidence;
-            if(owner->trackDiagnosticVisible)[owner refreshLensTracks];
-        });
-    }];
-}
-static NSString *copyMovie(NSURL *from,NSURL *to,Cinema *owner) {
+ARCHIVE_PRIVATE NSString *copyMovie(NSURL *from,NSURL *to,KadrArchiveStore *owner) {
     NSFileManager *fm=[NSFileManager defaultManager];
     NSInteger size=movieBytes(from);
     if(size<32 || (NSUInteger)size>KADR_MOVIE_LIMIT)return @"size";
@@ -196,7 +190,7 @@ static NSString *copyMovie(NSURL *from,NSURL *to,Cinema *owner) {
 }
 // System already staged this copy, so reuse it instead of requiring space
 // for a second copy. Recheck ownership and protection before publishing.
-static NSString *stageTemporaryMovie(NSURL *from,NSURL *to,Cinema *owner) {
+ARCHIVE_PRIVATE NSString *stageTemporaryMovie(NSURL *from,NSURL *to,KadrArchiveStore *owner) {
     NSURL *owned=privateMovie(from,YES);
     if(!owned)return @"read";
     NSInteger size=movieBytes(owned);
@@ -227,7 +221,7 @@ static BOOL archiveTitle(NSString *title) {
     }
     return YES;
 }
-static NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
+ARCHIVE_PRIVATE NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
     if(!raw || raw.length>=32768)return nil;
     if(!raw.length)return [NSMutableDictionary new];
     NSDictionary *root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
@@ -248,21 +242,244 @@ static NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
     }
     return [NSMutableDictionary dictionaryWithDictionary:values];
 }
-#import "ArchiveDetails.h"
+// Optional local-only display metadata, separate from custom labels and positions.
+// A provider basename or embedded title is not a URL or a source capability.
+ARCHIVE_PRIVATE NSString *archiveName(id value) {
+    if(!textValue(value,160) || ![value length])return @"";
+    NSString *name=value, *lower=name.lowercaseString;
+    if([lower containsString:@"http"] || [lower containsString:@"www."] ||
+       [lower containsString:@"bearer "] || [lower containsString:@"ghp_"] ||
+       [lower containsString:@"github_pat_"] || [lower hasPrefix:@"sk-"] ||
+       [lower hasPrefix:@"eyj"])return @"";
+    BOOL visible=NO;unsigned run=0;
+    for(NSUInteger i=0;i<name.length;i++){
+        unsigned c=[name characterAtIndex:i];
+        if(c<32 || (c>=127 && c<=159) || c=='/' || c=='\\' || c==':' || c=='?' || c=='@' || c=='=' || c=='<' || c=='>' || c=='"' ||
+           (c>=0x2028 && c<=0x202e) || (c>=0x2066 && c<=0x2069) || (c>=0x200b && c<=0x200f) || c==0xfeff)return @"";
+        if(c>32)visible=YES;
+        BOOL token=(c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='_' || c=='-';
+        run=token?run+1:0;
+        if(run>48)return @"";
+    }
+    return visible?name:@"";
+}
+ARCHIVE_PRIVATE NSMutableDictionary *validatedMovieInfo(NSString *raw) {
+    if(!raw || raw.length>=32768)return nil;
+    if(!raw.length)return [NSMutableDictionary new];
+    NSDictionary *root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
+    if(![root isKindOfClass:[NSDictionary class]] || root.count!=2 || !mediaNumber(root[@"v"],1))return nil;
+    NSDictionary *entries=root[@"info"];
+    if(![entries isKindOfClass:[NSDictionary class]] || entries.count>64)return nil;
+    NSArray *keys=entries.allKeys;
+    for(NSUInteger i=0;i<keys.count;i++){
+        id key=keys[i],value=entries[key];
+        if(!validMovieID(key) || ![value isKindOfClass:[NSDictionary class]] || [value count]!=3 ||
+           ![value[@"filename"] isKindOfClass:[NSString class]] || ![value[@"metadata"] isKindOfClass:[NSString class]] ||
+           ![archiveName(value[@"filename"]) isEqual:value[@"filename"]] ||
+           ![archiveName(value[@"metadata"]) isEqual:value[@"metadata"]] ||
+           !numberValue(value[@"checked"]) || CFGetTypeID((__bridge CFTypeRef)value[@"checked"])!=CFBooleanGetTypeID())return nil;
+    }
+    return [NSMutableDictionary dictionaryWithDictionary:entries];
+}
+static NSURL *movieThumbURL(NSString *key,BOOL create) {
+    if(!validMovieID(key))return nil;
+    NSURL *folder=KadrStoreURL(@"ArchiveThumbs-v1");
+    NSFileManager *fm=[NSFileManager defaultManager];
+    if(!folder || (create && ![fm createDirectoryAtURL:folder
+        withIntermediateDirectories:YES attributes:nil error:NULL]))return nil;
+    NSDictionary *attrs=[fm attributesOfItemAtPath:folder.path error:NULL];
+    if(![attrs[NSFileType] isEqual:NSFileTypeDirectory] || !movieUnder(folder,NSHomeDirectory()))return nil;
+    return [folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.jpg",key]];
+}
+#define KADR_THUMB_LIMIT 24576U
+ARCHIVE_PRIVATE BOOL validThumb(NSData *data) {
+    if(data.length<4 || data.length>KADR_THUMB_LIMIT)return NO;
+    return archiveJpeg(data.bytes,(unsigned)data.length);
+}
+ARCHIVE_PRIVATE NSData *readMovieThumb(NSString *key) {
+    NSURL *url=movieThumbURL(key,NO);
+    NSInteger bytes=movieBytes(url);
+    if(bytes<4 || bytes>KADR_THUMB_LIMIT)return nil;
+    NSFileHandle *handle=[NSFileHandle fileHandleForReadingFromURL:url error:NULL];
+    NSData *data=[handle readDataUpToLength:KADR_THUMB_LIMIT+1 error:NULL];
+    [handle closeAndReturnError:NULL];
+    return validThumb(data)?data:nil;
+}
+static NSData *encodeMovieThumb(CGImageRef frame) {
+    if(!frame)return nil;
+    UIImage *image=[UIImage imageWithCGImage:frame];
+    CGSize size=image.size;
+    if(!(size.width>0 && size.width<=320 && size.height>0 && size.height<=180))return nil;
+    NSData *data=UIImageJPEGRepresentation(image,0.6);
+    if(!validThumb(data))data=UIImageJPEGRepresentation(image,0.35);
+    return validThumb(data)?data:nil;
+}
+@implementation KadrArchiveStore {
+    __weak id<KadrArchiveHost> sink;
+    KadrStore *snapshots;
+    BOOL clearing;
+    NSMutableDictionary *movies,*movieTimes,*movieLabels,*movieInfo;
+    AVAssetImageGenerator *movieThumbGenerator;
+    NSOperationQueue *movieThumbWork;
+    AVURLAsset *movieThumbAsset;
+    NSString *movieThumbKey;
+    NSUInteger movieThumbSerial;
+    NSFileCoordinator *movieCoordinator;
+    NSOperationQueue *movieQueue;
+    AVURLAsset *movieAsset;
+    NSURL *movieStage;
+    NSUInteger movieSerial;
+    BOOL movieBusy;
+}
+- (instancetype)initWithStore:(KadrStore*)store host:(id<KadrArchiveHost>)host {
+    if((self=[super init])){
+        snapshots=store;
+        sink=host;
+    }
+    return self;
+}
+- (BOOL)busy { return movieBusy; }
+- (BOOL)needsReload { return !movieTimes || !movieLabels; }
+- (NSNumber*)positionFor:(NSString*)key { return movieTimes[key] ?: @0; }
+- (NSURL*)ownedURL:(NSString*)key {
+    if(!validMovieID(key) || clearing)return nil;
+    NSURL *file=privateMovie(movies[key],NO);
+    return file && movieUnder(file,movieFolder().path) && movieBytes(file)>0 ? file : nil;
+}
+- (AVURLAsset*)playbackAsset:(NSString*)key {
+    if(movieBusy)return nil;
+    return ownedMovie([self ownedURL:key]);
+}
++ (NSDictionary*)trackNamesAt:(NSURL*)file root:(NSURL*)root status:(TrackReadStatus*)status evidence:(NSArray**)evidence {
+    return ownedTrackNameTable(file,root,status,evidence);
+}
+#ifdef KADR_STORE_TEST
+- (NSDictionary*)movies { return movies; }
+- (NSDictionary*)movieTimes { return movieTimes; }
+- (NSDictionary*)movieLabels { return movieLabels; }
+- (NSMutableDictionary*)movieInfo { return movieInfo; }
+- (NSString*)movieThumbKey { return movieThumbKey; }
+- (void)dropIndexes { movieTimes=movieLabels=nil; }
+#endif
+- (void)saveMovieInfo {
+    if(!movieInfo || clearing)return;
+    NSData *json=[NSJSONSerialization dataWithJSONObject:@{@"v":@1,@"info":movieInfo} options:0 error:NULL];
+    NSString *raw=json?[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]:nil;
+    if(raw && raw.length<32768)[snapshots storeSnapshot:raw file:@"archive-info.json"];
+}
+- (void)stopMovieThumb {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(movieThumbTimeout:) object:@((NSInteger)movieThumbSerial)];
+    movieThumbSerial++;
+    [movieThumbGenerator cancelAllCGImageGeneration];
+    [movieThumbAsset cancelLoading];
+    [movieThumbWork cancelAllOperations];
+    movieThumbGenerator=nil;movieThumbAsset=nil;movieThumbKey=nil;
+}
+- (void)emitMovieThumb:(NSString*)key data:(NSData*)data metadata:(NSString*)metadata {
+    if(clearing || !validMovieID(key))return;
+    [sink emit:@"archive" value:@{@"thumb":key,@"jpeg":validThumb(data)?[data base64EncodedStringWithOptions:0]:@"",
+        @"metadata":metadata?:@""}];
+}
+- (void)finishMovieThumb:(NSString*)key serial:(NSUInteger)serial data:(NSData*)image metadata:(NSString*)metadata {
+    if(serial!=movieThumbSerial || ![movieThumbKey isEqual:key])return;
+    [self stopMovieThumb];
+    if(clearing || !movies[key] || ![UIApplication sharedApplication].protectedDataAvailable)return;
+    if(validThumb(image)){
+        NSURL *target=movieThumbURL(key,YES);
+        if(target)[image writeToURL:target options:NSDataWritingAtomic|NSDataWritingFileProtectionComplete error:NULL];
+    }
+    [self emitMovieThumb:key data:image metadata:metadata];
+}
+- (void)movieThumbTimeout:(NSNumber*)serial {
+    if(movieThumbKey && mediaNumber(serial,movieThumbSerial))
+        [self finishMovieThumb:movieThumbKey serial:movieThumbSerial data:nil metadata:movieInfo[movieThumbKey][@"metadata"]];
+}
+- (void)requestMovieThumb:(NSString*)key {
+    if(!validMovieID(key))return;
+    NSURL *file=movies[key];
+    if(clearing || ![sink archiveVisible] || movieBusy || [sink archivePicking] || !file ||
+       ![UIApplication sharedApplication].protectedDataAvailable || movieThumbKey){
+        [self emitMovieThumb:key data:nil metadata:movieInfo[key][@"metadata"]];return;
+    }
+    // Only the registry's canonical local copy can feed AVFoundation.
+    NSURL *owned=privateMovie(file,NO), *folder=movieFolder();
+    if(!owned || !folder || !movieUnder(owned,folder.path) || movieBytes(owned)<=0){
+        [self emitMovieThumb:key data:nil metadata:@""];return;
+    }
+    NSData *cached=readMovieThumb(key);
+    NSDictionary *info=movieInfo[key];
+    if(cached && [info[@"checked"] isEqual:@YES]){[self emitMovieThumb:key data:cached metadata:info[@"metadata"]];return;}
+    AVURLAsset *asset=ownedMovie(owned);
+    if(!asset){[self emitMovieThumb:key data:nil metadata:@""];return;}
+    movieThumbKey=key;movieThumbAsset=asset;NSUInteger serial=++movieThumbSerial;
+    [self performSelector:@selector(movieThumbTimeout:) withObject:@((NSInteger)serial) afterDelay:20];
+    if(!movieThumbWork){movieThumbWork=[NSOperationQueue new];movieThumbWork.maxConcurrentOperationCount=1;}
+    NSOperationQueue *queue=movieThumbWork;
+    __weak KadrArchiveStore *weakSelf=self;
+    [asset loadValuesAsynchronouslyForKeys:@[@"duration",@"commonMetadata"] completionHandler:^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            KadrArchiveStore *current=weakSelf;
+            if(!current || current->movieThumbSerial!=serial || current->movieThumbAsset!=asset)return;
+            // One serialized metadata worker; timeout cancels queued work.
+            [queue addOperationWithBlock:^{
+            BOOL checked=[asset statusOfValueForKey:@"commonMetadata" error:NULL]==AVKeyValueStatusLoaded;
+            NSString *metadata=@"";
+            if(checked){
+                NSArray *items=asset.commonMetadata;
+                for(NSUInteger i=0;i<items.count && i<128;i++){
+                    AVMetadataItem *item=items[i];
+                    if([item.identifier isEqual:AVMetadataCommonIdentifierTitle]){
+                        metadata=archiveName(item.stringValue);
+                        if(metadata.length)break;
+                    }
+                }
+            }
+            double duration=[asset statusOfValueForKey:@"duration" error:NULL]==AVKeyValueStatusLoaded?
+                CMTimeGetSeconds(asset.duration):0;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                KadrArchiveStore *owner=weakSelf;
+                if(!owner || owner->movieThumbSerial!=serial || owner->movieThumbAsset!=asset ||
+                   ![owner->movieThumbKey isEqual:key] || !owner->movies[key] || owner->clearing)return;
+                NSString *title=checked?metadata:owner->movieInfo[key][@"metadata"];
+                if(checked && owner->movieInfo){
+                    owner->movieInfo[key]=@{@"filename":owner->movieInfo[key][@"filename"]?:@"",
+                       @"metadata":metadata,@"checked":@YES};
+                    [owner saveMovieInfo];
+                }
+                if(cached || !(duration>0 && duration<31536000)){
+                    [owner finishMovieThumb:key serial:serial data:cached metadata:title];return;
+                }
+                AVAssetImageGenerator *generator=[[AVAssetImageGenerator alloc] initWithAsset:asset];
+                owner->movieThumbGenerator=generator;
+                generator.appliesPreferredTrackTransform=YES;
+                generator.maximumSize=(CGSize){320,180};
+                generator.requestedTimeToleranceBefore=generator.requestedTimeToleranceAfter=CMTimeMakeWithSeconds(0.5,600);
+                CMTime time=CMTimeMakeWithSeconds(duration*0.1<5?duration*0.1:5,600);
+                [generator generateCGImagesAsynchronouslyForTimes:@[[NSValue valueWithCMTime:time]]
+                    completionHandler:^(CMTime requested,CGImageRef frame,CMTime actual,AVAssetImageGeneratorResult result,NSError *error){
+                    NSData *image=result==AVAssetImageGeneratorSucceeded?encodeMovieThumb(frame):nil;
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        KadrArchiveStore *current=weakSelf;
+                        [current finishMovieThumb:key serial:serial data:image metadata:title];
+                    });
+                }];
+            });
+            }];
+        });
+    }];
+}
 - (void)saveMovieLabels {
     if(!movieLabels || clearing)return;
     NSData *json=[NSJSONSerialization dataWithJSONObject:@{@"v":@1,@"labels":movieLabels} options:0 error:NULL];
-    if(json)[self storeSnapshot:[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] file:@"archive-labels.json"];
+    if(json)[snapshots storeSnapshot:[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] file:@"archive-labels.json"];
 }
 - (void)saveMovieTimes {
     if(!movieTimes || clearing)return;
     NSData *json=[NSJSONSerialization dataWithJSONObject:@{@"v":@1,@"positions":movieTimes} options:0 error:NULL];
-    if(json)[self storeSnapshot:[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] file:@"archive-times.json"];
+    if(json)[snapshots storeSnapshot:[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] file:@"archive-times.json"];
 }
-- (void)captureMovie:(BOOL)force {
-    if(sourceKind!=LocalImported || !movieTimes || !movieKey || clearing || !transport ||
-       [self startupLocked] || transport.currentItem.status!=1)return;
-    double pos=CMTimeGetSeconds(transport.currentTime), duration=CMTimeGetSeconds(transport.currentItem.duration);
+- (void)captureKey:(NSString*)movieKey position:(double)pos duration:(double)duration force:(BOOL)force {
+    if(!movieTimes || !movieKey || clearing)return;
     if(!(duration>0 && duration<31536000 && pos>=0 && pos<=duration))return;
     NSInteger next=pos+1>=duration?0:(NSInteger)pos,old=[movieTimes[movieKey] integerValue];
     if(old==next || (!force && next && __builtin_fabs((double)next-old)<5))return;
@@ -324,14 +541,15 @@ static NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
         if(!reason.length)reason=[status isEqual:@"scope"]?@"F1":@"F2";
         status=@"read";
     }
-    [self emit:@"archive" value:@{@"rows":rows,@"reason":reason,@"status":(!names || !movieTimes || !movieLabels)?@"read":status,
+    [sink emit:@"archive" value:@{@"rows":rows,@"reason":reason,@"status":(!names || !movieTimes || !movieLabels)?@"read":status,
         @"busy":@(movieBusy),@"writable":(names && movieTimes && movieLabels ? @YES : @NO)}];
 }
 - (void)finishMovie:(NSString*)result {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(movieTimeout:) object:@((NSInteger)movieSerial)];
     movieBusy=NO;movieAsset=nil;movieCoordinator=nil;movieQueue=nil;
     if(movieStage)[[NSFileManager defaultManager] removeItemAtURL:movieStage error:NULL];
     movieStage=nil;
-    if(clearing)[self finishClearWhenIdle];else [self reportMovies:self.cancelMovie?@"cancel":result];
+    if(clearing)[sink finishClearWhenIdle];else [self reportMovies:self.cancelMovie?@"cancel":result];
 }
 - (void)cancelMovieImport {
     self.cancelMovie=YES;
@@ -341,14 +559,7 @@ static NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
 - (void)movieTimeout:(NSNumber*)serial {
     if(movieBusy && mediaNumber(serial,movieSerial))[self cancelMovieImport];
 }
-- (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)picker {
-    if(!picker || picker!=moviePicker)return;
-    moviePicker=nil;[self reportMovies:@"cancel"];
-}
-- (void)documentPicker:(UIDocumentPickerViewController*)picker didPickDocumentsAtURLs:(NSArray*)urls {
-    if(!picker || picker!=moviePicker)return;
-    moviePicker=nil;
-    NSURL *url=urls.count==1?urls[0]:nil;
+- (void)importURL:(NSURL*)url {
     NSURL *owned=privateMovie(url,NO), *temp=privateMovie(url,YES);
     NSString *ext=url.pathExtension.lowercaseString;
     if(clearing || movieBusy || !url.isFileURL || !movieExtension(ext)){
@@ -420,34 +631,20 @@ static NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
         });
     }];
 }
-- (void)documentPicker:(UIDocumentPickerViewController*)picker didPickDocumentAtURL:(NSURL*)url {
-    if(!url){[self documentPickerWasCancelled:picker];return;}
-    [self documentPicker:picker didPickDocumentsAtURLs:@[url]];
-}
 - (void)archiveCommand:(NSDictionary*)msg {
     NSString *action=msg[@"action"],*key=msg[@"key"];
     if(!textValue(action,12) || clearing)return;
     if([action isEqual:@"list"]){[self reportMovies:@""];return;}
     if([action isEqual:@"thumbnail"]){[self requestMovieThumb:key];return;}
     if([action isEqual:@"cancel"] && movieBusy){[self cancelMovieImport];return;}
-    if([action isEqual:@"import"] && moviePicker && !self.presentedViewController && !movieBusy)
-        moviePicker=nil;
-    if(movieBusy || moviePicker || sceneInactive || !expanded || ![UIApplication sharedApplication].protectedDataAvailable){
+    if(movieBusy || [sink archivePicking] || ![sink archiveVisible] || ![UIApplication sharedApplication].protectedDataAvailable){
         [self reportMovies:@"read"];return;
     }
     if([action isEqual:@"import"]){
-        if(!movieTimes || !movieLabels || !movies || movies.count>=64 || self.presentedViewController){[self reportMovies:@"limit"];return;}
+        if(!movieTimes || !movieLabels || !movies || movies.count>=64 || [sink archivePresenting]){[self reportMovies:@"limit"];return;}
         NSURL *folder=movieFolder();
         if(!folder || movieFree(folder)<KADR_DISK_RESERVE){[self reportMovies:@"disk"];return;}
-        // Providers may advertise only the parent movie type. Validate the
-        // extension and container ourselves before publishing an owned copy.
-        UTType *movie=[UTType typeWithIdentifier:@"public.movie"];
-        if(!movie){[self reportMovies:@"picker"];return;}
-        moviePicker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[movie] asCopy:YES];
-        if(!moviePicker){[self reportMovies:@"picker"];return;}
-        moviePicker.allowsMultipleSelection=NO;
-        moviePicker.delegate=self;
-        [self presentViewController:moviePicker animated:YES completion:nil];return;
+        [sink presentMoviePicker];return;
     }
     if(!validMovieID(key) || !movies[key]){[self reportMovies:@"read"];return;}
     if(!movieLabels || !movieTimes){[self reportMovies:@"read"];return;}
@@ -458,7 +655,7 @@ static NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
         [self saveMovieLabels];[self reportMovies:@""];return;
     }
     NSURL *file=movies[key];
-    if([action isEqual:@"delete"] && [key isEqual:movieKey]){[self reportMovies:@"active"];return;}
+    if([action isEqual:@"delete"] && [key isEqual:[sink activeMovieKey]]){[self reportMovies:@"active"];return;}
     if([action isEqual:@"delete"] && movieTimes){
         if([movieThumbKey isEqual:key])[self stopMovieThumb];
         if(![[NSFileManager defaultManager] removeItemAtURL:file error:NULL]){[self reportMovies:@"read"];return;}
@@ -469,3 +666,11 @@ static NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
         [movieTimes removeObjectForKey:key];[self saveMovieTimes];[self reportMovies:@"removed"];
     }
 }
+- (void)beginClear {
+    clearing=YES;
+    [self stopMovieThumb];
+    movies=movieTimes=movieLabels=movieInfo=nil;
+    if(movieBusy)[self cancelMovieImport];
+}
+- (void)endClear { clearing=NO; }
+@end

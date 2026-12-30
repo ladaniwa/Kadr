@@ -57,7 +57,7 @@
                     NSString *key=@"12345678-ABCD-ABCD-ABCD-123456789ABD";
                     NSURL *fixture=[[NSBundle mainBundle] URLForResource:@"titled-tracks" withExtension:@"mp4"];
                     NSURL *copy=[movieFolder() URLByAppendingPathComponent:[key stringByAppendingString:@".mp4"]];
-                    REQUIRE([copyMovie(fixture,copy,app) isEqual:@""]);
+                    REQUIRE([copyMovie(fixture,copy,app->archive) isEqual:@""]);
                     [app reportMovies:@""];
                     [app->panel evaluateJavaScript:@"prefs.lens=true;show('archive');action('movie-play-12345678-ABCD-ABCD-ABCD-123456789ABD')" completionHandler:nil];
                     phase=20;return;
