@@ -162,7 +162,7 @@ const Usage = (() => {
     if (state.falling >= 3 && media.buffer < 16) return t('usageThePlaybackBufferIsSteadilyShrinking');
     return '';
   }
-  function stats() {
+  function stats(field = row) {
     const last = state.last,
       latest = state.latest;
     const fresh = last && performance.now() - last.time <= 5000 && media?.id === last.id;
@@ -171,11 +171,11 @@ const Usage = (() => {
     const end = peak && latest.duration > last.pos ? (peak * (latest.duration - last.pos)) / 8 : 0;
     const amount = (n) => (n > 0 && Number.isFinite(n) ? size(n) : '—');
     return `<div class="kicker">${t('usageCurrentSession')}</div><div class="card list">
-      ${row(t('usageTimeWatched'), last ? clock(state.seconds) : '—')}
-      ${row(t('usageNativePlayer'), amount(state.player))}
-      ${row(t('usageVisibleWebResources'), amount(state.web))}
-      ${row(t('usageEstimatedPerHour'), amount(hourly))}
-      ${row(t('usageUntilTheEnd'), amount(end))}
+      ${field(t('usageTimeWatched'), last ? clock(state.seconds) : '—')}
+      ${field(t('usageNativePlayer'), amount(state.player))}
+      ${field(t('usageVisibleWebResources'), amount(state.web))}
+      ${field(t('usageEstimatedPerHour'), amount(hourly))}
+      ${field(t('usageUntilTheEnd'), amount(end))}
       </div><p class="hint">${t('usageEstimatesUseTheVariantBitrateBufferingSeeking')}</p>`;
   }
   function settings(filter = 'all') {

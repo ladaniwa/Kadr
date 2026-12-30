@@ -5,6 +5,7 @@ const systemLanguage = () => (navigator.language?.toLowerCase().startsWith('ru')
 function t(key, params = {}) {
   if (!Object.hasOwn(strings, key)) throw new Error('Unknown string: ' + key);
   const text = strings[key][language === 'ru' ? 0 : 1];
+  if (!text.includes('{')) return text;
   return text.replace(/\{(\w+)\}/g, (_, name) => params[name] ?? '');
 }
 

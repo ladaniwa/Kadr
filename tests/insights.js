@@ -79,6 +79,26 @@ const base=process.argv.includes('--base'),wk=process.argv.includes('--webkit');
     assert(await p.evaluate(()=>kept[2]>0&&kept[0]===document.getElementById('sessionDetails')&&kept[0].open&&
       kept[0].firstElementChild===document.activeElement&&kept[1]===document.querySelector('svg.chart')&&
       Math.abs(document.getElementById('sheet').scrollTop-kept[2])<2),'live identity, focus and scroll');
+    // With the layout established, numeric updates should touch existing
+    // text and SVG paths without parsing any of the three fragments.
+    assert(await p.evaluate(()=>{
+      const create=document.createElement;
+      let parses=0;
+      document.createElement=function(tag,...args){
+        if(tag==='template')parses++;
+        return create.call(this,tag,...args);
+      };
+      try{
+        const before=document.querySelector('svg.chart path:last-child').getAttribute('d');
+        const v={...media,buffer:32,timing:{...media.timing,played:143}};
+        receive({type:'streamSample',value:v});
+        const after=document.querySelector('svg.chart path:last-child').getAttribute('d');
+        const full=document.createElement('div');
+        full.innerHTML=Diagnostics.render();
+        return before!==after && parses===0 && ['dx-graph','dx-timing','dx-usage'].every(id=>
+          document.getElementById(id).isEqualNode(full.querySelector('#'+id)));
+      }finally{document.createElement=create}
+    }),'live diagnostic values match a full render without template parsing');
     await tick({note:'filling',buffer:1});await checkState('dxNow');
     const old=await p.innerText('#dx-graph');
     await tick({epoch:2,buffer:77});assert.equal(await p.innerText('#dx-graph'),old);

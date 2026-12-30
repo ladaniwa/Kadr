@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.4 · Private candidate
+
+- Live playback statistics now update chart paths and numbers in place. Player speed changes check access inside the session. Observer cadence and buffering policy are unchanged.
+
 ## 2.8.3 · Private candidate
 
 - Moved native playback, startup, seeking, observation and timing into KadrPlaybackSession. Request the original orientation again when a parked Lens session cannot resume.

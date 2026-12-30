@@ -88,6 +88,8 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
         __block int step=0;
         __block BOOL busy=NO;
         __block double displayMs=0;
+        __block KadrPlaybackSession *previous=nil;
+        __block AVPlayer *oldPlayer=nil;
         __block NSString *jsStage=@"not-called";
         [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){
             Cinema *app=((AppDelegate *)UIApplication.sharedApplication.delegate).controller;
@@ -147,6 +149,11 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
                 if(!app->screen.view.window || !app->screen.readyForDisplay)return;
                 if(!displayMs)displayMs=[app milliseconds]-app->playback.streamStarted;
                 if(!(seconds>=1))return;
+                previous=app->playback;oldPlayer=previous.player;
+                if(!previous.timerActive || !previous.observingTime || oldPlayer!=player || !oldPlayer.currentItem){
+                    recordProbe(@"smoke-failure.json",@{@"failed":@"missing live observer or item"});
+                    [timer invalidate];return;
+                }
                 step=2;busy=YES;
                 [app checkPlayerSurface:^(BOOL ok){
                     if(!ok){
@@ -165,7 +172,9 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
                         if([value isEqual:@"closed"])step=4;
                         busy=NO;
                     }];
-            }else if(step==4 && !app->screen && !app->playback.timerActive && !app->playback.observingTime &&
+            }else if(step==4 && !app->screen && !app->playback && previous && oldPlayer &&
+                     !previous.timerActive && !previous.observingTime && !previous.observingInterruptions &&
+                     !previous.player && !oldPlayer.currentItem &&
                      !app->trafficReady && app->storageReady && app->libraryReady && !app->pendingWrites.count){
                 [timer invalidate];
                 NSString *result=[NSString stringWithFormat:@"PASS local AVPlayer readyForDisplay observed after %.0f ms (500 ms polling)",displayMs];

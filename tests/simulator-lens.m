@@ -521,10 +521,18 @@ static NSString *lensProbeView(UIView *view) {
                 original=previous.player;
                 NSMutableDictionary *second=[first mutableCopy];second[@"id"]=@1801;
                 [app playStream:second];
+                CHECK(!previous.timerActive && !previous.observingTime && !previous.observingInterruptions && !previous.player && !original.currentItem);
                 [previous stop];[previous stop];
                 CHECK(!previous.timerActive && !previous.observingTime && !previous.observingInterruptions && !previous.player && !original.currentItem);
                 CHECK(app->playback && app->playback.player!=original && app->playback.generation!=token);
                 [app->playback pause];
+                // A direct session command must respect the same gate as the UI.
+                BOOL up=app->online;
+                app->online=NO;
+                float before=app->transport.defaultRate;
+                [app->playback setSpeed:1.75];[app->playback setTemporaryRate:2];[app->playback play];
+                CHECK(app->playback.pausePending && app->transport.defaultRate==before && !app->transport.rate);
+                app->online=up;
                 void (^superseded)(BOOL)=[app->playback trackSeek:2];
                 currentSeek=[app->playback trackSeek:3];
                 lateSeek(YES);superseded(NO);

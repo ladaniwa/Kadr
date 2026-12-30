@@ -141,3 +141,7 @@ for(const file of ['simulator','simulator-lens','simulator-media','simulator-arc
   const fixture=fs.readFileSync('tests/'+file+'.m','utf8');
   assert.doesNotMatch(fixture,/app->(?:streamStarted|streamTimer|streamObserver|pausePending|initialSeekPending|restoringVOD|interruptionToken)|\[app (?:trackSeek|containsPoint):/);
 }
+assert.match(service,/canControlPlayback \{\s*return generation && transport.currentItem && \[delegate currentPlaybackAllowed\]/);
+assert.match(service,/play \{\s*if\(!\[self canControlPlayback\]\)return;\s*pausePending=NO/);
+assert.match(service,/setSpeed:\(float\)rate \{\s*if\(!\[self canControlPlayback\]\)return;\s*transport.defaultRate=rate/);
+assert.match(service,/if\(\[self canControlPlayback\] && transport.rate>0\)transport.rate=rate/);

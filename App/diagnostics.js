@@ -47,7 +47,7 @@ const Diagnostics = (() => {
     historyLog.unshift([stamp(), s]);
     historyLog.length = Math.min(historyLog.length, 12);
   }
-  function chart() {
+  function chart(paths) {
     const points = direct ? nativeChart : samples;
     if (points.length < 2) return '<p>' + t('chartPending') + '</p>';
     const peak = Math.max(25, ...points),
@@ -55,7 +55,8 @@ const Diagnostics = (() => {
     const d = points
       .map((s, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + (74 - (70 * s) / peak).toFixed(1))
       .join(' ');
-    return `<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="var(--a)" stop-opacity=".35"/><stop offset="1" stop-color="var(--a)" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${d}L300 78H${x(0)}Z" fill="url(#fill)"/><path d="${d}" stroke="var(--a)" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;
+    paths.push(d + 'L300 78H' + x(0) + 'Z', d);
+    return `<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="var(--a)" stop-opacity=".35"/><stop offset="1" stop-color="var(--a)" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${paths[0]}" fill="url(#fill)"/><path d="${d}" stroke="var(--a)" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;
   }
   const nativeTarget = () =>
     bufferGoal && !net.costly && !net.limited
@@ -120,23 +121,23 @@ const Diagnostics = (() => {
     return '<div class="card" id="qualityAdvice"><b>' + t('quality') +
       '</b><p class="hint">' + safe(notes.join(' ')) + '</p></div>';
   }
-  function sessionTiming(data) {
+  function sessionTiming(data, field) {
     if (!data) return '';
     const secondsLabel = n => n < 0 ? '—' : decimal(n, 1) + t('sec');
     const perHour = data.played >= 60 ? data.wait * 3600 / data.played : -1;
     return '<div class="kicker">' + t('sessionTiming') + '</div><div class="card list">' +
-      row(t('frameReady'), secondsLabel(data.firstFrame)) +
-      row(t('playStarted'), secondsLabel(data.start)) +
+      field(t('frameReady'), secondsLabel(data.firstFrame)) +
+      field(t('playStarted'), secondsLabel(data.start)) +
       (data.firstMovement === undefined ? '' :
-        row(t('firstMovement'), secondsLabel(data.firstMovement)) +
-        row(t('startupWait'), secondsLabel(data.startupWait))) +
-      row(t('preloadTime'), secondsLabel(data.preload)) +
-      row(t('observedPlay'), secondsLabel(data.played)) +
-      row(t('waitPerHour'), secondsLabel(perHour)) +
-      row(t('lastRecovery'), secondsLabel(data.recovery)) +
-      row(t('networkRecovery'), secondsLabel(data.networkRecovery)) +
-      row(t('heightChanges'), decimal(data.changes)) +
-      row(t('sampleGaps'), secondsLabel(data.missing)) +
+        field(t('firstMovement'), secondsLabel(data.firstMovement)) +
+        field(t('startupWait'), secondsLabel(data.startupWait))) +
+      field(t('preloadTime'), secondsLabel(data.preload)) +
+      field(t('observedPlay'), secondsLabel(data.played)) +
+      field(t('waitPerHour'), secondsLabel(perHour)) +
+      field(t('lastRecovery'), secondsLabel(data.recovery)) +
+      field(t('networkRecovery'), secondsLabel(data.networkRecovery)) +
+      field(t('heightChanges'), decimal(data.changes)) +
+      field(t('sampleGaps'), secondsLabel(data.missing)) +
       '</div><p class="hint">' + t('timingHint') + '</p>';
   }
   function state(m,reason) {
@@ -173,14 +174,38 @@ const Diagnostics = (() => {
     });
     while (node.childNodes.length > children.length) node.lastChild.remove();
   }
+  // Only scalar text and the two plot paths change within a fixed layout.
+  // Never keep detached DOM nodes. A language or layout change uses full sync.
+  let snapshotLanguage;
+  function patchValues(id, values, paths) {
+    if (!values?.length || snapshotLanguage !== language) return false;
+    const node = $('dx-' + id);
+    const fields = node.querySelectorAll(paths ? '.big, .num' : '.row b');
+    if (fields.length !== values.length) return false;
+    if (paths) {
+      const plot = node.querySelectorAll('svg.chart path');
+      if (paths.length !== 2 || plot.length !== 3) return false;
+      paths.forEach((d,i) => {
+        if (plot[i+1].getAttribute('d') !== d) plot[i+1].setAttribute('d',d);
+      });
+    }
+    fields.forEach((field,i) => {
+      if (field.textContent !== values[i]) field.textContent = values[i];
+    });
+    return true;
+  }
   function stats(update = false) {
     if (!update) snapshots.clear();
-    const slot = (id, html) => {
+    const slot = (id, html, values, paths) => {
       if (!update) {
         snapshots.set(id,html);
         return `<div id="dx-${id}">${html}</div>`;
       }
       if (snapshots.get(id) !== html) {
+        if (patchValues(id, values, paths)) {
+          snapshots.set(id,html);
+          return '';
+        }
         const fragment = document.createElement('template');
         fragment.innerHTML = html;
         const next = document.createElement('div');
@@ -194,13 +219,21 @@ const Diagnostics = (() => {
     const m = media,
       times = timing || [];
     const p = baseline && performance.now() - baseline.now < 6500 ? packetTotals : null;
-    const metric = (value, title) =>
-      `<div><span class="num">${safe(value)}</span><small>${title}</small></div>`;
+    const paths = [], timingValues = [], usageValues = [];
+    const fields = values => (label, value) => {
+      values.push(value);
+      return row(label, value);
+    };
+    const graphValues = [m ? decimal(m.buffer, 1) + t('sec') : '—'];
+    const metric = (value, title) => {
+      graphValues.push(value == null ? '' : String(value));
+      return `<div><span class="num">${safe(value)}</span><small>${title}</small></div>`;
+    };
     const canSeek = previous && m && Math.abs(m.duration - previous.duration) < 4 && m.pos < previous.pos - 3;
     const reason = diagnosis(), status = state(m,reason);
     const advice = status === 'dxLow' || (status === 'dxWaiting' && m.buffer < 2 && !completeRange(m)) ?
       t('dxTip') : ['offline','dxError'].includes(status) ? t('dxCheck') : '';
-    return `<h1>${t('stats')}</h1>
+    const html = `<h1>${t('stats')}</h1>
     ${slot('network', `<div class="spread"><b class="pill">${icon(net.kind, 18)}${networkName(net.kind)}${net.limited ? t('lowData') : ''}</b><span class="small break">${safe(sourceHost())}</span></div>`)}
     ${slot('status', `<div class="card dx-state" data-state="${status}">
       <h2 role="status">${t(status)}</h2><p id="playbackReason">${safe(reason)}</p>
@@ -212,8 +245,8 @@ const Diagnostics = (() => {
     <div class="kicker">${t('dxDetails')}</div>
     ${slot('link',opened && !direct?.localID ? button(net.costly ? 'limit' : 'wifi',t('sgEntry'),'secondary',net.costly ? 'cell' : 'wifi') : '')}
     ${slot('graph',`<div class="card hero"><div class="spread"><span>${t('buffer')}</span><span class="small">${t('duration')}</span></div>
-    <div class="big a">${m ? decimal(m.buffer, 1) + t('sec') : '—'}</div>${chart()}
-    <div class="stats">${metric(m?.height ? m.height + 'p' : '—', t('height'))}${metric(m ? (direct && m.timing ? m.timing.stops : m.stalls) : '—', t('stalls'))}${metric(m ? decimal(m.wait, 1) + t('sec') : '—', t('waitingTime'))}</div></div>`)}
+    <div class="big a">${graphValues[0]}</div>${chart(paths)}
+    <div class="stats">${metric(m?.height ? m.height + 'p' : '—', t('height'))}${metric(m ? (direct && m.timing ? m.timing.stops : m.stalls) : '—', t('stalls'))}${metric(m ? decimal(m.wait, 1) + t('sec') : '—', t('waitingTime'))}</div></div>`, graphValues, paths)}
     ${slot('source',`${
       direct
         ? `<div class="kicker">${t('native')}</div><div class="card list">
@@ -224,7 +257,7 @@ const Diagnostics = (() => {
     <p class="hint">${t('pageHint')}</p>`
     }`)}
     <details id="sessionDetails"${direct ? "" : " open"}><summary>${t('diagDetails')}</summary>
-    ${slot('timing',direct ? sessionTiming(m?.timing) : '')}
+    ${slot('timing',direct ? sessionTiming(m?.timing, fields(timingValues)) : '', timingValues)}
     ${slot('interface',`<div class="kicker">${t('interface')} · ${networkName(net.kind)}</div>
     <div class="card list">${row(t('rx'), p && rate != null ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? p.in + ' / ' + p.out : '—')}${row(t('errors'), p ? p.errors + ' / ' + p.drops : '—')}</div>
     <p class="hint">${t('deviceHint')}</p>
@@ -247,11 +280,13 @@ const Diagnostics = (() => {
         [...attemptsByFrame.values()].reduce((a, b) => a + b, 0)
       )}</div><p class="hint">${t('adStatsHint')}</p>`
     }`)}
-    ${slot('usage',Usage.stats())}
+    ${slot('usage',Usage.stats(fields(usageValues)), usageValues)}
     ${slot('events',`<div class="kicker">${t('events')}</div><div class="card list" id="changes">${historyLog.map(([time, s]) => row(safe(s()), time)).join('')}</div>`)}
     </details>
     ${item('traffic', 'other', trafficName())}
     ${button('settings', t('settings'), 'secondary', 'menu')}`;
+    snapshotLanguage = language;
+    return html;
   }
   return { render: stats, filterStatus, counters, record, reset, resetCounters, expire };
 })();

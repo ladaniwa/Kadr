@@ -88,17 +88,23 @@ static double positive(double n) { return __builtin_isfinite(n) && n>0?n:0; }
 - (void)resetTiming { metricsSeek(&metrics); }
 - (void)pathOnline:(BOOL)online { metricsPath(&metrics,playbackClock(),online); }
 - (void)cancelPreload { preloadGoal=0;preloadState=(KadrPreload){0}; }
+- (BOOL)canControlPlayback {
+    return generation && transport.currentItem && [delegate currentPlaybackAllowed];
+}
 - (void)play {
-    if(![delegate currentPlaybackAllowed])return;
+    if(![self canControlPlayback])return;
     pausePending=NO;
     if(!restoringVOD && !initialSeekPending && startPosition<1 && !preloadGoal)[transport play];
 }
 - (void)pause { pausePending=YES;[transport pause]; }
 - (void)setSpeed:(float)rate {
+    if(![self canControlPlayback])return;
     transport.defaultRate=rate;
     if(transport.rate>0)transport.rate=rate;
 }
-- (void)setTemporaryRate:(float)rate { if(transport.rate>0)transport.rate=rate; }
+- (void)setTemporaryRate:(float)rate {
+    if([self canControlPlayback] && transport.rate>0)transport.rate=rate;
+}
 - (void)seek:(double)target {
     if(!transport || restoringVOD || initialSeekPending || startPosition>=1 || ![delegate currentPlaybackAllowed])return;
     metricsSeek(&metrics);
