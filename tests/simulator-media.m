@@ -47,7 +47,7 @@
             if(!app || busy || !app->ready || app->sceneInactive)return;
             void (^finish)(NSString*)=^(NSString *result){
                 [timer invalidate];
-                [result writeToURL:localURL(@"media.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+                [result writeToURL:KadrStoreURL(@"media.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
             };
 #define REQUIRE(ok) do {if(!(ok)){finish([NSString stringWithFormat:@"FAIL media pass %d phase %d line %d",pass,phase,__LINE__]);return;}}while(0)
             if(phase==0){

@@ -58,7 +58,7 @@
 #ifdef KADR_SIM_TEST
 #if defined(KADR_MEDIA_TEST) && TARGET_OS_SIMULATOR
     if([url.absoluteString isEqualToString:@"https://example.org/master.m3u8"]){
-        NSInteger port=[readStore(@"media-port.txt") integerValue];
+        NSInteger port=[KadrStoreRead(@"media-port.txt") integerValue];
         url=[NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%ld/master.m3u8",(long)port]];
     }else
 #endif

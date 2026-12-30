@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.1 · Private candidate
+
+- Moved local storage into a separately compiled KadrStore module. Existing paths, JSON formats, library mirror and protected atomic writes are retained.
+- Includes the unreleased 2.7.4 first-launch fix. Missing files are distinguished from read failures before restoring preferences or initializing local records.
+- Updated simulator checks for session persistence and Lens after rotation. Device and simulator validation of this candidate is pending.
+
 ## 2.7.3
 
 - In Library, open On Device, choose an MP4 or MOV and give it a title. Resume, start over or delete only the copy. Importing the same video again creates another copy.

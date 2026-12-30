@@ -12,7 +12,7 @@
     checkpointPosition=-1;
 }
 - (NSString*)playbackCheckpoint {
-    NSString *snapshot=pendingWrites[@"playback-position.json"] ?: readStore(@"playback-position.json");
+    NSString *snapshot=pendingWrites[@"playback-position.json"] ?: KadrStoreRead(@"playback-position.json");
     return snapshot.length<=4096?snapshot:nil;
 }
 - (void)reportPlaybackCheckpoint {

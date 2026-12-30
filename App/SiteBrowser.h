@@ -37,7 +37,7 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
 // User-initiated local snapshot. WebKit display names may group several origins.
 - (BOOL)storedStandardHost:(NSString*)host {
     if(!storageReady || !host.length)return NO;
-    NSString *raw=pendingWrites[@"settings.json"] ?: readStore(@"settings.json");
+    NSString *raw=pendingWrites[@"settings.json"] ?: KadrStoreRead(@"settings.json");
     if(!raw.length || raw.length>64000)return NO;
     id root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
     if(![root isKindOfClass:[NSDictionary class]])return NO;

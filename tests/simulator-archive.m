@@ -4,6 +4,132 @@
 #if !TARGET_OS_SIMULATOR
 #error Simulator only
 #endif
+// Exercise actual Foundation paths and production KadrStoreRead, in this disposable
+// simulator only. Temporarily preserve any startup-created fixture snapshots.
+static NSString *storeReadFixture(void) {
+    NSFileManager *fm=[NSFileManager defaultManager];
+    NSArray<NSString*> *names=@[@"settings.json",@"library.json",@"library-copy.json",
+        @"traffic.json",@"learning.json",@"updates.json",@"playback-position.json",
+        @"metered-policy.json",@"archive-times.json",@"archive-labels.json",@"archive-info.json"];
+    NSData *valid=[@"{\"v\":1}" dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *malformed=[@"{" dataUsingEncoding:NSUTF8StringEncoding];
+    const unsigned char badUTF8[]={0xff,0xfe,0xff};
+    NSData *bad=[NSData dataWithBytes:badUTF8 length:sizeof badUTF8];
+    NSURL *target=KadrStoreURL(@"native-store-fixture-target.txt");
+    if(!target || ![valid writeToURL:target atomically:YES])return @"target setup";
+    // Exercise the absence helper with a lexical symlink parent in a disposable
+    // sibling directory; neither the actual data folder nor its ancestors move.
+    NSString *parentChildName=@"not-present.json";
+    NSURL *realParent=KadrStoreURL(@"native-store-fixture-real-parent");
+    NSURL *linkedParent=KadrStoreURL(@"native-store-fixture-linked-parent");
+    if(!realParent || !linkedParent ||
+       ![fm createDirectoryAtURL:realParent withIntermediateDirectories:NO attributes:nil error:NULL] ||
+       ![fm createSymbolicLinkAtURL:linkedParent withDestinationURL:realParent error:NULL])
+        return @"parent fixture setup";
+    NSURL *realChild=[realParent URLByAppendingPathComponent:parentChildName];
+    NSURL *linkedChild=[linkedParent URLByAppendingPathComponent:parentChildName];
+    NSError *realError=nil,*linkedError=nil;
+    if([fm attributesOfItemAtPath:realChild.path error:&realError] ||
+       !archiveNotFound(realError) || !archiveAbsent(realChild,parentChildName,realError))
+        return @"real parent confirmed absence";
+    if([fm attributesOfItemAtPath:linkedChild.path error:&linkedError] ||
+       !archiveNotFound(linkedError) ||
+       archiveAbsent(linkedChild,parentChildName,linkedError))
+        return @"symbolic link parent accepted as genuine absence";
+    if(![fm removeItemAtURL:linkedParent error:NULL] || ![fm removeItemAtURL:realParent error:NULL])
+        return @"remove parent fixtures";
+    for(NSString *name in names){
+        NSURL *url=KadrStoreURL(name);
+        NSURL *backup=KadrStoreURL([@"native-store-fixture-backup-" stringByAppendingString:name]);
+        BOOL original=[fm fileExistsAtPath:url.path];
+#define STORE_CHECK(c,label) do { if(!(c))return [NSString stringWithFormat:@"%@ (%@)",name,@label]; }while(0)
+        STORE_CHECK(url && backup && ![fm fileExistsAtPath:backup.path],"fixture path");
+        if(original)STORE_CHECK([fm moveItemAtURL:url toURL:backup error:NULL],"preserve startup snapshot");
+        // Actual absent file, not fabricated NSError or injected empty string.
+        STORE_CHECK(![fm attributesOfItemAtPath:url.path error:NULL],"fixture absence");
+        STORE_CHECK([KadrStoreRead(name) isEqual:@""],"genuine absence");
+        STORE_CHECK(![fm attributesOfItemAtPath:url.path error:NULL],"absence read did not create file");
+        if([name isEqual:@"settings.json"]){
+            NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
+            STORE_CHECK(![defaults objectForKey:@"preferences"],"isolated defaults");
+            NSString *legacy=@"{\"v\":1}";
+            [defaults setObject:legacy forKey:@"preferences"];
+            KadrStorePreferences state;
+            STORE_CHECK([KadrStoreLoadPreferences(@"{}",&state) isEqual:@"{}"] && state.ready &&
+                state.existing && !state.restored,"pending settings win");
+            STORE_CHECK([KadrStoreRead(name) isEqual:@""] && [[defaults stringForKey:@"preferences"] isEqual:legacy],
+                "pending settings defer migration");
+            STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:legacy] && state.ready &&
+                state.existing && !state.restored,"legacy settings migrated");
+            STORE_CHECK([KadrStoreRead(name) isEqual:legacy] && ![defaults objectForKey:@"preferences"],
+                "legacy defaults removed after write");
+            STORE_CHECK(KadrStoreRemove(name),"remove migrated settings");
+        }
+        STORE_CHECK([valid writeToURL:url atomically:YES],"valid fixture write");
+        STORE_CHECK([KadrStoreRead(name) isEqual:@"{\"v\":1}"],"valid UTF8 read");
+        // KadrStoreRead is a bounded UTF8 reader. Higher-level parsers reject bad JSON.
+        STORE_CHECK([malformed writeToURL:url atomically:YES],"malformed fixture write");
+        STORE_CHECK([KadrStoreRead(name) isEqual:@"{"],"malformed bytes unchanged");
+        STORE_CHECK([[NSData dataWithContentsOfURL:url] isEqual:malformed],"malformed evidence retained");
+        STORE_CHECK([bad writeToURL:url atomically:YES],"bad UTF8 fixture write");
+        STORE_CHECK(KadrStoreRead(name)==nil,"bad UTF8 not missing");
+        STORE_CHECK([[NSData dataWithContentsOfURL:url] isEqual:bad],"bad UTF8 evidence retained");
+        BOOL archive=[name hasPrefix:@"archive-"];
+        BOOL library=[name isEqual:@"library.json"] || [name isEqual:@"library-copy.json"];
+        STORE_CHECK([[NSData data] writeToURL:url atomically:YES],"empty fixture write");
+        STORE_CHECK([KadrStoreRead(name) isEqual:(archive || library ? @"null" : @"")],"zero-byte semantics");
+        STORE_CHECK([fm fileExistsAtPath:url.path] && [NSData dataWithContentsOfURL:url].length==0,"zero-byte evidence retained");
+        NSUInteger max=archive?32768:library?1000000:[name isEqual:@"updates.json"]?48000:512000;
+        NSMutableData *oversize=[NSMutableData dataWithLength:max+1];
+        memset(oversize.mutableBytes,'x',oversize.length);
+        STORE_CHECK([oversize writeToURL:url atomically:YES],"oversized fixture write");
+        STORE_CHECK(KadrStoreRead(name)==nil,"oversize not missing");
+        STORE_CHECK([[NSData dataWithContentsOfURL:url] isEqual:oversize],"oversize evidence retained");
+        STORE_CHECK([fm removeItemAtURL:url error:NULL],"remove oversized fixture");
+        STORE_CHECK([fm createDirectoryAtURL:url withIntermediateDirectories:NO attributes:nil error:NULL],"directory fixture");
+        STORE_CHECK(KadrStoreRead(name)==nil,"directory not missing");
+        STORE_CHECK([fm removeItemAtURL:url error:NULL],"remove directory fixture");
+        STORE_CHECK([fm createSymbolicLinkAtURL:url withDestinationURL:target error:NULL],"symlink fixture");
+        STORE_CHECK(KadrStoreRead(name)==nil,"symlink not followed");
+        STORE_CHECK([[NSData dataWithContentsOfURL:target] isEqual:valid],"symlink target retained");
+        STORE_CHECK([fm removeItemAtURL:url error:NULL],"remove symlink fixture");
+        NSURL *absentTarget=KadrStoreURL(@"native-store-fixture-not-present.txt");
+        STORE_CHECK(absentTarget && ![fm fileExistsAtPath:absentTarget.path],"dangling link target absent");
+        STORE_CHECK([fm createSymbolicLinkAtURL:url withDestinationURL:absentTarget error:NULL],"dangling symlink fixture");
+        STORE_CHECK(KadrStoreRead(name)==nil,"dangling symlink not fresh");
+        if([name isEqual:@"settings.json"]){
+            NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
+            [defaults setObject:@"{}" forKey:@"preferences"];
+            KadrStorePreferences state;
+            STORE_CHECK(!KadrStoreLoadPreferences(nil,&state) && !state.ready && !state.restored,
+                "unsafe settings path prevents migration");
+            STORE_CHECK([[defaults stringForKey:@"preferences"] isEqual:@"{}"] &&
+                KadrStoreRead(name)==nil && ![fm fileExistsAtPath:absentTarget.path],"legacy evidence retained");
+            [defaults removeObjectForKey:@"preferences"];
+        }
+        STORE_CHECK([fm removeItemAtURL:url error:NULL],"remove dangling link fixture");
+        STORE_CHECK([valid writeToURL:url atomically:YES],"unreadable fixture write");
+        STORE_CHECK([fm setAttributes:@{NSFilePosixPermissions:@0} ofItemAtPath:url.path error:NULL],"unreadable mode");
+        STORE_CHECK([fm attributesOfItemAtPath:url.path error:NULL]!=nil,"positive stat for unreadable fixture");
+        NSError *openError=nil;
+        NSFileHandle *access=[NSFileHandle fileHandleForReadingFromURL:url error:&openError];
+        if(access)[access closeFile];
+        // The control check proves this runner actually made the existing file unreadable.
+        // Never pretend a root/special runner exercised this branch.
+        BOOL blocked=!access && openError!=nil;
+        BOOL rejected=KadrStoreRead(name)==nil;
+        STORE_CHECK([fm setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:url.path error:NULL],"restore file mode");
+        STORE_CHECK(blocked,"runner did not enforce unreadable mode");
+        STORE_CHECK(rejected,"positive stat but failed open not missing");
+        STORE_CHECK([[NSData dataWithContentsOfURL:url] isEqual:valid],"unreadable evidence retained");
+        STORE_CHECK([fm removeItemAtURL:url error:NULL],"remove unreadable fixture");
+        if(original)STORE_CHECK([fm moveItemAtURL:backup toURL:url error:NULL],"restore startup snapshot");
+#undef STORE_CHECK
+    }
+    if(![fm removeItemAtURL:target error:NULL])return @"remove target fixture";
+    return nil;
+}
+
 @implementation Cinema (ArchiveSmoke)
 + (void)load {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -17,13 +143,13 @@
             if(!app || !app->ready || app->sceneInactive)return;
             void (^finish)(NSString*)=^(NSString *result){
                 [timer invalidate];
-                [result writeToURL:localURL(@"archive.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+                [result writeToURL:KadrStoreURL(@"archive.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
             };
 #define VERIFY(c) do {if(!(c)){finish([NSString stringWithFormat:@"FAIL archive step %d line %d",step,__LINE__]);return;}}while(0)
             if(step==0){
                 if(!app->expanded)return;
-                VERIFY([readStore(@"archive-times.json") isEqual:@""]);
-                VERIFY([readStore(@"archive-labels.json") isEqual:@""]);
+                VERIFY([KadrStoreRead(@"archive-times.json") isEqual:@""]);
+                VERIFY([KadrStoreRead(@"archive-labels.json") isEqual:@""]);
                 VERIFY(app->movies && app->movies.count==0 && app->movieTimes && app->movieLabels);
                 step=-1;
                 [app->panel evaluateJavaScript:
@@ -44,6 +170,10 @@
                         step=-3;
                     }];
             }else if(step==-3){
+                // Do not manipulate even disposable files while the app owns a pending write.
+                if(app->pendingWrites.count || app->activeWrites.count)return;
+                NSString *storeFailure=storeReadFixture();
+                if(storeFailure){finish([@"FAIL archive KadrStoreRead " stringByAppendingString:storeFailure]);return;}
                 VERIFY(archiveNotFound([NSError errorWithDomain:NSCocoaErrorDomain code:4 userInfo:nil]));
                 VERIFY(archiveNotFound([NSError errorWithDomain:NSCocoaErrorDomain code:260 userInfo:nil]));
                 VERIFY(archiveNotFound([NSError errorWithDomain:NSPOSIXErrorDomain code:2 userInfo:nil]));
@@ -51,7 +181,7 @@
                 VERIFY(!archiveNotFound([NSError errorWithDomain:NSCocoaErrorDomain code:257 userInfo:nil]));
                 VERIFY(!archiveNotFound([NSError errorWithDomain:@"unknown" code:2 userInfo:nil]));
                 for(NSString *name in @[@"archive-times.json",@"archive-labels.json"]){
-                    NSURL *url=localURL(name);
+                    NSURL *url=KadrStoreURL(name);
                     for(NSString *bad in @[@"",@"{"]){
                         NSData *bytes=[bad dataUsingEncoding:NSUTF8StringEncoding];
                         VERIFY([bytes writeToURL:url atomically:YES]);
@@ -156,7 +286,7 @@
                 [app archiveCommand:@{@"action":@"delete",@"key":key}];
                 VERIFY(movieBytes(original)>0 && !movieBytes(copy) && !app->movies[key]);
                 VERIFY(!readMovieThumb(key) && !app->movieInfo[key]);
-                finish(@"PASS archive owned copy, Lens offline pause and paths, AVKit resume, selective deletion");
+                finish(@"PASS archive native store classification, owned copy, Lens offline pause and paths, AVKit resume, selective deletion");
             }
 #undef VERIFY
         }];

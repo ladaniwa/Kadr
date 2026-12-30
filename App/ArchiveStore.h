@@ -1,7 +1,7 @@
 // Registry = regular UUID.mp4 / UUID.mov files in the versioned private directory.
 // External paths and bookmarks never survive the security-scoped read.
 static NSURL *movieFolder(void) {
-    NSURL *dir=localURL(@"Archive-v1");
+    NSURL *dir=KadrStoreURL(@"Archive-v1");
     if(!dir || ![[NSFileManager defaultManager] createDirectoryAtURL:dir withIntermediateDirectories:YES
         attributes:nil error:NULL])return nil;
     return dir;
@@ -137,7 +137,7 @@ static NSDictionary *ownedTrackNameTable(NSURL *file,NSURL *root,TrackReadStatus
     return result;
 }
 - (void)loadOwnedTrackNames:(AVURLAsset*)asset item:(AVPlayerItem*)item {
-    NSURL *file=movies[movieKey],*root=localURL(@"Archive-v1");
+    NSURL *file=movies[movieKey],*root=KadrStoreURL(@"Archive-v1");
     localTrackReadStatus=TrackReadRegistry;
     if(!file || !root)return;
     localTrackReadStatus=TrackReadURL;
@@ -281,16 +281,16 @@ static NSMutableDictionary *validatedArchive(NSString *raw,BOOL labels) {
     movies=[NSMutableDictionary new];
     NSString *reason=!unlocked?@"A1":!dir?@"A2":!names?@"A3":@"";
     if(names && !movieTimes){
-        NSString *raw=pendingWrites[@"archive-times.json"] ?: readStore(@"archive-times.json");
+        NSString *raw=pendingWrites[@"archive-times.json"] ?: KadrStoreRead(@"archive-times.json");
         movieTimes=validatedArchive(raw,NO);
         if(!movieTimes)reason=raw?@"P2":@"P1";
     }
     if(names && !movieLabels){
-        NSString *raw=pendingWrites[@"archive-labels.json"] ?: readStore(@"archive-labels.json");
+        NSString *raw=pendingWrites[@"archive-labels.json"] ?: KadrStoreRead(@"archive-labels.json");
         movieLabels=validatedArchive(raw,YES);
         if(!movieLabels && !reason.length)reason=raw?@"L2":@"L1";
     }
-    if(names && !movieInfo)movieInfo=validatedMovieInfo(pendingWrites[@"archive-info.json"] ?: readStore(@"archive-info.json"));
+    if(names && !movieInfo)movieInfo=validatedMovieInfo(pendingWrites[@"archive-info.json"] ?: KadrStoreRead(@"archive-info.json"));
     BOOL complete=names!=nil && names.count<=66;
     for(NSUInteger i=0;i<names.count && i<66;i++){
         NSString *name=names[i],*key=name.stringByDeletingPathExtension,*ext=name.pathExtension;

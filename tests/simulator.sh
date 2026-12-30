@@ -13,7 +13,7 @@ if [ "${1:-}" = lens ]; then source_file=tests/simulator-lens.m; fi
 xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=16.0 \
     -fobjc-arc -fblocks -framework Foundation -framework Network -framework UIKit \
     -framework WebKit -framework Security -framework UniformTypeIdentifiers -framework AVFoundation -framework AVFAudio \
-    -framework AVKit -framework CoreGraphics -framework CoreMedia "$source_file" -o "$app/Kadr"
+    -framework AVKit -framework CoreGraphics -framework CoreMedia -DKADR_STORE_TEST "$source_file" App/KadrStore.m -o "$app/Kadr"
 xcrun swift tests/fixture.swift "$app/fixture.mp4" "${1:-standard}"
 if [ "${1:-}" = media ]; then cp tests/udta-titled-tracks.mp4 "$app/titled-tracks.mp4"; fi
 # Test container only. No ATS changes to the shipping application.
@@ -79,6 +79,9 @@ for scenario in invalid oversized; do
     cp "$app.bad" "$data/traffic.json"
     if [ "$scenario" = oversized ]; then
         mv "$data/library.json" "$data/first-library.json"
+        # Prove the second launch really starts with only the valid mirror.
+        test ! -e "$data/library.json"
+        cmp "$data/first-library.json" "$data/library-copy.json"
         # Preserve first-run preferences to test that onboarding is not repeated.
         test -s "$data/settings.json"
     fi
@@ -99,6 +102,7 @@ for scenario in invalid oversized; do
     cat "$data/smoke.txt"
     echo
     cmp "$app.bad" "$data/traffic.json" || diagnose "traffic evidence changed"
+    cmp "$data/library.json" "$data/library-copy.json" || diagnose "library mirror diverged"
     xcrun simctl terminate "$device" "$bundle"
     mv "$data/smoke.txt" "$data/$scenario.txt"
     for name in player-stage.json surface.json fixture-stage.json; do

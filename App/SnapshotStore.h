@@ -20,7 +20,7 @@
     if(!activeWrites)activeWrites=[NSMutableDictionary new];
     activeWrites[name]=data;
     [[self snapshotWriter] addOperationWithBlock:^{
-        BOOL saved=writeSnapshot(name,data);
+        BOOL saved=KadrStoreWriteSnapshot(name,data);
         dispatch_async(dispatch_get_main_queue(),^{
             [self->activeWrites removeObjectForKey:name];
             BOOL latest=[data isEqualToString:self->pendingWrites[name]];
@@ -57,26 +57,15 @@
     ready = YES;
     if(clearing){ready=NO;return;}
     [self loadMeterPolicy];
-    preferencesFile=settingsURL();
-    NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
-    BOOL exists=pendingWrites[@"settings.json"]!=nil || (preferencesFile && [[NSFileManager defaultManager] fileExistsAtPath:preferencesFile.path]);
-    NSString *legacy=[defaults stringForKey:@"preferences"];
-    NSString *saved=pendingWrites[@"settings.json"] ?: (exists?readStore(@"settings.json"):legacy);
-    storageReady=preferencesFile && (!exists || saved!=nil);
-    BOOL restored=NO;
-    if(storageReady && !exists && !legacy){
-        saved=readBackup();
-        if(saved.length){restored=YES;storageReady=persist(preferencesFile,saved);}
-    }
-    if (storageReady && legacy && !pendingWrites[@"settings.json"] && (exists || persist(preferencesFile,legacy))) {
-        [defaults removeObjectForKey:@"preferences"];
-    }
-    NSString *library=pendingWrites[@"library.json"] ?: readStore(@"library.json"), *usage=pendingWrites[@"traffic.json"] ?: readStore(@"traffic.json");
+    KadrStorePreferences preferences;
+    NSString *saved=KadrStoreLoadPreferences(pendingWrites[@"settings.json"],&preferences);
+    storageReady=preferences.ready;
+    NSString *library=pendingWrites[@"library.json"] ?: KadrStoreRead(@"library.json"), *usage=pendingWrites[@"traffic.json"] ?: KadrStoreRead(@"traffic.json");
     NSString *playbackPosition=[self playbackCheckpoint];
-    NSString *libraryCopy=readStore(@"library-copy.json");
+    NSString *libraryCopy=KadrStoreRead(@"library-copy.json");
     BOOL mirrored=library.length && [library isEqualToString:libraryCopy];
-    NSString *learning=pendingWrites[@"learning.json"] ?: readStore(@"learning.json");
-    NSString *updatePrefs=pendingWrites[@"updates.json"] ?: readStore(@"updates.json");
+    NSString *learning=pendingWrites[@"learning.json"] ?: KadrStoreRead(@"learning.json");
+    NSString *updatePrefs=pendingWrites[@"updates.json"] ?: KadrStoreRead(@"updates.json");
     learningReady=kadrLearningReady(learning!=nil,learning.length);
     updatesReady=updatePrefs!=nil;
     libraryReady=library!=nil && libraryCopy!=nil;
@@ -114,7 +103,7 @@
         [self sampleStream];
     }
     [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
-        @"restored":@(restored),@"existing":@(exists || legacy!=nil)}];
+        @"restored":@(preferences.restored),@"existing":@(preferences.existing)}];
     if (!storageReady || !trafficReady || !updatesReady || !learningReady) [self emit:@"storageError" value:nil];
     [self reportNetwork];
 }
@@ -156,9 +145,9 @@
     [[self snapshotWriter] addOperationWithBlock:^{
         NSArray *files=@[@"settings.json",@"library.json",@"library-copy.json",@"traffic.json",@"learning.json",@"updates.json",@"playback-position.json",@"archive-times.json",@"archive-labels.json",@"archive-info.json",@"metered-policy.json",@"ArchiveThumbs-v1",@"Archive-v1"];
         BOOL removed=YES;
-        for(NSUInteger i=0;i<files.count;i++)if(!removeStore(files[i]))removed=NO;
+        for(NSUInteger i=0;i<files.count;i++)if(!KadrStoreRemove(files[i]))removed=NO;
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
-        BOOL backupRemoved=writeBackup(nil);
+        BOOL backupRemoved=KadrStoreClearBackup();
         dispatch_async(dispatch_get_main_queue(),^{
             [Cinema purgeWebsiteData:^{
                 self->clearing=NO;

@@ -171,7 +171,7 @@ function check(file){
     assert.equal(names.size,ipaFiles.size);
     for(const [key,digest] of Object.entries(digests))assert(info.includes('<key>'+key+'</key><string>'+digest+'</string>'),'incorrect rule cache key');
   }
-  else for(const required of ['README.md','README.ru.md','App/main.m','App/PrivacyInfo.xcprivacy','docs/PRIVACY.md','docs/PRIVACY.ru.md'])assert(names.has(required));
+  else for(const required of ['README.md','README.ru.md','App/main.m','App/KadrStore.h','App/KadrStore.m','App/PrivacyInfo.xcprivacy','docs/PRIVACY.md','docs/PRIVACY.ru.md'])assert(names.has(required));
   console.log('PASS',path.basename(file),count,'entries. SHA256',crypto.createHash('sha256').update(data).digest('hex'));
 }
 if(require.main===module){

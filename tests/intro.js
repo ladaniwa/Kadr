@@ -26,7 +26,7 @@ const html = process.argv.includes('--source')
         errors.push(r.request().url());
         return r.abort();
       });
-      const start = async (flags = {}, settings = '') => {
+      const start = async (flags = {}, settings = '', options = {}) => {
         await page.reload();
         await page.evaluate(() => {
           window.calls = [];
@@ -34,14 +34,18 @@ const html = process.argv.includes('--source')
         });
         await page.setContent(html);
         await page.evaluate(
-          ({ flags, settings }) => {
+          ({ flags, settings, options }) => {
             const send = (type, value) => receive({ type, value });
-            send('stores', { library: '', traffic: '' });
+            send('stores', { library: '', traffic: '', ...options.stores });
+            if (options.trafficError) send('archive', { rows: [], busy: false, writable: true, status: '' });
             send('init', settings);
+            const wifi = { kind: 'wifi', allowed: true };
+            if (options.pathFirst) send('path', wifi);
             send('installation', { bundle: 'app.ladaniwa.kadr', existing: false, restored: false, ...flags });
-            send('path', { kind: 'wifi', allowed: true });
+            if (options.trafficError) send('storageError', '');
+            if (!options.pathFirst) send('path', wifi);
           },
-          { flags, settings }
+          { flags, settings, options }
         );
       };
       const mode = () => page.locator('#sheet').getAttribute('data-mode');
@@ -109,6 +113,58 @@ const html = process.argv.includes('--source')
         assert.equal(await mode(), 'library');
         await neutral();
       }
+      // Full native cold-launch handshake. An unrelated unavailable traffic
+      // store must not suppress onboarding; a genuinely damaged/unavailable
+      // library must remain read-only, rather than being treated as fresh.
+      const stores = {library:'', libraryCopy:'', mirrored:false, libraryUnavailable:false,
+        playbackPosition:'', traffic:'', learning:'', learningUnavailable:false,
+        updates:'{"v":1,"auto":false}'};
+      const snapshot = () => page.evaluate(() => ({
+        notice: libraryNotice, storageError,
+        settings: calls.filter(m=>m.op==='save').length,
+        library: calls.filter(m=>m.op==='library').map(m=>m.data),
+        streams: calls.filter(m=>m.op==='stream').length
+      }));
+      const record = () => page.evaluate(() => Library.record({
+        kind:'site', url:'https://example.org/new-film.html',
+        title:'Isolated fixture', pos:30, duration:500
+      }));
+      for (const pathFirst of [false, true]) {
+        await start({existing:0,restored:0},'',{stores,trafficError:true,pathFirst});
+        assert.equal(await mode(),'intro');
+        assert.equal((await snapshot()).storageError,true);
+        assert.equal((await snapshot()).notice,'');
+        await tap('intro-skip');
+        assert.equal(await mode(),'library');
+        assert((await snapshot()).settings>0);
+        await record();
+        assert.equal(JSON.parse((await snapshot()).library.at(-1)).history[0].title,'Isolated fixture');
+        await page.evaluate(()=>NativeStream.open('https://example.org/fixture.mp4',false));
+        assert.equal((await snapshot()).streams,1);
+      }
+      const copy=JSON.stringify({v:1,history:[{kind:'site',url:'https://example.org/old-film.html',
+        title:'Recovered fixture',pos:60,duration:600}],favorites:[],later:[]});
+      await start({existing:true}, settings,{stores:{...stores,libraryCopy:copy},trafficError:true});
+      assert.equal(await mode(),'library');
+      assert.equal((await snapshot()).notice,'libraryRecovered');
+      assert.deepEqual((await snapshot()).library,[copy]);
+      await record();
+      assert.equal(JSON.parse((await snapshot()).library.at(-1)).history.length,2);
+      for (const input of [
+        {libraryUnavailable:true}, // unreadable/protected, no bytes supplied
+        {library:'null',libraryUnavailable:true}, // existing zero-byte sentinel
+        {library:'broken',libraryCopy:copy,libraryUnavailable:true}, // recoverable, read-only
+        {library:copy,libraryUnavailable:true} // valid main, inaccessible mirror
+      ]) {
+        await start({},'',{stores:{...stores,...input},trafficError:true});
+        assert.equal(await mode(),'library');
+        assert.equal((await snapshot()).notice,'libraryDamaged');
+        const before=(await snapshot()).library;
+        assert.deepEqual(before,[]);
+        await record();
+        assert.deepEqual((await snapshot()).library,before,'damaged library overwritten');
+      }
+      console.log('PASS cold launch: unrelated traffic error, path order, mirror recovery and damaged read-only',locale);
       await start();
       await tap(locale === 'ru-RU' ? 'intro-en' : 'intro-ru');
       assert.equal(await page.locator('html').getAttribute('lang'), locale === 'ru-RU' ? 'en' : 'ru');

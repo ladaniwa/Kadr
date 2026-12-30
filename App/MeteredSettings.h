@@ -1,8 +1,8 @@
 // Main-queue, independent of panel preferences/backups.
 - (BOOL)forgetMeterAuthority {
     if(!UIApplication.sharedApplication.protectedDataAvailable)return NO;
-    return persist(localURL(@"metered-policy.json"),@"{\"v\":1,\"mode\":0,\"wall\":0,\"uptime\":0}") ||
-           removeStore(@"metered-policy.json");
+    return KadrStoreWriteSnapshot(@"metered-policy.json",@"{\"v\":1,\"mode\":0,\"wall\":0,\"uptime\":0}") ||
+           KadrStoreRemove(@"metered-policy.json");
 }
 - (void)retryMeterRevocation {
     if(clearing || !meterRevokePending || ![self forgetMeterAuthority])return;
@@ -53,7 +53,7 @@
 - (void)loadMeterPolicy {
     meterRevision++;meterPolicy=(MeterPolicy){0};
     if(!UIApplication.sharedApplication.protectedDataAvailable)return;
-    NSString *raw=readStore(@"metered-policy.json");
+    NSString *raw=KadrStoreRead(@"metered-policy.json");
     if(!raw.length || raw.length>512)return;
     id root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
     if(![root isKindOfClass:[NSDictionary class]] || [root count]!=4 || !mediaNumber(root[@"v"],1) ||
@@ -83,7 +83,7 @@
     NSDictionary *state=@{@"v":@1,@"mode":@((NSInteger)mode),@"wall":@(candidate.wall),@"uptime":@(candidate.uptime)};
     NSData *bytes=[NSJSONSerialization dataWithJSONObject:state options:0 error:0];
     BOOL ok=UIApplication.sharedApplication.protectedDataAvailable && bytes &&
-       persist(localURL(@"metered-policy.json"),[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding]);
+       KadrStoreWriteSnapshot(@"metered-policy.json",[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding]);
     if(ok){meterPolicy=candidate;meterRevokePending=NO;}
     else {
         // Never retain stale authority if replacing it fails.
@@ -97,7 +97,7 @@
     if(!storageReady || !textValue(host,150) || !meterHostName(host.UTF8String))return NO;
     // The approved site list must have been durably saved, not a speculative JS write.
 
-    NSString *raw=readStore(@"settings.json");
+    NSString *raw=KadrStoreRead(@"settings.json");
     if(!raw.length || raw.length>64000)return NO;
     id root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
     if(![root isKindOfClass:[NSDictionary class]])return NO;

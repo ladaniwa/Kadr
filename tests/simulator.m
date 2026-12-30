@@ -9,7 +9,7 @@
 // Atomic, fixture-only diagnostics survive until the shell copies them. No URLs, user data or cookies.
 static void recordProbe(NSString *name, NSDictionary *fields) {
     NSData *json=[NSJSONSerialization dataWithJSONObject:fields options:0 error:nil];
-    if(json)[json writeToURL:localURL(name) options:NSDataWritingAtomic error:nil];
+    if(json)[json writeToURL:KadrStoreURL(name) options:NSDataWritingAtomic error:nil];
 }
 #import "session-fixture.h"
 @implementation Cinema (SimulatorChecks)
@@ -82,8 +82,8 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
     dispatch_async(dispatch_get_main_queue(), ^{
         static LocalSessionFixture *sessions;
         sessions=[LocalSessionFixture new];
-        sessions.port=[NSString stringWithContentsOfURL:localURL(@"port.txt") encoding:NSUTF8StringEncoding error:NULL];
-        sessions.relaunch=[[NSFileManager defaultManager] fileExistsAtPath:localURL(@"first-library.json").path];
+        sessions.port=[NSString stringWithContentsOfURL:KadrStoreURL(@"port.txt") encoding:NSUTF8StringEncoding error:NULL];
+        sessions.relaunch=[[NSFileManager defaultManager] fileExistsAtPath:KadrStoreURL(@"first-library.json").path];
         [sessions next];
         __block int step=0;
         __block BOOL busy=NO;
@@ -101,17 +101,43 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
               @"readyForDisplay":@(app->screen.readyForDisplay),@"currentTime":isfinite(seconds)?@(seconds):NSNull.null,
               @"itemStatus":@(player.currentItem.status),@"timeControlStatus":@(player.timeControlStatus),
               @"timerActive":@(app->streamTimer!=nil),@"observerActive":@(app->streamObserver!=nil),
-              @"trafficReady":@(app->trafficReady),@"storageReady":@(app->storageReady),@"pendingWrites":@(app->pendingWrites.count)});
+              @"trafficReady":@(app->trafficReady),@"storageReady":@(app->storageReady),
+              @"libraryReady":@(app->libraryReady),@"learningReady":@(app->learningReady),@"updatesReady":@(app->updatesReady),
+              @"protectedData":@(UIApplication.sharedApplication.protectedDataAvailable),
+              @"pendingWrites":@(app->pendingWrites.count),@"relaunch":@(sessions.relaunch)});
             if(busy || !app->ready || !app->panel.window)return;
             if(step==0){
+                // The corrupted traffic fixture is intentionally unavailable; the absent
+                // preference/library/learning/update files on a clean install are not.
+                if(!app->storageReady || !app->libraryReady || !app->learningReady || !app->updatesReady || app->trafficReady){
+                    recordProbe(@"smoke-failure.json",@{@"failed":@"initial storage classification",@"details":@"player-stage.json"});
+                    [timer invalidate];return;
+                }
                 if(!app->online || app->costly)return;
+                if(sessions.relaunch){
+                    if(app->pendingWrites[@"library.json"] || app->activeWrites[@"library.json"])return;
+                    NSString *before=KadrStoreRead(@"first-library.json"),*primary=KadrStoreRead(@"library.json"),*mirror=KadrStoreRead(@"library-copy.json");
+                    // Prove real mirror restoration BEFORE the explicit library post below.
+                    if(!before.length || ![mirror isEqual:before]){
+                        recordProbe(@"smoke-failure.json",@{@"failed":@"invalid preserved library mirror",@"details":@"player-stage.json"});
+                        [timer invalidate];return;
+                    }
+                    // JS init and its native post are asynchronous. Don't race them
+                    // or let our explicit test write mask missing recovery. Timeout
+                    // remains a failure and includes this distinct stage.
+                    if(![primary isEqual:before]){jsStage=@"wait-library-mirror";return;}
+                }
                 busy=YES;
-                [app->panel evaluateJavaScript:
+                NSString *launchScript=[NSString stringWithFormat:
                     @"(()=>{if(!net.allowed)return 'network';if(!installation)return 'installation';"
-                     "if(!installation.existing){if(mode!=='intro')return 'intro';action('intro-skip');}"
+                     "const relaunch=%@;if(!!installation.existing!==relaunch)return 'installation-state';"
+                     "if(relaunch&&libraryNotice!=='libraryRecovered')return 'library-recovery';"
+                     "if(!relaunch){if(mode!=='intro')return 'intro';action('intro-skip');}"
                      "if(mode!=='library'||!net.allowed||document.querySelectorAll('#tabs button').length!==4)return 'tabs';"
                      "save();post('library',{data:JSON.stringify({v:1,history:[],favorites:[],later:[]})});"
-                     "post('traffic',{data:'{}'});NativeStream.open('https://example.org/fixture.mp4',false);return 'opened'})()"
+                     "post('traffic',{data:'{}'});NativeStream.open('https://example.org/fixture.mp4',false);return 'opened'})()",
+                     sessions.relaunch?@"true":@"false"];
+                [app->panel evaluateJavaScript:launchScript
                     completionHandler:^(id value,NSError *error){
                         jsStage=error?@"init-js-error":value?:@"no-init-result";
                         if([value isEqual:@"opened"])step=1;
@@ -140,10 +166,10 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
                         busy=NO;
                     }];
             }else if(step==4 && !app->screen && !app->streamTimer && !app->streamObserver &&
-                     !app->trafficReady && app->storageReady && !app->pendingWrites.count){
+                     !app->trafficReady && app->storageReady && app->libraryReady && !app->pendingWrites.count){
                 [timer invalidate];
                 NSString *result=[NSString stringWithFormat:@"PASS local AVPlayer readyForDisplay observed after %.0f ms (500 ms polling)",displayMs];
-                [result writeToURL:localURL(@"smoke.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+                [result writeToURL:KadrStoreURL(@"smoke.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
             }
         }];
     });

@@ -47,7 +47,13 @@ static BOOL allowed(NSURL *url, NSString *host) {
         [url.host.lowercaseString isEqualToString:host];
 }
 
-#import "LocalSettings.h"
+#import "KadrStore.h"
+static BOOL textValue(id v, NSUInteger max) {
+    return [v isKindOfClass:[NSString class]] && [v length]<=max;
+}
+static BOOL numberValue(id v) {
+    return [v isKindOfClass:[NSNumber class]];
+}
 #import "Bridge.h"
 #import "GestureMath.h"
 static CGRect playerPill(KadrStageArea area,double width,double fraction) {
@@ -180,7 +186,6 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double policyBytes;
     BOOL dataSaver;
     UIButton *startButton,*undoButton;
-    NSURL *preferencesFile;
     BOOL wideActive, pipAutomatic, clearing, audioActive, storageReady, libraryReady, trafficReady;
     NSArray *resolutions;
     CGSize quality;

@@ -3,6 +3,7 @@
 #define KADR_SITE_FIXTURE 1
 @class NSString;
 static NSString *kadrSiteFixture(void);
+#include <math.h>
 #import "../App/main.m"
 #if !TARGET_OS_SIMULATOR
 #error Simulator only
@@ -14,6 +15,47 @@ static NSString *kadrSiteFixture(void) {
         "<iframe width=300 height=190 srcdoc=\"<video autoplay muted playsinline width=280 src='data:video/mp4;base64,%@'></video>\"></iframe>"
         "<script>window.clip=()=>frames[0].document.querySelector('video')</script>",data];
 }
+
+// A rotation can update UIWindowScene and model frames before UIKit completes
+// the transition. Wait on geometry, never on the desired hit-test result.
+static BOOL lensProbeRectNear(CGRect a,CGRect b) {
+    return fabs(a.origin.x-b.origin.x)<0.5 && fabs(a.origin.y-b.origin.y)<0.5 &&
+        fabs(a.size.width-b.size.width)<0.5 && fabs(a.size.height-b.size.height)<0.5;
+}
+static BOOL lensProbeTransformNear(CATransform3D a,CATransform3D b) {
+    const CGFloat x[]={a.m11,a.m12,a.m13,a.m14,a.m21,a.m22,a.m23,a.m24,
+        a.m31,a.m32,a.m33,a.m34,a.m41,a.m42,a.m43,a.m44};
+    const CGFloat y[]={b.m11,b.m12,b.m13,b.m14,b.m21,b.m22,b.m23,b.m24,
+        b.m31,b.m32,b.m33,b.m34,b.m41,b.m42,b.m43,b.m44};
+    for(NSUInteger i=0;i<16;i++)if(!(fabs(x[i]-y[i])<0.02))return NO;
+    return YES;
+}
+static BOOL lensProbeLayerSettled(UIView *view) {
+    CALayer *model=view.layer,*shown=model.presentationLayer;
+    if(!view.window)return NO;
+    if(!shown)return model.animationKeys.count==0;
+    return lensProbeRectNear(model.bounds,shown.bounds) &&
+        fabs(model.position.x-shown.position.x)<0.5 && fabs(model.position.y-shown.position.y)<0.5 &&
+        lensProbeTransformNear(model.transform,shown.transform);
+}
+static BOOL lensProbeLayerVisible(UIView *view) {
+    if(!view.window || view.hidden || view.alpha<0.99)return NO;
+    CALayer *model=view.layer,*shown=model.presentationLayer;
+    return shown?shown.opacity>=0.99:model.animationKeys.count==0 && model.opacity>=0.99;
+}
+static BOOL lensProbeContains(UIView *root,UIView *target) {
+    return root && target && (target==root || [target isDescendantOfView:root]);
+}
+static NSString *lensProbeView(UIView *view) {
+    if(!view)return @"nil";
+    CALayer *model=view.layer,*shown=model.presentationLayer;
+    return [NSString stringWithFormat:@"%@ frame=%@ bounds=%@ pos=%@ shownFrame=%@ shownBounds=%@ shownPos=%@ alpha=%.3f/%.3f hidden=%d interact=%d",
+        NSStringFromClass(view.class),NSStringFromCGRect(view.frame),NSStringFromCGRect(model.bounds),
+        NSStringFromCGPoint(model.position),shown?NSStringFromCGRect(shown.frame):@"nil",
+        shown?NSStringFromCGRect(shown.bounds):@"nil",shown?NSStringFromCGPoint(shown.position):@"nil",
+        view.alpha,shown?shown.opacity:-1.,view.hidden,view.userInteractionEnabled];
+}
+
 @implementation Cinema (LensSmoke)
 + (void)load {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -26,17 +68,20 @@ static NSString *kadrSiteFixture(void) {
         __block WKWebView *page=nil;
         __block AVPlayerItem *originalItem=nil;
         __block NSInteger origin=0;
+        __block NSUInteger rotationStable=0;
+        __block double rotationDeadline=0;
+        __block NSArray<NSValue*> *rotationPrevious=nil;
         [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *timer){
             if(lastStep!=step){
                 lastStep=step;
-                [[NSString stringWithFormat:@"Lens step %d\n",step] writeToURL:localURL(@"lens-step.txt")
+                [[NSString stringWithFormat:@"Lens step %d\n",step] writeToURL:KadrStoreURL(@"lens-step.txt")
                     atomically:YES encoding:NSUTF8StringEncoding error:NULL];
             }
             Cinema *app=((AppDelegate*)UIApplication.sharedApplication.delegate).controller;
             if(!app || busy || !app->ready || app->sceneInactive)return;
             void (^finish)(NSString*)=^(NSString *result){
                 [timer invalidate];
-                [result writeToURL:localURL(@"lens.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+                [result writeToURL:KadrStoreURL(@"lens.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
             };
 #define CHECK(c) do { if(!(c)){finish([NSString stringWithFormat:@"FAIL Lens step %d line %d",step,__LINE__]);return;} } while(0)
             if(step==0){
@@ -335,7 +380,10 @@ static NSString *kadrSiteFixture(void) {
             }else if(step==58 && app.view.window.windowScene.interfaceOrientation==1){
                 origin=app.view.window.windowScene.interfaceOrientation;
                 [app->panel evaluateJavaScript:
-                    @"prefs.host='example.org';prefs.hosts=[prefs.host];prefs.block=false;prefs.lens=true;"
+                    // Earlier steps intentionally tested 1 MB Ask/Pause. Restore
+                    // this disposable fixture's defaults BEFORE the new scenario;
+                    // the production usage and network guards are unchanged.
+                    @"Usage.reset();prefs.host='example.org';prefs.hosts=[prefs.host];prefs.block=false;prefs.lens=true;"
                      "openPage('https://example.org/rc2.html?ep=2')" completionHandler:nil];
                 step=59;
             }else if(step==59 && app->site && allowed(app->site.URL,app->domain)){
@@ -379,20 +427,70 @@ static NSString *kadrSiteFixture(void) {
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK(app->generation==token && original==app->transport && original.currentItem==originalItem && original.rate>0);
                 videoLayer=surface.video;
+                rotationPrevious=nil;rotationStable=0;rotationDeadline=playbackClock()+8;
                 [surface.rotateButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=64;
-            }else if(step==64 && app.view.bounds.size.width>app.view.bounds.size.height &&
-                     app.view.window.windowScene.interfaceOrientation>=3){
-                CHECK(app->lensOrigin==origin);
-                CHECK(surface.video==videoLayer && videoLayer.player==original && original.currentItem==originalItem);
+            }else if(step==64){
+                CHECK(surface && app->lensOrigin==origin);
+                CHECK(app->generation==token && surface.video==videoLayer && videoLayer.player==original &&
+                      original.currentItem==originalItem);
                 CHECK(!app->lensPiP || app->lensPiP.playerLayer==videoLayer);
+                UIWindow *window=surface.window;
+                NSInteger orientation=app.view.window.windowScene.interfaceOrientation;
+                BOOL transitioning=app.transitionCoordinator!=nil;
+                BOOL landscape=app.view.bounds.size.width>app.view.bounds.size.height && orientation>=3;
+                BOOL shown=surface.visible && lensProbeLayerVisible(surface.deck) &&
+                    lensProbeLayerVisible(surface.topBar);
+                NSArray<UIView*> *views=window?@[window,app.view,surface,surface.videoSurface,
+                    surface.topBar,surface.deck,surface.playButton,surface.exitButton]:@[];
+                BOOL geometry=window && landscape && !transitioning &&
+                    lensProbeRectNear(surface.frame,app.view.bounds) &&
+                    lensProbeRectNear(surface.bounds,surface.videoSurface.frame);
+                NSMutableArray<NSValue*> *sample=[NSMutableArray new];
+                for(UIView *v in views){
+                    if(!lensProbeLayerSettled(v))geometry=NO;
+                    [sample addObject:[NSValue valueWithCGRect:[v convertRect:v.bounds toView:window]]];
+                }
+                BOOL same=geometry && shown && rotationPrevious && rotationPrevious.count==sample.count;
+                if(same)for(NSUInteger i=0;i<sample.count;i++)
+                    if(!lensProbeRectNear(rotationPrevious[i].CGRectValue,sample[i].CGRectValue)){same=NO;break;}
+                rotationStable=geometry && shown?(same?rotationStable+1:1):0;
+                rotationPrevious=geometry && shown?[sample copy]:nil;
+                BOOL clean=!app->lensAlarm && app->panel.alertHeight==0 && !app->lockShield &&
+                    !surface.trackOverlay && !app->expanded && app->panel.nativeBar && app->panel.toolbarOnly;
+                // Diagnostics are emitted only on failure, with fixture view
+                // types and geometry; no media, cookies, URLs or account data.
+                NSString *(^probe)(void)=^NSString*{
+                    return [NSString stringWithFormat:@"orientation=%ld transition=%d stable=%lu geometry=%d visible=%d clean=%d expanded=%d alertHeight=%.2f lensAlarm=%d lock=%d tracks=%d toolbarOnly=%d nativeBar=%d sceneInactive=%d online=%d costly=%d permission=%d startupLocked=%d window={%@} app={%@} stage={%@} video={%@} panel={%@} top={%@} deck={%@}",
+                        (long)orientation,transitioning,(unsigned long)rotationStable,geometry,shown,clean,
+                        app->expanded,app->panel.alertHeight,app->lensAlarm!=nil,app->lockShield!=nil,
+                        surface.trackOverlay!=nil,app->panel.toolbarOnly,app->panel.nativeBar,app->sceneInactive,
+                        app->online,app->costly,app->permission,[app startupLocked],
+                        lensProbeView(window),lensProbeView(app.view),lensProbeView(surface),lensProbeView(surface.videoSurface),
+                        lensProbeView(app->panel),lensProbeView(surface.topBar),lensProbeView(surface.deck)];
+                };
+                if(rotationStable<2){
+                    if(playbackClock()>=rotationDeadline)finish([@"FAIL Lens step 64 unsettled rotation " stringByAppendingString:probe()]);
+                    return;
+                }
                 CHECK(CGRectEqualToRect(surface.bounds,surface.videoSurface.frame));
-                if(!surface.visible || surface.deck.layer.presentationLayer.opacity<0.99 ||
-                   surface.topBar.layer.presentationLayer.opacity<0.99)return;
+                if(!clean){finish([@"FAIL Lens step 64 fixture not isolated " stringByAppendingString:probe()]);return;}
+                // Do not poll for a good hit. After the independent settled
+                // geometry gate, both controls must be enabled and hittable.
                 for(UIButton *button in @[surface.playButton,surface.exitButton]){
                     CGPoint point=[button.superview convertPoint:button.center toView:button.window];
                     UIView *target=[button.window hitTest:point withEvent:nil];
-                    CHECK(target && [target isDescendantOfView:button] && button.enabled);
+                    if(!(target && [target isDescendantOfView:button] && button.enabled)){
+                        NSString *kind=lensProbeContains(app->panel,target)?@"panel":
+                            lensProbeContains(surface.trackOverlay,target)?@"trackOverlay":
+                            lensProbeContains(app->lockShield,target)?@"lockShield":
+                            lensProbeContains(surface.deck,target)?@"deck":lensProbeContains(surface.topBar,target)?@"topBar":
+                            lensProbeContains(surface,target)?@"stage":target==window?@"window":target?@"other":@"nil";
+                        finish([NSString stringWithFormat:@"FAIL Lens step 64 hit button=%@ enabled=%d point=%@ targetType=%@ targetKind=%@ target={%@} button={%@} %@",
+                            button==surface.playButton?@"play":@"back",button.enabled,NSStringFromCGPoint(point),
+                            target?NSStringFromClass(target.class):@"nil",kind,lensProbeView(target),lensProbeView(button),probe()]);
+                        return;
+                    }
                 }
                 [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=65;

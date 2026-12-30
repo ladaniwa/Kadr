@@ -39,7 +39,7 @@ static NSMutableDictionary *validatedMovieInfo(NSString *raw) {
 }
 static NSURL *movieThumbURL(NSString *key,BOOL create) {
     if(!validMovieID(key))return nil;
-    NSURL *folder=localURL(@"ArchiveThumbs-v1");
+    NSURL *folder=KadrStoreURL(@"ArchiveThumbs-v1");
     NSFileManager *fm=[NSFileManager defaultManager];
     if(!folder || (create && ![fm createDirectoryAtURL:folder
         withIntermediateDirectories:YES attributes:nil error:NULL]))return nil;
