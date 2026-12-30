@@ -6,7 +6,7 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
 assert.throws(()=>require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8')+(n==='panel.js'?'\n// </ScRiPt>':'')),/closing script/);
 assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
 // Check native storage wiring. The browser bridge cannot lock an iOS device.
-const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','KadrPlaybackSession.m','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
+const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','KadrPlaybackSession.m','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','KadrSiteData.h','KadrSiteSession.m','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 // The native cancellation result reaches the panel with the previous path.
 const requests=fs.readFileSync('App/KadrRequestClient.m','utf8');
@@ -18,7 +18,7 @@ assert(requests.includes('probeEpoch=msg[@"pathEpoch"]'));
 assert(native.includes('websiteConfiguration(privateMode,requireWebGesture)'));
 assert(fs.readFileSync('tests/session-fixture.h','utf8').includes('websiteConfiguration(i>=1 && i<=3 && self.relaunch,NO)'));
 assert(native.includes('privateMode?[WKWebsiteDataStore nonPersistentDataStore]:[WKWebsiteDataStore defaultDataStore]'));
-assert(native.includes('epoch!=owner->generation || revision!=owner->presenceRevision'));
+assert(native.includes('epoch!=[owner->sink siteGeneration] || revision!=owner->presenceRevision'));
 assert(native.includes('owner->site.configuration.websiteDataStore!=store'));
 assert(native.includes('!allowed(owner->site.URL,host)'));
 const diagnostic=native.slice(native.indexOf('static int cookieLifetimeMask'),native.indexOf('- (void)closeSite'));
@@ -28,7 +28,7 @@ assert.doesNotMatch(diagnostic,/cookie\.(name|value|properties|description)|setC
 assert(native.includes('if(blocking && filter)[self pruneRules:filter hosts:NO]'));
 assert(native.includes('if(blocking && hostFilter)[self pruneRules:hostFilter hosts:YES]'));
 assert(native.includes('[candidate isEqualToString:current] || !ownRuleKey(candidate,hosts)'));
-assert(native.includes('owner->generation!=epoch || owner->clearing || !owner->site'));
+assert(native.includes('[owner->sink siteGeneration]!=epoch || [owner->sink siteClearing] || !owner->site'));
 assert(requests.includes('@"reason":reason'));
 assert(requests.includes('token:probeID status:status'));
 assert(requests.includes('emitProbeForHost:host token:token status:0'));

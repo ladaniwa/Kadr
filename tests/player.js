@@ -69,7 +69,7 @@ console.log('PASS player preferences, sleep deadlines, seek and rate estimates, 
 
 // Check native gesture wiring. UIKit touch delivery needs an iOS device.
 const playerControls=fs.readFileSync('App/PlayerControls.h','utf8');
-const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','KadrPlaybackSession.m','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
+const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','KadrPlaybackSession.m','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','KadrSiteData.h','KadrSiteSession.m','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 const gestures=playerControls+'\n'+native;
 // Apple declares wide as a type. The cross-build must catch this name collision too.
@@ -129,7 +129,7 @@ console.log('PASS static native guards for preload, lock, teardown, stale PiP, s
 // the session would compile, then crash on the first wall-clock tick.
 for(const path of ['build-mac.sh','tests/simulator.sh','build.ps1']){
   const script=fs.readFileSync(path,'utf8');
-  for(const unit of ['KadrStore','KadrNetworkGuard','KadrPathMonitor', 'KadrRequestClient', 'KadrPlaybackSession']){
+  for(const unit of ['KadrStore','KadrNetworkGuard','KadrPathMonitor', 'KadrRequestClient', 'KadrSiteSession', 'KadrPlaybackSession']){
     assert(script.includes(path==='build.ps1'?"'"+unit+"'":'App/'+unit+'.m'),path+' missing '+unit);
   }
   assert(script.includes(path==='build.ps1'?"'main'":path==='build-mac.sh'?'App/main.m':'"$source_file"'));

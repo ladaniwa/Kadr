@@ -16,3 +16,9 @@ for(const field of ['HTTPShouldSetCookies=NO','URLCache=nil','HTTPCookieStorage=
   assert.equal(network.split(field).length,3);
 assert.match(network,/data.length>262144-imageBody.length/);
 assert.match(network,/data.length>524288-releaseBody.length/);
+assert(!main.includes('WKWebView *site') && !main.includes('WKContentRuleList *filter'));
+const web=read('KadrSiteSession.m');
+assert.match(web,/__weak id<KadrSiteHost>/);
+assert.match(web,/webCommands.count>=32/);
+assert.match(web,/removeScriptMessageHandlerForName:@"sensor"/);
+assert.match(web,/seek\[@"paused"\]=@YES/);

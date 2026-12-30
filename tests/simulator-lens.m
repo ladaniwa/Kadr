@@ -201,7 +201,7 @@ static NSString *lensProbeView(UIView *view) {
                 original.defaultRate=1.25;
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
                 CHECK(!app->transport && !original.currentItem && app->handoff && !app->guard.permitted);
-                CHECK(!app->site && !app->requests.probing && !app->requests.loadingImage);
+                CHECK(!app->browser.site && !app->requests.probing && !app->requests.loadingImage);
                 [app->panel evaluateJavaScript:@"post('permit',{kind:'cell',pathEpoch:net.pathEpoch-1})" completionHandler:nil];
                 step=30;
             }else if(step==30){
@@ -349,7 +349,7 @@ static NSString *lensProbeView(UIView *view) {
                 [app->panel evaluateJavaScript:@"post('revoke')" completionHandler:nil];
                 step=42;
             }else if(step==42 && !app->guard.permitted && app->handoff){
-                CHECK(!app->transport && !app->site);
+                CHECK(!app->transport && !app->browser.site);
                 [app->panel evaluateJavaScript:@"action('cancel-recovery')" completionHandler:nil];
                 step=43;
             }else if(step==43 && !app->handoff && !app->transport){
@@ -383,13 +383,13 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(!original.rate && !original.currentItem && !app->screen && !app->handoff);
                 // A retained offline WKWebView must lose its queued commands, not its identity.
                 WKWebView *view=[[WKWebView alloc] initWithFrame:app.view.bounds configuration:[WKWebViewConfiguration new]];
-                app->site=view;app->webCommands=[NSMutableArray new];token=app->generation;
+                [app->browser installFixtureView:view];token=app->generation;
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
-                CHECK(app->site==view && app->generation==token && !app->webCommands);
+                CHECK(app->browser.site==view && app->generation==token && !app->browser.hasCommands);
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
-                CHECK(app->site==view);
+                CHECK(app->browser.site==view);
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
-                CHECK(!app->site && !app->guard.permitted);
+                CHECK(!app->browser.site && !app->guard.permitted);
                 // Deliver old requests after a same-kind epoch flap, bypassing JS post's epoch stamping.
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 [app->panel evaluateJavaScript:
@@ -428,8 +428,8 @@ static NSString *lensProbeView(UIView *view) {
                     @"Usage.reset();prefs.host='example.org';prefs.hosts=[prefs.host];prefs.block=false;prefs.lens=true;"
                      "openPage('https://example.org/rc2.html?ep=2')" completionHandler:nil];
                 step=59;
-            }else if(step==59 && app->site && allowed(app->site.URL,app->domain)){
-                page=app->site;token=app->generation;
+            }else if(step==59 && app->browser.site && allowed(app->browser.site.URL,app->browser.domain)){
+                page=app->browser.site;token=app->generation;
                 busy=YES;
                 [page evaluateJavaScript:@"typeof clip==='function' && !!clip() && !clip().paused && clip().currentTime>0 && "
                      "!!(window.before=clip()) && !!(window.firstTime=clip().currentTime)" completionHandler:^(id ok,NSError *error){
@@ -441,13 +441,13 @@ static NSString *lensProbeView(UIView *view) {
                 }];
             }else if(step==60 && app->guard.session){
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
-                CHECK(app->guard.permitted && app->site==page && token==app->generation && ![app canLoadResource:NO]);
+                CHECK(app->guard.permitted && app->browser.site==page && token==app->generation && ![app canLoadResource:NO]);
                 step=61;
             }else if(step==61){
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
-                CHECK(app->site==page && !app->guard.permitted);
+                CHECK(app->browser.site==page && !app->guard.permitted);
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
-                CHECK(app->site==page && token==app->generation);
+                CHECK(app->browser.site==page && token==app->generation);
                 busy=YES;
                 [page evaluateJavaScript:@"clip()===before && !before.paused && before.currentTime>firstTime"
                     completionHandler:^(id ok,NSError *error){
@@ -570,14 +570,14 @@ static NSString *lensProbeView(UIView *view) {
                 }
                 [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=65;
-            }else if(step==65 && app->site && !app->transport && !app->lensOrigin && app.view.window.windowScene.interfaceOrientation==origin && app->site.bounds.size.width<app->site.bounds.size.height){
-                CHECK(app->site!=page && app.view.window.windowScene.interfaceOrientation==origin);
-                CHECK(app->site.bounds.size.width<app->site.bounds.size.height && app->guard.session);
-                if(!app->site.URL)return;
-                CHECK([app->site.URL.absoluteString isEqual:app->guard.page]);
+            }else if(step==65 && app->browser.site && !app->transport && !app->lensOrigin && app.view.window.windowScene.interfaceOrientation==origin && app->browser.site.bounds.size.width<app->browser.site.bounds.size.height){
+                CHECK(app->browser.site!=page && app.view.window.windowScene.interfaceOrientation==origin);
+                CHECK(app->browser.site.bounds.size.width<app->browser.site.bounds.size.height && app->guard.session);
+                if(!app->browser.site.URL)return;
+                CHECK([app->browser.site.URL.absoluteString isEqual:app->guard.page]);
                 [app->panel evaluateJavaScript:@"post('stop')" completionHandler:nil];
                 step=66;
-            }else if(step==66 && !app->site){
+            }else if(step==66 && !app->browser.site){
                 CHECK(!app->guard.session && !app->guard.permitted);
                 // Force A -> B on the same turn, before the obsolete completion drains.
                 NSDictionary *first=@{@"id":@1800,@"url":@"https://example.org/a.mp4",

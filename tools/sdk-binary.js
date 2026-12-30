@@ -49,7 +49,7 @@ module.exports=function checkDeviceImage(exe,sdk){
   // Apple ld preserves local symbols in this unstripped image. Resolve the
   // actual ivar slots without assuming the LLD chained fixup encoding.
   assert(table && ivars,'missing device ABI metadata');
-  const first=new Set(['KadrNetworkGuard._policy','KadrPlaybackSession.delegate','KadrStore.delegate','KadrPathMonitor.sink','KadrRequestClient.sink','KadrPlaybackTick._owner']);
+  const first=new Set(['KadrNetworkGuard._policy','KadrPlaybackSession.delegate','KadrStore.delegate','KadrPathMonitor.sink','KadrRequestClient.sink','KadrSiteSession.sink','KadrWebRelay.target','KadrPlaybackTick._owner']);
   for(let j=u(table+8);j<u(table+8)+16*u(table+12);j+=16){
     if((exe[j+4]&0x0e)!==0x0e)continue;
     const at=u(table+16)+u(j);

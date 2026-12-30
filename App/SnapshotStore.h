@@ -91,7 +91,7 @@
     [requests finishUpdate:0];
     [self discard];
     [guard clear];pathEpoch++;
-    privateMode=zoomAllowed=NO;
+    [browser forgetPrivateMode];zoomAllowed=NO;
     if(movieAsset)[self cancelMovieImport];else [self finishClearWhenIdle];
 }
 // Only the last outstanding completion can start deletion. No writes enter while clearing.

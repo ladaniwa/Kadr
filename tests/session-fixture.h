@@ -1,3 +1,4 @@
+#import "../App/KadrSiteData.h"
 // Disposable simulator only. Two launches use the same loopback port and sandbox.
 @interface LocalSessionFixture : NSObject<WKNavigationDelegate>
 @property(nonatomic,strong) WKWebView *web;

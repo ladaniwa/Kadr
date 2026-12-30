@@ -6,7 +6,7 @@
     if(!guard.host)return;
     BOOL pending=episodeDeadline>0 || guard.suspended;
     [guard end];episodeDeadline=0;
-    pathEpoch++;webCommands=nil;
+    pathEpoch++;[browser invalidateCommands];
     [requests cancelResources];
     [requests finishUpdate:0];
     if(sourceKind==LocalImported)return;
@@ -15,14 +15,14 @@
         handoff=nil;generation++;
         if(!lens && lensOrigin)[self returnLensGeometry];
         [self emit:@"resumeFailed" value:@(streamID)];
-    }else if((pending || costly || !online || sceneInactive) && (site || waitingURL || pending)){
+    }else if((pending || costly || !online || sceneInactive) && (browser.site || browser.waitingURL || pending)){
         [self discard];
-        [self emit:@"openRejected" value:@(webSession)];
+        [self emit:@"openRejected" value:@(browser.webSession)];
     }
 }
 - (void)refreshMeterPolicy {
     if([guard expireIfNeeded]){
-        pathEpoch++;webCommands=nil;
+        pathEpoch++;[browser invalidateCommands];
         [self endPolicyViewing];
         [self reportNetwork];
     }
@@ -44,21 +44,21 @@
     if(clearing)return;
     BOOL retried=[guard retryRevocation];
     if([guard reloadAfterUnlock] || retried){
-        pathEpoch++;webCommands=nil;
+        pathEpoch++;[browser invalidateCommands];
         [self startMeterTimer];
         if(ready)[self reportNetwork];
     }
 }
 - (void)lockMeterPolicy {
     if([guard lock]){
-        pathEpoch++;webCommands=nil;
+        pathEpoch++;[browser invalidateCommands];
         [self endPolicyViewing];
         if(ready)[self reportNetwork];
     }
 }
 - (void)changeMeterPolicy:(NSDictionary*)msg {
     if(sceneInactive || clearing || !ready || ![guard acceptsChange:msg])return;
-    pathEpoch++;webCommands=nil;
+    pathEpoch++;[browser invalidateCommands];
     [self endPolicyViewing];
     if(![guard change:msg])[self emit:@"meterPolicyError" value:nil];
     [self startMeterTimer];

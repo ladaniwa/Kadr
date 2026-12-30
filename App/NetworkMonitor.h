@@ -11,7 +11,7 @@
     if(sceneInactive && !(guard.session && !guard.host))return;
     BOOL returning=NO;
     if(guard.suspended){
-        if(![guard canReturn:generation webSession:handoff?0:webSession] ||
+        if(![guard canReturn:generation webSession:handoff?0:browser.webSession] ||
            ![self meterSavedHost:guard.host] || clearing){
             [self endPolicyViewing];
         }else if(!online){
@@ -30,17 +30,17 @@
         }else returning=YES;
     }
     [self emit:@"path" value:@{@"kind":link ?: @"wait", @"limited":@(limited), @"costly":@(costly),
-          @"meter": [guard status],@"foregroundSession":@(returningToApp && !sceneInactive ? webSession : 0),
+          @"meter": [guard status],@"foregroundSession":@(returningToApp && !sceneInactive ? browser.webSession : 0),
           @"returnToken":@(returning?(NSInteger)generation:0),
-          @"returnSession":@(returning?webSession:0),@"returnFrame":returning?(guard.frame ?: @""):@"",
+          @"returnSession":@(returning?browser.webSession:0),@"returnFrame":returning?(guard.frame ?: @""):@"",
           @"networkSession":@(guard.session),@"pathEpoch":@((NSInteger)pathEpoch),@"resumeID":handoff[@"id"] ?: @0,
-          @"resumeToken":handoff[@"token"] ?: @0,@"allowed":@(!guard.suspended && online && (!costly || guard.permitted)), @"loaded":@(site != nil || transport != nil)}];
+          @"resumeToken":handoff[@"token"] ?: @0,@"allowed":@(!guard.suspended && online && (!costly || guard.permitted)), @"loaded":@(browser.site != nil || transport != nil)}];
 }
 - (void)updatePath:(NSString*)kind online:(BOOL)up costly:(BOOL)paid limited:(BOOL)constrained {
     [self refreshMeterPolicy];
     BOOL changed=up!=online || paid!=costly || constrained!=limited || ![kind isEqualToString:link];
     if(changed){
-        pathEpoch++;webCommands=nil;
+        pathEpoch++;[browser invalidateCommands];
     }
     if(costly && guard.permitted && (!paid || ![kind isEqualToString:link])){
         [requests cancelResources];
@@ -53,10 +53,10 @@
     }
     if(changed && episodeDeadline){
         [self discard];
-        [self emit:@"openRejected" value:@(webSession)];
+        [self emit:@"openRejected" value:@(browser.webSession)];
     }
-    if(guard.session && site && !(guard.host ? allowed(site.URL,guard.host) : [guard.page isEqual:site.URL.absoluteString])){
-        [guard end];pathEpoch++;webCommands=nil;
+    if(guard.session && browser.site && !(guard.host ? allowed(browser.site.URL,guard.host) : [guard.page isEqual:browser.site.URL.absoluteString])){
+        [guard end];pathEpoch++;[browser invalidateCommands];
     }
     [guard updateOnline:up paid:paid sameRoute:[kind isEqualToString:link]];
     if(sourceKind==LocalImported){
@@ -69,9 +69,9 @@
     costly = paid;
     limited = constrained;
     if(transport && kadrNeedsHandoff(up,paid,guard.permitted,permissiveAsset,cellularAsset,[kind isEqualToString:@"cell"],guard.session))[self suspendForPath];
-    else if((paid && !guard.permitted && (site || waitingURL)) ||
-            (!up && (waitingURL || (site && paidSite && !guard.session))))[self discard];
-    else if(site && up)paidSite=paid && guard.permitted;
+    else if((paid && !guard.permitted && (browser.site || browser.waitingURL)) ||
+            (!up && (browser.waitingURL || (browser.site && paidSite && !guard.session))))[self discard];
+    else if(browser.site && up)paidSite=paid && guard.permitted;
     if(!up){[self suspendGestures];[self reportNetwork];return;}
     if (transport && changed)[self invalidatePolicy];
     else if (transport) [self configurePlayer];

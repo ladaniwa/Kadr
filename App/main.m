@@ -44,7 +44,7 @@ static CGRect playerPill(KadrStageArea area,double width,double fraction) {
 static double playbackClock(void) {
     return CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()));
 }
-#import "RuleStore.h"
+#import "KadrSiteSession.h"
 
 // Keep a single viewport. In playback mode the transparent region must pass
 // touches to AVKit or the website, while the toolbar remains interactive.
@@ -64,7 +64,7 @@ static double playbackClock(void) {
 #import "ArchiveRules.h"
 #import "TrackNames.h"
 #import "KadrNetworkGuard.h"
-@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, UIDocumentPickerDelegate, KadrPathSink, KadrRequestPolicy, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, UIDocumentPickerDelegate, KadrPathSink, KadrRequestPolicy, UIGestureRecognizerDelegate, KadrSiteHost, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
     KadrSourceKind sourceKind;
     NSMutableDictionary *movies,*movieTimes,*movieLabels,*movieInfo;
     AVAssetImageGenerator *movieThumbGenerator;
@@ -80,7 +80,7 @@ static double playbackClock(void) {
     NSURL *movieStage;
     NSUInteger movieSerial;
     BOOL movieBusy;
-    WKWebView *site;
+    KadrSiteSession *browser;
     KadrPanel *panel;
     KadrRequestClient *requests;
     KadrPlaybackSession *playback;
@@ -131,7 +131,7 @@ static double playbackClock(void) {
     double sleepUntil,seekTarget,seekMoment;
     NSInteger seekStep;
     BOOL sleepEnd,playerRU;
-    BOOL zoomAllowed, privateMode, playingWide, updatesReady, learningReady;
+    BOOL zoomAllowed, playingWide, updatesReady, learningReady;
     KadrStore *snapshots;
     BOOL waitingForUnlock;
     double manualGoal,bufferGoal,adaptiveCap,undoTime;
@@ -147,26 +147,19 @@ static double playbackClock(void) {
     NSInteger streamID;
     StreamTraffic traffic;
     NSUInteger logTicks;
-    NSURL *waitingURL;
-    BOOL preparingRules;
     KadrPathMonitor *paths;
     BOOL expanded, ready, online, costly, limited, slowWiFi;
-    NSString *link, *domain;
-    NSMutableArray *webCommands;
-    WKContentRuleList *filter, *hostFilter;
-    BOOL blocking, episodeAdapter, loginHints;
+    NSString *link;
     NSUInteger generation;
     NSUInteger pathEpoch;
     NSDictionary *handoff, *deferredGestures;
     BOOL paidSite;
     double recoveryOrigin, deferredRate;
-    BOOL permissiveAsset, requireWebGesture;
+    BOOL permissiveAsset;
     KadrNetworkGuard *guard;
     BOOL meterLaunching;
     double episodeDeadline;
     NSUInteger episodePath;
-    NSInteger webSession;
-    NSUInteger presenceRevision;
 }
 @property(atomic) BOOL cancelMovie;
 - (void)configurePlayer;
@@ -249,10 +242,9 @@ static double playbackClock(void) {
     deferredRate=0;deferredGestures=nil;paidSite=NO;recoveryOrigin=0;
     handoff=nil;permissiveAsset=NO;
     generation++;
-    waitingURL=nil;
     if(!lens && lensOrigin && !replacingLens)[self returnLensGeometry];
     [self stopPlayback];
-    [self closeSite];
+    [browser closeSite];
     if(guard.session && !carryingNetwork){
         [guard end];
         pathEpoch++;
@@ -270,7 +262,8 @@ static double playbackClock(void) {
     expanded = YES;
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore=[WKWebsiteDataStore nonPersistentDataStore];
-    [config.userContentController addScriptMessageHandler:self name:@"controls"];
+    browser=[[KadrSiteSession alloc] initWithHost:self];
+    [browser registerPanel:config.userContentController];
     panel = [[KadrPanel alloc] initWithFrame:self.view.bounds configuration:config];
     panel.backgroundColor = [UIColor colorWithRed:0 green:0 blue:0 alpha:0];
     panel.scrollView.backgroundColor=panel.backgroundColor;
@@ -292,7 +285,7 @@ static double playbackClock(void) {
     CGSize b = self.view.bounds.size;
     double w = b.width-s.left-s.right, h = b.height-s.top-s.bottom;
     if (h < 60 || w < 1) return;
-    site.frame = (CGRect){{s.left,s.top},{w,h-56}};
+    browser.site.frame = (CGRect){{s.left,s.top},{w,h-56}};
     if (lens) {
         if(stage.bounds.size.width!=b.width || stage.bounds.size.height!=b.height){
             [self endInteraction];[self clearUndo];
@@ -351,9 +344,9 @@ static double playbackClock(void) {
 #import "SiteBrowser.h"
 #import "PanelCommands.h"
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)view {
-    if (view == site) [self emit:@"error" value:@{@"code":@0L}];
+    if (view == browser.site) [self emit:@"error" value:@{@"code":@0L}];
     if (view == panel) {
-        ready = NO;webSession=0;
+        ready = NO;[browser resetIdentity];
         if(lens)panel.alertHeight=0;
         waitingForUnlock=NO;
         [requests cancelResources];

@@ -77,10 +77,10 @@
         [self answerResume:msg accepted:NO];return;
     }
     replacingLens=[msg[@"lens"] boolValue];
-    carryingNetwork=guard.session && (saved || (site && [msg[@"fromPage"] isEqual:@YES] &&
-        mediaNumber(msg[@"sourceSession"],webSession) && [domain isEqual:msg[@"siteHost"]] &&
-        [guard.page isEqual:site.URL.absoluteString] && [guard.page isEqual:msg[@"pageURL"]] &&
-        [guard.episode isEqual:msg[@"episode"]] && allowed(site.URL,domain)));
+    carryingNetwork=guard.session && (saved || (browser.site && [msg[@"fromPage"] isEqual:@YES] &&
+        mediaNumber(msg[@"sourceSession"],browser.webSession) && [browser.domain isEqual:msg[@"siteHost"]] &&
+        [guard.page isEqual:browser.site.URL.absoluteString] && [guard.page isEqual:msg[@"pageURL"]] &&
+        [guard.episode isEqual:msg[@"episode"]] && allowed(browser.site.URL,browser.domain)));
     [self discard];
     carryingNetwork=NO;
     replacingLens=NO;
@@ -190,21 +190,21 @@
         sceneInactive=YES;
         [requests cancelResources];[requests finishUpdate:0];
         if(sourceKind==LocalImported || (guard.session && !guard.host))return;
-        pathEpoch++;webCommands=nil;
+        pathEpoch++;[browser invalidateCommands];
         if(guard.host){
-            BOOL web=site && !episodeDeadline && [guard freshFrame] &&
-                allowed(site.URL,guard.host) && [site.URL.absoluteString isEqual:guard.page];
+            BOOL web=browser.site && !episodeDeadline && [guard freshFrame] &&
+                allowed(browser.site.URL,guard.host) && [browser.site.URL.absoluteString isEqual:guard.page];
             if(web){
                 // WKWebView has no general network-freeze API. Stop the old
                 // document. The panel retains only an in-memory VOD point.
-                [self closeSite];generation++;
+                [browser closeSite];generation++;
             }
             if(web || handoff){
-                [guard parkGeneration:generation webSession:web?webSession:0];
+                [guard parkGeneration:generation webSession:web?browser.webSession:0];
                 [self performSelector:@selector(expireViewing:) withObject:@((NSInteger)generation) afterDelay:120];
             }else [self endPolicyViewing];
         }else if(transport && (costly || permissiveAsset))[self suspendForPath];
-        else if((site || waitingURL) && costly)[self discard];
+        else if((browser.site || browser.waitingURL) && costly)[self discard];
     }else{
         sceneInactive=NO;
         if(!lens && lensOrigin && !handoff && !replacingLens)[self returnLensGeometry];
