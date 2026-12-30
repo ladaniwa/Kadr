@@ -117,11 +117,13 @@ static double positive(double n) { return __builtin_isfinite(n) && n>0?n:0; }
     BOOL owns=boostGeneration && boostGeneration==generation && boostItem && boostItem==transport.currentItem;
     float restore=priorRate;
     boostGeneration=0;boostItem=nil;priorRate=0;
-    if(!owns || transport.rate!=2)return;
+    if(!owns)return;
+    // While stalled, rate can already be zero with a pending play intent.
+    // Denial must cancel that intent before examining the reported rate.
     // A positive rate assignment can resume playback. After a denial just
     // pause the retained item. The user's default speed was never changed.
-    if(![self canControlPlayback]){[self pause];return;}
-    transport.rate=restore;
+    if(![self canControlPlayback]){pausePending=YES;[transport pause];return;}
+    if(!pausePending && transport.rate==2)transport.rate=restore;
 }
 - (void)seek:(double)target {
     if(!transport || restoringVOD || initialSeekPending || startPosition>=1 || ![delegate currentPlaybackAllowed])return;

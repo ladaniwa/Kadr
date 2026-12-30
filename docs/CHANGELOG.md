@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.7 · Private candidate
+
+- When settings are missing, Kadr checks the Keychain backup before writing. An unreadable or damaged backup blocks settings and backup changes. Restoration is reported only after a successful write.
+- Losing access during a 2× hold cancels pending playback even when the reported rate has already fallen to zero.
+
 ## 2.8.6 · Private candidate
 
 - Reading an existing empty or malformed settings file, or one missing the expected site list, preserves the old UserDefaults copy. Kadr leaves the file in place.

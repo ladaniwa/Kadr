@@ -157,4 +157,7 @@ assert.match(service,/play \{\s*if\(!\[self canControlPlayback\]\)return;\s*paus
 assert.match(service,/setSpeed:\(float\)rate \{\s*if\(!\[self canControlPlayback\]\)return;\s*\[self endBoost\];\s*transport.defaultRate=rate/);
 assert.match(service,/beginBoost \{\s*if\(!\[self canControlPlayback\][^]*?priorRate=transport.rate;[^]*?transport.rate=2/);
 assert.match(service,/boostGeneration==generation && boostItem && boostItem==transport.currentItem/);
-assert.match(service,/if\(!owns \|\| transport.rate!=2\)return;[^]*?if\(!\[self canControlPlayback\]\)\{\[self pause\];return;\}\s*transport.rate=restore/);
+const endBoost=service.slice(service.indexOf('- (void)endBoost {'),service.indexOf('- (void)seek:'));
+assert.match(endBoost,/if\(!owns\)return;[^]*?if\(!\[self canControlPlayback\]\)\{pausePending=YES;\[transport pause\];return;\}\s*if\(!pausePending && transport.rate==2\)transport.rate=restore/);
+assert.doesNotMatch(endBoost.split('if(![self canControlPlayback])')[0],/transport\.rate/);
+assert.doesNotMatch(endBoost,/defaultRate\s*=|\[transport play\]/);

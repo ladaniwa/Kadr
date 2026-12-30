@@ -68,6 +68,7 @@ static NSString *lensProbeView(UIView *view) {
         __block void (^lateSeek)(BOOL)=nil;
         __block void (^currentSeek)(BOOL)=nil;
         __block BOOL busy=NO;
+        __block BOOL checkedInterruptedBoost=NO;
         __block NSUInteger token=0;
         __block double position=0;
         __block AVPlayer *original=nil;
@@ -117,6 +118,21 @@ static NSString *lensProbeView(UIView *view) {
                 token=app->generation;original=app->transport;
                 AVPlayerItem *boosted=original.currentItem;
                 [app->playback setSpeed:1.25];
+                if(!checkedInterruptedBoost){
+                    // Deterministically reproduce a zero reported rate while
+                    // the session still owns 2x. This is not a real network stall.
+                    CHECK([app->playback beginBoost] && original.rate==2);
+                    [original pause];
+                    CHECK(!original.rate && !app->playback.pausePending);
+                    [app updatePath:@"off" online:NO costly:NO limited:NO];
+                    CHECK(app->generation==token && app->transport==original && original.currentItem==boosted);
+                    CHECK(app->playback.pausePending && !original.rate && original.defaultRate==1.25);
+                    [app->playback endBoost];
+                    [app updatePath:@"wifi" online:YES costly:NO limited:NO];
+                    CHECK(app->playback.pausePending && !original.rate && original.defaultRate==1.25);
+                    checkedInterruptedBoost=YES;
+                    [app->playback play];return;
+                }
                 CHECK([app->playback beginBoost] && original.rate==2);
                 [app->playback endBoost];
                 CHECK(original.rate==1.25 && [app->playback beginBoost]);

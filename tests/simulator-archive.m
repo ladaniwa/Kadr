@@ -154,6 +154,32 @@ static NSString *storeReadFixture(void) {
             STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:current] && state.ready && !state.restored &&
                 [KadrStoreRead(name) isEqual:current],"ignore malformed backup with primary");
             STORE_CHECK(KadrStoreRemoveVerified(name),"remove primary fixture");
+            for(NSString *broken in @[@"{", @"null", @"[]", @"{}", @"{\"hosts\":null}",
+                @"{\"hosts\":[null]}", @"{\"hosts\":[], }", @"{\"hosts\":[\"a\",]}",
+                [@"x" stringByPaddingToLength:64001 withString:@"x" startingAtIndex:0]]){
+                KadrStoreFixtureBackup=broken;
+                STORE_CHECK(!KadrStoreLoadPreferences(nil,&state) && !state.ready && !state.restored &&
+                    state.existing && KadrStoreConfirmedAbsent(name) && [KadrStoreFixtureBackup isEqual:broken],
+                    "bad backup cannot create settings or report success");
+            }
+            KadrStoreFixtureBackup=nil;
+            KadrStoreFixtureBytes=bad;
+            STORE_CHECK(!KadrStoreLoadPreferences(nil,&state) && !state.ready && !state.restored &&
+                KadrStoreConfirmedAbsent(name) && [KadrStoreFixtureBytes isEqual:bad],"invalid Keychain UTF8 preserved");
+            KadrStoreFixtureBytes=nil;
+            KadrStoreFixtureStatus=errSecInteractionNotAllowed;
+            STORE_CHECK(!KadrStoreLoadPreferences(nil,&state) && !state.ready && !state.restored &&
+                KadrStoreConfirmedAbsent(name),"inaccessible Keychain is not an empty installation");
+            KadrStoreFixtureStatus=errSecItemNotFound;
+            STORE_CHECK(!KadrStoreLoadPreferences(nil,&state).length && state.ready && !state.restored &&
+                !state.existing && KadrStoreConfirmedAbsent(name),"no Keychain item permits clean launch");
+            KadrStoreFixtureStatus=0;
+            KadrStoreFixtureBackup=fallback;
+            STORE_CHECK([malformed writeToURL:url atomically:YES],"damaged primary with usable backup");
+            STORE_CHECK([KadrStoreLoadPreferences(nil,&state) isEqual:@"{"] && !state.restored &&
+                [[NSData dataWithContentsOfURL:url] isEqual:malformed] && [KadrStoreFixtureBackup isEqual:fallback],
+                "neither primary nor backup replaced on damage");
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove damaged primary");
             KadrStoreFixtureBackup=@"";
             STORE_CHECK(!KadrStoreLoadPreferences(nil,&state).length && state.ready && !state.restored &&
                 KadrStoreConfirmedAbsent(name),"empty backup creates nothing");

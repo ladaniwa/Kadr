@@ -2,6 +2,33 @@
 # Run after build-mac.sh. All test files live in a separate simulator app/container.
 set -eu
 cd "$(dirname "$0")/.."
+mode=${1:-standard}
+case "$mode" in
+    all|standard|archive|lens|media) ;;
+    *) echo "Unknown scenario: $mode" >&2; exit 2 ;;
+esac
+runtime=$(xcrun simctl list runtimes -j | node -e '
+const ios=JSON.parse(require("fs").readFileSync(0)).runtimes.filter(r=>r.isAvailable && r.identifier.includes(".iOS-"));
+console.log(ios.sort((a,b)=>b.version.localeCompare(a.version,"en",{numeric:true}))[0].identifier)')
+device=$(xcrun simctl create KadrSmoke com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+trap 'xcrun simctl delete "$device"' EXIT
+# Preserve simctl progress (including Data Migration) in the job log.
+# A stalled OS boot must fail before any fixture can report success.
+node - "$device" <<'JS'
+const {spawnSync}=require('node:child_process');
+const device=process.argv[2];
+const boot=spawnSync('xcrun',['simctl','bootstatus',device,'-b'],
+  {stdio:'inherit',timeout:240000,killSignal:'SIGKILL'});
+if(boot.status!==0){
+  console.error('Simulator boot failed',device,boot.error?.code||boot.signal||boot.status);
+  spawnSync('xcrun',['simctl','list','devices','booted'],{stdio:'inherit',timeout:10000,killSignal:'SIGKILL'});
+  process.exit(1);
+}
+JS
+
+# Each invocation gets its own process, port, build directory and app sandbox.
+run_fixture() (
+bundle=$2
 app=$(mktemp -d .build/smoke.XXXXXXXX)/Kadr.app
 cp -R .build/Payload/Kadr.app "$app"
 plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
@@ -18,21 +45,15 @@ xcrun swift tests/fixture.swift "$app/fixture.mp4" "${1:-standard}"
 if [ "${1:-}" = media ]; then cp tests/udta-titled-tracks.mp4 "$app/titled-tracks.mp4"; fi
 # Test container only. No ATS changes to the shipping application.
 plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$app/Info.plist"
+plutil -replace CFBundleIdentifier -string "$bundle" "$app/Info.plist"
 codesign --force --sign - "$app"
-runtime=$(xcrun simctl list runtimes -j | node -e '
-const ios=JSON.parse(require("fs").readFileSync(0)).runtimes.filter(r=>r.isAvailable && r.identifier.includes(".iOS-"));
-console.log(ios.sort((a,b)=>b.version.localeCompare(a.version,"en",{numeric:true}))[0].identifier)')
-device=$(xcrun simctl create KadrSmoke com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
-trap 'xcrun simctl delete "$device"' EXIT
-xcrun simctl bootstatus "$device" -b
-bundle=app.ladaniwa.kadr
 xcrun simctl install "$device" "$app"
 data="$(xcrun simctl get_app_container "$device" "$bundle" data)/Library/Application Support/KadrLocal"
 mkdir -p "$data"
 if [ "${1:-}" = media ]; then
     node tests/media-server.js "$data/media-port.txt" &
     fixture=$!
-    trap 'kill "$fixture" 2>/dev/null || true; xcrun simctl delete "$device"' EXIT
+    trap 'kill "$fixture" 2>/dev/null || true' EXIT
     for i in $(seq 1 15); do test -s "$data/media-port.txt" && break; sleep 1; done
     test -s "$data/media-port.txt"
 fi
@@ -54,7 +75,7 @@ if [ "${1:-}" = lens ] || [ "${1:-}" = media ] || [ "${1:-}" = archive ]; then
 fi
 node tests/session-fixture.js "$data/port.txt" &
 fixture=$!
-trap 'kill "$fixture" 2>/dev/null || true; xcrun simctl delete "$device"' EXIT
+trap 'kill "$fixture" 2>/dev/null || true' EXIT
 for i in $(seq 1 15); do test -s "$data/port.txt" && break; sleep 1; done
 test -s "$data/port.txt"
 # Only dump known test markers, never the underlying library, settings or cookies.
@@ -114,3 +135,15 @@ for scenario in invalid oversized; do
     done
     echo "PASS $runtime: panel, playback, close and isolated writes ($scenario traffic)"
 done
+)
+
+base=app.ladaniwa.kadr
+if [ "$mode" = all ]; then
+    for suite in standard archive lens media; do
+        echo "Running $suite on $device"
+        run_fixture "$suite" "$base.$suite"
+        xcrun simctl uninstall "$device" "$base.$suite"
+    done
+else
+    run_fixture "$mode" "$base"
+fi

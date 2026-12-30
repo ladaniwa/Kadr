@@ -201,7 +201,8 @@
         if (!storageReady || !textValue(s,64000) || ![self storeSnapshot:s file:@"settings.json"]) [self emit:@"storageError" value:nil];
     } else if (command==KadrOp_backup && numberValue(msg[@"enabled"])) {
         BOOL enabled=[msg[@"enabled"] boolValue];
-        if(enabled && !textValue(msg[@"data"],64000))return;
+        if(!storageReady){[self emit:@"backupResult" value:@NO];return;}
+        if(enabled && (!textValue(msg[@"data"],64000) || ![msg[@"data"] length]))return;
         [self storeSnapshot:enabled?msg[@"data"]:@"" file:@"keychain"];
     } else if (command==KadrOp_clear) {
         [self clearLocalData];
