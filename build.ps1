@@ -1,6 +1,9 @@
 param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+if ((Test-Path -LiteralPath '.build/Payload/Kadr.app/Kadr') -or (Get-ChildItem -File -Filter '*.ipa')) {
+    throw 'Move existing IPA files and staged Kadr executable aside before running Windows diagnostics.'
+}
 New-Item .build -ItemType Directory -Force | Out-Null
 
 function Assert-KadrExit {

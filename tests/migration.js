@@ -7,7 +7,7 @@ const {execFileSync}=require('node:child_process');
 const {chromium,webkit}=require('../.build/node_modules/playwright-core');
 const target=require('../tools/version')(fs.readFileSync('App/Info.plist','utf8'));
 function panel(version,build){
-  const path='Kadr-'+version+'-build'+build+'-unsigned.ipa';
+  const path=version==='2.8' && build===10 && process.env.KADR_B10 || 'Kadr-'+version+'-build'+build+'-unsigned.ipa';
   if(version==='2.8' && build===10)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
     '429e16e3fe88ebaf7156f185d14a50b9f0c1d3a2fff4e2f8ce3787d63a717164','Use published 2.8.10');
   if(version===target.version && build===target.build)
@@ -52,7 +52,7 @@ const controls={player:{rate:1.25,step:30,height:720},usage:{buffer:60,
   wifi:{limits:[500,1500,5000],action:'notify'},cell:{limits:[100,200,1000],action:'ask'}}};
 const sources={primary:'example.org',items:{'example.org':{name:'Studio',path:'/movies/',pinned:true}},hidden:['kinogo.luxury']};
 const later={kind:'site',url:'https://example.org/tomorrow.html',title:'Tomorrow',episode:'',duration:0,pos:0};
-async function launch(browser,html,stores,seed=false){
+async function launch(browser,html,stores,seed=false,expected=null){
   const page=await browser.newPage({locale:'ru-RU',reducedMotion:'reduce'});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -63,11 +63,15 @@ async function launch(browser,html,stores,seed=false){
     window.webkit={messageHandlers:{controls:{postMessage:m=>log.push(m)}}};
   });
   await page.setContent(html);
-  const {calls,version,build}=await page.evaluate(({stores,profile,seed,controls,sources,later})=>{
+  const {calls,version,build}=await page.evaluate(({stores,profile,seed,controls,sources,later,expected})=>{
     receive({type:'stores',value:stores});
     receive({type:'init',value:seed?JSON.stringify(profile):stores.save});
     receive({type:'path',value:{kind:'wifi',allowed:1,costly:false}});
     if(seed){
+      if(buildInfo.version==='2.8'){
+        Object.assign(prefs,controls,{sources});
+        Library.later(later);
+      }
       const entry={...profile.last[profile.host],kind:'site',title:'Northern lights'};
       Library.record({...entry,episode:'S2E2',pos:140});
       Library.record(entry);show('library');
@@ -76,7 +80,9 @@ async function launch(browser,html,stores,seed=false){
       Updates.action('update-open');Updates.action('update-auto');
     }else{
       const prior=JSON.parse(stores.save);
-      if(buildInfo.version!=='2.0'){
+      if(expected){
+        if(!Library.hasLater(later))throw Error('B10 watch later missing');
+      }else if(buildInfo.version!=='2.0'){
         if(!prior.player)Object.assign(prefs,controls);
         if(buildInfo.version>='2.2'||buildInfo.build>=2){
           if(!prior.sources) prefs.sources=sources;
@@ -93,7 +99,8 @@ async function launch(browser,html,stores,seed=false){
     Traffic.add('wifi',{rx:25000,tx:200,in:7,out:3,errors:0,drops:0},2000);
     window.dispatchEvent(new Event('pagehide'));
     return {calls:log,version:buildInfo.version,build:buildInfo.build};
-  },{stores,profile,seed,controls,sources,later});
+  },{stores,profile,seed,controls,sources,later,expected});
+  if(expected)assert.equal(version+'.'+build,expected);
   await page.close();assert.deepEqual(errors,[]);
   assert.equal(calls.filter(c=>c.op==='ready').length,1);
   assert(!calls.some(c=>['open','stream','clear','releaseLink'].includes(c.op)));
@@ -224,10 +231,24 @@ async function learningChecks(browser,html,previous=html){
   assert.equal(damaged.before,74);
   console.log('PASS Wi-Fi opt-in, persisted restart, opt-out, clear with stale events, invalid scores, backup isolation');
 }
+async function migrate28(browser,previous,candidate){
+  const original=await launch(browser,previous,{},true,'2.8.10');
+  const migrated=await launch(browser,candidate,original,false,target.display);
+  await launch(browser,candidate,migrated,false,target.display);
+  await learningChecks(browser,candidate,previous);
+  console.log('PASS B10 panel stores, migration and restart',target.display);
+}
 (async()=>{
   const browser=process.argv.includes('--webkit')?await webkit.launch():
-    await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
+    await chromium.launch(require('./browser-options')());
   try{
+    if(process.argv.includes('--from-28')){
+      const previous=panel('2.8',10);
+      const candidate=panel(target.version,target.build);
+      assert.equal(candidate,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
+      await migrate28(browser,previous,candidate);
+      return;
+    }
     if(process.argv.includes('--learning-only')){
       const candidate=fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8');
       const previous=process.argv.includes('--require-28')?panel('2.8',10):candidate;

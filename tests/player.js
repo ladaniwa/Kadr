@@ -137,7 +137,9 @@ for(const path of ['build-mac.sh','tests/simulator.sh','build.ps1']){
     assert.match(script,/-DKADR_CROSS -include tools\/Bindings\.h/);
     assert.match(script,/node tests\/objc-layout.js \.build\/legacy-abi/);
     assert.match(script,/node tools\/resources.js/);
-    assert.doesNotMatch(script,/package\.js|\.ipa/);
+    assert.doesNotMatch(script.replace("-Filter '*.ipa'",''),/package\.js|\.ipa/);
+    assert.match(script,/Get-ChildItem -File -Filter '\*\.ipa'/);
+    assert.match(script,/Test-Path -LiteralPath '\.build\/Payload\/Kadr.app\/Kadr'/);
   }else{
     assert.doesNotMatch(script,/KADR_CROSS|Bindings\.h/);
     if(path==='build-mac.sh'){

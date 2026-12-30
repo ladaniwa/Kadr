@@ -11,6 +11,8 @@ module.exports=function checkDeviceImage(exe,sdk){
   const end=32+u(20), libs=[];
   assert(end<=exe.length);
   assert(!exe.includes('KADRTEST00.'),'test Keychain group');
+  for(const marker of ['KadrStoreFixture','KadrStoreLastBackupReadStatus','media-port.txt'])
+    assert(!exe.includes(marker),'test-only marker '+marker);
   let ios=false,main=false,table,ivars;
   for(let i=32;i<end;i+=u(i+4)){
     const size=u(i+4);

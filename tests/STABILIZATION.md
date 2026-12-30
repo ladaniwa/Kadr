@@ -8,6 +8,12 @@ Build before running panel checks. Use the same checkout for the binary, package
 - With published 2.0 build 2 and 2.8.10 beside the SDK candidate run `node tests/migration.js --available --require-28` and repeat with `--webkit`. With additional internal fixtures run `node tests/migration.js --available --require-27`, then repeat with `--webkit`. This gate requires the pinned 2.7.3 and unpublished 2.7.4 cross builds. Read the list of tested IPAs. The 2.0 build 2 case uses the original test state. This gate cannot test native storage or prove a complete historical chain.
 - Run `python3 tests/verify-source.py`, `node tools/check-release.js Kadr-2.9-build1-unsigned.ipa` and `python3 tools/verify-source.py --candidate .build/offline-check.json --tag v2.9-build.1` with a fresh output filename. The generated record is for offline validation only. Keep the SDK IPA, provenance.txt and SHA256SUMS.txt together. Require green metadata, Windows and macOS jobs for the same commit. Windows produces only diagnostic fixtures.
 
+## Required B10 migration
+
+CI pins the published B10 IPA by SHA-256. Windows runs `node tests/migration.js --learning-only --require-28` in Edge and WebKit. After IPA verification, macOS runs `node tests/migration.js --from-28` in Chromium and repeats with `--webkit`. Set `KADR_B10` to the B10 IPA path or place it in the project root after building. This checks panel stores from both IPAs and a restart. Native container migration still requires an iPhone.
+
+An upload alone is insufficient. Check that the same workflow run for the exact candidate SHA succeeded in metadata, Windows and macOS, and match the downloaded provenance and checksums before device testing.
+
 ## Apple SDK
 
 The workflow runs `sh build-mac.sh`, native C checks and `sh tests/simulator.sh all` on macOS. It runs the same standard pair, Archive, Lens and Media sequentially under separate test bundle identifiers, removing each app after its checks. Boot progress stays in the log. A boot error or a ten-minute boot timeout fails the run and records device status. The 600 seconds apply only to boot. Fixture deadlines are unchanged. Every fixture and uninstall must exit successfully. Individual invocations still create fresh devices.

@@ -133,6 +133,14 @@ def main():
                  minOSVersion=info["MinimumOSVersion"], date=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         _, name, v["downloadURL"] = identity(v)
         raw = (args.assets / name).read_bytes()
+        with zipfile.ZipFile(io.BytesIO(raw)) as package:
+            actual = plistlib.loads(package.read("Payload/Kadr.app/Info.plist"))
+        require(actual.get("CFBundleSupportedPlatforms") == ["iPhoneOS"] and
+                actual.get("UIDeviceFamily") == [1] and
+                "NSAllowsLocalNetworking" not in actual.get("NSAppTransportSecurity", {}),
+                "candidate platform or simulator networking")
+        expected = {k: value for k, value in actual.items() if k not in ("KadrCoreDigest", "KadrHostsDigest")}
+        require(expected == info, "candidate diverges from App/Info.plist")
         v.update(size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
         app.update(versions=[v], versionDate=v["date"], **{k: v[k] for k in ("version", "size", "downloadURL", "sha256")})
     validate(data, args.assets, "live" if args.live else "metadata" if args.metadata else "offline")
