@@ -7,10 +7,7 @@
 }
 - (void)updatePlaybackAccess {
     BOOL locked=[self startupLocked];
-    screen.showsPlaybackControls=!locked;
-    screen.allowsPictureInPicturePlayback=!locked;
-    screen.canStartPictureInPictureAutomaticallyFromInline=!locked && pipAutomatic;
-    lensPiP.canStartPictureInPictureAutomaticallyFromInline=!locked && !lensAlarm && pipAutomatic;
+    [surface updateLocked:locked automatic:pipAutomatic alarm:lensAlarm!=nil];
 }
 - (void)cancelSleep {
     [sleepTimer invalidate];sleepTimer=nil;

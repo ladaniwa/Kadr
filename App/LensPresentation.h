@@ -146,14 +146,8 @@
     if(!lens || generation!=token)return;
     [self suspendGestures];[playback pause];[self showLens];[self capturePosition];
 }
-- (void)mountLens {
-    lens=[[KadrLensView alloc] initWithFrame:self.view.bounds];
-    stage=lens;
-    [lens buildChrome:playerRU];
-    [self.view insertSubview:stage belowSubview:panel];
+- (void)bindLensControls {
     panel.nativeBar=YES;
-    lens.video.videoGravity=AVLayerVideoGravityResizeAspect;
-    lens.video.player=transport;
     UIButton *actions[]={lens.exitButton,lens.lockButton,lens.rotateButton,lens.pipButton,lens.playButton,lens.settingsButton,lens.tracksButton};
     for(int i=0;i<7;i++)[actions[i] addTarget:self action:@selector(lensAction:) forControlEvents:UIControlEventTouchUpInside];
     [lens.timeline addTarget:self action:@selector(lensSeek:) forControlEvents:UIControlEventValueChanged];
@@ -162,12 +156,6 @@
     lens.tap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleLens)];
     lens.tap.delegate=self;
     [stage addGestureRecognizer:lens.tap];
-    if(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported]){
-        lensPiP=[[AVPictureInPictureController alloc] initWithPlayerLayer:lens.video];
-        lensPiP.delegate=self;
-        lensPiP.canStartPictureInPictureAutomaticallyFromInline=![self startupLocked] && pipAutomatic;
-    }
-    lens.pipButton.hidden=!lensPiP;
     __weak Cinema *weakSelf=self;
     NSUInteger token=generation;
     [playback observeInterruptions:^{ [weakSelf interruptLens:token]; }];
@@ -175,34 +163,30 @@
 }
 - (void)unmountLens {
     lensAlarm=nil;panel.alertHeight=0;
-    lensPiP.delegate=nil;
-    if(lensPiP.pictureInPictureActive || lensStarting)[lensPiP stopPictureInPicture];
-    lensPiP=nil;lensStarting=lensRestored=NO;
-    [lens closeTrackPopup];
-    lens.video.player=nil;
-    returnToTracks=NO;lens=nil;
+    lensStarting=lensRestored=NO;
+    returnToTracks=NO;
     if(!replacingLens)[self returnLensGeometry];
     panel.nativeBar=NO;
 }
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController*)controller {
-    if(controller!=lensPiP)return;
+    if(controller!=lensPiP || ![surface current:generation])return;
     if(lensAlarm || [self startupLocked]){[controller stopPictureInPicture];return;}
     [self closeLensTracks];
     lensStarting=YES;lensRestored=NO;
     [self unlockTouches];[self suspendGestures];
 }
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController*)controller {
-    if(controller!=lensPiP)return;
+    if(controller!=lensPiP || ![surface current:generation])return;
     lensStarting=NO;
     if(lensAlarm || [self startupLocked]){[controller stopPictureInPicture];return;}
     [lens.pipButton setImage:[UIImage systemImageNamed:@"pip.exit"] forState:0];
     lens.pipButton.accessibilityLabel=lens.russian?@"Вернуть видео":@"Return video";
 }
 - (void)pictureInPictureController:(AVPictureInPictureController*)controller failedToStartPictureInPictureWithError:(NSError*)error {
-    if(controller==lensPiP){lensStarting=NO;[self showLens];}
+    if(controller==lensPiP && [surface current:generation]){lensStarting=NO;[self showLens];}
 }
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController*)controller {
-    if(controller!=lensPiP)return;
+    if(controller!=lensPiP || ![surface current:generation])return;
     lensStarting=NO;
     [lens.pipButton setImage:[UIImage systemImageNamed:@"pip.enter"] forState:0];
     lens.pipButton.accessibilityLabel=lens.russian?@"Картинка в картинке":@"Picture in Picture";
@@ -210,7 +194,7 @@
 }
 - (void)pictureInPictureController:(AVPictureInPictureController*)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void(^)(BOOL))completion {
-    BOOL current=controller && controller==lensPiP && lens && transport && ready && self.view.window;
+    BOOL current=controller && controller==lensPiP && [surface current:generation] && lens && transport && ready && self.view.window;
     if(current && !lensRestored){
         lensRestored=YES;
         if(lockShield)[self revealUnlock];else [self restoreLensChrome];

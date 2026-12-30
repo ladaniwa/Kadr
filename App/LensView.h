@@ -2,26 +2,12 @@
 
 static UIColor *lensWhite(void) { return [UIColor colorWithRed:1 green:1 blue:1 alpha:1]; }
 static UIColor *lensAccent(void) { return [UIColor colorWithRed:0.55 green:0.96 blue:0.82 alpha:1]; }
-static NSString *lensTime(double seconds) {
-    if(!(seconds>=0 && seconds<360000))return @"–:––";
-    int t=(int)seconds;
-    return t>=3600?[NSString stringWithFormat:@"%d:%02d:%02d",t/3600,(t/60)%60,t%60]:
-        [NSString stringWithFormat:@"%d:%02d",t/60,t%60];
-}
-
 // PiP owns only the video presentation. Keep chrome on sibling views.
-@interface KadrVideoSurface:UIView
-@end
 @implementation KadrVideoSurface
 + (Class)layerClass {return [AVPlayerLayer class];}
 @end
 
 // A single accessible control, with an independent text column and selection mark.
-@interface KadrTrackButton:UIButton
-@property(strong,nonatomic) UILabel *nameLabel,*detailLabel,*mark;
-@property(strong,nonatomic) UIView *separator;
-- (double)arrangeForWidth:(double)width;
-@end
 static UIFont *trackFont(double size,double weight) {
     return [[UIFontMetrics defaultMetrics] scaledFontForFont:[UIFont systemFontOfSize:size weight:weight]
         maximumPointSize:size+8];
@@ -41,43 +27,6 @@ static UIFont *trackFont(double size,double weight) {
     self.separator.frame=(CGRect){{4,height-0.5},{width-8,0.5}};
     return height;
 }
-@end
-
-// Match the dark canvas of the active theme. Only the backing view changes.
-static unsigned lensMatteRGB(id mode) {
-    if(!textValue(mode,20))return 0;
-    if([mode isEqualToString:@"graphite"])return 0x24282e;
-    if([mode isEqualToString:@"classicTheme"])return 0x0e1114;
-    if([mode isEqualToString:@"winter"])return 0x0c141e;
-    if([mode isEqualToString:@"holidayTheme"])return 0x180f17;
-    if([mode isEqualToString:@"springTheme"])return 0x0a1913;
-    if([mode isEqualToString:@"summerTheme"])return 0x061922;
-    if([mode isEqualToString:@"autumnTheme"])return 0x1f130d;
-    if([mode isEqualToString:@"halloweenTheme"])return 0x150d23;
-    if([mode isEqualToString:@"retroTheme"])return 0x210b13;
-    return 0;
-}
-@interface KadrLensView:UIView
-@property(readonly) AVPlayerLayer *video;
-@property(strong,nonatomic) KadrVideoSurface *videoSurface;
-@property(strong,nonatomic) UIView *topBar,*deck;
-@property(strong,nonatomic) UIButton *exitButton,*lockButton,*pipButton,*tracksButton,*rotateButton,*settingsButton;
-@property(strong,nonatomic) UIButton *playButton,*backButton,*aheadButton,*elapsed,*durationLabel;
-@property(strong,nonatomic) AVRoutePickerView *route;
-@property(strong,nonatomic) UISlider *timeline;
-@property(strong,nonatomic) UITapGestureRecognizer *tap;
-@property(nonatomic) BOOL visible, running, russian;
-@property(strong,nonatomic) UIView *trackOverlay,*trackCard,*trackDivider;
-@property(strong,nonatomic) UIVisualEffectView *trackBlur;
-@property(strong,nonatomic) UIButton *trackIcon,*trackDismiss;
-@property(strong,nonatomic) UIScrollView *trackScroll;
-@property(strong,nonatomic) UILabel *trackHeading;
-@property(strong,nonatomic) UIButton *trackClose,*trackInfo;
-@property(strong,nonatomic) NSArray *trackRows;
-- (void)openTrackPopup:(id)target local:(BOOL)local;
-- (void)closeTrackPopup;
-- (void)renderTrackRows:(NSArray*)rows target:(id)target;
-- (void)layoutTrackPopup:(UIEdgeInsets)s;
 @end
 
 @implementation KadrLensView

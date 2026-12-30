@@ -30,3 +30,11 @@ assert.match(archive,/self->movieAsset!=asset/);
 assert.match(archive,/AVAssetReferenceRestrictionForbidAll/);
 assert.match(archive,/\[url stopAccessingSecurityScopedResource\]/);
 assert(!archive.includes('Cinema'));
+assert(main.includes('id<KadrPlayerSurface>'));
+const surface=read('KadrPlayerSurface.m');
+for(const type of ['KadrLensSurface','KadrAVKitSurface'])
+  assert(surface.includes('@interface '+type+' : NSObject <KadrPlayerSurface>'));
+assert.equal(surface.match(/if\(detached\)return;/g).length>=2,true);
+assert.match(surface,/if\(!locked && !screen.player\)screen.player=player/);
+assert.match(surface,/lens.video.player=player/);
+assert(!surface.includes('[AVPlayer new]'));

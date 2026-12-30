@@ -36,7 +36,7 @@ Get-ChildItem -Path App -Filter '*.js' -File | ForEach-Object {
 }
 Write-Output 'Legacy ABI and browser fixtures only. No installable IPA.'
 $darwin = Join-Path (Split-Path -Parent $zig) 'lib\libc\include\any-macos-any'
-foreach ($unit in 'main', 'KadrStore', 'KadrNetworkGuard', 'KadrPathMonitor', 'KadrRequestClient', 'KadrSiteSession', 'KadrArchiveStore', 'KadrPlaybackSession') {
+foreach ($unit in 'main', 'KadrStore', 'KadrNetworkGuard', 'KadrPathMonitor', 'KadrRequestClient', 'KadrSiteSession', 'KadrArchiveStore', 'KadrPlayerSurface', 'KadrPlaybackSession') {
     & $zig cc -target aarch64-ios.16.0 -isystem $darwin -fobjc-arc -fblocks -DKADR_CROSS -include tools/Bindings.h -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Oz -g0 -c "App/$unit.m" -o ".build/$unit.o"
     Assert-KadrExit
 }

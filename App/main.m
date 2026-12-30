@@ -25,9 +25,6 @@ KADR_OFFSET(CMTime, epoch, 16);
 _Static_assert(sizeof(CMTime)==24 && sizeof(CMTimeRange)==48, "CoreMedia time ABI");
 #undef KADR_OFFSET
 
-static UIColor *ink(void) {
-    return [UIColor colorWithRed:0.047 green:0.059 blue:0.082 alpha:1];
-}
 #import "KadrStore.h"
 #import "KadrValues.h"
 #import "KadrPathMonitor.h"
@@ -60,12 +57,12 @@ static double playbackClock(void) {
 }
 @end
 
-#import "LensView.h"
+#import "KadrPlayerSurface.h"
 #import "KadrArchiveStore.h"
 #import "ArchiveRules.h"
 #import "TrackNames.h"
 #import "KadrNetworkGuard.h"
-@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, KadrArchiveHost, UIDocumentPickerDelegate, KadrPathSink, KadrRequestPolicy, UIGestureRecognizerDelegate, KadrSiteHost, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, KadrArchiveHost, UIDocumentPickerDelegate, KadrPathSink, KadrRequestPolicy, UIGestureRecognizerDelegate, KadrSiteHost, KadrSurfaceHost> {
     KadrSourceKind sourceKind;
     KadrArchiveStore *archive;
     NSString *movieKey;
@@ -88,16 +85,18 @@ static double playbackClock(void) {
     BOOL trackDiagnosticEnabled,trackDiagnosticVisible;
     NSMutableDictionary *trackDiagnosticSelections;
     BOOL mediaAlarm;
-    AVPlayerViewController *screen;
-    KadrLensView *lens;
-    AVPictureInPictureController *lensPiP;
+    id<KadrPlayerSurface> surface;
+    // Non-owning UI aliases used by controls and accessibility.
+    __weak AVPlayerViewController *screen;
+    __weak KadrLensView *lens;
+    __weak AVPictureInPictureController *lensPiP;
     BOOL lensRestored, lensStarting;
     double lensDeadline;
     __weak UIWindowScene *lensScene;
     NSUInteger lensOrigin, lensRestoreSerial;
     BOOL returnToTracks, replacingLens, cellularAsset, carryingNetwork;
     NSDictionary *lensAlarm; // In-memory stream id, threshold ticket and action only.
-    UIView *stage;
+    __weak UIView *stage;
     UIButton *exitWide;
     UITapGestureRecognizer *wideTap,*skipTap;
     UIView *lockShield;
@@ -281,8 +280,7 @@ static double playbackClock(void) {
             [lens.timeline cancelTrackingWithEvent:nil];
             if(lockShield)[self revealUnlock];else [self restoreLensChrome];
         }
-        stage.frame=self.view.bounds;
-        [lens layoutChrome:s];
+        [surface layout:(KadrSurfaceLayout){.bounds=self.view.bounds,.insets=s}];
         KadrStageArea area={s.left,s.top,w,h};
         networkNotice.frame=(CGRect){{s.left,s.top+60},{w,44}};
         startButton.frame=playerPill(area,254,0.48);
@@ -300,10 +298,8 @@ static double playbackClock(void) {
             if(lockShield)[self revealUnlock];
             else if(wideActive)[self setExitVisible:YES];
         }
-        stage.transform=turn?(CGAffineTransform){0,1,-1,0,0,0}:(CGAffineTransform){1,0,0,1,0,0};
-        [stage setBounds:(CGRect){{0,0},size}];
-        stage.center=wideActive?(CGPoint){b.width/2,b.height/2}:(CGPoint){s.left+w/2,s.top+(h-56)/2};
-        screen.view.frame=stage.bounds;
+        CGPoint center=wideActive?(CGPoint){b.width/2,b.height/2}:(CGPoint){s.left+w/2,s.top+(h-56)/2};
+        [surface layout:(KadrSurfaceLayout){.size=size,.center=center,.turn=turn}];
         // Reserve the trailing AVKit audio control and respect rotated insets.
         KadrStageArea area=kadrStageArea(size.width,size.height,wideActive,turn,s.left,s.top,s.right,s.bottom);
         double edge=area.left+area.width;

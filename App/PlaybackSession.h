@@ -12,17 +12,12 @@
     if (transport) {
         [[NSNotificationCenter defaultCenter] removeObserver:self name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
         [[NSNotificationCenter defaultCenter] removeObserver:self name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
-        if(lens)[self unmountLens];
-        screen.delegate=nil;
+        BOOL wasLens=lens!=nil;
+        [surface detachStartingPiP:lensStarting];
+        surface=nil;stage=nil;screen=nil;lens=nil;lensPiP=nil;
+        if(wasLens)[self unmountLens];
         [playback stop];playback=nil;
-        screen.player = nil;
         transport=nil;
-        [screen willMoveToParentViewController:nil];
-        [screen.view removeFromSuperview];
-        [screen removeFromParentViewController];
-        screen = nil;
-        [stage removeFromSuperview];
-        stage=nil;
         quality=(CGSize){0,0};
         resolutions=nil;
     }
@@ -137,18 +132,21 @@
     }
     [self configurePlayer];
     playerRU=numberValue(msg[@"ru"]) && [msg[@"ru"] boolValue];
-    if(numberValue(msg[@"lens"]) && [msg[@"lens"] boolValue]){
-        [self mountLens];
-    }else{
-        screen=[AVPlayerViewController new];
-        screen.delegate=self;
-        [self updatePlaybackAccess];
-        if(![self startupLocked])screen.player=transport;
-        [self addChildViewController:screen];
-        stage=[[UIView alloc] initWithFrame:self.view.bounds];
-        [self.view insertSubview:stage belowSubview:panel];
-        [stage addSubview:screen.view];
+    BOOL useLens=numberValue(msg[@"lens"]) && [msg[@"lens"] boolValue];
+    surface=KadrMakeSurface(useLens);
+    if(![surface mount:self below:panel player:transport generation:generation russian:playerRU
+                 audio:playback.audioActive locked:[self startupLocked]]){
+        [surface detachStartingPiP:NO];
+        surface=useLens?KadrMakeSurface(NO):nil;
+        if(![surface mount:self below:panel player:transport generation:generation russian:playerRU
+                     audio:playback.audioActive locked:[self startupLocked]]){
+            [self stopPlayback];
+            [self emit:@"streamError" value:msg[@"id"]];
+            return;
+        }
     }
+    stage=surface.stage;lens=surface.lens;screen=surface.screen;lensPiP=surface.pip;
+    if(lens)[self bindLensControls];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playerAppearanceChanged:)
         name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playerAppearanceChanged:) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
@@ -165,7 +163,6 @@
             [self playerCommand:@{@"op":@"sleep",@"until":saved[@"deadline"],@"end":saved[@"end"]}];
     }
     if(lens)[lens.tap requireGestureRecognizerToFail:skipTap];
-    [screen didMoveToParentViewController:self];
     [self.view setNeedsLayout];
     [self emit:@"pipSupport" value:@(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
     if(sourceKind==RemoteHTTPS)[self inspectVariants:asset];
@@ -212,7 +209,6 @@
 }
 - (void)unlockStartup {
     [self updatePlaybackAccess];
-    if(screen && !screen.player)screen.player=transport;
     if(deferredRate){[playback setSpeed:(float)deferredRate];deferredRate=0;}
     if(deferredGestures){[self playerCommand:deferredGestures];deferredGestures=nil;}
     if(lens)[self updateLens];
@@ -251,7 +247,7 @@
         playingWide=p.timeControlStatus==2;
         [self setExitVisible:YES];
     }
-    [playback sampleInactive:sceneInactive display:lens?lens.video.readyForDisplay:screen.readyForDisplay
+    [playback sampleInactive:sceneInactive display:surface.readyForDisplay
         allowPreload:online && !costly && !limited && !dataSaver && [link isEqualToString:@"wifi"]];
 }
 - (void)publishPosition:(double)pos duration:(double)duration buffer:(double)buffer {

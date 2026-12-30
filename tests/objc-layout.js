@@ -55,10 +55,10 @@ const expected = new Map(Object.entries({
   KadrPanel:'WKWebView', KadrVideoSurface:'UIView', KadrTrackButton:'UIButton',
   KadrLensView:'UIView', Cinema:'UIViewController', AppDelegate:'UIResponder',
   SceneDelegate:'UIResponder', KadrNetworkGuard:'NSObject',
-  KadrPlaybackSession:'NSObject', KadrStore:'NSObject', KadrPathMonitor:'NSObject', KadrRequestClient:'NSObject', KadrSiteSession:'NSObject', KadrWebRelay:'NSObject', KadrArchiveStore:'NSObject', KadrPlaybackTick:'NSObject'
+  KadrPlaybackSession:'NSObject', KadrStore:'NSObject', KadrPathMonitor:'NSObject', KadrRequestClient:'NSObject', KadrSiteSession:'NSObject', KadrWebRelay:'NSObject', KadrArchiveStore:'NSObject', KadrLensSurface:'NSObject', KadrAVKitSurface:'NSObject', KadrPlaybackTick:'NSObject'
 }));
 const first = new Map([['KadrNetworkGuard','_policy'], ['KadrPlaybackSession','delegate'],
-  ['KadrStore','delegate'], ['KadrPathMonitor','sink'], ['KadrRequestClient','sink'], ['KadrSiteSession','sink'], ['KadrWebRelay','target'], ['KadrArchiveStore','sink'], ['KadrPlaybackTick','_owner']]);
+  ['KadrStore','delegate'], ['KadrPathMonitor','sink'], ['KadrRequestClient','sink'], ['KadrSiteSession','sink'], ['KadrWebRelay','target'], ['KadrArchiveStore','sink'], ['KadrLensSurface','host'], ['KadrAVKitSurface','host'], ['KadrPlaybackTick','_owner']]);
 const errors = [];
 for (let p=classes.offset; p<classes.offset+classes.length; p+=8) {
   const cls=pointer(p), ro=pointer(cls+32), name=str(pointer(ro+24));

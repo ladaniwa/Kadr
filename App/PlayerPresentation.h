@@ -80,10 +80,12 @@
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 }
 - (void)playerViewControllerWillStartPictureInPicture:(AVPlayerViewController*)controller {
+    if(![surface current:generation])return;
     if(controller==screen){[self unlockTouches];[self suspendGestures];if(wideActive)[self leaveWide];}
 }
 - (void)playerViewController:(AVPlayerViewController*)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void(^)(BOOL))completion {
+    if(![surface current:generation]){completion(NO);return;}
     if (controller==screen) { [self unlockTouches];[self emit:@"restore" value:@(streamID)]; }
     completion(controller==screen);
 }

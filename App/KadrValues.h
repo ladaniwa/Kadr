@@ -1,3 +1,6 @@
+#ifndef KADR_CROSS
+#import <Foundation/Foundation.h>
+#endif
 #pragma once
 static inline NSString *resource(NSString *name, NSString *ext) {
     NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:ext];

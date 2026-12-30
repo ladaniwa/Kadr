@@ -70,6 +70,9 @@ static NSString *lensProbeView(UIView *view) {
         __block BOOL busy=NO;
         __block BOOL checkedInterruptedBoost=NO;
         __block NSUInteger token=0;
+        __block id<KadrPlayerSurface> previousSurface=nil;
+        __block KadrPlaybackSession *previousPlayback=nil;
+        __block AVPlayerViewController *previousScreen=nil;
         __block double position=0;
         __block AVPlayer *original=nil;
         __block AVPlayerLayer *videoLayer=nil;
@@ -273,11 +276,18 @@ static NSString *lensProbeView(UIView *view) {
                     completionHandler:nil];
                 step=27;
             }else if(step==27 && app->lensAlarm){
+                previousSurface=app->surface;
+                previousPlayback=app->playback;
+                CHECK([previousSurface current:app->generation] && previousSurface.lens==surface);
                 [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=6;
             }else if(step==6 && !app->transport){
                 CHECK(!app->screen && !app->lens && !app->lensPiP && !app->playback.observingTime && !app->playback.timerActive);
                 CHECK(!videoLayer.player);videoLayer=nil;
+                [previousSurface detachStartingPiP:NO];
+                CHECK(!previousSurface.stage && !previousSurface.pip && ![previousSurface current:token]);
+                CHECK(!previousPlayback.observingTime && !previousPlayback.observingInterruptions && !previousPlayback.timerActive);
+                previousPlayback=nil;previousSurface=nil;
                 CHECK(!app->playback.observingInterruptions && !app->panel.nativeBar && !original.currentItem);
                 CHECK(!app->lensAlarm);
                 [app->panel evaluateJavaScript:@"NativeStream.open('https://example.org/next.mp4',false)" completionHandler:nil];
@@ -318,6 +328,8 @@ static NSString *lensProbeView(UIView *view) {
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK(app->transport==original && !original.rate && !app->permissiveAsset);
                 // Handoff in the same main-queue turn as an explicit, still-pending seek.
+                previousScreen=app->screen;
+                previousSurface=app->surface;
                 [app->playback seek:2];
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
                 CHECK(app->handoff && !app->transport && !app->guard.permitted);
@@ -325,6 +337,16 @@ static NSString *lensProbeView(UIView *view) {
                 [app->panel evaluateJavaScript:@"action('permit')" completionHandler:nil];
                 step=41;
             }else if(step==41 && app->screen && !app->playback.restoringVOD){
+                CHECK(previousSurface && previousScreen && previousScreen!=app->screen && !previousScreen.player);
+                CHECK(!previousSurface.stage && !previousSurface.screen && !previousScreen.delegate);
+                [previousSurface detachStartingPiP:NO];
+                __block NSInteger completions=0;
+                __block BOOL accepted=YES;
+                [app playerViewController:previousScreen restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:^(BOOL ok){
+                    completions++;accepted=ok;
+                }];
+                CHECK(completions==1 && !accepted && [app->surface current:app->generation]);
+                previousScreen=nil;previousSurface=nil;
                 CHECK(app->screen.player==app->transport && app->screen.showsPlaybackControls);
                 CHECK(app->transport!=original && !app->transport.rate && app->transport.defaultRate==1.25);
                 CHECK(__builtin_fabs(CMTimeGetSeconds(app->transport.currentTime)-2)<0.2);
