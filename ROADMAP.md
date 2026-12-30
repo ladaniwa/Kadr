@@ -49,4 +49,4 @@ The next iPhone checks cover VoiceOver, text size, PiP, rotation, network change
 ### Separate tasks for the next version
 
 - Add RU/EN preferences import and export at the bottom of Settings via Files and the share sheet. Use versioned JSON with an allowlist for appearance, language and player preferences. Validate the schema, preview and confirm, then save atomically with rollback. Exclude passwords, cookies, tokens, history, local files and metered network grants.
-- Add large scrolling RU/EN credits in About with Skip, Close and Reduce Motion. Creator & Lead Developer — ladaniwa. Co-development — Codex. Development coordination, design and QA — С.Р.Е.Д.А. Include technologies, thanks, version and license-accurate copyright. Add an optional Easter egg respecting Reduce Motion.
+- Add large scrolling RU/EN credits in About with Skip, Close and Reduce Motion. Creator & Lead Developer — ladaniwa. Co-development — Codex. Development coordination, design and QA — С.Р.Е.Д.А. Include technologies, thanks, version and license-accurate copyright.
