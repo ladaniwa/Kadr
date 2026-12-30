@@ -1,51 +1,13 @@
 // Initial reads keep the synchronous startup path. Subsequent writes run off the main thread.
 - (void)consumeAcknowledgedPosition {
-    if(storageReady && libraryReady && !clearing && !sceneInactive && !pendingWrites[@"settings.json"] && !pendingWrites[@"library.json"] &&
+    if(storageReady && libraryReady && !clearing && !sceneInactive && ![snapshots pending:@"settings.json"] && ![snapshots pending:@"library.json"] &&
        acknowledgedCheckpoint && [[self playbackCheckpoint] isEqualToString:acknowledgedCheckpoint]){
         [self clearPlaybackCheckpoint];
         checkpointPosition=-1;
     }
 }
-- (NSOperationQueue*)snapshotWriter {
-    if(!writer){
-        writer=[NSOperationQueue new];
-        writer.maxConcurrentOperationCount=1;
-    }
-    return writer;
-}
-// Main queue only. Keep the newest snapshot until its own write succeeds.
-- (void)drainSnapshot:(NSString*)name {
-    NSString *data=pendingWrites[name];
-    if(clearing || !data || activeWrites[name] || ![UIApplication sharedApplication].protectedDataAvailable)return;
-    if(!activeWrites)activeWrites=[NSMutableDictionary new];
-    activeWrites[name]=data;
-    [[self snapshotWriter] addOperationWithBlock:^{
-        BOOL saved=KadrStoreWriteSnapshot(name,data);
-        dispatch_async(dispatch_get_main_queue(),^{
-            [self->activeWrites removeObjectForKey:name];
-            BOOL latest=[data isEqualToString:self->pendingWrites[name]];
-            switch(kadrWriteResult(self->clearing,latest,saved)){
-                case WriteDiscard: [self finishClearWhenIdle];return;
-                case WriteNext: [self drainSnapshot:name];return;
-                case WriteComplete:
-                    [self->pendingWrites removeObjectForKey:name];
-                    [self consumeAcknowledgedPosition];
-                    break;
-                case WriteRetryLater:
-                    if(![UIApplication sharedApplication].protectedDataAvailable)return;
-                    if(![name isEqualToString:@"keychain"])[self emit:@"storageError" value:nil];
-                    break;
-            }
-            if([name isEqualToString:@"keychain"])[self emit:@"backupResult" value:@(saved)];
-        });
-    }];
-}
 - (BOOL)storeSnapshot:(NSString*)data file:(NSString*)name {
-    if(clearing || !data)return NO;
-    if(!pendingWrites)pendingWrites=[NSMutableDictionary new];
-    pendingWrites[name]=data;
-    [self drainSnapshot:name];
-    return YES;
+    return [snapshots storeSnapshot:data file:name];
 }
 - (void)initializePanel {
     if(![UIApplication sharedApplication].protectedDataAvailable){
@@ -58,14 +20,14 @@
     if(clearing){ready=NO;return;}
     [self loadMeterPolicy];
     KadrStorePreferences preferences;
-    NSString *saved=KadrStoreLoadPreferences(pendingWrites[@"settings.json"],&preferences);
+    NSString *saved=KadrStoreLoadPreferences([snapshots pending:@"settings.json"],&preferences);
     storageReady=preferences.ready;
-    NSString *library=pendingWrites[@"library.json"] ?: KadrStoreRead(@"library.json"), *usage=pendingWrites[@"traffic.json"] ?: KadrStoreRead(@"traffic.json");
+    NSString *library=[snapshots pending:@"library.json"] ?: KadrStoreRead(@"library.json"), *usage=[snapshots pending:@"traffic.json"] ?: KadrStoreRead(@"traffic.json");
     NSString *playbackPosition=[self playbackCheckpoint];
     NSString *libraryCopy=KadrStoreRead(@"library-copy.json");
     BOOL mirrored=library.length && [library isEqualToString:libraryCopy];
-    NSString *learning=pendingWrites[@"learning.json"] ?: KadrStoreRead(@"learning.json");
-    NSString *updatePrefs=pendingWrites[@"updates.json"] ?: KadrStoreRead(@"updates.json");
+    NSString *learning=[snapshots pending:@"learning.json"] ?: KadrStoreRead(@"learning.json");
+    NSString *updatePrefs=[snapshots pending:@"updates.json"] ?: KadrStoreRead(@"updates.json");
     learningReady=kadrLearningReady(learning!=nil,learning.length);
     updatesReady=updatePrefs!=nil;
     libraryReady=library!=nil && libraryCopy!=nil;
@@ -110,8 +72,7 @@
 - (void)flushPendingWrites {
     if(clearing || ![UIApplication sharedApplication].protectedDataAvailable)return;
     [self retryMeterRevocation];
-    NSArray *stores=@[@"settings.json",@"library.json",@"traffic.json",@"learning.json",@"updates.json",@"archive-times.json",@"archive-labels.json",@"archive-info.json",@"keychain",@"playback-position.json"];
-    for(NSUInteger i=0;i<stores.count;i++)[self drainSnapshot:stores[i]];
+    [snapshots flush];
     if(ready && !movieBusy && (!movieTimes || !movieLabels))[self reportMovies:@""];
     if(waitingForUnlock)[self initializePanel];
     else if(!sceneInactive){[self consumeAcknowledgedPosition];[self reportPlaybackCheckpoint];}
@@ -124,7 +85,7 @@
     if(movieBusy){self.cancelMovie=YES;[movieCoordinator cancel];}
     [self stopMovieThumb];
     movies=movieTimes=movieLabels=movieInfo=nil;
-    [pendingWrites removeAllObjects];
+    [snapshots beginClear];
     acknowledgedCheckpoint=nil;
     [self cancelResources];
     [self finishUpdate:0];
@@ -141,15 +102,10 @@
 }
 - (void)finishClearWhenIdle {
     if(movieBusy)return;
-    if(!clearing || activeWrites.count)return;
-    [[self snapshotWriter] addOperationWithBlock:^{
-        NSArray *files=@[@"settings.json",@"library.json",@"library-copy.json",@"traffic.json",@"learning.json",@"updates.json",@"playback-position.json",@"archive-times.json",@"archive-labels.json",@"archive-info.json",@"metered-policy.json",@"ArchiveThumbs-v1",@"Archive-v1"];
-        BOOL removed=YES;
-        for(NSUInteger i=0;i<files.count;i++)if(!KadrStoreRemove(files[i]))removed=NO;
-        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
-        BOOL backupRemoved=KadrStoreClearBackup();
-        dispatch_async(dispatch_get_main_queue(),^{
+    if(!clearing)return;
+    [snapshots deleteWhenIdle:^(BOOL removed,BOOL backupRemoved){
             [Cinema purgeWebsiteData:^{
+                [self->snapshots endClear];
                 self->clearing=NO;
                 [self retryMeterRevocation];
                 self->libraryReady=removed;
@@ -162,6 +118,5 @@
                 [self reportMovies:@""];
                 [self reportNetwork];
             }];
-        });
     }];
 }

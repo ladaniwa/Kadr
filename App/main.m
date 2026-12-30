@@ -83,7 +83,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 #import "ArchiveRules.h"
 #import "TrackNames.h"
 #import "KadrNetworkGuard.h"
-@interface Cinema : UIViewController <KadrPlaybackDelegate, UIDocumentPickerDelegate, NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, UIDocumentPickerDelegate, NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
     KadrSourceKind sourceKind;
     NSMutableDictionary *movies,*movieTimes,*movieLabels,*movieInfo;
     AVAssetImageGenerator *movieThumbGenerator;
@@ -158,10 +158,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSInteger seekStep;
     BOOL sleepEnd,playerRU;
     BOOL zoomAllowed, privateMode, playingWide, updatesReady, learningReady;
-    NSMutableDictionary *pendingWrites;
+    KadrStore *snapshots;
     BOOL waitingForUnlock;
-    NSOperationQueue *writer;
-    NSMutableDictionary *activeWrites;
     double manualGoal,bufferGoal,adaptiveCap,undoTime;
     NSInteger policyEpoch;
     BOOL policyPaused;
@@ -260,6 +258,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 #import "PlaybackSession.h"
 - (void)viewDidLoad {
     [super viewDidLoad];
+    snapshots=[[KadrStore alloc] initWithDelegate:self];
     guard=[KadrNetworkGuard new];
     self.view.backgroundColor = ink();
     expanded = YES;

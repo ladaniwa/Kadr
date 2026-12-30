@@ -1,6 +1,6 @@
 // Main-queue adapter. Only the coordinator touches views, resources and AVPlayer.
 - (BOOL)meterSavedHost:(NSString*)host {
-    return storageReady && [guard savedHost:host pending:pendingWrites[@"settings.json"]];
+    return storageReady && [guard savedHost:host pending:[snapshots pending:@"settings.json"]];
 }
 - (void)endPolicyViewing {
     if(!guard.host)return;

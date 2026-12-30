@@ -3,6 +3,25 @@
 #import <Foundation/Foundation.h>
 #endif
 
+// Main queue only. The store serializes snapshot and reset operations.
+@protocol KadrStoreDelegate
+- (void)consumeAcknowledgedPosition;
+- (void)finishClearWhenIdle;
+- (void)emit:(NSString*)event value:(id)value;
+@end
+@interface KadrStore : NSObject
+- (instancetype)initWithDelegate:(id<KadrStoreDelegate>)owner;
+- (BOOL)storeSnapshot:(NSString*)data file:(NSString*)name;
+- (NSString*)pending:(NSString*)name;
+- (void)flush;
+- (void)beginClear;
+- (void)deleteWhenIdle:(void (^)(BOOL removed, BOOL backupRemoved))done;
+- (void)endClear;
+#ifdef KADR_STORE_TEST
+@property(nonatomic,readonly) NSDictionary *pendingWrites,*activeWrites;
+#endif
+@end
+
 // Names are trusted application-local leaf names. Reads run on the main
 // queue because they consult protectedDataAvailable. The caller serializes
 // snapshot writes and deletion. Only immutable values cross queues.

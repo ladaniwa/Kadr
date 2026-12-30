@@ -275,3 +275,86 @@ NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *stat
         [defaults removeObjectForKey:@"preferences"];
     return saved;
 }
+
+#include "SessionState.h"
+@implementation KadrStore {
+    __weak id<KadrStoreDelegate> delegate;
+    NSOperationQueue *writer;
+    NSMutableDictionary *pendingWrites,*activeWrites;
+    BOOL clearing,deleting;
+}
+- (instancetype)initWithDelegate:(id<KadrStoreDelegate>)owner {
+    if((self=[super init]))delegate=owner;
+    return self;
+}
+- (NSString*)pending:(NSString*)name { return pendingWrites[name]; }
+#ifdef KADR_STORE_TEST
+- (NSDictionary*)pendingWrites { return pendingWrites; }
+- (NSDictionary*)activeWrites { return activeWrites; }
+#endif
+- (NSOperationQueue*)snapshotWriter {
+    if(!writer){
+        writer=[NSOperationQueue new];
+        writer.maxConcurrentOperationCount=1;
+    }
+    return writer;
+}
+// Main queue only. Keep the newest snapshot until its own write succeeds.
+- (void)drainSnapshot:(NSString*)name {
+    NSString *data=pendingWrites[name];
+    if(clearing || !data || activeWrites[name] || ![UIApplication sharedApplication].protectedDataAvailable)return;
+    if(!activeWrites)activeWrites=[NSMutableDictionary new];
+    activeWrites[name]=data;
+    [[self snapshotWriter] addOperationWithBlock:^{
+        BOOL saved=KadrStoreWriteSnapshot(name,data);
+        dispatch_async(dispatch_get_main_queue(),^{
+            [self->activeWrites removeObjectForKey:name];
+            BOOL latest=[data isEqualToString:self->pendingWrites[name]];
+            switch(kadrWriteResult(self->clearing,latest,saved)){
+                case WriteDiscard: [self->delegate finishClearWhenIdle];return;
+                case WriteNext: [self drainSnapshot:name];return;
+                case WriteComplete:
+                    [self->pendingWrites removeObjectForKey:name];
+                    [self->delegate consumeAcknowledgedPosition];
+                    break;
+                case WriteRetryLater:
+                    if(![UIApplication sharedApplication].protectedDataAvailable)return;
+                    if(![name isEqualToString:@"keychain"])[self->delegate emit:@"storageError" value:nil];
+                    break;
+            }
+            if([name isEqualToString:@"keychain"])[self->delegate emit:@"backupResult" value:@(saved)];
+        });
+    }];
+}
+- (BOOL)storeSnapshot:(NSString*)data file:(NSString*)name {
+    if(clearing || !data)return NO;
+    if(!pendingWrites)pendingWrites=[NSMutableDictionary new];
+    pendingWrites[name]=[data copy];
+    [self drainSnapshot:name];
+    return YES;
+}
+- (void)flush {
+    if(clearing || ![UIApplication sharedApplication].protectedDataAvailable)return;
+    NSArray *stores=@[@"settings.json",@"library.json",@"traffic.json",@"learning.json",@"updates.json",@"archive-times.json",@"archive-labels.json",@"archive-info.json",@"keychain",@"playback-position.json"];
+    for(NSUInteger i=0;i<stores.count;i++)[self drainSnapshot:stores[i]];
+}
+- (void)beginClear {
+    clearing=YES;
+    [pendingWrites removeAllObjects];
+}
+- (void)endClear { deleting=NO;clearing=NO; }
+- (void)deleteWhenIdle:(void (^)(BOOL,BOOL))done {
+    if(!clearing || activeWrites.count || deleting)return;
+    deleting=YES;
+    [[self snapshotWriter] addOperationWithBlock:^{
+        NSArray *files=@[@"settings.json",@"library.json",@"library-copy.json",@"traffic.json",@"learning.json",@"updates.json",@"playback-position.json",@"archive-times.json",@"archive-labels.json",@"archive-info.json",@"metered-policy.json",@"ArchiveThumbs-v1",@"Archive-v1"];
+        BOOL removed=YES;
+        for(NSUInteger i=0;i<files.count;i++)if(!KadrStoreRemove(files[i]))removed=NO;
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"preferences"];
+        BOOL backupRemoved=KadrStoreClearBackup();
+        dispatch_async(dispatch_get_main_queue(),^{
+            done(removed,backupRemoved);
+        });
+    }];
+}
+@end

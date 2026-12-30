@@ -38,7 +38,7 @@ assert.match(native,/command==KadrOp_backup[^]*?if\(!storageReady\)\{\[self emit
 assert.match(storage,/NSDataWritingAtomic\s*\|\s*NSDataWritingFileProtectionComplete/);
 assert.match(native,/applicationProtectedDataDidBecomeAvailable:[^{]*\{[\s\S]*?\bflushPendingWrites\b/);
 assert(native.includes('learningReady=kadrLearningReady(learning!=nil,learning.length)'));
-assert(native.includes('pendingWrites[@"learning.json"] ?: KadrStoreRead(@"learning.json")'));
+assert(native.includes('[snapshots pending:@"learning.json"] ?: KadrStoreRead(@"learning.json")'));
 assert(native.includes('command==KadrOp_learning) {\n        if(!learningReady)'));
 assert(native.includes('self->learningReady=removed'));
 assert(native.includes('[msg[@"epoch"] doubleValue]==policyEpoch'));
@@ -47,14 +47,14 @@ const commands=JSON.parse(html.match(/const bridgeCommands=(\[[^\n;]+\]);/)[1]);
 assert.deepEqual([...commands].sort(),[...new Set([...native.matchAll(/command==KadrOp_(\w+)/g)].map(m=>m[1]))].sort());
 assert.throws(()=>require('../tools/shared.js')(n=>n==='Bridge.def'?'KADR_COMMAND(test, Wrong)':fs.readFileSync('App/'+n,'utf8')),/invalid bridge/);
 assert.match(storage,/if\(!persist\(KadrStoreURL\(name\),data\)\)return NO;[\s\S]*?library-copy.json[\s\S]*?removeObjectForKey:@"preferences"/);
-assert.match(native,/activeWrites\[name\] \|\| !\[UIApplication sharedApplication\].protectedDataAvailable\)return/);
-assert.match(native,/addOperationWithBlock:[\s\S]*?KadrStoreWriteSnapshot\(name,data\)[\s\S]*?dispatch_async\(dispatch_get_main_queue\(\)/);
-assert.match(native,/if\(!clearing \|\| activeWrites.count\)return;[\s\S]*?KadrStoreRemove\(files\[i\]\)/);
+assert.match(storage,/activeWrites\[name\] \|\| !\[UIApplication sharedApplication\].protectedDataAvailable\)return/);
+assert.match(storage,/addOperationWithBlock:[\s\S]*?KadrStoreWriteSnapshot\(name,data\)[\s\S]*?dispatch_async\(dispatch_get_main_queue\(\)/);
+assert.match(storage,/if\(!clearing \|\| activeWrites.count \|\| deleting\)return;[\s\S]*?KadrStoreRemove\(files\[i\]\)/);
 assert.match(native,/removeScriptMessageHandlerForName:@"sensor" contentWorld:\[WKContentWorld defaultClientWorld\]/);
 assert.match(native,/isValidJSONObject:payload/);
 assert.match(native,/privateMode\?\[WKWebsiteDataStore nonPersistentDataStore\]:\[WKWebsiteDataStore defaultDataStore\]/);
-assert.match(native,/pendingWrites\[[^\]]+\]\s*=/);
-assert.match(native,/\[pendingWrites removeAllObjects\]/);
+assert.match(storage,/pendingWrites\[[^\]]+\]\s*=/);
+assert.match(storage,/\[pendingWrites removeAllObjects\]/);
 (async()=>{
   const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch({executablePath:process.env.EDGE||'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'});
   try{

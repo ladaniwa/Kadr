@@ -37,6 +37,7 @@ __attribute__((objc_root_class)) @interface NSObject {
 - (BOOL)isKindOfClass:(Class)c;
 @end
 @interface NSString:NSObject
+- (instancetype)copy;
 + (instancetype)stringWithFormat:(NSString*)s,...;
 + (instancetype)stringWithContentsOfFile:(NSString*)f encoding:(NSUInteger)e error:(NSError**)error;
 - (instancetype)initWithData:(NSData*)d encoding:(NSUInteger)e;

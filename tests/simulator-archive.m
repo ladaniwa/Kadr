@@ -307,7 +307,7 @@ static NSString *storeReadFixture(void) {
                     }];
             }else if(step==-3){
                 // Do not manipulate even disposable files while the app owns a pending write.
-                if(app->pendingWrites.count || app->activeWrites.count)return;
+                if(app->snapshots.pendingWrites.count || app->snapshots.activeWrites.count)return;
                 NSString *storeFailure=storeReadFixture();
                 if(storeFailure){finish([@"FAIL archive KadrStoreRead " stringByAppendingString:storeFailure]);return;}
                 VERIFY(archiveNotFound([NSError errorWithDomain:NSCocoaErrorDomain code:4 userInfo:nil]));
@@ -401,13 +401,13 @@ static NSString *storeReadFixture(void) {
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
                 step=2;
-            }else if(step==2 && !app->pendingWrites[@"archive-times.json"]){
+            }else if(step==2 && !app->snapshots.pendingWrites[@"archive-times.json"]){
                 VERIFY(app->transport.currentItem==item && app->transport.rate==0 && !app->traffic.bytes);
                 VERIFY(__builtin_fabs(CMTimeGetSeconds(app->transport.currentTime)-paused)<0.2);
                 VERIFY([app->movieTimes[key] integerValue]>=1 && [app currentPlaybackAllowed]);
                 [app->panel evaluateJavaScript:@"action('return')" completionHandler:nil];
                 step=3;
-            }else if(step==3 && !app->transport && app->expanded && !app->pendingWrites[@"archive-times.json"]){
+            }else if(step==3 && !app->transport && app->expanded && !app->snapshots.pendingWrites[@"archive-times.json"]){
                 app->movieTimes=app->movieLabels=nil;
                 [app reportMovies:@""];
                 VERIFY([app->movieTimes[key] integerValue]>=1);

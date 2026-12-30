@@ -141,7 +141,7 @@ static BOOL checkFixtureKeychain(void) {
               @"libraryReady":@(app->libraryReady),@"learningReady":@(app->learningReady),@"updatesReady":@(app->updatesReady),
               @"backupReadStatus":KadrStoreLastBackupReadStatus ?: NSNull.null,
               @"protectedData":@(UIApplication.sharedApplication.protectedDataAvailable),
-              @"pendingWrites":@(app->pendingWrites.count),@"relaunch":@(sessions.relaunch)});
+              @"pendingWrites":@(app->snapshots.pendingWrites.count),@"relaunch":@(sessions.relaunch)});
             if(busy || !app->ready || !app->panel.window)return;
             if(step==0){
                 if(!keychainChecked){
@@ -159,7 +159,7 @@ static BOOL checkFixtureKeychain(void) {
                 }
                 if(!app->online || app->costly)return;
                 if(sessions.relaunch){
-                    if(app->pendingWrites[@"library.json"] || app->activeWrites[@"library.json"])return;
+                    if(app->snapshots.pendingWrites[@"library.json"] || app->snapshots.activeWrites[@"library.json"])return;
                     NSString *before=KadrStoreRead(@"first-library.json"),*primary=KadrStoreRead(@"library.json"),*mirror=KadrStoreRead(@"library-copy.json");
                     // Prove real mirror restoration BEFORE the explicit library post below.
                     if(!before.length || ![mirror isEqual:before]){
@@ -217,7 +217,7 @@ static BOOL checkFixtureKeychain(void) {
             }else if(step==4 && !app->screen && !app->playback && previous && oldPlayer &&
                      !previous.timerActive && !previous.observingTime && !previous.observingInterruptions &&
                      !previous.player && !oldPlayer.currentItem &&
-                     !app->trafficReady && app->storageReady && app->libraryReady && !app->pendingWrites.count){
+                     !app->trafficReady && app->storageReady && app->libraryReady && !app->snapshots.pendingWrites.count){
                 [timer invalidate];
                 NSString *result=[NSString stringWithFormat:@"PASS local AVPlayer readyForDisplay observed after %.0f ms (500 ms polling)",displayMs];
                 [result writeToURL:KadrStoreURL(@"smoke.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];

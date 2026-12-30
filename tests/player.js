@@ -107,7 +107,7 @@ assert.match(native,/metricsSeek\(&metrics\);\s*\[transport seekToTime:.*trackSe
 assert.match(native,/removeTimeObserver:streamObserver/);
 assert.match(native,/addPeriodicTimeObserverForInterval:/);
 assert.match(native,/if\(sceneInactive \|\| !ready\)return;\s*\[self emit:@"streamSample"/);
-assert.match(native,/storageReady && libraryReady && !clearing && !sceneInactive && !pendingWrites\[@"settings.json"\][\s\S]*?isEqualToString:acknowledgedCheckpoint/);
+assert.match(native,/storageReady && libraryReady && !clearing && !sceneInactive && !\[snapshots pending:@"settings.json"\][\s\S]*?isEqualToString:acknowledgedCheckpoint/);
 assert.doesNotMatch(fs.readFileSync('App/panel.js','utf8'),/post\('tick'/);
 console.log('PASS native gesture wiring for one-tap controls and double-tap seeking');
 
