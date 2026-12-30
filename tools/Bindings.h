@@ -23,7 +23,10 @@ typedef struct UIEdgeInsets { double top,left,bottom,right; } UIEdgeInsets;
 #define WKUserScriptInjectionTimeAtDocumentStart 0
 typedef long WKNavigationActionPolicy,WKNavigationResponsePolicy;
 @class NSString, NSData, NSURL, NSError, NSDictionary, NSArray, WKWebView;
-__attribute__((objc_root_class)) @interface NSObject
+__attribute__((objc_root_class)) @interface NSObject {
+    // Direct subclasses use constant ivar offsets. Reserve the arm64 object header.
+    Class isa;
+}
 + (instancetype)alloc;
 + (instancetype)new;
 - (instancetype)init;

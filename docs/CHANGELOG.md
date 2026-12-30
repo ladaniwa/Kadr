@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.9 · Private candidate
+
+- Fixed a cross-build error that could close Kadr before the interface appeared. The fix also protects the playback session and timer objects. The build checks field offsets in the linked arm64 executable before packaging. Launch on iPhone still needs confirmation.
+
 ## 2.8.8 · Private candidate
 
 - After a mobile network handoff that recreates the page, Kadr requests a paused seek when it can verify the same video and position. Press Play to continue. A stale playing sample cannot request autoplay.

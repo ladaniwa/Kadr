@@ -38,6 +38,8 @@ foreach ($unit in 'main', 'KadrStore', 'KadrNetworkGuard', 'KadrPlaybackSession'
 }
 node tools/link.js $lld
 Assert-KadrExit
+node tests/objc-layout.js .build/Kadr
+Assert-KadrExit
 node tools/package.js
 Assert-KadrExit
 if ($Test) {
