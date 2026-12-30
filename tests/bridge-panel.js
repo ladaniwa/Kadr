@@ -34,6 +34,38 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
       event('start','');event('page','https://example.org/watch');event('finish','https://example.org/watch');
       post('command',{action:'restore',id:'frame',time:2,duration:90,page:'https://example.org/watch',episode:'',paused:false});
       if(packets.at(-1).value.paused!==true)throw Error('restore needs a new gesture');
+      const prior='https://example.org/watch',signed=prior+'?token=PRIVATE';
+      const wire=createProtocol(bridgeSchema);
+      if(wire.valid('events','page',signed))throw Error('unsafe page accepted');
+      const hidden={resumable:false};
+      const inbound=[],deliver=window.receive;
+      window.receive=m=>{inbound.push(m);return deliver(m)};
+      prefs.remember=true;
+      resumeRequest={transient:true,url:prior,paused:true,episode:'S1E2',pos:25,duration:600,
+        observedAt:performance.now(),capturedAt:Date.now(),id:'old',frame:'old'};
+      const before=packets.length;
+      event('start','');
+      if(!loading||committed)throw Error('missing start');
+      event('page',hidden);
+      event('finish',hidden);
+      const frame={id:'fresh',frame:'top',video:true,single:true,episode:'S1E2',pos:3,duration:600,
+        paused:true,buffer:5,stalls:0,wait:0,bytes:100,resources:1,ads:0,adAttempts:0,hiddenSizes:0};
+      event('sample',{frame,webSession,pathEpoch:1,top:true,url:hidden});
+      if(loading||!committed||!opened||media?.pos!==3||episode!=='S1E2'||!bytes||
+         openURL||resumeRequest||webPoint||currentLibraryEntry()||previous||tracked)throw Error('signed document state');
+      if(packets.slice(before).some(m=>m.op==='command'))throw Error('automatic restore');
+      const stale=post('command',{action:'restore',id:'fresh',time:25,duration:600,page:prior,episode:'S1E2',paused:true});
+      if(stale!=='stale')throw Error('stripped identity accepted');
+      action('fill');
+      const fill=packets.at(-1);
+      if(fill.op!=='command'||fill.value.action!=='fill'||fill.value.id!=='fresh'||
+         fill.value.pathEpoch!==1||fill.value.webSession!==webSession)throw Error('fill binding');
+      window.receive=deliver;
+      if(/PRIVATE|token=/.test(JSON.stringify([inbound,packets.slice(before)])))throw Error('query leaked');
+      if(inbound.map(m=>m.type).join(',')!=='start,page,finish,sample')throw Error('incomplete page sequence');
+      const safe='https://example.org/series?ep=2';
+      event('start','');event('page',safe);event('finish',safe);
+      if(openURL!==safe||loading)throw Error('ordinary query lost');
       post('stop');
     }
     NativeStream.open('https://example.org/test.mp4?token=PRIVATE',false);

@@ -62,6 +62,11 @@ const samples=[
  ['events','installation',{bundle:'legacy',existing:true,restored:false,settingsIssue:0},false],
  ['events','installation',{officialInstall:1,existing:true,restored:false,settingsIssue:0},false],
  ['events','probeResult',{host,id:1,status:200,reason:''},false],
+ ['events','page',{resumable:false},true],['events','finish',{resumable:false},true],
+ ['events','page',{resumable:true},false],['events','page',{resumable:false,url},false],
+ ['events','page',url+'?token=PRIVATE',false],['events','finish',url+'?token=PRIVATE',false],
+ ['events','sample',{frame,top:true,pathEpoch:2,webSession:1,url:{resumable:false}},true],
+ ['events','sample',{frame,top:true,pathEpoch:2,webSession:1,url:url+'?token=PRIVATE'},false],
  ['events','storageError','',true],['events','unknown','',false]
 ];
 // Exercise every registered command/event on both endpoints. Include each

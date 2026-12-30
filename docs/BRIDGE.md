@@ -26,6 +26,8 @@ An additional `also` capability is mandatory. The `ifPresent` map requires its n
 
 `stop {}` cancels the current session globally. Unticketed `pauseUsage {}` pauses the current presentation, including web media. Both are ordered within a panel and clear fence, but a delayed call created after a switch can affect the new item. Ticketed pauses check the player ID and ticket. A web session can also span several top-level navigations. Its ID alone cannot distinguish all delayed callbacks from an earlier document in the same view.
 
+For an authorized page whose address cannot be shared, `page`, `finish` and `sample.url` carry `{"resumable":false}`. The panel clears the previous identity. Measurements and manual commands remain available. The marker cannot create history, a bookmark or a restore ticket. Ordinary permitted queries retain their exact identity.
+
 ## Verification
 
 Run `node tools/contract.js`, `node tests/contract.js` and, after resource staging, `node tests/bridge-panel.js`. Repeat the last test with `--webkit`. The standard simulator runs the shared value vectors. The browser hosts are doubles. Partial UI fixtures use a separate domain adapter. Legacy hosts cannot negotiate v1. [Migration checks](../tests/STABILIZATION.md) load historic panels with their original message format and transfer data to the current panel.

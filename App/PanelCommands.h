@@ -319,6 +319,7 @@
         BOOL fill=[msg[@"action"] isEqual:@"fill"] && ([msg[@"target"] isEqual:@10] || [msg[@"target"] isEqual:@25]);
         BOOL restore=[msg[@"action"] isEqual:@"restore"] && mediaNumber(msg[@"webSession"],browser.webSession) &&
             textValue(msg[@"page"],1024) && [msg[@"page"] isEqual:browser.site.URL.absoluteString] &&
+            [msg[@"page"] isEqual:bridgeDocument(browser.site.URL,browser.domain)] &&
             textValue(msg[@"episode"],48) && numberValue(msg[@"paused"]) && numberValue(msg[@"time"]) &&
             numberValue(msg[@"duration"]) && [msg[@"time"] doubleValue]>0 &&
             [msg[@"time"] doubleValue]<[msg[@"duration"] doubleValue];

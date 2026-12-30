@@ -49,11 +49,16 @@ const handlePanelEvent = (() => {
     libraryState = '',
     trafficState = '',
     updateState = '';
+  function forgetDocument(){
+    openURL=tracked=pagePoster=pageTitle='';
+    previous=webPoint=resumeRequest=null;
+  }
   function onSample({ frame: v, top, url, webSession: session, pathEpoch }) {
     if (!net.allowed || (net.pathEpoch !== undefined &&
         (pathEpoch !== net.pathEpoch || session !== webSession))) return;
     if (session !== undefined && session !== webSession) return;
-    if (top && !pageURL(url)) return;
+    const hidden=url?.resumable===false;
+    if (top && !hidden && !pageURL(url)) return;
     if (direct || !opened || !committed || !v || typeof v.id !== 'string' || v.id.length > 48) return;
     for (const key of [
       'bytes',
@@ -99,8 +104,12 @@ const handlePanelEvent = (() => {
     if (net.costly) cellBytes += v.bytes ?? 0;
     count += v.resources ?? 0;
     missing += v.hiddenSizes ?? 0;
+    if(hidden){
+      if(top)forgetDocument();
+      url='';
+    }
     if (top) {
-      if (typeof v.title === 'string')
+      if (!hidden && typeof v.title === 'string')
         pageTitle = v.title
           .slice(0, 120)
           .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ')
@@ -426,9 +435,10 @@ const handlePanelEvent = (() => {
       case 'init':
       case 'blocked':
       case 'playbackPosition':
+        return typeof v === 'string';
       case 'page':
       case 'finish':
-        return typeof v === 'string';
+        return typeof v === 'string' || v?.resumable===false;
       case 'installation':
         return typeof v.bundle === 'string';
       default:
@@ -671,6 +681,7 @@ const handlePanelEvent = (() => {
       case 'page':
         if (!opened) return;
         committed = true;
+        if(v?.resumable===false){forgetDocument();break;}
         if (resumeRequest?.transient && (resumeRequest.manual || resumeRequest.url !== v)) {
           resumeRequest = null;
           warning = () => t('webManual');
@@ -681,6 +692,7 @@ const handlePanelEvent = (() => {
         break;
       case 'finish':
         loading = false;
+        if(v?.resumable===false){forgetDocument();break;}
         remember(v);
         break;
       case 'http':

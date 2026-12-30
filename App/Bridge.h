@@ -79,6 +79,20 @@ static BOOL bridgeMatches(id rule,id value) {
     }
     return count==row.count;
 }
+// Keep the exact document inside WebKit. A hidden identity is never a shortened URL.
+static id bridgeDocument(NSURL *url,NSString *host) {
+    if(!allowed(url,host))return nil;
+    NSString *raw=url.absoluteString;
+    if(!bridgeMatches(@"https",raw) || !bridgeMatches(@"https",raw.lowercaseString))
+        return @{@"resumable":@NO};
+    NSArray *pairs=[url.query.lowercaseString componentsSeparatedByString:@"&"];
+    for(NSUInteger i=0;i<pairs.count;i++){
+        NSString *key=[pairs[i] componentsSeparatedByString:@"="][0];
+        if([key containsString:@"%"] || [key isEqual:@"sig"] || [key hasSuffix:@"signature"])
+            return @{@"resumable":@NO};
+    }
+    return raw;
+}
 static BOOL bridgeValid(NSString *direction,NSString *name,id value,NSArray *caps) {
     if(!textValue(name,24))return NO;
     NSDictionary *rule=bridgeSchema()[direction][name];

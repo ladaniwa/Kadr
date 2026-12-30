@@ -16,6 +16,7 @@
     "metric": ["num", 0, 9007199254740991],
     "host": ["match", 150, "(?!(?:.*\\.)?(?:local|internal|localhost|lan|home|home\\.arpa|onion)(?:[/:?#]|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}"],
     "https": ["match", 8192, "https://(?!.*[?&](?:[Tt][Oo][Kk][Ee][Nn]|access_token|password|cookie|api_key|authorization|auth_token|secret)=)(?!(?:[^/?#]*\\.)?(?:local|internal|localhost|lan|home|home\\.arpa|onion)(?:[/:?#]|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(?::443)?(?:[/?#][^\\s\\\\\\x00-\\x1f\\x7f]*)?"],
+    "document": ["one", "https", {"resumable": ["enum", false]}],
     "uuid": ["match", 36, "[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}"],
     "route": ["enum", "wifi", "cell", "off", "wait", "other"],
     "profile": ["enum", "adsl", "fast", "normal", "unstable", "save"],
@@ -118,12 +119,12 @@
     "filter": {"cap": "web", "value": {"core": "bool", "hosts": "bool"}},
     "popup": {"cap": "web", "value": ["enum", ""]},
     "start": {"cap": "web", "value": ["enum", ""]},
-    "page": {"cap": "web", "value": "https"},
-    "finish": {"cap": "web", "value": "https"},
+    "page": {"cap": "web", "value": "document"},
+    "finish": {"cap": "web", "value": "document"},
     "http": {"cap": "web", "value": ["int", 100, 599]},
     "error": {"cap": "web", "value": {"code": ["int", -2147483648, 2147483647]}},
     "blocked": {"cap": "web", "value": ["str", 0, 150]},
-    "sample": {"cap": "web", "value": {"frame": "frame", "top": "bool", "url": "https", "pathEpoch": "uint", "webSession": "positive"}}
+    "sample": {"cap": "web", "value": {"frame": "frame", "top": "bool", "url": "document", "pathEpoch": "uint", "webSession": "positive"}}
   },
   "replies": {
     "poster": "posterResult",

@@ -98,6 +98,8 @@
     if (!online || (costly && !guard.permitted) || m.webView!=browser.site) {
         reply(@{@"op":@""},nil); return;
     }
+    id document=bridgeDocument(browser.site.URL,browser.domain);
+    if(!document){reply(@{@"op":@""},nil);return;}
     NSDictionary *v = m.body;
     if(episodeDeadline && !m.frameInfo.isMainFrame){reply(@{@"op":@""},nil);return;}
     if(episodeDeadline){
@@ -124,14 +126,20 @@
         [guard observePage:browser.site.URL.absoluteString episode:v[@"episode"]];
         // Tie the panel checkpoint to this exact top-level player. No stream
         // URL or arbitrary sample dictionary enters the continuation ticket.
-        BOOL known=[v[@"single"] isEqual:@YES] && textValue(v[@"id"],48) &&
+        BOOL known=[document isKindOfClass:[NSString class]] && [v[@"single"] isEqual:@YES] && textValue(v[@"id"],48) &&
             (guard.episode.length || [v[@"kind"] isEqual:@"movie"]);
         if(known)[guard observeFrame:v[@"id"]];
         else if([v[@"video"] isEqual:@YES])[guard observeFrame:nil];
     }else if(guard.session && m.frameInfo.isMainFrame && textValue(v[@"episode"],48) &&
        ![guard.episode isEqual:v[@"episode"]])[guard observePage:nil episode:guard.episode];
     if(![self allowDocument:browser.site.URL]){reply(@{@"op":@""},nil);return;}
-    [self emit:@"sample" value:@{@"frame":v,@"webSession":@(browser.webSession),@"pathEpoch":@((NSInteger)pathEpoch),@"top":@(m.frameInfo.isMainFrame),@"url":browser.site.URL.absoluteString ?: @""}];
+    NSDictionary *frame=v;
+    if(![document isKindOfClass:[NSString class]]){
+        // An untitled page can display its own signed address as a title.
+        NSMutableDictionary *safe=[NSMutableDictionary dictionaryWithDictionary:v];
+        [safe removeObjectForKey:@"title"];frame=safe;
+    }
+    [self emit:@"sample" value:@{@"frame":frame,@"webSession":@(browser.webSession),@"pathEpoch":@((NSInteger)pathEpoch),@"top":@(m.frameInfo.isMainFrame),@"url":document}];
     NSArray *batch=[browser commandsFor:v top:m.frameInfo.isMainFrame guard:guard
         generation:generation epoch:pathEpoch now:playbackClock()];
     if(batch.count)reply(@{@"id":v[@"id"],@"commands":batch},nil);
@@ -191,7 +199,11 @@
     if (view == browser.site && online && (!costly || guard.permitted)) { [browser invalidateCommands]; [self emit:@"start" value:nil]; }
 }
 - (void)webView:(WKWebView*)view didCommitNavigation:(WKNavigation*)n {
-    if (view == browser.site && online && (!costly || guard.permitted)) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
+    if (view == browser.site && online && (!costly || guard.permitted)) {
+        [self applyPageZoom];
+        id document=bridgeDocument(view.URL,browser.domain);
+        if(document)[self emit:@"page" value:document];
+    }
 }
 - (void)webView:(WKWebView*)view didFinishNavigation:(WKNavigation*)n {
     if(view==panel){
@@ -204,7 +216,8 @@
     }
     if (view == browser.site && online && (!costly || guard.permitted)) {
         [self applyPageZoom];
-        [self emit:@"finish" value:view.URL.absoluteString];
+        id document=bridgeDocument(view.URL,browser.domain);
+        if(document)[self emit:@"finish" value:document];
     }
 }
 - (void)webView:(WKWebView*)view didFailProvisionalNavigation:(WKNavigation*)n withError:(NSError*)e {

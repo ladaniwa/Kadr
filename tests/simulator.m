@@ -50,7 +50,7 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     NSArray *caps=bridgeSchema()[@"capabilities"];
     NSData *data=[resource(@"bridge-vectors",@"json") dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *vectors=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
-    if(!panel || vectors.count<743)return NO;
+    if(!panel || vectors.count<751)return NO;
     for(NSArray *row in vectors){
         if(!!bridgeValid(row[0],row[1],row[2],caps)!=[row[3] boolValue])return NO;
     }
@@ -62,6 +62,13 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     NSString *session=[NSUUID UUID].UUIDString;
     NSDictionary *packet=@{@"v":@1,@"panel":session,@"seq":@2,@"fence":@0,
         @"op":@"pip",@"value":@{@"auto":@YES}};
+    NSURL *signedPage=[NSURL URLWithString:@"https://example.org/watch?token=PRIVATE"];
+    id identity=bridgeDocument(signedPage,@"example.org");
+    if(![identity isEqual:@{@"resumable":@NO}] || bridgeDocument(signedPage,@"other.org") ||
+       !bridgeValid(@"events",@"page",identity,caps) || !bridgeValid(@"events",@"finish",identity,caps) ||
+       bridgeValid(@"events",@"page",signedPage.absoluteString,caps))return NO;
+    NSString *safe=@"https://example.org/series?ep=2";
+    if(![bridgeDocument([NSURL URLWithString:safe],@"example.org") isEqual:safe])return NO;
     NSDictionary *local=@{@"id":@3,@"localID":session,@"time":@0,@"customControls":@YES,
         @"ru":@NO,@"bytes":@0,@"quality":@0};
     if(bridgeValid(@"events",@"streamRecovered",local,@[@"core",@"playback"]) ||

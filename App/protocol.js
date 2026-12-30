@@ -75,7 +75,7 @@ if(typeof module!=='undefined')module.exports=createProtocol;
 function createChannel(schema,write,dispatch) {
   const codec=createProtocol(schema);
   let panel='',caps=[],input=0,output=0,fence=0,stage='hello',path=-1,meter=-1,media=-1,revision=-1;
-  let active=0,site=0,lastPolicy=-1,opening=false;
+  let active=0,site=0,lastPolicy=-1,opening=false,hiddenDocument=false;
   const pending=new Map();
   function resetMedia(id){active=id;lastPolicy=media=revision=-1;}
   function send(op,value){
@@ -86,6 +86,7 @@ function createChannel(schema,write,dispatch) {
     const message={v:schema.version,panel,seq:output+1,fence,op,value};
     const error=codec.inspect('commands',message,caps);
     if(error)return error;
+    if(op==='command'&&value.action==='restore'&&hiddenDocument)return 'stale';
     if(op==='stream'||op==='playLocal'){
       if(value.resumeToken)pending.set('resumeDecision',value);
       else resetMedia(value.id);
@@ -143,6 +144,8 @@ function createChannel(schema,write,dispatch) {
       path=v.pathEpoch;
     }
     if(type==='sample' && v.pathEpoch!==path)return 'stale';
+    if(type==='page'||type==='finish')hiddenDocument=typeof v!=='string';
+    if(type==='sample'&&v.top)hiddenDocument=typeof v.url!=='string';
     if(type==='mediaTracks'){
       if(v.epoch<media || (v.epoch===media && v.revision<=revision))return 'stale';
       media=v.epoch;revision=v.revision;
