@@ -158,5 +158,21 @@ vm.runInNewContext(source,{
       assert.equal(last.direct,currentSrc);assert.deepEqual(last.choices.map(c=>c.url),urls.slice(1));
     }
   }
+  for(const key of ['sig','SIG','X-Amz-Signature','%73ig','AcCeSs_ToKeN']){
+    location.href='https://example.org/v.mp4?'+key+'=PRIVATE';
+    urls[0]=location.href;
+    v.currentSrc=location.href;v.currentTime=3;v.paused=false;
+    await tick();
+    assert.equal(last.direct,'','signed page and media must not reveal address');
+    assert.deepEqual(last.choices,[]);
+    assert(!JSON.stringify(last).includes('PRIVATE'),'credential in hidden page sensor frame');
+    assert(codec.valid('events','sample',{frame:last,top:true,url:{resumable:false},pathEpoch:1,webSession:1}));
+    assert.equal(last.pos,3);assert.equal(last.episode,'S1E2');
+    v.currentSrc=urls[1];
+    await tick();
+    assert.equal(last.direct,urls[1],'public media usable on hidden document');
+    assert.deepEqual(last.choices.map(c=>c.url),urls.slice(1));
+    assert(!JSON.stringify(last).includes('PRIVATE'));
+  }
   console.log('PASS signed source omitted, safe telemetry, restore and alternatives');
 })().catch(error=>{console.error(error);process.exitCode=1});

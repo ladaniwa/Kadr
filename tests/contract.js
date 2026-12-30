@@ -69,6 +69,15 @@ const samples=[
  ['events','sample',{frame,top:true,pathEpoch:2,webSession:1,url:url+'?token=PRIVATE'},false],
  ['events','storageError','',true],['events','unknown','',false]
 ];
+// Sensitive query keys are rejected for every document/media URL, even when the page identity is hidden.
+for(const key of ['sig','SIG','X-Amz-Signature','%73ig','AcCeSs_ToKeN']){
+ const signed=url+'?'+key+'=PRIVATE';
+ samples.push(['events','page',signed,false],['events','finish',signed,false],
+  ['commands','stream',{...stream,url:signed},false],
+  ['events','sample',{frame:{...frame,direct:signed},top:true,pathEpoch:2,webSession:1,url:{resumable:false}},false]);
+}
+for(const query of ['ep=2','name=sample%20value','signatureCount=2'])
+ samples.push(['events','page',url+'?'+query,true],['commands','stream',{...stream,url:url+'?'+query},true]);
 // Exercise every registered command/event on both endpoints. Include each
 // action variant and remove one required field at a time.
 function example(t){

@@ -80,12 +80,12 @@
   const finite = n => Number.isFinite(n) ? Math.round(n*10)/10 : 0;
   // Only the selected media element. No network interception or cookie transfer.
   // Generated from the bridge HTTPS rule by tools/contract.js.
-  const publicSource=new RegExp("^(?:https://(?!.*[?&](?:[Tt][Oo][Kk][Ee][Nn]|access_token|password|cookie|api_key|authorization|auth_token|secret)=)(?!(?:[^/?#]*\\.)?(?:local|internal|localhost|lan|home|home\\.arpa|onion)(?:[/:?#]|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(?::443)?(?:[/?#][^\\s\\\\\\x00-\\x1f\\x7f]*)?)$");
+  const publicSource=new RegExp("^(?:https://(?!.*[?&](?:[Tt][Oo][Kk][Ee][Nn]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Tt][Oo][Kk][Ee][Nn]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Aa][Pp][Ii]_[Kk][Ee][Yy]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Aa][Uu][Tt][Hh]_[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Ss][Ii][Gg]|[^?&#=]*[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]|[^?&#=]*%[^?&#=]*)(?:=|[&#]|$))(?!(?:[^/?#]*\\.)?(?:local|internal|localhost|lan|home|home\\.arpa|onion)(?:[/:?#]|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(?::443)?(?:[/?#][^\\s\\\\\\x00-\\x1f\\x7f]*)?)$");
   function eligible(u){
     if(!publicSource.test(u.href))return false;
     // URLSearchParams also decodes escaped key names and normalizes the check.
     for(const key of u.searchParams.keys())
-      if(/^(token|access_token|password|cookie|api_key|authorization|auth_token|secret)$/i.test(key))return false;
+      if(/^(token|access_token|password|cookie|api_key|authorization|auth_token|secret|sig|.*signature)$/i.test(key))return false;
     return true;
   }
   function directSource(v){
