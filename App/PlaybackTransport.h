@@ -42,17 +42,14 @@
 }
 - (void)configurePlayer {
     if(sourceKind==LocalImported)return;
-    AVPlayerItem *item = transport.currentItem;
     // A value of zero delegates the buffer duration to AVPlayer.
-    item.preferredForwardBufferDuration = costly || limited ? 8 :
+    double seconds = costly || limited ? 8 :
         ([link isEqualToString:@"wifi"] ? (bufferGoal>0?bufferGoal:(slowWiFi?45:0)) : 0);
     BOOL wifi=!costly && !limited && [link isEqualToString:@"wifi"];
-    if(wifi && preloadGoal>item.preferredForwardBufferDuration)item.preferredForwardBufferDuration=preloadGoal;
+    if(wifi && playback.preloadGoal>seconds)seconds=playback.preloadGoal;
     double cap=wifi && quality.height==0?adaptiveCap:0;
     if(wifi && dataSaver && (!cap || cap>1500000))cap=1500000;
-    item.preferredPeakBitRate=costly?cellularLimit:cap;
-    item.preferredMaximumResolution=quality;
-    item.preferredMaximumResolutionForExpensiveNetworks=quality;
+    [playback configureBuffer:seconds peakRate:costly?cellularLimit:cap resolution:quality];
 }
 - (AVURLAsset*)streamAsset:(NSURL*)url {
 #ifdef KADR_SIM_TEST

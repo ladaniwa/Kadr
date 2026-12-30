@@ -69,7 +69,7 @@ console.log('PASS player preferences, sleep deadlines, seek and rate estimates, 
 
 // Check native gesture wiring. UIKit touch delivery needs an iOS device.
 const playerControls=fs.readFileSync('App/PlayerControls.h','utf8');
-const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
+const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','KadrPlaybackSession.m','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 const gestures=playerControls+'\n'+native;
 // Apple declares wide as a type. The cross-build must catch this name collision too.
@@ -90,8 +90,8 @@ assert.match(native,/if\(finished && !visible && button\.alpha<0\.5\)button.alph
 assert.match(native,/if\(voice \|\| !autoHide\)visible=YES/);
 assert.match(native,/exitWide\.alpha<0\.5/);
 assert.match(playerControls,/gesture==revealTap\)return lockShield && touch\.view==lockShield/);
-assert.match(playerControls,/if\(heldRate>0 && screen.player.rate==2\)screen.player.rate=heldRate/);
-assert.match(playerControls,/gesture.state==UIGestureRecognizerStateEnded\)\{\s*if\(dragMode==DragTime\)\{\s*metricsSeek\(&metrics\);\s*\[player seekToTime:/);
+assert.match(playerControls,/if\(heldRate>0 && screen.player.rate==2\)\[playback setTemporaryRate:heldRate\]/);
+assert.match(playerControls,/gesture.state==UIGestureRecognizerStateEnded\)\{\s*if\(dragMode==DragTime\)\{\s*\[playback seek:dragTarget\]/);
 assert.match(playerControls,/if\(!pinch.enabled\)screen.videoGravity=AVLayerVideoGravityResizeAspect;/);
 assert.match(playerControls,/if\(!brightnessEnabled\)\[self restoreBrightness\]/);
 assert.match(native,/sceneWillResignActive:[^{]*\{[^}]+suspendGestures/);
@@ -103,6 +103,7 @@ assert.match(native,/initWithWindowScene:/);
 assert.match(native,/if \(item.status != 1 \|\| initialSeekPending\) return;[\s\S]*?emit:@"streamSample"/);
 assert.match(native,/trafficReady=usage!=nil;/);
 assert.match(native,/command==KadrOp_library\?libraryReady:trafficReady/);
+assert.match(native,/metricsSeek\(&metrics\);\s*\[transport seekToTime:.*trackSeek:target/);
 assert.match(native,/removeTimeObserver:streamObserver/);
 assert.match(native,/addPeriodicTimeObserverForInterval:/);
 assert.match(native,/if\(sceneInactive \|\| !ready\)return;\s*\[self emit:@"streamSample"/);
@@ -123,3 +124,20 @@ assert.match(native,/owner->generation!=expectedGeneration/);
 assert.match(native,/addPeriodicTimeObserverForInterval:[^}]+owner->generation==observerGeneration/);
 assert.match(native,/toolbarOnly && !kadrPanelReceives/);
 console.log('PASS static native guards for preload, lock, teardown, stale PiP, seek and timer');
+
+// The run loop retains the forwarding target. A selector declared only on
+// the session would compile, then crash on the first wall-clock tick.
+const service=fs.readFileSync('App/KadrPlaybackSession.m','utf8');
+assert.doesNotMatch(service,/Cinema|KadrNetworkGuard|WKWebView/);
+assert.match(service,/scheduledTimerWithTimeInterval:1 target:tick\s+selector:@selector\(tick:\)/);
+assert.match(service,/@implementation KadrPlaybackTick\s+- \(void\)tick:\(NSTimer\*\)timer \{ \[self.owner streamTimerFired:timer\]/);
+assert.match(service,/if\(timer==streamTimer\)\[self serviceStream\]/);
+assert.match(service,/owner->generation==epoch && owner->transport.currentItem==item && owner->explicitSeekSerial==serial/);
+assert.match(service,/owner->generation!=expectedGeneration \|\| owner->transport.currentItem!=item/);
+assert.match(service,/delegate=nil;[^]*streamTimer invalidate[^]*removeTimeObserver:streamObserver[^]*replaceCurrentItemWithPlayerItem:nil/);
+assert.match(native,/!lens && lensOrigin && !handoff && !replacingLens\)\[self returnLensGeometry\]/);
+console.log('PASS independent session ownership, timer forwarding and stale completions');
+for(const file of ['simulator','simulator-lens','simulator-media','simulator-archive']){
+  const fixture=fs.readFileSync('tests/'+file+'.m','utf8');
+  assert.doesNotMatch(fixture,/app->(?:streamStarted|streamTimer|streamObserver|pausePending|initialSeekPending|restoringVOD|interruptionToken)|\[app (?:trackSeek|containsPoint):/);
+}

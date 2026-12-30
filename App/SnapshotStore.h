@@ -81,7 +81,7 @@
     if((transport && streamRequest) || failedStreamRequest){
         NSMutableDictionary *state=[NSMutableDictionary dictionaryWithDictionary:streamRequest ?: failedStreamRequest];
         if(checkpointEntry)state[@"checkpoint"]=checkpointEntry;
-        if(transport && startPosition<1 && !initialSeekPending){
+        if(transport && playback.startPosition<1 && !playback.initialSeekPending){
             double current=CMTimeGetSeconds(transport.currentTime);
             if(__builtin_isfinite(current) && current>=0)state[@"time"]=@(current);
         }
@@ -99,7 +99,7 @@
     if(transport){
         [self reportMediaSelection];
         if(resolutions)[self emit:@"variants" value:@{@"id":@(streamID),@"sizes":resolutions}];
-        [self emit:@"pipSupport" value:@(audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
+        [self emit:@"pipSupport" value:@(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported])];
         [self sampleStream];
     }
     [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,

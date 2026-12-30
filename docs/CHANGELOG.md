@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.3 · Private candidate
+
+- Moved native playback, startup, seeking, observation and timing into KadrPlaybackSession. Request the original orientation again when a parked Lens session cannot resume.
+
 ## 2.8.2 · Private candidate
 
 - Moved metered access decisions into KadrNetworkGuard. Mobile data settings now have a dedicated screen with one-hour, one-day and until-revoked options.

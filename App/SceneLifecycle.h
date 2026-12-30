@@ -1,6 +1,6 @@
 - (void)capturePosition {
     [self captureMovie:YES];
-    if(transport && startPosition<1 && transport.currentItem.status==1)[self sampleStream];
+    if(transport && playback.startPosition<1 && transport.currentItem.status==1)[self sampleStream];
 }
 - (void)foreground {
     [self refreshMeterPolicy];

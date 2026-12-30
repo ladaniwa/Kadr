@@ -21,7 +21,7 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
         recordProbe(@"surface.json",@{@"pass":@(passed),@"checks":c});
         done(passed);
     };
-    c[@"initialState"]=@(screen && !expanded && panel.toolbarOnly && !lockShield && !preloadGoal);
+    c[@"initialState"]=@(screen && !expanded && panel.toolbarOnly && !lockShield && !playback.preloadGoal);
     if(![c[@"initialState"] boolValue]){finish();return;}
     CGFloat h=panel.bounds.size.height;
     CGPoint p=CGPointMake(24,h-72);
@@ -31,17 +31,17 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
     panel.alertHeight=0;
     c[@"alertReleased"]=@(![panel pointInside:p withEvent:nil]);
     c[@"toolbarHit"]=@([panel pointInside:CGPointMake(24,h-24) withEvent:nil]);
-    preloadGoal=30;
+    [playback setValue:@30 forKey:@"preloadGoal"];
     [self showPreload:2];[self.view layoutIfNeeded];
     c[@"preloadHeight"]=@(startButton && startButton.bounds.size.height>=44);
     c[@"preloadTitle"]=@([startButton titleColorForState:0]!=nil);
     c[@"preloadHit"]=@(startButton && [stage hitTest:startButton.center withEvent:nil]==startButton);
     [self lockTouches];[self.view layoutIfNeeded];
     [self playerViewControllerWillStartPictureInPicture:[AVPlayerViewController new]];
-    c[@"lockedPreload"]=@(lockShield && startButton.hidden && preloadGoal==30);
+    c[@"lockedPreload"]=@(lockShield && startButton.hidden && playback.preloadGoal==30);
     c[@"unlockHit"]=@(unlockButton && [stage hitTest:unlockPill.center withEvent:nil]==unlockButton);
     [self unlockTouches];
-    c[@"restoredPreload"]=@(startButton && !startButton.hidden && preloadGoal==30);
+    c[@"restoredPreload"]=@(startButton && !startButton.hidden && playback.preloadGoal==30);
     [self cancelPreload];
     [UIView performWithoutAnimation:^{[self showWide:YES];[self.view layoutIfNeeded];}];
     UIButton *exit=exitWide,*lock=wideLock;
@@ -100,7 +100,7 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
               @"costly":@(app->costly),@"screenAttached":@(app->screen.view.window!=nil),
               @"readyForDisplay":@(app->screen.readyForDisplay),@"currentTime":isfinite(seconds)?@(seconds):NSNull.null,
               @"itemStatus":@(player.currentItem.status),@"timeControlStatus":@(player.timeControlStatus),
-              @"timerActive":@(app->streamTimer!=nil),@"observerActive":@(app->streamObserver!=nil),
+              @"timerActive":@(app->playback.timerActive),@"observerActive":@(app->playback.observingTime),
               @"trafficReady":@(app->trafficReady),@"storageReady":@(app->storageReady),
               @"libraryReady":@(app->libraryReady),@"learningReady":@(app->learningReady),@"updatesReady":@(app->updatesReady),
               @"protectedData":@(UIApplication.sharedApplication.protectedDataAvailable),
@@ -145,7 +145,7 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
                     }];
             }else if(step==1){
                 if(!app->screen.view.window || !app->screen.readyForDisplay)return;
-                if(!displayMs)displayMs=[app milliseconds]-app->streamStarted;
+                if(!displayMs)displayMs=[app milliseconds]-app->playback.streamStarted;
                 if(!(seconds>=1))return;
                 step=2;busy=YES;
                 [app checkPlayerSurface:^(BOOL ok){
@@ -165,7 +165,7 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
                         if([value isEqual:@"closed"])step=4;
                         busy=NO;
                     }];
-            }else if(step==4 && !app->screen && !app->streamTimer && !app->streamObserver &&
+            }else if(step==4 && !app->screen && !app->playback.timerActive && !app->playback.observingTime &&
                      !app->trafficReady && app->storageReady && app->libraryReady && !app->pendingWrites.count){
                 [timer invalidate];
                 NSString *result=[NSString stringWithFormat:@"PASS local AVPlayer readyForDisplay observed after %.0f ms (500 ms polling)",displayMs];

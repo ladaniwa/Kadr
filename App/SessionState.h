@@ -1,3 +1,4 @@
+#include "PlaybackRules.h"
 // Pure rules shared with the host-side native tests. The coordinator owns resources.
 typedef enum { KadrIdle, KadrPreparing, KadrBrowsing, KadrPlaying, KadrClearing } KadrPhase;
 static KadrPhase kadrPhase(int clearing,int player,int site,int waiting) {
@@ -21,21 +22,6 @@ static KadrWriteResult kadrWriteResult(int clearing,int latest,int saved) {
 typedef struct { int cellular, expensive; } KadrAssetAccess;
 static KadrAssetAccess kadrAssetAccess(int permitted, int cellular, int costly) {
     return (KadrAssetAccess){permitted && cellular, permitted && costly};
-}
-
-// Monotonic seconds. Stop holding the player when the contiguous range plateaus.
-typedef struct { double start, progress, best; int active; } KadrPreload;
-static int kadrPreloadDone(KadrPreload *s,double now,double buffer,double goal,double remaining) {
-    if(!(remaining>0 && goal>0) || buffer>=goal || buffer>=remaining-0.05)return 1;
-    if(!s->active)*s=(KadrPreload){now,now,buffer,1};
-    if(buffer>=s->best+0.25){s->best=buffer;s->progress=now;}
-    return now<s->start || now-s->start>=30 || now-s->progress>=8;
-}
-
-// A slow connection can consume the whole readiness budget before a seek begins.
-static int kadrStartupExpired(int ready, int seeking, double now, double opened, double seekStarted) {
-    if(seeking)return now-seekStarted>=45000;
-    return !ready && now-opened>=45000;
 }
 
 typedef enum { ScopeAlways, ScopeNormal, ScopePlayer, ScopeBrowser, ScopeActive } KadrScope;
@@ -73,10 +59,6 @@ static int kadrNeedsHandoff(int up,int paid,int permit,int expensiveAsset,int ce
 }
 static int kadrTicketFresh(double now,double captured){
     return __builtin_isfinite(now) && captured>=0 && now>=captured && now-captured<120;
-}
-static int kadrVODPoint(double pos,double duration,double start,double end){
-    return __builtin_isfinite(duration) && duration>0 && pos>=0 && pos<duration &&
-        __builtin_isfinite(end) && start>=0 && start<=pos && pos<end;
 }
 static int kadrContinue(int playing,int pauseRequested,int alarm,double deadline,double now){
     return playing && !pauseRequested && !alarm && (!deadline || deadline>now);

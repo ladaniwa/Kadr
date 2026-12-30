@@ -13,7 +13,7 @@ if [ "${1:-}" = lens ]; then source_file=tests/simulator-lens.m; fi
 xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=16.0 \
     -fobjc-arc -fblocks -framework Foundation -framework Network -framework UIKit \
     -framework WebKit -framework Security -framework UniformTypeIdentifiers -framework AVFoundation -framework AVFAudio \
-    -framework AVKit -framework CoreGraphics -framework CoreMedia -DKADR_STORE_TEST "$source_file" App/KadrStore.m App/KadrNetworkGuard.m -o "$app/Kadr"
+    -framework AVKit -framework CoreGraphics -framework CoreMedia -DKADR_STORE_TEST "$source_file" App/KadrStore.m App/KadrNetworkGuard.m App/KadrPlaybackSession.m -o "$app/Kadr"
 xcrun swift tests/fixture.swift "$app/fixture.mp4" "${1:-standard}"
 if [ "${1:-}" = media ]; then cp tests/udta-titled-tracks.mp4 "$app/titled-tracks.mp4"; fi
 # Test container only. No ATS changes to the shipping application.

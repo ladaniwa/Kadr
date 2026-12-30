@@ -26,7 +26,7 @@
 }
 // UIInterfaceOrientationMask uses the corresponding orientation as its bit index.
 - (void)finishLensReturn:(NSNumber*)serial {
-    if(serial.integerValue!=(NSInteger)lensRestoreSerial || lens)return;
+    if(serial.integerValue!=(NSInteger)lensRestoreSerial || lens || sceneInactive)return;
     UIWindowScene *scene=lensScene;
     NSUInteger origin=lensOrigin;
     lensScene=nil; lensOrigin=0;
@@ -36,6 +36,7 @@
             initWithInterfaceOrientations:1UL<<origin] errorHandler:^(NSError *error){}];
 }
 - (void)returnLensGeometry {
+    if(sceneInactive)return;
     UIWindowScene *scene=lensScene;
     if(!scene || self.view.window.windowScene!=scene || !lensOrigin){
         lensScene=nil; lensOrigin=0; return;
@@ -84,23 +85,22 @@
         }
     }else if(button==lens.playButton){
         if(transport.timeControlStatus!=0){
-            pausePending=YES;[transport pause];[self capturePosition];
-        }else if([self currentPlaybackAllowed] && !restoringVOD && !initialSeekPending && startPosition<1){
-            pausePending=NO;
-            if(preloadGoal)[self startBufferedVideo];
+            [playback pause];[self capturePosition];
+        }else if([self currentPlaybackAllowed] && !playback.restoringVOD && !playback.initialSeekPending && playback.startPosition<1){
+            if(playback.preloadGoal){[playback play];[self startBufferedVideo];}
             else {
                 double duration=positive(CMTimeGetSeconds(transport.currentItem.duration));
                 if(duration && CMTimeGetSeconds(transport.currentTime)>=duration-0.05)
-                    [transport seekToTime:CMTimeMakeWithSeconds(0,600) completionHandler:[self trackSeek:0]];
-                [transport play];
+                    [playback seek:0];
+                [playback play];
             }
         }
         [lens setRunningIcon:transport.timeControlStatus!=0];
     }
 }
 - (void)lensSeek:(UIControl*)sender {
-    if(!lens || lensAlarm || expanded || lockShield || sceneInactive || preloadGoal || initialSeekPending ||
-       startPosition>=1 || ![self currentPlaybackAllowed])return;
+    if(!lens || lensAlarm || expanded || lockShield || sceneInactive || playback.preloadGoal || playback.initialSeekPending ||
+       playback.startPosition>=1 || ![self currentPlaybackAllowed])return;
     double pos=CMTimeGetSeconds(transport.currentTime);
     double duration=positive(CMTimeGetSeconds(transport.currentItem.duration));
     if(!__builtin_isfinite(pos) || !duration)return;
@@ -111,20 +111,19 @@
     [self showLens];
     double bounded=[self seekPosition:target from:pos];
     if(bounded>=0){
-        metricsSeek(&metrics);
-        [transport seekToTime:CMTimeMakeWithSeconds(bounded,600) completionHandler:[self trackSeek:bounded]];
+        [playback seek:bounded];
     }
 }
 - (void)updateLens {
-    if(lensAlarm && transport.timeControlStatus!=0)[transport pause];
+    if(lensAlarm && transport.timeControlStatus!=0)[playback pause];
     BOOL running=transport.timeControlStatus!=0;
     if(running!=lens.running){[lens setRunningIcon:running];[self showLens];}
     BOOL active=lensPiP.pictureInPictureActive;
     lens.pipButton.enabled=![self startupLocked] && !lensAlarm && (active || (!lensStarting && lensPiP.pictureInPicturePossible && [self currentPlaybackAllowed]));
-    lens.playButton.enabled=running || (!restoringVOD && !initialSeekPending && startPosition<1 && [self currentPlaybackAllowed]);
+    lens.playButton.enabled=running || (!playback.restoringVOD && !playback.initialSeekPending && playback.startPosition<1 && [self currentPlaybackAllowed]);
     double pos=positive(CMTimeGetSeconds(transport.currentTime));
     double duration=positive(CMTimeGetSeconds(transport.currentItem.duration));
-    BOOL seekable=!lensAlarm && !preloadGoal && !restoringVOD && !initialSeekPending && startPosition<1 &&
+    BOOL seekable=!lensAlarm && !playback.preloadGoal && !playback.restoringVOD && !playback.initialSeekPending && playback.startPosition<1 &&
         duration>0 && [self seekPosition:pos from:pos]>=0;
     lens.timeline.enabled=lens.backButton.enabled=lens.aheadButton.enabled=seekable;
     if(!lens.timeline.tracking){
@@ -145,8 +144,7 @@
 }
 - (void)interruptLens:(NSUInteger)token {
     if(!lens || generation!=token)return;
-    pausePending=YES;
-    [self suspendGestures];[transport pause];[self showLens];[self capturePosition];
+    [self suspendGestures];[playback pause];[self showLens];[self capturePosition];
 }
 - (void)mountLens {
     lens=[[KadrLensView alloc] initWithFrame:self.view.bounds];
@@ -164,7 +162,7 @@
     lens.tap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleLens)];
     lens.tap.delegate=self;
     [stage addGestureRecognizer:lens.tap];
-    if(audioActive && [AVPictureInPictureController isPictureInPictureSupported]){
+    if(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported]){
         lensPiP=[[AVPictureInPictureController alloc] initWithPlayerLayer:lens.video];
         lensPiP.delegate=self;
         lensPiP.canStartPictureInPictureAutomaticallyFromInline=![self startupLocked] && pipAutomatic;
@@ -172,17 +170,11 @@
     lens.pipButton.hidden=!lensPiP;
     __weak Cinema *weakSelf=self;
     NSUInteger token=generation;
-    interruptionToken=[[NSNotificationCenter defaultCenter] addObserverForName:AVAudioSessionInterruptionNotification
-        object:[AVAudioSession sharedInstance] queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note){
-            if([note.userInfo[AVAudioSessionInterruptionTypeKey] integerValue]==AVAudioSessionInterruptionTypeBegan)
-                [weakSelf interruptLens:token];
-        }];
+    [playback observeInterruptions:^{ [weakSelf interruptLens:token]; }];
     [self showLens];[self updateLens];
 }
 - (void)unmountLens {
     lensAlarm=nil;panel.alertHeight=0;
-    if(interruptionToken)[[NSNotificationCenter defaultCenter] removeObserver:interruptionToken];
-    interruptionToken=nil;
     lensPiP.delegate=nil;
     if(lensPiP.pictureInPictureActive || lensStarting)[lensPiP stopPictureInPicture];
     lensPiP=nil;lensStarting=lensRestored=NO;

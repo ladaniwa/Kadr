@@ -6,7 +6,7 @@ const html=require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8').rep
 assert.throws(()=>require('../tools/shared.js')(n=>fs.readFileSync('App/'+n,'utf8')+(n==='panel.js'?'\n// </ScRiPt>':'')),/closing script/);
 assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
 // Check native storage wiring. The browser bridge cannot lock an iOS device.
-const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
+const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','KadrPlaybackSession.m','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 // The native cancellation result reaches the panel with the previous path.
 const requests=fs.readFileSync('App/SourceRequests.h','utf8');

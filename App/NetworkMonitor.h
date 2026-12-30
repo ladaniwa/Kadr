@@ -64,7 +64,7 @@
         online=up;link=kind;costly=paid;limited=constrained;
         [self reportNetwork];return;
     }
-    if(transport)metricsPath(&metrics,playbackClock(),up);
+    if(transport)[playback pathOnline:up];
     online = up;
     link = kind;
     costly = paid;

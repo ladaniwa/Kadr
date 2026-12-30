@@ -56,10 +56,17 @@ static NSString *lensProbeView(UIView *view) {
         view.alpha,shown?shown.opacity:-1.,view.hidden,view.userInteractionEnabled];
 }
 
+@interface KadrPlaybackSession (LensProbe)
+- (void (^)(BOOL))trackSeek:(double)target;
+@end
+
 @implementation Cinema (LensSmoke)
 + (void)load {
     dispatch_async(dispatch_get_main_queue(), ^{
-        __block int step=0,lastStep=-1;
+        __block int step=0,lastStep=-1,abandonment=0;
+        __block KadrPlaybackSession *previous=nil;
+        __block void (^lateSeek)(BOOL)=nil;
+        __block void (^currentSeek)(BOOL)=nil;
         __block BOOL busy=NO;
         __block NSUInteger token=0;
         __block double position=0;
@@ -110,7 +117,7 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(surface.topBar.superview==surface && surface.deck.superview==surface);
                 CHECK(CGRectEqualToRect(surface.bounds,surface.videoSurface.frame));
                 CHECK(!app->lensPiP || app->lensPiP.playerLayer==surface.video);
-                CHECK(original && !app->screen && surface.video.player==original && app->streamObserver && app->streamTimer);
+                CHECK(original && !app->screen && surface.video.player==original && app->playback.observingTime && app->playback.timerActive);
                 CHECK(![app->panel pointInside:CGPointMake(16,app->panel.bounds.size.height-12) withEvent:nil]);
                 app->panel.alertHeight=84;
                 CHECK([app->panel pointInside:CGPointMake(16,app->panel.bounds.size.height-12) withEvent:nil]);
@@ -121,7 +128,7 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(surface.pipButton.hidden==!app->lensPiP);
                 CHECK(!surface.pipButton.enabled || app->lensPiP.pictureInPicturePossible);
                 [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
-                CHECK(original.rate==0 && app->pausePending);
+                CHECK(original.rate==0 && app->playback.pausePending);
                 app->costly=YES;[app->guard end];
                 [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(original.rate==0);
@@ -135,7 +142,7 @@ static NSString *lensProbeView(UIView *view) {
                      "Usage.start();Usage.bytes(600000,true)" completionHandler:nil];
                 step=21;
             }else if(step==21 && app->lensAlarm && app->panel.alertHeight>0){
-                CHECK(app->pausePending && original.rate==0 && !surface.timeline.enabled);
+                CHECK(app->playback.pausePending && original.rate==0 && !surface.timeline.enabled);
                 CHECK(!app->lensPiP.canStartPictureInPictureAutomaticallyFromInline);
                 CHECK([app->panel pointInside:CGPointMake(30,app->panel.bounds.size.height-10) withEvent:nil]);
                 [app lensAction:surface.playButton];
@@ -152,7 +159,7 @@ static NSString *lensProbeView(UIView *view) {
                 step=23;
             }else if(step==23 && app->panel.alertHeight>0){
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
-                CHECK(app->transport==original && app->lensAlarm && app->pausePending && !app->transport.rate);
+                CHECK(app->transport==original && app->lensAlarm && app->playback.pausePending && !app->transport.rate);
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK(app->transport==original && app->lensAlarm && app->generation==token);
                 position=CMTimeGetSeconds(original.currentTime);
@@ -166,15 +173,15 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(!app->guard.permitted && !app->transport);
                 [app->panel evaluateJavaScript:@"action('permit')" completionHandler:nil];
                 step=31;
-            }else if(step==31 && app->transport && !app->restoringVOD){
+            }else if(step==31 && app->transport && !app->playback.restoringVOD){
                 CHECK(app->guard.permitted && app->permissiveAsset && app->lensAlarm && !app->handoff);
-                CHECK(app->transport.rate==0 && app->transport.defaultRate==1.25 && !app->preloadGoal);
+                CHECK(app->transport.rate==0 && app->transport.defaultRate==1.25 && !app->playback.preloadGoal);
                 CHECK(__builtin_fabs(CMTimeGetSeconds(app->transport.currentTime)-position)<0.2);
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
                 CHECK(!app->transport && !app->guard.permitted && app->handoff);
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 step=32;
-            }else if(step==32 && app->transport && !app->restoringVOD && app->panel.alertHeight>0){
+            }else if(step==32 && app->transport && !app->playback.restoringVOD && app->panel.alertHeight>0){
                 CHECK(!app->permissiveAsset && app->lensAlarm && app->transport.rate==0);
                 CHECK(__builtin_fabs(CMTimeGetSeconds(app->transport.currentTime)-position)<0.2);
                 original=app->transport;token=app->generation;
@@ -194,7 +201,7 @@ static NSString *lensProbeView(UIView *view) {
                 [app->panel evaluateJavaScript:@"action('usage-dismiss')" completionHandler:nil];
                 step=26;
             }else if(step==26 && !app->lensAlarm && !app->panel.alertHeight){
-                CHECK(original.rate==0 && app->pausePending);
+                CHECK(original.rate==0 && app->playback.pausePending);
                 [app lensAction:surface.playButton];
                 step=2;
             }else if(step==2){
@@ -202,7 +209,7 @@ static NSString *lensProbeView(UIView *view) {
                 [app interruptLens:token-1];
                 CHECK(original.rate>0);
                 [app interruptLens:token];
-                CHECK(original.rate==0 && app->pausePending);
+                CHECK(original.rate==0 && app->playback.pausePending);
                 [surface.lockButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(app->lockShield && app->unlockButton && !surface.deck.userInteractionEnabled);
                 [app->unlockButton sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -234,9 +241,9 @@ static NSString *lensProbeView(UIView *view) {
                 [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=6;
             }else if(step==6 && !app->transport){
-                CHECK(!app->screen && !app->lens && !app->lensPiP && !app->streamObserver && !app->streamTimer);
+                CHECK(!app->screen && !app->lens && !app->lensPiP && !app->playback.observingTime && !app->playback.timerActive);
                 CHECK(!videoLayer.player);videoLayer=nil;
-                CHECK(!app->interruptionToken && !app->panel.nativeBar && !original.currentItem);
+                CHECK(!app->playback.observingInterruptions && !app->panel.nativeBar && !original.currentItem);
                 CHECK(!app->lensAlarm);
                 [app->panel evaluateJavaScript:@"NativeStream.open('https://example.org/next.mp4',false)" completionHandler:nil];
                 step=7;
@@ -244,13 +251,13 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(!app->lensAlarm && app->generation!=token && app->transport!=original);
                 if(CMTimeGetSeconds(app->transport.currentTime)<0.5)return;
                 [app lensAction:surface.playButton];
-                CHECK(app->pausePending && !app->transport.rate);
+                CHECK(app->playback.pausePending && !app->transport.rate);
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
                 CHECK(app->handoff && ![app->handoff[@"run"] boolValue]);
                 [app->panel evaluateJavaScript:@"action('permit')" completionHandler:nil];
                 step=50;
             }else if(step==50 && surface && ![app startupLocked]){
-                CHECK(app->guard.permitted && !app->transport.rate && app->pausePending);
+                CHECK(app->guard.permitted && !app->transport.rate && app->playback.pausePending);
                 [app lensAction:surface.playButton];step=51;
             }else if(step==51 && app->transport.timeControlStatus==2){
                 position=CMTimeGetSeconds(app->transport.currentTime);
@@ -269,29 +276,29 @@ static NSString *lensProbeView(UIView *view) {
                 step=40;
             }else if(step==40 && app->screen.readyForDisplay && app->transport.rate>0){
                 original=app->transport;token=app->generation;
-                if(![app containsPoint:2 item:original.currentItem duration:CMTimeGetSeconds(original.currentItem.duration)])return;
+                if(![app->playback containsPoint:2 item:original.currentItem duration:CMTimeGetSeconds(original.currentItem.duration)])return;
                 [original pause];original.defaultRate=1.25;
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
                 CHECK(app->transport==original && token==app->generation && !app->handoff);
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK(app->transport==original && !original.rate && !app->permissiveAsset);
                 // Handoff in the same main-queue turn as an explicit, still-pending seek.
-                [original seekToTime:CMTimeMakeWithSeconds(2,600) completionHandler:[app trackSeek:2]];
+                [app->playback seek:2];
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
                 CHECK(app->handoff && !app->transport && !app->guard.permitted);
                 CHECK([app->handoff[@"time"] doubleValue]==2 && ![app->handoff[@"run"] boolValue]);
                 [app->panel evaluateJavaScript:@"action('permit')" completionHandler:nil];
                 step=41;
-            }else if(step==41 && app->screen && !app->restoringVOD){
+            }else if(step==41 && app->screen && !app->playback.restoringVOD){
                 CHECK(app->screen.player==app->transport && app->screen.showsPlaybackControls);
                 CHECK(app->transport!=original && !app->transport.rate && app->transport.defaultRate==1.25);
                 CHECK(__builtin_fabs(CMTimeGetSeconds(app->transport.currentTime)-2)<0.2);
-                CHECK(app->pausePending);
+                CHECK(app->playback.pausePending);
                 [app->screen.player play]; // AVKit owns Play, no Lens or panel callback.
                 step=53;
             }else if(step==53 && app->transport.timeControlStatus==2){
                 position=CMTimeGetSeconds(app->transport.currentTime);
-                CHECK(app->pausePending && position>=1.8);
+                CHECK(app->playback.pausePending && position>=1.8);
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK([app->handoff[@"run"] boolValue] && __builtin_fabs([app->handoff[@"time"] doubleValue]-position)<0.2);
                 step=54;
@@ -330,12 +337,12 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(!app->transport && app->handoff && app->streamID==900);
                 resume[@"pathEpoch"]=@((NSInteger)app->pathEpoch);
                 [app playStream:resume];
-                CHECK(app->restoringVOD && app->screen && !app->screen.player && !app->screen.showsPlaybackControls);
+                CHECK(app->playback.restoringVOD && app->screen && !app->screen.player && !app->screen.showsPlaybackControls);
                 CHECK(!app->transport.rate && !app->screen.canStartPictureInPictureAutomaticallyFromInline);
                 [app playerCommand:@{@"op":@"gestures",@"step":@10,@"boost":@YES,@"scrub":@YES}];
                 CHECK(!app->skipTap.enabled && !app->hold.enabled && !app->swipe.enabled);
                 // Simulate a changed VOD seek window before the new asset becomes ready.
-                app->startPosition=3600;
+                [app->playback setValue:@3600 forKey:@"startPosition"];
                 original=app->transport;step=44;
             }else if(step==44 && !app->transport){
                 CHECK(!original.rate && !original.currentItem && !app->screen && !app->handoff);
@@ -503,7 +510,78 @@ static NSString *lensProbeView(UIView *view) {
                 step=66;
             }else if(step==66 && !app->site){
                 CHECK(!app->guard.session && !app->guard.permitted);
-                finish(@"PASS Lens live iframe, both permitted network directions, landscape Back to portrait site, manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity");
+                // Force A -> B on the same turn, before the obsolete completion drains.
+                NSDictionary *first=@{@"id":@1800,@"url":@"https://example.org/a.mp4",
+                    @"host":@"example.org",@"pathEpoch":@(app->pathEpoch),@"lens":@YES};
+                [app playStream:first];
+                previous=app->playback;
+                CHECK(previous.timerActive && previous.observingTime && previous.observingInterruptions);
+                token=previous.generation;
+                lateSeek=[previous trackSeek:1];
+                original=previous.player;
+                NSMutableDictionary *second=[first mutableCopy];second[@"id"]=@1801;
+                [app playStream:second];
+                [previous stop];[previous stop];
+                CHECK(!previous.timerActive && !previous.observingTime && !previous.observingInterruptions && !previous.player && !original.currentItem);
+                CHECK(app->playback && app->playback.player!=original && app->playback.generation!=token);
+                [app->playback pause];
+                void (^superseded)(BOOL)=[app->playback trackSeek:2];
+                currentSeek=[app->playback trackSeek:3];
+                lateSeek(YES);superseded(NO);
+                step=67;
+            }else if(step==67){
+                CHECK(app->playback.explicitSeekPending && app->playback.explicitSeekTarget==3);
+                CHECK(!app->transport.rate && app->playback.pausePending && !previous.explicitSeekPending);
+                currentSeek(YES);lateSeek=nil;currentSeek=nil;previous=nil;
+                step=68;
+            }else if(step==68){
+                CHECK(!app->playback.explicitSeekPending && !app->transport.rate);
+                [app discard];
+                step=69;
+            }else if(step==69){
+                CHECK(app->online && !app->costly && !app->lensOrigin);
+                NSDictionary *policy=@{@"mode":@3,@"revision":@(app->guard.revision)};
+                CHECK([app->guard change:policy]);
+                NSDictionary *request=@{@"id":@(1900+abandonment*2),@"url":@"https://example.org/a.mp4",
+                    @"host":@"example.org",@"pathEpoch":@(app->pathEpoch),@"lens":@YES};
+                [app playStream:request];
+                [app->guard beginHost:@"example.org" page:@"https://example.org/movie" episode:@"episode" costly:NO];
+                CHECK(app->guard.host && app->lens);
+                step=70;
+            }else if(step==70 && surface.video.readyForDisplay && CMTimeGetSeconds(app->transport.currentTime)>0.4){
+                [app->playback pause];
+                [app rotateLens];
+                step=71;
+            }else if(step==71 && UIInterfaceOrientationIsLandscape(app.view.window.windowScene.interfaceOrientation)){
+                CHECK(app->lensOrigin==origin);
+                [app setSceneInactive:YES];
+                CHECK(!app->transport && !app->lens && app->guard.suspended && app->handoff && app->lensOrigin==origin);
+                CHECK(![app->handoff[@"run"] boolValue]);
+                if(abandonment==0)[app expireViewing:@(app->generation)];
+                if(abandonment==1){
+                    [app setSceneInactive:NO];
+                    NSDictionary *ask=@{@"mode":@0,@"revision":@(app->guard.revision)};
+                    CHECK([app->guard change:ask]);
+                    [app endPolicyViewing];
+                }
+                if(abandonment==2){
+                    [app setSceneInactive:NO];
+                    CHECK([app->guard resumeGeneration:app->generation costly:NO]);
+                    NSMutableDictionary *reject=[app->handoff[@"request"] mutableCopy];
+                    reject[@"resumeToken"]=@(app->generation);reject[@"pathEpoch"]=@(app->pathEpoch);
+                    reject[@"previousID"]=@(app->streamID);reject[@"id"]=@(app->streamID+1);
+                    reject[@"episode"]=@"different";
+                    [app playStream:reject];
+                }
+                CHECK(!app->handoff && !app->transport && app->lensOrigin==origin);
+                [app setSceneInactive:NO];
+                step=72;
+            }else if(step==72 && !app->lensOrigin && app.view.window.windowScene.interfaceOrientation==origin){
+                CHECK(!app->transport && !app->playback && !app->lens && UIInterfaceOrientationIsPortrait(origin));
+                [app discard];
+                if(++abandonment<3){step=69;return;}
+                [app->guard clear];
+                finish(@"PASS Lens stale seek, repeat teardown, parked expiry/revoke/reject geometry, live iframe, both permitted network directions, landscape Back to portrait site, manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity");
             }
 #undef CHECK
         }];

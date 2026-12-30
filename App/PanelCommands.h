@@ -152,8 +152,8 @@
             [lens.timeline cancelTrackingWithEvent:nil];
         }else if(msg[@"ticket"])return;
         if(screen)mediaAlarm=YES;
-        pausePending=YES;[self cancelPreload];
-        [transport pause];[site pauseAllMediaPlaybackWithCompletionHandler:nil];
+        [self cancelPreload];
+        [playback pause];[site pauseAllMediaPlaybackWithCompletionHandler:nil];
         if(lens)[self updateLens];
         [self unlockTouches];
         if(wideActive)[self leaveWide];
@@ -169,8 +169,7 @@
             [self showLens];[self updateLens];
             if(manual)return; // Pause was acknowledged. Only an explicit Play starts it.
         }else if(msg[@"ticket"])return;
-        mediaAlarm=NO;pausePending=NO;
-        if(!initialSeekPending && !restoringVOD && startPosition<1)[transport play];
+        mediaAlarm=NO;[playback play];
     } else if ((command==KadrOp_gestures || command==KadrOp_lock || command==KadrOp_sleep) &&
                transport && numberValue(msg[@"id"]) && [msg[@"id"] integerValue]==streamID) {
         [self playerCommand:msg];
@@ -191,12 +190,11 @@
         double speed=[msg[@"rate"] doubleValue];
         if([self currentPlaybackAllowed] && speed>=0.5 && speed<=2){
             if([self startupLocked]){
-                if(!restoringVOD)deferredRate=speed;
+                if(!playback.restoringVOD)deferredRate=speed;
                 return;
             }
             if(transport.defaultRate!=(float)speed)[self invalidatePolicy];
-            transport.defaultRate=(float)speed;
-            if(transport.rate>0)transport.rate=(float)speed;
+            [playback setSpeed:(float)speed];
         }
     } else if (command==KadrOp_save) {
         NSString *s = msg[@"data"];

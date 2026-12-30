@@ -32,7 +32,7 @@ Get-ChildItem -Path App -Filter '*.js' -File | ForEach-Object {
     if ($LASTEXITCODE -ne 0) { throw "Invalid JavaScript in $($_.Name)" }
 }
 $darwin = Join-Path (Split-Path -Parent $zig) 'lib\libc\include\any-macos-any'
-foreach ($unit in 'main', 'KadrStore', 'KadrNetworkGuard') {
+foreach ($unit in 'main', 'KadrStore', 'KadrNetworkGuard', 'KadrPlaybackSession') {
     & $zig cc -target aarch64-ios.16.0 -isystem $darwin -fobjc-arc -fblocks -DKADR_CROSS -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Oz -g0 -c "App/$unit.m" -o ".build/$unit.o"
     Assert-KadrExit
 }

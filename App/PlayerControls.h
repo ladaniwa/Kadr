@@ -3,7 +3,7 @@
     return [NSDate date].timeIntervalSince1970*1000;
 }
 - (BOOL)startupLocked {
-    return restoringVOD || initialSeekPending || startPosition>=1;
+    return playback.restoringVOD || playback.initialSeekPending || playback.startPosition>=1;
 }
 - (void)updatePlaybackAccess {
     BOOL locked=[self startupLocked];
@@ -11,19 +11,6 @@
     screen.allowsPictureInPicturePlayback=!locked;
     screen.canStartPictureInPictureAutomaticallyFromInline=!locked && pipAutomatic;
     lensPiP.canStartPictureInPictureAutomaticallyFromInline=!locked && !lensAlarm && pipAutomatic;
-}
-// Track only seeks initiated here. AVKit does not expose a pending scrub destination.
-- (void (^)(BOOL))trackSeek:(double)target {
-    explicitSeekTarget=target;explicitSeekPending=YES;
-    NSUInteger serial=++explicitSeekSerial, epoch=generation;
-    __weak Cinema *weakSelf=self;
-    return ^(BOOL finished){
-        dispatch_async(dispatch_get_main_queue(), ^{
-            Cinema *owner=weakSelf;
-            if(owner && owner->generation==epoch && owner->explicitSeekSerial==serial)
-                owner->explicitSeekPending=NO;
-        });
-    };
 }
 - (void)cancelSleep {
     [sleepTimer invalidate];sleepTimer=nil;
@@ -53,14 +40,14 @@
     return button;
 }
 - (void)cancelPreload {
-    preloadGoal=0;preloadState=(KadrPreload){0};
+    [playback cancelPreload];
     [startButton removeFromSuperview];startButton=nil;
 }
 - (void)startBufferedVideo {
-    if(!preloadGoal || lensAlarm || [self startupLocked] || ![self currentPlaybackAllowed])return;
+    if(!playback.preloadGoal || lensAlarm || [self startupLocked] || ![self currentPlaybackAllowed])return;
     [self cancelPreload];[self configurePlayer];
-    if(!pausePending && [self currentPlaybackAllowed] && transport.timeControlStatus==0)
-        [transport play];
+    if(!playback.pausePending && [self currentPlaybackAllowed] && transport.timeControlStatus==0)
+        [playback play];
 }
 - (void)playNow:(UIButton*)sender {
     if(sender==startButton && !lockShield && !expanded)[self startBufferedVideo];
@@ -68,7 +55,7 @@
 - (void)showPreload:(double)buffer {
     if(!startButton)startButton=[self playbackAction:@selector(playNow:)];
     startButton.hidden=lockShield!=nil;
-    [startButton setTitle:[NSString stringWithFormat:playerRU?@"%.0f / %.0f с  ·  Смотреть":@"%.0f / %.0f s  ·  Play now",buffer,preloadGoal] forState:0];
+    [startButton setTitle:[NSString stringWithFormat:playerRU?@"%.0f / %.0f с  ·  Смотреть":@"%.0f / %.0f s  ·  Play now",buffer,playback.preloadGoal] forState:0];
 }
 - (void)clearUndo {
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(clearUndo) object:nil];
@@ -77,8 +64,7 @@
 - (void)finishSleep {
     [self cancelPreload];
     [self cancelSleep];
-    pausePending=YES;
-    [transport pause];
+    [playback pause];
     [self unlockTouches];
     [self emit:@"sleepEnded" value:@{@"id":@(streamID)}];
     [self capturePosition];
@@ -174,7 +160,7 @@
     }
     if(lens && gesture==lens.tap)return view==stage && !sceneInactive && !lensAlarm && !panel.alertHeight;
     if(gesture==wideTap)return wideActive;
-    if(preloadGoal || [self startupLocked] || ![self currentPlaybackAllowed])return NO;
+    if(playback.preloadGoal || [self startupLocked] || ![self currentPlaybackAllowed])return NO;
     CGSize size=stage.bounds.size;
     CGPoint point=[touch locationInView:stage];
     if(point.y<=size.height*0.26 || point.y>=size.height*0.70 || point.x<16 || point.x>size.width-16)return NO;
@@ -202,8 +188,7 @@
     double position=[self seekPosition:undoTime from:positive(CMTimeGetSeconds(transport.currentTime))];
     [self clearUndo];[self endInteraction];
     if(__builtin_fabs(position-undoTime)<0.1 && position>=0){
-        metricsSeek(&metrics);
-        [transport seekToTime:CMTimeMakeWithSeconds(position,600) completionHandler:[self trackSeek:position]];
+        [playback seek:position];
     }
 }
 - (void)offerUndo:(double)from target:(double)target {
@@ -225,8 +210,7 @@
     double target=[self seekPosition:from+(right?seekStep:-seekStep) from:from];
     if(target<0)return;
     if(!chain)skipOrigin=from;
-    metricsSeek(&metrics);
-    [player seekToTime:CMTimeMakeWithSeconds(target,600) completionHandler:[self trackSeek:target]];
+    [playback seek:target];
     [self offerUndo:skipOrigin target:target];
     seekTarget=target;seekMoment=now;
     [self indicator:[NSString stringWithFormat:@"%ld:%02ld  ·  %+.0f %@",(long)target/60,(long)target%60,target-skipOrigin,playerRU?@"с":@"s"]
@@ -235,8 +219,8 @@
 }
 - (void)endInteraction {
     if(lens){
-        if(heldRate>0 && transport.rate==2)transport.rate=heldRate;
-    }else if(heldRate>0 && screen.player.rate==2)screen.player.rate=heldRate;
+        if(heldRate>0 && transport.rate==2)[playback setTemporaryRate:heldRate];
+    }else if(heldRate>0 && screen.player.rate==2)[playback setTemporaryRate:heldRate];
     heldRate=0;dragMode=DragNone;
     [UIButton cancelPreviousPerformRequestsWithTarget:self selector:@selector(clearSeek) object:nil];
     [self clearSeek];
@@ -257,7 +241,7 @@
         AVPlayer *p=transport;
         if(lockShield || expanded || p.timeControlStatus!=2 || p.rate<=0 || p.rate>=2)return;
         [self endInteraction];
-        heldRate=p.rate;p.rate=2;
+        heldRate=p.rate;[playback setTemporaryRate:2];
         [self indicator:@"2×" symbol:@"forward.fill"];[self gestureFeedback];
     }else if(heldRate && gesture.state!=UIGestureRecognizerStateChanged)[self endInteraction];
 }
@@ -322,8 +306,7 @@
     }
     if(gesture.state==UIGestureRecognizerStateEnded){
         if(dragMode==DragTime){
-            metricsSeek(&metrics);
-            [player seekToTime:CMTimeMakeWithSeconds(dragTarget,600) completionHandler:[self trackSeek:dragTarget]];
+            [playback seek:dragTarget];
             [self offerUndo:dragBase target:dragTarget];
         }
         dragMode=DragNone;[self gestureFeedback];[self dismissIndicator];
@@ -334,8 +317,8 @@
     gesture.cancelsTouchesInView=NO;gesture.delaysTouchesBegan=NO;gesture.delaysTouchesEnded=NO;
     [stage addGestureRecognizer:gesture];
 }
-- (void)attachControls:(AVPlayerItem*)item {
-    pausePending=NO;autoHide=YES;
+- (void)attachControls {
+    autoHide=YES;
     swipe=[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(swipeVideo:)];
     swipe.maximumNumberOfTouches=1;
     hold=[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(boostPlayback:)];
@@ -347,8 +330,6 @@
     skipTap.delaysTouchesBegan=NO;skipTap.delaysTouchesEnded=NO;
     skipTap.delegate=self;skipTap.numberOfTapsRequired=2;
     [stage addGestureRecognizer:skipTap];
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reachedEnd:)
-        name:AVPlayerItemDidPlayToEndTimeNotification object:item];
 }
 - (void)detachControls {
     [self cancelPreload];[self clearUndo];
@@ -360,8 +341,6 @@
     swipe=nil;hold=nil;pinch=nil;
     if(skipTap)[stage removeGestureRecognizer:skipTap];
     skipTap=nil;seekStep=0;
-    if(transport)[[NSNotificationCenter defaultCenter] removeObserver:self
-        name:AVPlayerItemDidPlayToEndTimeNotification object:transport.currentItem];
 }
 - (void)playerCommand:(NSDictionary*)msg {
     NSString *op=msg[@"op"];

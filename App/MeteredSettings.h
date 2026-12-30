@@ -13,6 +13,7 @@
     if(transport && (costly || permissiveAsset))[self suspendForPath];
     if(handoff){
         handoff=nil;generation++;
+        if(!lens && lensOrigin)[self returnLensGeometry];
         [self emit:@"resumeFailed" value:@(streamID)];
     }else if((pending || costly || !online || sceneInactive) && (site || waitingURL || pending)){
         [self discard];
