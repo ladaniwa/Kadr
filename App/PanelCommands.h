@@ -145,7 +145,7 @@
             if(ticket<=0 || [msg[@"ticket"] doubleValue]!=ticket ||
                ticket<=[lensAlarm[@"ticket"] integerValue])return;
             lensAlarm=@{@"id":@(streamID),@"ticket":@(ticket),@"ask":@([msg[@"ask"] boolValue])};
-            lensPiP.canStartPictureInPictureAutomaticallyFromInline=NO;
+            [self updatePlaybackAccess];
             if(lensStarting || lensPiP.pictureInPictureActive)[lensPiP stopPictureInPicture];
             [self endInteraction];[self clearUndo];
             [lens.timeline cancelTrackingWithEvent:nil];

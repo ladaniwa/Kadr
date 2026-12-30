@@ -344,7 +344,8 @@ static NSData *encodeMovieThumb(CGImageRef frame) {
 - (NSURL*)ownedURL:(NSString*)key {
     if(!validMovieID(key) || clearing)return nil;
     NSURL *file=privateMovie(movies[key],NO);
-    return file && movieUnder(file,movieFolder().path) && movieBytes(file)>0 ? file : nil;
+    // Validate the canonical location but keep the registry URL for AVFoundation.
+    return file && movieUnder(file,movieFolder().path) && movieBytes(file)>0 ? movies[key] : nil;
 }
 - (AVURLAsset*)playbackAsset:(NSString*)key {
     if(movieBusy)return nil;

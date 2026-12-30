@@ -44,6 +44,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node tests/architecture.js
           node tests/privacy.js
           node tests/playback.js
           node tests/playback-baseline.js
@@ -130,7 +131,7 @@ jobs:
           } > provenance.txt
           shasum -a 256 "$1" provenance.txt > SHA256SUMS.txt
           shasum -a 256 -c SHA256SUMS.txt
-      - name: Migrate B10 stores into the verified SDK IPA panel and relaunch
+      - name: Migrate B10 and B1 stores into the verified SDK IPA panel and relaunch
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -140,6 +141,8 @@ jobs:
           shasum -a 256 -c SHA256SUMS.txt
           node tests/migration.js --from-28
           node tests/migration.js --from-28 --webkit
+          node tests/migration.js --from-b1
+          node tests/migration.js --from-b1 --webkit
           shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: runner.os == 'macOS'

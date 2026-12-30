@@ -2,6 +2,7 @@
 #import "KadrValues.h"
 #ifndef KADR_CROSS
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 #endif

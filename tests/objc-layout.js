@@ -60,6 +60,11 @@ const expected = new Map(Object.entries({
 const first = new Map([['KadrNetworkGuard','_policy'], ['KadrPlaybackSession','delegate'],
   ['KadrStore','delegate'], ['KadrPathMonitor','sink'], ['KadrRequestClient','sink'], ['KadrSiteSession','sink'], ['KadrWebRelay','target'], ['KadrArchiveStore','sink'], ['KadrLensSurface','host'], ['KadrAVKitSurface','host'], ['KadrPlaybackTick','_owner']]);
 const errors = [];
+const damaged=Buffer.from(data);
+function checkFirst(image,slot,start,name) {
+  assert.equal(image.readUInt32LE(slot),8,name+' must follow isa');
+  assert.equal(image.readUInt32LE(slot),start);
+}
 for (let p=classes.offset; p<classes.offset+classes.length; p+=8) {
   const cls=pointer(p), ro=pointer(cls+32), name=str(pointer(ro+24));
   const start=u(ro+4), size=u(ro+8);
@@ -80,7 +85,10 @@ for (let p=classes.offset; p<classes.offset+classes.length; p+=8) {
       errors.push(name+'.'+field+' offset='+offset+' bytes='+bytes);
     if (!i && first.has(name)) {
       assert.equal(field, first.get(name));
-      assert.equal(offset, start);
+      checkFirst(data,slot,start,name);
+      damaged.writeUInt32LE(0,slot);
+      assert.throws(()=>checkFirst(damaged,slot,start,name),/must follow isa/);
+      damaged.writeUInt32LE(offset,slot);
       console.log(name+'.'+field, 'offset', offset, 'instanceSize', size);
     }
     end=offset+bytes;

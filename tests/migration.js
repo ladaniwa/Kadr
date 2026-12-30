@@ -7,9 +7,12 @@ const {execFileSync}=require('node:child_process');
 const {chromium,webkit}=require('../.build/node_modules/playwright-core');
 const target=require('../tools/version')(fs.readFileSync('App/Info.plist','utf8'));
 function panel(version,build){
-  const path=version==='2.8' && build===10 && process.env.KADR_B10 || 'Kadr-'+version+'-build'+build+'-unsigned.ipa';
+  const path=version==='2.8' && build===10 && process.env.KADR_B10 ||
+    version==='2.9' && build===1 && process.env.KADR_B1 || 'Kadr-'+version+'-build'+build+'-unsigned.ipa';
   if(version==='2.8' && build===10)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
     '429e16e3fe88ebaf7156f185d14a50b9f0c1d3a2fff4e2f8ce3787d63a717164','Use published 2.8.10');
+  if(version==='2.9' && build===1)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
+    'b5de752f9858d3ffcc147c6c5868b95ca97cdeb98b54dd043ecaf0e78b459fe8','Use CI 38 SDK build 1');
   if(version===target.version && build===target.build)
     execFileSync(process.execPath,['tools/check-release.js',path],{stdio:'inherit'});
   if(version==='2.7' && build===4)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
@@ -68,7 +71,7 @@ async function launch(browser,html,stores,seed=false,expected=null){
     receive({type:'init',value:seed?JSON.stringify(profile):stores.save});
     receive({type:'path',value:{kind:'wifi',allowed:1,costly:false}});
     if(seed){
-      if(buildInfo.version==='2.8'){
+      if(buildInfo.version==='2.8'||buildInfo.display==='2.9.1'){
         Object.assign(prefs,controls,{sources});
         Library.later(later);
       }
@@ -231,22 +234,35 @@ async function learningChecks(browser,html,previous=html){
   assert.equal(damaged.before,74);
   console.log('PASS Wi-Fi opt-in, persisted restart, opt-out, clear with stale events, invalid scores, backup isolation');
 }
-async function migrate28(browser,previous,candidate){
-  const original=await launch(browser,previous,{},true,'2.8.10');
+function b1Panel(){
+  // CI artifacts expire. Only accept a byte-for-byte match with run 52725939664.
+  const html=process.env.KADR_B1?panel('2.9',1):require('../tools/shared')(name=>{
+    const source=fs.readFileSync('App/'+name,'utf8').replace(/\r\n/g,'\n');
+    return name!=='Info.plist'?source:source.replace('2.9.2<','2.9.1<')
+      .replace('CFBundleVersion</key><string>2<','CFBundleVersion</key><string>1<');
+  });
+  assert.equal(createHash('sha256').update(html).digest('hex'),
+    'ba7b50e45f8a6aa2646e739a11d817b5bada04c5e709860092ac7e8f951fa6fa','B1 panel mismatch');
+  return html;
+}
+async function migratePanel(browser,previous,candidate,display){
+  const original=await launch(browser,previous,{},true,display);
   const migrated=await launch(browser,candidate,original,false,target.display);
   await launch(browser,candidate,migrated,false,target.display);
   await learningChecks(browser,candidate,previous);
-  console.log('PASS B10 panel stores, migration and restart',target.display);
+  console.log('PASS',display,'panel stores, migration and restart',target.display);
 }
 (async()=>{
   const browser=process.argv.includes('--webkit')?await webkit.launch():
     await chromium.launch(require('./browser-options')());
   try{
-    if(process.argv.includes('--from-28')){
-      const previous=panel('2.8',10);
-      const candidate=panel(target.version,target.build);
-      assert.equal(candidate,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
-      await migrate28(browser,previous,candidate);
+    const b1=process.argv.includes('--from-b1');
+    if(process.argv.includes('--from-28')||b1){
+      const previous=b1?b1Panel():panel('2.8',10);
+      const staged=fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8');
+      const candidate=process.argv.includes('--staged')?staged:panel(target.version,target.build);
+      assert.equal(candidate,staged);
+      await migratePanel(browser,previous,candidate,b1?'2.9.1':'2.8.10');
       return;
     }
     if(process.argv.includes('--learning-only')){

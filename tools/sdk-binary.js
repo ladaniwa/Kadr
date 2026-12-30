@@ -11,7 +11,7 @@ module.exports=function checkDeviceImage(exe,sdk){
   const end=32+u(20), libs=[];
   assert(end<=exe.length);
   assert(!exe.includes('KADRTEST00.'),'test Keychain group');
-  for(const marker of ['KadrStoreFixture','KadrStoreLastBackupReadStatus','media-port.txt'])
+  for(const marker of ['KadrStoreFixture','KadrStoreLastBackupReadStatus','media-port.txt','installFixtureView:','dropIndexes'])
     assert(!exe.includes(marker),'test-only marker '+marker);
   let ios=false,main=false,table,ivars;
   for(let i=32;i<end;i+=u(i+4)){
@@ -49,6 +49,7 @@ module.exports=function checkDeviceImage(exe,sdk){
   // Apple ld preserves local symbols in this unstripped image. Resolve the
   // actual ivar slots without assuming the LLD chained fixup encoding.
   assert(table && ivars,'missing device ABI metadata');
+  const slots=new Map();
   const first=new Set(['KadrNetworkGuard._policy','KadrPlaybackSession.delegate','KadrStore.delegate','KadrPathMonitor.sink','KadrRequestClient.sink','KadrSiteSession.sink','KadrWebRelay.target','KadrArchiveStore.sink','KadrLensSurface.host','KadrAVKitSurface.host','KadrPlaybackTick._owner']);
   for(let j=u(table+8);j<u(table+8)+16*u(table+12);j+=16){
     if((exe[j+4]&0x0e)!==0x0e)continue;
@@ -58,9 +59,11 @@ module.exports=function checkDeviceImage(exe,sdk){
     const offset=exe.readBigUInt64LE(j+8)-ivars.addr;
     assert(offset>=0n && offset+4n<=ivars.size,name);
     assert.equal(u(ivars.file+Number(offset)),8,name+' must follow isa');
+    slots.set(name,ivars.file+Number(offset));
     first.delete(name);
   }
   assert.equal(first.size,0,'missing ivar symbols: '+[...first]);
   for(const name of ['WebKit','UIKit','Foundation','Network','AVKit','AVFAudio','AVFoundation','CoreMedia','UniformTypeIdentifiers'])
     assert(libs.some(l=>l.endsWith('/'+name)),name);
+  return slots;
 };

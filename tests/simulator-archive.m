@@ -270,6 +270,8 @@ static NSString *storeReadFixture(void) {
 + (void)load {
     dispatch_async(dispatch_get_main_queue(), ^{
         __block int step=0;
+        KadrStore *writes=[[KadrStore alloc] initWithDelegate:nil];
+        NSString *snapshot=@"native-queue-fixture.txt";
         __block AVPlayerItem *item=nil;
         __block NSURL *original=nil,*copy=nil;
         __block double paused=0;
@@ -306,6 +308,23 @@ static NSString *storeReadFixture(void) {
                         step=-3;
                     }];
             }else if(step==-3){
+                NSMutableString *value=[@"A" mutableCopy];
+                VERIFY([writes storeSnapshot:value file:snapshot]);
+                [value setString:@"B"];
+                VERIFY([writes.activeWrites[snapshot] isEqual:@"A"]);
+                VERIFY([writes storeSnapshot:value file:snapshot]);
+                [value setString:@"C"];
+                VERIFY([[writes pending:snapshot] isEqual:@"B"]);
+                step=-6;
+            }else if(step==-6){
+                if(writes.activeWrites.count || writes.pendingWrites.count)return;
+                VERIFY([KadrStoreRead(snapshot) isEqual:@"B"]);
+                VERIFY(KadrStoreRemoveVerified(snapshot));
+                [writes beginClear];
+                VERIFY(![writes storeSnapshot:@"blocked" file:snapshot] && ![writes pending:snapshot]);
+                [writes endClear];
+                step=-7;
+            }else if(step==-7){
                 // Do not manipulate even disposable files while the app owns a pending write.
                 if(app->snapshots.pendingWrites.count || app->snapshots.activeWrites.count)return;
                 NSString *storeFailure=storeReadFixture();

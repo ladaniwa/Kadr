@@ -6,7 +6,9 @@ const {checkExecutable}=require('../tools/check-release');
 const binary=require('node:fs').readFileSync(process.argv[2]);
 const u=i=>binary.readUInt32LE(i);
 checkExecutable(binary);
-check(binary);
+const slots=check(binary);
+assert.equal(slots.size,11);
+assert.equal(new Set(slots.values()).size,slots.size);
 let build,section,ivars;
 for(let i=32;i<32+u(20);i+=u(i+4)){
   if(u(i)===0x32)build=i;
@@ -27,6 +29,8 @@ function reject(edit,pattern,verify=check){
 reject(b=>b.writeUInt32LE(7,build+8),/iPhoneOS device/);
 reject(b=>b.writeUInt32LE(4,build+24),/LLD fixture/);
 reject(b=>b.writeUInt32LE(0x1d,build),/unsigned/,checkExecutable);
+for(const [name,slot] of slots)
+  reject(b=>b.writeUInt32LE(0,slot),err=>err.message.includes(name+' must follow isa'));
 reject(b=>b.fill(0,ivars,ivars+u(section+40)),/must follow isa/);
 for(const name of ['__entitlements','__ents_der'])
   reject(b=>b.write(name+'\0',section),/embedded test entitlements/,checkExecutable);

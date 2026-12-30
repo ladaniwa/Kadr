@@ -403,6 +403,19 @@ static NSString *lensProbeView(UIView *view) {
                 original=app->transport;step=44;
             }else if(step==44 && !app->transport){
                 CHECK(!original.rate && !original.currentItem && !app->screen && !app->handoff);
+                KadrSiteSession *queue=[[KadrSiteSession alloc] initWithHost:app];
+                NSDictionary *frame=@{@"id":@"frame"};
+                for(int i=0;i<34;i++)
+                    [queue enqueue:@{@"id":@"frame",@"pathEpoch":@4,@"webSession":@0,@"index":@(i)}
+                        generation:7 now:100];
+                NSArray *batch=[queue commandsFor:frame top:YES guard:app->guard generation:7 epoch:4 now:101];
+                CHECK(batch.count==32);
+                for(int i=0;i<32;i++){ CHECK([batch[i][@"index"] intValue]==i+2); }
+                CHECK(![queue commandsFor:frame top:YES guard:app->guard generation:7 epoch:4 now:101].count);
+                for(int i=0;i<4;i++)
+                    [queue enqueue:@{@"id":@"frame",@"pathEpoch":@(i==1?3:4),@"webSession":@(i==2?1:0)}
+                        generation:(i==0?6:7) now:(i==3?94:100)];
+                CHECK(![queue commandsFor:frame top:YES guard:app->guard generation:7 epoch:4 now:101].count);
                 // A retained offline WKWebView must lose its queued commands, not its identity.
                 WKWebView *view=[[WKWebView alloc] initWithFrame:app.view.bounds configuration:[WKWebViewConfiguration new]];
                 [app->browser installFixtureView:view];token=app->generation;

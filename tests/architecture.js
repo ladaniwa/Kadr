@@ -2,7 +2,20 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const read=name=>fs.readFileSync('App/'+name,'utf8');
 const main=read('main.m');
-assert.doesNotMatch(main.match(/@interface Cinema[^]*?@end/)[0].match(/.*pendingWrites.*/)?.[0]||'',/pendingWrites/);
+const cinema=main.match(/@interface Cinema[^]*?@end/)[0];
+assert.doesNotMatch(cinema,/\b(pendingWrites|activeWrites|writer|movieQueue|movies|monitor|imageSession|releaseSession|probeSession|filter|hostFilter|waitingURL|webCommands)\b/);
+for(const file of fs.readdirSync('App').filter(n=>/\.[hm]$/.test(n)))
+  assert.doesNotMatch(read(file),/Bindings\.h/,file);
+for(const script of ['build.ps1','build-mac.sh','tests/simulator.sh','tools/link.js']){
+  const source=fs.readFileSync(script,'utf8');
+  for(const file of fs.readdirSync('App').filter(n=>n.endsWith('.m'))){
+    const name=file.slice(0,-2);
+    const token=script==='build.ps1'?"'"+name+"'":script==='tools/link.js'?'.build/'+name+'.o':'App/'+file;
+    const imported=script==='tests/simulator.sh' && name==='main';
+    assert.equal(source.split(token).length-1,imported?0:1,script+' '+token);
+    if(imported)assert.equal(source.split('"$source_file"').length,2);
+  }
+}
 const store=read('KadrStore.m');
 assert.match(store,/__weak id<KadrStoreDelegate>/);
 assert.match(store,/writer.maxConcurrentOperationCount=1/);
@@ -38,3 +51,8 @@ assert.equal(surface.match(/if\(detached\)return;/g).length>=2,true);
 assert.match(surface,/if\(!locked && !screen.player\)screen.player=player/);
 assert.match(surface,/lens.video.player=player/);
 assert(!surface.includes('[AVPlayer new]'));
+assert.deepEqual(require('../tools/version')(read('Info.plist')),{version:'2.9',build:2,display:'2.9.2'});
+for(const name of ['PanelCommands.h','PlaybackSession.h'])
+  assert(!read(name).includes('canStartPictureInPictureAutomaticallyFromInline'),name);
+assert.match(archive,/movieUnder\(file,movieFolder\(\).path\) && movieBytes\(file\)>0 \? movies\[key\] : nil/);
+console.log('PASS B2 ownership, compile units, teardown, payload bounds and version');

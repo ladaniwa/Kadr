@@ -156,7 +156,7 @@
         NSDictionary *alarm=saved[@"alarm"];
         if(lens && alarm[@"ticket"]){
             lensAlarm=@{@"id":@(streamID),@"ticket":alarm[@"ticket"],@"ask":alarm[@"ask"]};
-            lensPiP.canStartPictureInPictureAutomaticallyFromInline=NO;
+            [self updatePlaybackAccess];
             [self emit:@"lensUsage" value:lensAlarm];
         }
         if([saved[@"deadline"] doubleValue]>0 || [saved[@"end"] boolValue])
