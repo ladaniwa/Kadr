@@ -6,6 +6,32 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
 (async()=>{
  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
+  // Native-only negative-seek fixture allocates 900/901 outside the panel.
+  // Execute its actual reservation statement against the strict bundled JS.
+  {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:false});
+    await page.evaluate(()=>{
+      receive({type:'stores',value:{}});
+      receive({type:'init',value:JSON.stringify({language:'en',hosts:[],auto:false})});
+      receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
+    });
+    const floor=901;
+    const fixture=fs.readFileSync('tests/simulator-lens.m','utf8');
+    const reservation=fixture.match(/streamID=Math\.max\(streamID,%ld\);/);
+    assert(reservation,'Lens native-only allocation must be reserved before real panel launch');
+    await page.evaluate(reservation[0].replace('%ld',String(floor)));
+    const issued=await page.evaluate(()=>{
+      NativeStream.open('https://example.org/fixture.mp4',false);
+      const request=packets.filter(m=>m.op==='stream').at(-1);
+      return {id:request.value.id,owner:channel.owner().id,opened};
+    });
+    assert.deepEqual(issued,{id:floor+1,owner:floor+1,opened:true});
+    await page.close();
+    console.log('PASS Lens fixture reservation produces a fresh real bridge player ID');
+  }
   // A route revision can invalidate either type of replacement while keeping A
   // mounted. Rejection is delivered before the authoritative ownership ACK.
   const rejectedReplacements=[];

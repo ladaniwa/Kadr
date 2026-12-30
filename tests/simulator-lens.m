@@ -84,7 +84,8 @@ static NSString *lensProbeView(UIView *view) {
         __block NSInteger origin=0;
         __block NSUInteger rotationStable=0;
         __block BOOL rotationBaseSettled=NO, rotationRevealed=NO;
-        __block double rotationDeadline=0;
+        __block double rotationDeadline=0,fromPageDeadline=0;
+        __block NSInteger fromPageID=0;
         __block NSArray<NSValue*> *rotationPrevious=nil;
         [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *timer){
             if(lastStep!=step){
@@ -441,6 +442,7 @@ static NSString *lensProbeView(UIView *view) {
                 original=app->transport;step=44;
             }else if(step==44 && !app->transport){
                 CHECK(!original.rate && !original.currentItem && !app->screen && !app->handoff);
+                CHECK(app->highestPlayerID==901); // The prior synthetic native resume consumed 901.
                 KadrSiteSession *queue=[[KadrSiteSession alloc] initWithHost:app];
                 NSDictionary *frame=@{@"id":@"frame"};
                 for(int i=0;i<34;i++)
@@ -494,13 +496,19 @@ static NSString *lensProbeView(UIView *view) {
                 step=58;
             }else if(step==58 && app.view.window.windowScene.interfaceOrientation==1){
                 origin=app.view.window.windowScene.interfaceOrientation;
-                [app->panel evaluateJavaScript:
-                    // Earlier steps intentionally tested 1 MB Ask/Pause. Restore
-                    // this disposable fixture's defaults BEFORE the new scenario;
-                    // the production usage and network guards are unchanged.
-                    @"Usage.reset();prefs.host='example.org';prefs.hosts=[prefs.host];prefs.block=false;prefs.lens=true;"
-                     "openPage('https://example.org/rc2.html?ep=2')" completionHandler:nil];
-                step=59;
+                // Step 43 deliberately bypassed the panel to exercise native IDs
+                // 900/901 and a failed seek. Reserve those IDs in this disposable
+                // panel allocator before returning to genuine bridge commands.
+                // Never reset the host's production monotonic watermark.
+                NSInteger floor=app->highestPlayerID;
+                NSString *setup=[NSString stringWithFormat:
+                    @"streamID=Math.max(streamID,%ld);Usage.reset();prefs.host='example.org';prefs.hosts=[prefs.host];prefs.block=false;prefs.lens=true;"
+                     "openPage('https://example.org/rc2.html?ep=2');streamID>=%ld", (long)floor,(long)floor];
+                busy=YES;
+                [app->panel evaluateJavaScript:setup completionHandler:^(id ok,NSError *error){
+                    if(error || ![ok isEqual:@YES]){finish(@"FAIL Lens fixture player ID reservation");return;}
+                    step=59;busy=NO;
+                }];
             }else if(step==59 && app->browser.site && allowed(app->browser.site.URL,app->browser.domain)){
                 page=app->browser.site;token=app->generation;
                 busy=YES;
@@ -547,11 +555,30 @@ static NSString *lensProbeView(UIView *view) {
                 [page evaluateJavaScript:@"clip()===before && !before.paused && before.currentTime>firstTime"
                     completionHandler:^(id ok,NSError *error){
                         if(![ok isEqual:@YES]){finish(@"FAIL Lens lost live iframe");return;}
-                        [app->panel evaluateJavaScript:@"media={pos:0,id:'inline'};NativeStream.open('https://example.org/fixture.mp4',true)"
-                            completionHandler:nil];
-                        step=62;busy=NO;
+                        NSInteger floor=app->highestPlayerID;
+                        [app->panel evaluateJavaScript:
+                            @"(()=>{media={pos:0,id:'inline'};NativeStream.open('https://example.org/fixture.mp4',true);"
+                             "return {id:streamID,owner:channel.owner().id||0,opened,failed:!!direct?.failed,allowed:net.allowed,lens:!!direct?.lens,path:net.pathEpoch}})()"
+                            completionHandler:^(id state,NSError *error){
+                                if(error || ![state isKindOfClass:[NSDictionary class]]){finish(@"FAIL Lens step 62 panel launch evaluation");return;}
+                                fromPageID=[state[@"id"] integerValue];
+                                if(fromPageID<=floor || [state[@"owner"] integerValue]!=fromPageID ||
+                                   ![state[@"opened"] boolValue] || [state[@"failed"] boolValue] || ![state[@"allowed"] boolValue] ||
+                                   ![state[@"lens"] boolValue]){
+                                    finish([NSString stringWithFormat:@"FAIL Lens step 62 invalid panel launch floor=%ld state=%@",(long)floor,state]);return;
+                                }
+                                fromPageDeadline=playbackClock()+25;step=62;busy=NO;
+                            }];
                     }];
-            }else if(step==62 && surface.video.readyForDisplay && app->transport.rate>0){
+            }else if(step==62){
+                if(app->streamID!=fromPageID || !surface.video.readyForDisplay || !(app->transport.rate>0)){
+                    if(playbackClock()>=fromPageDeadline)finish([NSString stringWithFormat:
+                        @"FAIL Lens step 62 From Page owner/ready timeout expected=%ld native=%ld highest=%ld transport=%d lens=%d ready=%d rate=%.2f status=%ld path=%lu permitted=%d session=%d",
+                        (long)fromPageID,(long)app->streamID,(long)app->highestPlayerID,app->transport!=nil,surface!=nil,
+                        surface.video.readyForDisplay,app->transport.rate,(long)app->transport.currentItem.status,(unsigned long)app->pathEpoch,app->guard.permitted,app->guard.session]);
+                    return;
+                }
+                CHECK(app->highestPlayerID==fromPageID);
                 CHECK(app->guard.session && app->cellularAsset && app->permissiveAsset);
                 CHECK([app->guard.page isEqual:@"https://example.org/rc2.html?ep=2"]);
                 CHECK([app->streamRequest[@"pageURL"] isEqual:app->guard.page] && !app->checkpointEntry);
