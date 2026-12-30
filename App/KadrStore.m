@@ -132,6 +132,7 @@ static BOOL writeBackup(NSString *json) {
 #ifdef KADR_STORE_TEST
 NSString *KadrStoreFixtureBackup;
 NSData *KadrStoreFixtureBytes;
+NSNumber *KadrStoreLastBackupReadStatus;
 int KadrStoreFixtureStatus;
 BOOL KadrStoreFixtureLocked;
 #endif
@@ -154,6 +155,9 @@ static NSString *readBackup(KadrStorePreferences *state) {
     [q setObject:@YES forKey:(__bridge id)kSecReturnData];
     CFTypeRef value=0;
     int status=SecItemCopyMatching((__bridge CFDictionaryRef)q,&value);
+#ifdef KADR_STORE_TEST
+    KadrStoreLastBackupReadStatus=@(status);
+#endif
     return decodeBackup(status,(__bridge_transfer NSData*)value,state);
 }
 

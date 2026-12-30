@@ -30,9 +30,9 @@ static BOOL lensProbeTransformNear(CATransform3D a,CATransform3D b) {
     for(NSUInteger i=0;i<16;i++)if(!(fabs(x[i]-y[i])<0.02))return NO;
     return YES;
 }
-static BOOL lensProbeLayerSettled(UIView *view) {
+static BOOL lensProbeLayerSettled(UIView *view,UIWindow *window) {
     CALayer *model=view.layer,*shown=model.presentationLayer;
-    if(!view.window)return NO;
+    if(!window || (view!=window && view.window!=window))return NO;
     if(!shown)return model.animationKeys.count==0;
     return lensProbeRectNear(model.bounds,shown.bounds) &&
         fabs(model.position.x-shown.position.x)<0.5 && fabs(model.position.y-shown.position.y)<0.5 &&
@@ -77,6 +77,7 @@ static NSString *lensProbeView(UIView *view) {
         __block AVPlayerItem *originalItem=nil;
         __block NSInteger origin=0;
         __block NSUInteger rotationStable=0;
+        __block BOOL rotationBaseSettled=NO, rotationRevealed=NO;
         __block double rotationDeadline=0;
         __block NSArray<NSValue*> *rotationPrevious=nil;
         [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *timer){
@@ -468,7 +469,7 @@ static NSString *lensProbeView(UIView *view) {
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK(app->generation==token && original==app->transport && original.currentItem==originalItem && original.rate>0);
                 videoLayer=surface.video;
-                rotationPrevious=nil;rotationStable=0;rotationDeadline=playbackClock()+8;
+                rotationPrevious=nil;rotationStable=0;rotationBaseSettled=NO;rotationRevealed=NO;rotationDeadline=playbackClock()+8;
                 [surface.rotateButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=64;
             }else if(step==64){
@@ -482,46 +483,80 @@ static NSString *lensProbeView(UIView *view) {
                 BOOL landscape=app.view.bounds.size.width>app.view.bounds.size.height && orientation>=3;
                 BOOL shown=surface.visible && lensProbeLayerVisible(surface.deck) &&
                     lensProbeLayerVisible(surface.topBar);
-                NSArray<UIView*> *views=window?@[window,app.view,surface,surface.videoSurface,
-                    surface.topBar,surface.deck,surface.playButton,surface.exitButton]:@[];
+                // Rotation settling and chrome visibility are different contracts.
+                // The four-second automatic hide must not reset rotation progress.
+                NSArray<UIView*> *views=window?(rotationBaseSettled?
+                    @[window,app.view,surface,surface.videoSurface,surface.topBar,surface.deck,
+                      surface.playButton,surface.exitButton]:
+                    @[window,app.view,surface,surface.videoSurface]):@[];
                 BOOL geometry=window && landscape && !transitioning &&
                     lensProbeRectNear(surface.frame,app.view.bounds) &&
                     lensProbeRectNear(surface.bounds,surface.videoSurface.frame);
+                NSMutableArray<NSString*> *unsettled=[NSMutableArray new];
                 NSMutableArray<NSValue*> *sample=[NSMutableArray new];
-                for(UIView *v in views){
-                    if(!lensProbeLayerSettled(v))geometry=NO;
+                for(NSUInteger i=0;i<views.count;i++){
+                    UIView *v=views[i];
+                    if(!lensProbeLayerSettled(v,window)){
+                        geometry=NO;
+                        [unsettled addObject:[NSString stringWithFormat:@"%lu:%@",(unsigned long)i,lensProbeView(v)]];
+                    }
                     [sample addObject:[NSValue valueWithCGRect:[v convertRect:v.bounds toView:window]]];
                 }
-                BOOL same=geometry && shown && rotationPrevious && rotationPrevious.count==sample.count;
+                BOOL eligible=geometry && (!rotationBaseSettled || shown);
+                BOOL same=eligible && rotationPrevious && rotationPrevious.count==sample.count;
                 if(same)for(NSUInteger i=0;i<sample.count;i++)
                     if(!lensProbeRectNear(rotationPrevious[i].CGRectValue,sample[i].CGRectValue)){same=NO;break;}
-                rotationStable=geometry && shown?(same?rotationStable+1:1):0;
-                rotationPrevious=geometry && shown?[sample copy]:nil;
+                rotationStable=eligible?(same?rotationStable+1:1):0;
+                rotationPrevious=eligible?[sample copy]:nil;
                 BOOL clean=!app->lensAlarm && app->panel.alertHeight==0 && !app->lockShield &&
-                    !surface.trackOverlay && !app->expanded && app->panel.nativeBar && app->panel.toolbarOnly;
+                    !surface.trackOverlay && !app->expanded && !app->sceneInactive && app->panel.nativeBar && app->panel.toolbarOnly;
                 // Diagnostics are emitted only on failure, with fixture view
                 // types and geometry; no media, cookies, URLs or account data.
                 NSString *(^probe)(void)=^NSString*{
-                    return [NSString stringWithFormat:@"orientation=%ld transition=%d stable=%lu geometry=%d visible=%d clean=%d expanded=%d alertHeight=%.2f lensAlarm=%d lock=%d tracks=%d toolbarOnly=%d nativeBar=%d sceneInactive=%d online=%d costly=%d permission=%d startupLocked=%d window={%@} app={%@} stage={%@} video={%@} panel={%@} top={%@} deck={%@}",
-                        (long)orientation,transitioning,(unsigned long)rotationStable,geometry,shown,clean,
+                    return [NSString stringWithFormat:@"orientation=%ld transition=%d phase=%d stable=%lu geometry=%d visible=%d unsettled=%@ clean=%d expanded=%d alertHeight=%.2f lensAlarm=%d lock=%d tracks=%d toolbarOnly=%d nativeBar=%d sceneInactive=%d online=%d costly=%d permission=%d startupLocked=%d window={%@} app={%@} stage={%@} video={%@} panel={%@} top={%@} deck={%@}",
+                        (long)orientation,transitioning,rotationBaseSettled,(unsigned long)rotationStable,geometry,shown,unsettled,clean,
                         app->expanded,app->panel.alertHeight,app->lensAlarm!=nil,app->lockShield!=nil,
                         surface.trackOverlay!=nil,app->panel.toolbarOnly,app->panel.nativeBar,app->sceneInactive,
                         app->online,app->costly,app->guard.permitted,[app startupLocked],
                         lensProbeView(window),lensProbeView(app.view),lensProbeView(surface),lensProbeView(surface.videoSurface),
                         lensProbeView(app->panel),lensProbeView(surface.topBar),lensProbeView(surface.deck)];
                 };
+                if(rotationBaseSettled && !surface.visible && !rotationRevealed && landscape && !transitioning){
+                    // A slow runner may hide chrome before or after the first
+                    // settled rotation sample. Reveal normally once, never poll it open.
+                    CHECK(clean && app->autoHide && !UIAccessibilityIsVoiceOverRunning());
+                    CHECK(!surface.topBar.userInteractionEnabled && !surface.deck.userInteractionEnabled);
+                    CHECK(surface.topBar.accessibilityElementsHidden && surface.deck.accessibilityElementsHidden);
+                    CGPoint center=[surface convertPoint:CGPointMake(CGRectGetMidX(surface.bounds),CGRectGetMidY(surface.bounds)) toView:window];
+                    UIView *target=[window hitTest:center withEvent:nil];
+                    CHECK(lensProbeContains(surface,target) && !lensProbeContains(surface.topBar,target) &&
+                          !lensProbeContains(surface.deck,target) && surface.tap.enabled && surface.tap.view==surface &&
+                          surface.tap.delegate==app);
+                    for(UIView *v=target;v && v!=surface;v=v.superview)CHECK(![v isKindOfClass:UIControl.class]);
+                    // Same handler as the stage tap, not a fabricated OS touch.
+                    [app toggleLens];
+                    CHECK(surface.visible && surface.topBar.userInteractionEnabled && surface.deck.userInteractionEnabled);
+                    rotationRevealed=YES;rotationStable=0;rotationPrevious=nil;
+                    rotationDeadline=playbackClock()+4;
+                    return;
+                }
                 if(rotationStable<2){
-                    if(playbackClock()>=rotationDeadline)finish([@"FAIL Lens step 64 unsettled rotation " stringByAppendingString:probe()]);
+                    if(playbackClock()>=rotationDeadline)finish([@"FAIL Lens step 64 unsettled rotation/chrome " stringByAppendingString:probe()]);
                     return;
                 }
                 CHECK(CGRectEqualToRect(surface.bounds,surface.videoSurface.frame));
                 if(!clean){finish([@"FAIL Lens step 64 fixture not isolated " stringByAppendingString:probe()]);return;}
+                if(!rotationBaseSettled){
+                    rotationBaseSettled=YES;rotationPrevious=nil;rotationStable=0;
+                    rotationDeadline=playbackClock()+4;
+                    return;
+                }
                 // Do not poll for a good hit. After the independent settled
                 // geometry gate, both controls must be enabled and hittable.
                 for(UIButton *button in @[surface.playButton,surface.exitButton]){
                     CGPoint point=[button.superview convertPoint:button.center toView:button.window];
                     UIView *target=[button.window hitTest:point withEvent:nil];
-                    if(!(target && [target isDescendantOfView:button] && button.enabled)){
+                    if(!(lensProbeContains(button,target) && button.enabled)){
                         NSString *kind=lensProbeContains(app->panel,target)?@"panel":
                             lensProbeContains(surface.trackOverlay,target)?@"trackOverlay":
                             lensProbeContains(app->lockShield,target)?@"lockShield":

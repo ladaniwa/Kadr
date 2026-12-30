@@ -32,6 +32,7 @@ NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *stat
 #ifdef KADR_STORE_TEST
 extern NSString *KadrStoreFixtureBackup;
 extern NSData *KadrStoreFixtureBytes;
+extern NSNumber *KadrStoreLastBackupReadStatus; // nil until the live query runs
 extern int KadrStoreFixtureStatus;
 extern BOOL KadrStoreFixtureLocked;
 BOOL archiveNotFound(NSError *error);

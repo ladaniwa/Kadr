@@ -11,6 +11,40 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
     NSData *json=[NSJSONSerialization dataWithJSONObject:fields options:0 error:NULL];
     if(json)[json writeToURL:KadrStoreURL(name) options:NSDataWritingAtomic error:NULL];
 }
+// Only a fresh test identity in the disposable simulator. Never read backup
+// contents or touch the app's real backup key. Numeric statuses only.
+static BOOL checkFixtureKeychain(void) {
+    NSDictionary *key=@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService:@"kadr.simulator.access-check",
+        (__bridge id)kSecAttrAccount:NSUUID.UUID.UUIDString};
+    NSMutableDictionary *result=[NSMutableDictionary dictionary];
+    NSMutableDictionary *item=[key mutableCopy];
+    NSData *sentinel=[@"fixture" dataUsingEncoding:NSUTF8StringEncoding];
+    item[(__bridge id)kSecValueData]=sentinel;
+    item[(__bridge id)kSecAttrAccessible]=(__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
+    OSStatus before=SecItemCopyMatching((__bridge CFDictionaryRef)key,NULL);
+    result[@"before"]=@(before);
+    BOOL ok=NO;
+    if(before==errSecItemNotFound){
+        OSStatus add=SecItemAdd((__bridge CFDictionaryRef)item,NULL);result[@"add"]=@(add);
+        if(add==errSecSuccess){
+            NSMutableDictionary *query=[key mutableCopy];
+            query[(__bridge id)kSecReturnData]=@YES;
+            CFTypeRef payload=NULL;
+            OSStatus read=SecItemCopyMatching((__bridge CFDictionaryRef)query,&payload);
+            id received=CFBridgingRelease(payload);
+            BOOL matches=[sentinel isEqual:received];
+            OSStatus remove=SecItemDelete((__bridge CFDictionaryRef)key);
+            OSStatus after=SecItemCopyMatching((__bridge CFDictionaryRef)key,NULL);
+            result[@"read"]=@(read);result[@"matches"]=@(matches);result[@"remove"]=@(remove);result[@"after"]=@(after);
+            ok=read==errSecSuccess && matches && remove==errSecSuccess && after==errSecItemNotFound;
+        }
+    }
+    result[@"backupReadStatus"]=KadrStoreLastBackupReadStatus ?: NSNull.null;
+    result[@"pass"]=@(ok);
+    recordProbe(@"keychain-probe.json",result);
+    return ok;
+}
 #import "session-fixture.h"
 @implementation Cinema (SimulatorChecks)
 // Exercise only Kadr-owned views; keep every individual assertion in the diagnostic.
@@ -86,7 +120,7 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
         sessions.relaunch=[[NSFileManager defaultManager] fileExistsAtPath:KadrStoreURL(@"first-library.json").path];
         [sessions next];
         __block int step=0;
-        __block BOOL busy=NO;
+        __block BOOL busy=NO, keychainChecked=NO;
         __block double displayMs=0;
         __block KadrPlaybackSession *previous=nil;
         __block AVPlayer *oldPlayer=nil;
@@ -105,10 +139,18 @@ static void recordProbe(NSString *name, NSDictionary *fields) {
               @"timerActive":@(app->playback.timerActive),@"observerActive":@(app->playback.observingTime),
               @"trafficReady":@(app->trafficReady),@"storageReady":@(app->storageReady),
               @"libraryReady":@(app->libraryReady),@"learningReady":@(app->learningReady),@"updatesReady":@(app->updatesReady),
+              @"backupReadStatus":KadrStoreLastBackupReadStatus ?: NSNull.null,
               @"protectedData":@(UIApplication.sharedApplication.protectedDataAvailable),
               @"pendingWrites":@(app->pendingWrites.count),@"relaunch":@(sessions.relaunch)});
             if(busy || !app->ready || !app->panel.window)return;
             if(step==0){
+                if(!keychainChecked){
+                    keychainChecked=YES;
+                    if(!checkFixtureKeychain()){
+                        recordProbe(@"smoke-failure.json",@{@"failed":@"simulator Keychain preflight",@"details":@"keychain-probe.json"});
+                        [timer invalidate];return;
+                    }
+                }
                 // The corrupted traffic fixture is intentionally unavailable; the absent
                 // preference/library/learning/update files on a clean install are not.
                 if(!UIApplication.sharedApplication.protectedDataAvailable || !app->storageReady || !app->libraryReady || !app->learningReady || !app->updatesReady || app->trafficReady){

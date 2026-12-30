@@ -13,12 +13,14 @@ console.log(ios.sort((a,b)=>b.version.localeCompare(a.version,"en",{numeric:true
 device=$(xcrun simctl create KadrSmoke com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
 trap 'xcrun simctl delete "$device"' EXIT
 # Preserve simctl progress (including Data Migration) in the job log.
+# Cold iOS migration can exceed four minutes on hosted Intel runners.
+# Allow ten minutes for boot only; fixture deadlines and exit checks are unchanged.
 # A stalled OS boot must fail before any fixture can report success.
 node - "$device" <<'JS'
 const {spawnSync}=require('node:child_process');
 const device=process.argv[2];
 const boot=spawnSync('xcrun',['simctl','bootstatus',device,'-b'],
-  {stdio:'inherit',timeout:240000,killSignal:'SIGKILL'});
+  {stdio:'inherit',timeout:600000,killSignal:'SIGKILL'});
 if(boot.status!==0){
   console.error('Simulator boot failed',device,boot.error?.code||boot.signal||boot.status);
   spawnSync('xcrun',['simctl','list','devices','booted'],{stdio:'inherit',timeout:10000,killSignal:'SIGKILL'});
@@ -37,7 +39,18 @@ source_file=tests/simulator.m
 if [ "${1:-}" = media ]; then source_file=tests/simulator-media.m; fi
 if [ "${1:-}" = archive ]; then source_file=tests/simulator-archive.m; fi
 if [ "${1:-}" = lens ]; then source_file=tests/simulator-lens.m; fi
+# Simulator sandbox identity lives in the Mach-O, not in the host signature.
+# Give each disposable fixture its own application identifier and Keychain group.
+ent="${app%/*}/simulated-entitlements.plist"
+group="KADRTEST00.$bundle"
+plutil -create xml1 "$ent"
+plutil -insert application-identifier -string "$group" "$ent"
+plutil -insert keychain-access-groups -json '[]' "$ent"
+plutil -insert keychain-access-groups.0 -string "$group" "$ent"
+/usr/bin/derq query -f xml -i "$ent" -o "$ent.der" --raw
 xcrun --sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=16.0 \
+    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$ent" \
+    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker "$ent.der" \
     -fobjc-arc -fblocks -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -framework Foundation -framework Network -framework UIKit \
     -framework WebKit -framework Security -framework UniformTypeIdentifiers -framework AVFoundation -framework AVFAudio \
     -framework AVKit -framework CoreGraphics -framework CoreMedia -DKADR_STORE_TEST "$source_file" App/KadrStore.m App/KadrNetworkGuard.m App/KadrPlaybackSession.m -o "$app/Kadr"
@@ -84,7 +97,7 @@ diagnose() {
     for name in smoke.txt library.json settings.json session.txt; do
         if test -s "$data/$name"; then echo "present: $name"; else echo "MISSING: $name"; fi
     done
-    for name in player-stage.json surface.json fixture-stage.json smoke-failure.json fixture-failure.json session.txt smoke.txt; do
+    for name in player-stage.json surface.json fixture-stage.json keychain-probe.json smoke-failure.json fixture-failure.json session.txt smoke.txt; do
         if test -s "$data/$name"; then printf '%s: ' "$name"; cat "$data/$name"; echo; fi
     done
     if kill -0 "$fixture" 2>/dev/null; then echo "loopback server: running"; else echo "loopback server: stopped"; fi
@@ -127,7 +140,7 @@ for scenario in invalid oversized; do
     cmp "$data/library.json" "$data/library-copy.json" || diagnose "library mirror diverged"
     xcrun simctl terminate "$device" "$bundle"
     mv "$data/smoke.txt" "$data/$scenario.txt"
-    for name in player-stage.json surface.json fixture-stage.json; do
+    for name in player-stage.json surface.json fixture-stage.json keychain-probe.json; do
         if test -s "$data/$name"; then
             printf '%s %s: ' "$scenario" "$name"; cat "$data/$name"; echo
             mv "$data/$name" "$data/$scenario-$name"
@@ -139,11 +152,32 @@ done
 
 base=app.ladaniwa.kadr
 if [ "$mode" = all ]; then
+    failed=0
+    bad=''
     for suite in standard archive lens media; do
+        bundle="$base.$suite"
         echo "Running $suite on $device"
-        run_fixture "$suite" "$base.$suite"
-        xcrun simctl uninstall "$device" "$base.$suite"
+        # Run each fixture with strict errexit, but collect independent results.
+        # A shell conditional around the function would suppress errexit inside it.
+        set +e
+        (set -e; run_fixture "$suite" "$bundle")
+        rc=$?
+        set -e
+        clean=0
+        xcrun simctl uninstall "$device" "$bundle" || clean=$?
+        if [ "$rc" -eq 0 ] && [ "$clean" -eq 0 ]; then
+            result=PASS
+        else
+            result=FAIL
+            failed=1
+            bad="$bad $suite"
+        fi
+        printf '%s suite=%s fixture_rc=%s uninstall_rc=%s\n' "$result" "$suite" "$rc" "$clean"
     done
+    if [ "$failed" -ne 0 ]; then
+        printf 'Failed suites:%s\n' "$bad" >&2
+        exit 1
+    fi
 else
     run_fixture "$mode" "$base"
 fi
