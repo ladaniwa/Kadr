@@ -6,6 +6,72 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
 (async()=>{
  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
+  {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:true,caps:['core','playback','localMedia']});
+    const result=await page.evaluate(()=>{
+      const key='12345678-ABCD-ABCD-ABCD-123456789ABC';
+      const event=(type,value)=>{const e=receive({type,value});if(e)throw Error(type+' '+e)};
+      const archive=rows=>event('archive',{busy:false,writable:true,status:'',reason:'',rows});
+      event('stores',{});archive([]);
+      event('streamRecovered',{localID:key,id:5,time:0,bytes:0,quality:0,customControls:true,lang:'en'});
+      event('init',JSON.stringify({language:'en',hosts:[],auto:false}));
+      archive([{key,title:'Film',filename:'Film.mp4',metadata:'',ext:'mp4',duration:90,pos:0,size:65536}]);
+      document.querySelector('[data-do="movie-play-'+key+'"]').click();
+      return packets.filter(m=>['stop','playLocal'].includes(m.op)).map(m=>[m.op,m.value.id]);
+    });
+    assert.deepEqual(result,[['stop',5],['playLocal',6]]);
+    await page.close();
+    console.log('PASS missing recovered row reserves player 5, first healthy click starts 6');
+  }
+  for(const playback of [false,true]){
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:true,caps:playback?['core','playback']:['core']});
+    const result=await page.evaluate(()=>{
+      receive({type:'stores',value:{}});
+      receive({type:'init',value:''});
+      receive({type:'installation',value:{officialInstall:false,settingsIssue:0,existing:false,restored:false}});
+      action('intro-next');action('intro-next');
+      const visible=a=>!!document.querySelector('[data-do="intro-'+a+'"]');
+      const buttons=[visible('site'),visible('list'),visible('video')];
+      Intro.action('intro-site');Intro.action('intro-list');
+      if(!visible('video'))Intro.action('intro-video');
+      if(mode!=='intro')throw Error('unsupported intro destination');
+      action(visible('video')?'intro-video':'intro-done');
+      return {buttons,mode};
+    });
+    assert.deepEqual(result,{buttons:[false,false,playback],mode:playback?'sites':'library'});
+    await page.close();
+    console.log('PASS cold intro, playback capability',playback);
+  }
+  {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:true,caps:['core','updates'],suffix:'-debug.apk'});
+    await page.evaluate(()=>{
+      receive({type:'stores',value:{}});
+      receive({type:'init',value:JSON.stringify({language:'en',hosts:[],auto:false})});
+      receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
+      const request=packets.find(m=>m.op==='checkUpdates').value;
+      const {id,pathEpoch}=request,tag='v2.9-build.5',name='Kadr-2.9-build5-debug.apk';
+      const root='https://github.com/ladaniwa/Kadr/releases/';
+      const body=JSON.stringify({tag_name:tag,draft:false,prerelease:false,html_url:root+'tag/'+tag,
+        published_at:'2026-12-01T10:00:00Z',assets:[{name,state:'uploaded',size:10,
+        browser_download_url:root+'download/'+tag+'/'+name}]});
+      if(receive({type:'updateResult',value:{id,pathEpoch,status:200,body}}))throw Error('update event');
+      for(language of ['ru','en']){
+        const card=Updates.render();
+        if(!card.includes(t('updatesHostInstall'))||/IPA|certificate|сертификат/i.test(card))throw Error('wrong install hint');
+      }
+    });
+    await page.close();
+    console.log('PASS neutral installation instructions for mock host artifact RU/EN');
+  }
   for(const android of [false,true]){
    const page=await browser.newPage({locale:android?'en-US':'ru-RU',reducedMotion:'reduce'});
    const errors=[];
@@ -78,9 +144,32 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
     NativeStream.open('https://example.org/test.mp4',false);
     const stream=packets.find(m=>m.op==='stream');
     if(!stream)throw Error('stream missing '+log.map(m=>m.op));
+    if(android){
+      const before=direct;
+      if(!available('reload')||available('resume'))throw Error('wrong direct retry capability');
+      action('resume');openPage('https://example.org/');
+      if(direct!==before||!opened)throw Error('partial host lost player');
+      prefs.player.rate=1.5;prefs.player.height=720;
+      PlayerTools.action('pt-reset');
+      if(prefs.player.rate!==1.5||prefs.player.height!==720)throw Error('lost hidden settings');
+    }
     post('resumeUsage');
     if(packets.at(-1).op!=='resumeUsage'||packets.at(-1).value.id!==streamID)throw Error('resume identity');
     post('speed',{id:streamID,rate:1.25});
+    if(android){
+      event('ownership',{requestSeq:stream.seq,owner:{id:streamID}});
+      event('path',{kind:'wifi',allowed:true,costly:false,pathEpoch:2,resumeID:streamID,resumeToken:9});
+      const attempt=packets.filter(m=>m.op==='stream').at(-1).value;
+      if(attempt.resumeToken!==9)throw Error('resume missing');
+      event('path',{kind:'off',allowed:false,costly:false,pathEpoch:3});
+      action('cancel-recovery');
+      const cancel=packets.filter(m=>m.op==='stop').at(-1);
+      if(mode!=='library'||opened||cancel.value.previousID!==stream.value.id||cancel.value.id!==attempt.id||
+        cancel.value.resumeToken!==9||cancel.value.pathEpoch!==2)throw Error('cancel ownership');
+      if(receive({type:'resumeDecision',value:{...cancel.value,accepted:true}})!=='stale')throw Error('late ACK');
+      event('ownership',{requestSeq:cancel.seq,owner:{}});
+      if(mode!=='library'||opened||direct||streamID!==attempt.id)throw Error('cancel resurrected');
+    }
     return {results,names:log.map(m=>m.op),stream,lang:language};
    },android);
    assert.deepEqual(res.results,['',android?'unsupported':'','schema']);

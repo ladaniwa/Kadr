@@ -507,8 +507,30 @@ static NSString *lensProbeView(UIView *view) {
                 [page evaluateJavaScript:@"typeof clip==='function' && !!clip() && !clip().paused && clip().currentTime>0 && "
                      "!!(window.before=clip()) && !!(window.firstTime=clip().currentTime)" completionHandler:^(id ok,NSError *error){
                     if([ok isEqual:@YES]){
-                        [app->panel evaluateJavaScript:@"show('settings');action('allow-network');show('watch')" completionHandler:nil];
-                        step=60;
+                        // Keep the real iframe playing. Inject only the provisional callbacks.
+                        [app webView:page didStartProvisionalNavigation:nil];
+                        [app webView:page didFailProvisionalNavigation:nil
+                            withError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]];
+                        step=159;
+                    }
+                    busy=NO;
+                }];
+            }else if(step==159 || step==160){
+                busy=YES;
+                NSString *probe=[NSString stringWithFormat:
+                    @"channel.owner().documentID===%lu && committed && !loading && !!media?.video",
+                    (unsigned long)app->browser.documentID];
+                [app->panel evaluateJavaScript:probe completionHandler:^(id ok,NSError *error){
+                    if([ok isEqual:@YES]){
+                        if(step==159){
+                            [app webView:page didStartProvisionalNavigation:nil];
+                            [app webView:page didFailProvisionalNavigation:nil
+                                withError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil]];
+                            step=160;
+                        }else{
+                            [app->panel evaluateJavaScript:@"show('settings');action('allow-network');show('watch')" completionHandler:nil];
+                            step=60;
+                        }
                     }
                     busy=NO;
                 }];
@@ -648,7 +670,13 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(app->browser.site.bounds.size.width<app->browser.site.bounds.size.height && app->guard.session);
                 if(!app->browser.site.URL)return;
                 CHECK([app->browser.site.URL.absoluteString isEqual:app->guard.page]);
-                [app->panel evaluateJavaScript:@"post('stop')" completionHandler:nil];
+                WKWebView *current=app->browser.site;
+                NSUInteger doc=app->browser.documentID;
+                CHECK(doc>0);
+                NSDictionary *obsolete=@{@"webSession":@(app->browser.webSession),@"documentID":@(doc-1)};
+                [app applyPanelPacket:@{@"op":@"stop",@"value":obsolete}];
+                CHECK(app->browser.site==current && app->guard.session);
+                [app->panel evaluateJavaScript:@"closeViewing()" completionHandler:nil];
                 step=66;
             }else if(step==66 && !app->browser.site){
                 CHECK(!app->guard.session && !app->guard.permitted);

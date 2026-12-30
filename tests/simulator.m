@@ -52,30 +52,41 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     NSArray *vectors=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
     NSData *sequence=[resource(@"bridge-lifecycle",@"json") dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *steps=sequence?[NSJSONSerialization JSONObjectWithData:sequence options:0 error:NULL]:nil;
-    if(!panel || steps.count!=16 || vectors.count<821)return NO;
+    if(!panel || steps.count!=20 || vectors.count<843)return NO;
     NSUInteger inSeq=0,outSeq=0,fence=0;
-    NSInteger player=0;
+    NSInteger player=0,pauses=0;
     BOOL negotiated=NO,active=NO,clearing=NO;
     NSString *identityKey=steps[0][@"packet"][@"panel"];
     for(NSDictionary *step in steps){
+        if(step[@"intent"])continue; // JS-only rejection has no wire sequence.
         NSDictionary *m=step[@"packet"];
         NSString *op=m[@"op"],*type=m[@"type"];
         BOOL advance=[type isEqual:@"cleared"];
-        BOOL valid=bridgePacket(m,op?@"op":@"type",identityKey,op?inSeq:outSeq,fence+advance,caps);
-        if(op && valid){
-            valid=bridgeStage([op isEqual:@"ready"],m[@"seq"],negotiated,active,clearing);
-            if([bridgeSchema()[@"bindings"][@"owned"] containsObject:op])
-                valid=valid && bridgeOwns(m[@"value"],player,0,0);
-        }
+        BOOL valid=op?bridgeIngress(m,identityKey,&inSeq,fence,caps,negotiated,active,clearing):
+            bridgePacket(m,@"type",identityKey,outSeq,fence+advance,caps);
+        if([step[@"expect"] isEqual:@"sequence"] && valid)return NO;
+        if(op && [step[@"expect"] isEqual:@"stale"] && !valid)return NO;
+        if(valid && op && [bridgeSchema()[@"bindings"][@"owned"] containsObject:op])
+            valid=bridgeOwns(m[@"value"],player,0,0,0,nil);
         if(!!valid!=[step[@"expect"] isEqual:@""])return NO;
         if(!valid)continue;
-        if(op)inSeq=[m[@"seq"] unsignedIntegerValue];else outSeq=[m[@"seq"] unsignedIntegerValue];
+        if(!op)outSeq=[m[@"seq"] unsignedIntegerValue];
+        if([op isEqual:@"pauseUsage"]){if(player!=3)return NO;pauses++;}
+        if([op isEqual:@"stop"])player=0;
         if([op isEqual:@"ready"])negotiated=YES;
         if([type isEqual:@"init"])active=YES;
         if([op isEqual:@"stream"])player=[m[@"value"][@"id"] integerValue];
         if([op isEqual:@"clear"])clearing=YES;
         if(advance){fence++;player=0;clearing=NO;}
     }
+    if(pauses!=1 || inSeq!=9)return NO;
+    NSDictionary *cancel=@{@"id":@4,@"previousID":@3,@"resumeToken":@11,@"pathEpoch":@7};
+    if(!bridgeOwns(cancel,3,0,0,11,nil) || !bridgeOwns(cancel,4,0,0,12,cancel) ||
+       bridgeOwns(cancel,4,0,0,13,cancel) || bridgeOwns(cancel,4,0,0,12,nil) ||
+       bridgeOwns(cancel,5,0,0,12,cancel))return NO;
+    NSDictionary *close=@{@"webSession":@1,@"closeViewing":@YES};
+    if(!bridgeOwns(close,0,1,2,0,nil) || bridgeOwns(close,0,2,2,0,nil) ||
+       bridgeOwns(@{@"webSession":@1,@"documentID":@1},0,1,2,0,nil))return NO;
     for(NSArray *row in vectors){
         if(!!bridgeValid(row[0],row[1],row[2],caps)!=[row[3] boolValue])return NO;
     }

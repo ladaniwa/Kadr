@@ -32,9 +32,19 @@ const channel=createChannel(bridgeSchema,packet=>{
   handlePanelEvent({type,value});
 });
 let hostState=()=>channel.state();
+function closeViewing(){
+  const target=channel.closeTarget();
+  // A cancelled resume may already have mounted its successor on the host.
+  if(target.resumeToken)streamID=Math.max(streamID,target.id);
+  return post('stop',target);
+}
 let sendPanelCommand=message=>{
   const {op,...value}=message;
-  if(bridgeSchema.bindings.owned.includes(op)&&!Object.keys(value).length)Object.assign(value,channel.owner());
+  if(op==='stop'&&!Object.keys(value).length){
+    const target=channel.closeTarget();
+    if(target.resumeToken)streamID=Math.max(streamID,target.id);
+    Object.assign(value,target.resumeToken?target:channel.owner());
+  }
   if(bridgeSchema.bindings.document.includes(op)&&!Object.hasOwn(value,'documentID'))value.documentID=channel.owner().documentID;
   if('ru' in value){value.lang=value.ru?'ru':'en';delete value.ru;}
   // A new document cannot reuse a previous playback gesture.

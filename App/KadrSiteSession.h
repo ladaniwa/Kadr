@@ -37,6 +37,7 @@
 - (void)navigationStarted:(WKNavigation*)navigation;
 - (BOOL)currentNavigation:(WKNavigation*)navigation;
 - (void)committedDocument;
+- (void)recoverProvisional:(WKNavigation*)navigation completion:(void (^)(BOOL))completion;
 - (void)verifyFrame:(WKScriptMessage*)message completion:(void (^)(BOOL))completion;
 - (void)enqueue:(NSDictionary*)msg generation:(NSUInteger)generation now:(double)now;
 - (NSArray*)commandsFor:(NSDictionary*)v top:(BOOL)top guard:(KadrNetworkGuard*)guard

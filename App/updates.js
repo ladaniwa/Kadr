@@ -188,7 +188,7 @@ const Updates = (() => {
       ${notes ? `<div class="upd-notes" dir="auto">${safe(notes)}</div>` : ''}
       ${button('update-download', t('downloadBuild'), 'primary', 'next')}
       ${button('update-release', t('updatesOpenRelease'), 'secondary', 'globe')}
-      <p>${t('updatesLinksOpenInYourBrowserSignThe')}</p>
+      <p>${t(hostState().releaseSuffix==='-unsigned.ipa'?'updatesLinksOpenInYourBrowserSignThe':'updatesHostInstall')}</p>
       <div class="upd-choices">${button('update-skip', skipped() ? t('updatesUnskip') : t('updatesSkipVersion'), 'upd-link')}
       ${skipped() ? '' : button('update-later', deferred() ? t('updatesUndoReminder') : t('updatesLater'), 'upd-link')}</div>
     </div>`;

@@ -695,6 +695,7 @@
   "featureUnavailable": ["Некоторые функции недоступны на этом устройстве.","Some features are unavailable on this device."],
   "downloadBuild": ["Скачать сборку","Download build"],
   "updatesOpenRelease": ["Открыть релиз","Open release"],
+  "updatesHostInstall": ["Ссылки откроются в браузере. Следуйте инструкции по установке для своего устройства.","Links open in your browser. Follow the installation instructions for your device."],
   "updatesLinksOpenInYourBrowserSignThe": ["Ссылки откроются в браузере. Подпишите IPA своим сертификатом и установите вручную.","Links open in your browser. Sign the IPA with your certificate and install manually."],
   "updatesUnskip": ["Не пропускать","Unskip"],
   "updatesSkipVersion": ["Пропустить версию","Skip version"],

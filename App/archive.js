@@ -140,6 +140,7 @@ const LocalMovies = (() => {
   }
   function restore(live) {
     if(!valid(live?.localID) || !Number.isSafeInteger(live.id) || live.id<=0)return false;
+    streamID=Math.max(streamID,live.id);
     if(!rows.some(row=>row.key===live.localID)){post('stop');enter();return true;}
     play(live.localID,false,live);
     return true;

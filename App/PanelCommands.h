@@ -2,17 +2,26 @@
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m {
     if(!panelSession || !bridgeSource(panel,m.webView,m.frameInfo.isMainFrame,m.name,panel.URL.absoluteString))return;
     NSDictionary *packet=m.body;
-    if(!bridgePacket(packet,@"op",panelSession,commandSequence,clearFence,bridgeSchema()[@"capabilities"]))return;
+    if(!bridgeIngress(packet,panelSession,&commandSequence,clearFence,bridgeSchema()[@"capabilities"],
+                      negotiated,ready,clearing))return;
+    [self applyPanelPacket:packet];
+    if([bridgeSchema()[@"bindings"][@"transitions"] containsObject:packet[@"op"]]){
+        NSDictionary *owner=[NSDictionary new];
+        if(transport || handoff || failedStreamRequest)owner=@{@"id":@(streamID)};
+        else if(browser.site || browser.waitingURL || guard.suspended)
+            owner=@{@"webSession":@(browser.webSession),@"documentID":@((NSInteger)browser.documentID)};
+        [self emit:@"ownership" value:@{@"requestSeq":packet[@"seq"],@"owner":owner}];
+    }
+}
+- (void)applyPanelPacket:(NSDictionary*)packet {
     NSString *op=packet[@"op"];
     KadrCommand command=panelCommand(op,KadrIdle);
     BOOL handshake=command==KadrOp_ready;
-    if(!bridgeStage(handshake,packet[@"seq"],negotiated,ready,clearing))return;
-    commandSequence=[packet[@"seq"] unsignedIntegerValue];
     NSDictionary *target=packet[@"value"];
     BOOL owned=[bridgeSchema()[@"bindings"][@"owned"] containsObject:op];
     BOOL document=[bridgeSchema()[@"bindings"][@"document"] containsObject:op];
     if(owned && !bridgeOwns(target,(transport || handoff || failedStreamRequest)?streamID:0,
-        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID))return;
+        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID,generation,streamRequest))return;
     if(document && (!mediaNumber(target[@"documentID"],browser.documentID) ||
        !mediaNumber(target[@"webSession"],browser.webSession)))return;
     if(([op isEqual:@"stream"] || [op isEqual:@"playLocal"]) && [target[@"id"] integerValue]<=highestPlayerID)return;
@@ -33,7 +42,7 @@
     command=panelCommand(op,phase);
     if(command==KadrUnknown)return;
     if(owned && !bridgeOwns(target,(transport || handoff || failedStreamRequest)?streamID:0,
-        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID))return;
+        (browser.site || browser.waitingURL || guard.suspended)?browser.webSession:0,browser.documentID,generation,streamRequest))return;
     if(document && (!mediaNumber(target[@"documentID"],browser.documentID) ||
        !mediaNumber(target[@"webSession"],browser.webSession)))return;
     if(playerScope && !mediaNumber(msg[@"id"],streamID))return;

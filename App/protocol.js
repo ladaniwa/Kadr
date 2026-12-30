@@ -81,12 +81,21 @@ function createChannel(schema,write,dispatch) {
   let panel='',caps=[],input=0,output=0,fence=0,stage='hello',path=-1,meter=-1,media=-1,revision=-1;
   let active=0,site=0,lastPolicy=-1,opening=false,hiddenDocument=false;
   let documentID=0,formats=[],releaseSuffix='',highestID=0;
+  let confirmed=Object.freeze({}),transition=0;
   const pending=new Map();
+  const sameResume=(a,b)=>a && ['id','previousID','resumeToken','pathEpoch'].every(k=>a[k]===b[k]);
+  function closeTarget(){
+    const r=pending.get('resumeDecision');
+    if(r)return Object.freeze({previousID:r.previousID,id:r.id,resumeToken:r.resumeToken,pathEpoch:r.pathEpoch});
+    return site?Object.freeze({webSession:site,closeViewing:true}):owner();
+  }
   const hasCapability=name=>caps.includes(name);
   const owner=()=>Object.freeze(active?{id:active}:site?{webSession:site,documentID}:{});
   const state=()=>Object.freeze({stage,version:schema.version,capabilities:Object.freeze([...caps]),
-    formats:Object.freeze([...formats]),releaseSuffix,owner:owner(),pathEpoch:path,fence});
+    formats:Object.freeze([...formats]),releaseSuffix,owner:owner(),confirmed,transition,pathEpoch:path,fence});
   function owns(value){
+    if(value.resumeToken)return sameResume(pending.get('resumeDecision'),value);
+    if(value.closeViewing)return site>0 && site===value.webSession;
     return value.id!==undefined ? active>0&&value.id===active :
       site>0&&value.webSession===site&&value.documentID===documentID;
   }
@@ -107,12 +116,18 @@ function createChannel(schema,write,dispatch) {
       if(value.id<=highestID)return 'stale';
       if(value.resumeToken){
         if(active!==value.previousID)return 'stale';
-        pending.set('resumeDecision',value);
+        pending.set('resumeDecision',{...value});
       }else{pending.delete('resumeDecision');highestID=value.id;resetMedia(value.id);}
       site=0;
     }
     if(op==='open'||op==='policyOpen'){pending.delete('resumeDecision');site=value.webSession;documentID=0;resetMedia(0);}
-    if(op==='stop'){site=0;resetMedia(0);pending.delete('resumeDecision');}
+    // A stop against a document can lose to a provisional navigation. Keep
+    // receiving that session until the host reports the effect of the stop.
+    if(op==='stop' && !Object.hasOwn(value,'documentID')){
+      if(value.resumeToken)highestID=Math.max(highestID,value.id);
+      site=0;resetMedia(0);pending.delete('resumeDecision');
+    }
+    if(schema.bindings.transitions.includes(op))transition=message.seq;
     const reply=schema.replies[op];
     if(reply)pending.set(reply,{id:value.id,path:value.pathEpoch,host:value.host});
     output++;
@@ -140,16 +155,28 @@ function createChannel(schema,write,dispatch) {
     if(type==='streamRecovered'){
       if(opening)return 'state';
       opening=true;
-      highestID=v.request?.id||v.id;resetMedia(highestID);
+      highestID=v.request?.id||v.id;resetMedia(highestID);confirmed=owner();
     }
     if(type==='stores')stage='init';
     if(type==='init')stage='active';
-    if(type==='cleared'){fence=m.fence;pending.clear();resetMedia(0);site=0;}
+    if(type==='cleared'){fence=m.fence;pending.clear();resetMedia(0);site=transition=0;confirmed=owner();}
+    if(type==='ownership'){
+      if(v.requestSeq!==transition)return 'stale';
+      const next=v.owner;
+      if(next.webSession && next.webSession===site && next.documentID<documentID)return 'stale';
+      transition=0;
+      if(active!==(next.id||0))resetMedia(next.id||0);
+      site=next.webSession||0;documentID=next.documentID||0;
+      confirmed=owner();
+      highestID=Math.max(highestID,active);
+      input=m.seq;
+      return '';
+    }
     if(type==='resumeDecision'){
       const request=pending.get(type);
-      if(!request||!['id','previousID','resumeToken','pathEpoch'].every(k=>v[k]===request[k]))return 'stale';
+      if(!sameResume(request,v))return 'stale';
       pending.delete(type);
-      if(v.accepted){highestID=v.id;resetMedia(v.id);}
+      if(v.accepted){highestID=v.id;resetMedia(v.id);confirmed=owner();}
     }
     if(schema.bindings.media.includes(type) && v.id!==active)return 'stale';
     if(schema.bindings.stream.includes(type) && v!==active)return 'stale';
@@ -178,11 +205,14 @@ function createChannel(schema,write,dispatch) {
       if(!request||v.id!==request.id||(v.pathEpoch!==undefined && request.path!==v.pathEpoch))return 'stale';
       pending.delete(type);
     }
-    if(schema.bindings.site.includes(type))documentID=m.documentID;
+    if(schema.bindings.site.includes(type)){
+      documentID=m.documentID;
+      if(confirmed.webSession===site)confirmed=owner();
+    }
     input=m.seq;
     dispatch(m);
     return '';
   }
-  return Object.freeze({send,receive,state,owner,hasCapability});
+  return Object.freeze({send,receive,state,owner,closeTarget,hasCapability});
 }
 if(typeof module!=='undefined')module.exports.channel=createChannel;

@@ -217,7 +217,7 @@ const Sources = (() => {
     if (prefs.host === h) {
       if (!direct || direct.fromPage) {
         PlayerTools.stop();
-        post('stop');
+        closeViewing();
         opened = loading = false;
         direct = null;
         delete prefs.pinned;
@@ -272,7 +272,7 @@ const Sources = (() => {
       opened &&
       ['privateMode', 'loginHints'].some((k) => !!metadata(h)[k] !== !!next.items[h][k])
     ) {
-      post('stop');
+      closeViewing();
       opened = loading = false;
       resumeRequest = null;
       reset();

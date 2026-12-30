@@ -235,8 +235,19 @@
     }
 }
 - (void)webView:(WKWebView*)view didFailProvisionalNavigation:(WKNavigation*)n withError:(NSError*)e {
-    if (view == browser.site && [browser currentNavigation:n] && online && (!costly || guard.permitted) && e.code != -999 && e.code != 102)
-        [self emit:@"error" value:@{@"reason":bridgeReason(e.code),@"code":@(e.code)}];
+    if(view!=browser.site || ![browser currentNavigation:n])return;
+    __weak Cinema *weakSelf=self;
+    [browser recoverProvisional:n completion:^(BOOL retained){
+        Cinema *owner=weakSelf;
+        if(!owner || owner->browser.site!=view || owner->clearing || !owner->online ||
+           (owner->costly && !owner->guard.permitted))return;
+        id visible=retained && [owner allowDocument:view.URL]?bridgeDocument(view.URL,owner->browser.domain):nil;
+        if(visible){
+            [owner emit:@"page" value:visible];
+            [owner emit:@"finish" value:visible];
+        }else if(e.code!=-999 && e.code!=102)
+            [owner emit:@"error" value:@{@"reason":bridgeReason(e.code),@"code":@(e.code)}];
+    }];
 }
 - (void)webView:(WKWebView*)view didFailNavigation:(WKNavigation*)n withError:(NSError*)e {
     [self webView:view didFailProvisionalNavigation:n withError:e];

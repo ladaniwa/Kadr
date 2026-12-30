@@ -37,6 +37,7 @@ const Intro = (() => {
       render();
       return;
     } else if (step === 2 && ['intro-site', 'intro-video', 'intro-list'].includes(key)) {
+      if(!supports(key==='intro-video'?'playback':'web'))return;
       return finish(key.slice(6));
     } else return;
     show('intro');
@@ -80,9 +81,9 @@ const Intro = (() => {
         '</div>';
     } else {
       body = `<div class="intro-art compact">${coastline}</div>${heading}
-        <div class="card list">${item('intro-site', 'globe', t('introWebsite'), t('siteLink'))}
-        ${item('intro-video', 'play', t('link'), t('introFormats'))}
-        ${item('intro-list', 'menu', t('introList'))}</div>`;
+        <div class="card list">${supports('web')?item('intro-site', 'globe', t('introWebsite'), t('siteLink')):''}
+        ${supports('playback')?item('intro-video', 'play', t('link'), t('introFormats')):''}
+        ${supports('web')?item('intro-list', 'menu', t('introList')):''}</div>`;
     }
     return `<div class="intro"><div class="intro-rail">
       <strong>${t('introStep')} ${step+1} / 3</strong>

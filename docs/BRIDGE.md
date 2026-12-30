@@ -2,7 +2,7 @@
 
 [Русский](BRIDGE.ru.md)
 
-[Bridge.json](../App/Bridge.json) defines 50 commands and 40 events. Run `node tools/contract.js --write` after edits and commit both generated files. The bundler verifies the native schema and dispatch list before embedding the same schema in the panel.
+[Bridge.json](../App/Bridge.json) defines 50 commands and 41 events. Run `node tools/contract.js --write` after edits and commit both generated files. The bundler verifies the native schema and dispatch list before embedding the same schema in the panel.
 
 ## Messages
 
@@ -24,7 +24,11 @@ Only the internal handshake can send before `init`. The panel becomes active bef
 
 An additional `also` capability is mandatory. The `ifPresent` map requires its named capability whenever the corresponding field exists. Recovery requires playback. Local recovery and local play require both playback and local media. Ineligible optional media URLs are omitted or empty at the sensor, while the episode and playback measurements remain available. The host reports `officialInstall` from its expected application identifier. This flag cannot authenticate a signing certificate. The original identifier stays on the host.
 
-In v2, `stop` and `pauseUsage` require a player `id` or the site's `webSession` and `documentID`. A player alert with acknowledgment also checks `ticket` and `ask`. There is no empty global action. Capture `channel.owner()` at intent time for delayed sends. Looking up the owner after a switch targets the new item. A navigation start advances the document number. Page commands also require the current route. The first observation of a frame is checked against its isolated WebKit world. A same-document SPA transition can retain the document number, so restoration still requires the exact page, frame and episode.
+Ordinary `stop` and `pauseUsage` target a player `id` or a document by `webSession` and `documentID`. Capture `channel.owner()` at intent time. An explicit exit uses `channel.closeTarget()`. Its web form `{webSession, closeViewing:true}` spans navigations within that session. A pending resume cancellation carries `previousID`, `id`, `resumeToken` and `pathEpoch`. The host checks the generation on either side of the transition. There is no empty global stop.
+
+After a command in `bindings.transitions`, the host reports `ownership` with the command sequence `requestSeq` and actual `owner` (player, document or empty record). The panel tracks the requested state, outstanding sequence and `state().confirmed` separately. Older replies cannot replace a newer choice. Rejection restores access to the previous owner. Recovery also needs `resumeDecision`. In `tests/lifecycle.json`, `intent` denotes a local rejection with no transmission. The `wireOnly` injections exercise native ingress and replay checks. Ingress consumes the sequence before checking ownership.
+
+After a provisional navigation fails, WebKit republishes the retained page and finish with a fresh document number only after verifying the previous isolated-world marker. Child frames are checked on every message. Same-document SPA restoration still requires the exact page, frame and episode.
 
 Use `channel.hasCapability(name)` or the immutable `channel.state()` after negotiation. The `hello` value includes `formats` exactly when offering `localMedia` (unique mp4 and/or mov) and `releaseSuffix` exactly when offering `updates`. The host chooses the file suffix and builds the permitted link from the validated tag. The `error` event requires `reason` (closed, timeout, dns, offline, tls, other) with optional diagnostic code. The supported BCP-47 tags for `lang` are ru and en. Stored language preferences are unchanged. Omitted `errors` or `drops` mean unknown. Numeric v1 traffic rows retain their layout with an optional `missing` map keyed by hour and network, using bits 1 and 2 respectively.
 

@@ -312,11 +312,14 @@ const PlayerTools = (() => {
       return;
     }
     if (a === 'pt-reset') {
-      p.rate = 1;
-      p.height = requestedHeight = 0;
-      if (active()) {
-        speed();
-        send('quality', { height: 0 });
+      if(!supports('rate')&&!supports('quality'))return;
+      if(supports('rate')){
+        p.rate=1;
+        if(active())speed();
+      }
+      if(supports('quality')){
+        p.height=requestedHeight=0;
+        if(active())send('quality',{height:0});
       }
       save();
       refresh();

@@ -55,7 +55,9 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
     NSString *domain;
     NSInteger webSession;
     NSUInteger presenceRevision, documentID;
-    WKNavigation *currentNavigation;
+    WKNavigation *currentNavigation,*lastCommit;
+    NSString *documentMarker;
+    BOOL provisional;
     BOOL documentCommitted;
     NSMutableArray *verifiedFrames;
     NSMutableArray *webCommands;
@@ -81,16 +83,40 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
 - (void)invalidateCommands { webCommands=nil; }
 - (void)navigationStarted:(WKNavigation*)navigation {
     presenceRevision++; webCommands=nil;documentID++;
-    documentCommitted=NO;verifiedFrames=nil;currentNavigation=navigation;
+    provisional=YES;documentCommitted=NO;verifiedFrames=nil;currentNavigation=navigation;
 }
 - (BOOL)currentNavigation:(WKNavigation*)navigation { return currentNavigation==navigation; }
-- (void)committedDocument { documentCommitted=YES; }
+- (void)committedDocument {
+    documentCommitted=YES;provisional=NO;lastCommit=currentNavigation;
+    documentMarker=[NSUUID UUID].UUIDString;
+    NSString *script=[NSString stringWithFormat:@"globalThis.kadrCommit='%@'",documentMarker];
+    [site evaluateJavaScript:script inFrame:nil inContentWorld:[WKContentWorld defaultClientWorld] completionHandler:nil];
+}
+// Only the isolated world of the retained document can prove that it survived.
+- (void)recoverProvisional:(WKNavigation*)navigation completion:(void (^)(BOOL))completion {
+    if(!provisional || navigation!=currentNavigation || !site || !documentMarker){completion(NO);return;}
+    NSUInteger serial=documentID;
+    WKWebView *view=site;
+    __weak KadrSiteSession *weakSelf=self;
+    [view evaluateJavaScript:@"globalThis.kadrCommit" inFrame:nil inContentWorld:[WKContentWorld defaultClientWorld]
+        completionHandler:^(id marker,NSError *error){
+            KadrSiteSession *owner=weakSelf;
+            if(!owner || owner->site!=view || !owner->provisional || owner->documentID!=serial)return;
+            BOOL retained=!error && [owner->documentMarker isEqual:marker];
+            if(retained){
+                owner->documentID++;owner->currentNavigation=owner->lastCommit;
+                owner->provisional=NO;owner->documentCommitted=YES;
+                owner->verifiedFrames=nil;owner->webCommands=nil;
+            }
+            completion(retained);
+        }];
+}
 // A WKWebView can survive navigation. Confirm each isolated sensor against
 // the currently loaded frame before accepting its first observation.
 - (void)verifyFrame:(WKScriptMessage*)message completion:(void (^)(BOOL))completion {
     if(!documentCommitted || !site || site!=message.webView){completion(NO);return;}
     NSString *frame=message.body[@"frame"];
-    if([verifiedFrames containsObject:frame]){completion(YES);return;}
+    if(message.frameInfo.isMainFrame && [verifiedFrames containsObject:frame]){completion(YES);return;}
     NSUInteger serial=documentID;
     WKWebView *view=site;
     __weak KadrSiteSession *weakSelf=self;
@@ -100,7 +126,7 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
             KadrSiteSession *owner=weakSelf;
             BOOL valid=owner && !error && owner->site==view && owner->documentCommitted &&
                 owner->documentID==serial && [frame isEqual:result];
-            if(valid){
+            if(valid && message.frameInfo.isMainFrame){
                 if(!owner->verifiedFrames)owner->verifiedFrames=[NSMutableArray new];
                 if(owner->verifiedFrames.count<32)[owner->verifiedFrames addObject:frame];
             }
@@ -155,7 +181,7 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
     }];
 }
 - (void)closeSite {
-    currentNavigation=nil;documentCommitted=NO;verifiedFrames=nil;
+    currentNavigation=lastCommit=nil;documentMarker=nil;provisional=NO;documentCommitted=NO;verifiedFrames=nil;
     waitingURL=nil;
     presenceRevision++;
     webCommands = nil;

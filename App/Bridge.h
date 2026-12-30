@@ -106,7 +106,18 @@ static NSString *bridgeReason(NSInteger code) {
 static BOOL bridgeStage(BOOL handshake,NSNumber *seq,BOOL negotiated,BOOL ready,BOOL clearing) {
     return handshake?(!negotiated && mediaNumber(seq,1)):(negotiated && ready && !clearing);
 }
-static BOOL bridgeOwns(NSDictionary *value,NSInteger player,NSInteger session,NSUInteger document) {
+static BOOL bridgeOwns(NSDictionary *value,NSInteger player,NSInteger session,NSUInteger document,
+                       NSUInteger generation,NSDictionary *request) {
+    if(value[@"resumeToken"]){
+        if(!player || !mediaNumber(value[@"id"],[value[@"previousID"] integerValue]+1))return NO;
+        if(mediaNumber(value[@"previousID"],player))return mediaNumber(value[@"resumeToken"],generation);
+        return mediaNumber(value[@"id"],player) && generation>0 &&
+            mediaNumber(value[@"resumeToken"],generation-1) &&
+            [value[@"resumeToken"] isEqual:request[@"resumeToken"]] &&
+            [value[@"previousID"] isEqual:request[@"previousID"]] &&
+            [value[@"pathEpoch"] isEqual:request[@"pathEpoch"]];
+    }
+    if(value[@"closeViewing"])return !player && session>0 && mediaNumber(value[@"webSession"],session);
     if(value[@"id"])return player>0 && mediaNumber(value[@"id"],player);
     return !player && session>0 && mediaNumber(value[@"webSession"],session) &&
         mediaNumber(value[@"documentID"],document);
@@ -150,4 +161,14 @@ static BOOL bridgePacket(NSDictionary *packet,NSString *field,NSString *session,
         [header[@"panel"] isEqual:session] && [header[@"seq"] unsignedIntegerValue]>last &&
         mediaNumber(header[@"fence"],fence) &&
         bridgeValid([field isEqual:@"op"]?@"commands":@"events",packet[field],packet[@"value"],caps);
+}
+
+// Consume an authenticated wire sequence before evaluating ownership. A stale
+// intent rejected by the panel never enters this function or spends a number.
+static BOOL bridgeIngress(NSDictionary *packet,NSString *session,NSUInteger *last,NSUInteger fence,NSArray *caps,
+                          BOOL negotiated,BOOL ready,BOOL clearing) {
+    if(!bridgePacket(packet,@"op",session,*last,fence,caps) ||
+       !bridgeStage([packet[@"op"] isEqual:@"ready"],packet[@"seq"],negotiated,ready,clearing))return NO;
+    *last=[packet[@"seq"] unsignedIntegerValue];
+    return YES;
 }

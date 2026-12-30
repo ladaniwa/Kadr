@@ -220,11 +220,70 @@ assert.equal(Object.keys(schema.commands).length,50);
 assert.doesNotMatch(JSON.stringify(schema),/lens|avkit|keychain/i);
 const outgoing=[];
 const golden=require('../App/protocol').channel(schema,m=>outgoing.push(m),()=>{});
-for(const {packet:m,expect} of require('./lifecycle.json')){
+let wireSeq=0;
+for(const {packet:m,intent,value,expect,wireOnly,jsSeq} of require('./lifecycle.json')){
+  if(intent){
+    assert.equal(golden.send(intent,value),expect);
+    assert.equal(outgoing.length,0);
+    continue;
+  }
+  if(m.op){
+    assert.equal(codec.inspect('commands',m,schema.capabilities),'');
+    assert.equal(m.seq<=wireSeq,expect==='sequence');
+    wireSeq=Math.max(wireSeq,m.seq);
+  }
+  if(wireOnly)continue;
   const result=m.type?golden.receive(m):m.op==='ready'?'':golden.send(m.op,m.value);
   assert.equal(result,expect,JSON.stringify(m));
-  if(m.op&&!result)assert.deepEqual(outgoing.shift(),m);
+  if(m.op&&!result)assert.deepEqual(outgoing.shift(),{...m,seq:jsSeq});
 }
 assert.equal(outgoing.length,0);
 console.log('PASS shared lifecycle, rejection before init, late A commands and clear fence');
 console.log('PASS',samples.length,'shared vectors, version, session, clear, lifecycle and request correlation');
+
+// A document stop may lose a race to start(B). Closing a viewing spans only this web session.
+{
+ const out=[],c=require('../App/protocol').channel(schema,m=>out.push(m),()=>{});
+ let n=0;
+ const event=(type,value,extra={})=>c.receive(packet(type,value,++n,extra));
+ const outcome=owner=>event('ownership',{requestSeq:out.at(-1).seq,owner});
+ const open={host,url,block:true,privateMode:false,pathEpoch:7,webSession:1};
+ assert.equal(event('hello',{capabilities:schema.capabilities,formats:['mp4'],releaseSuffix:'-x.bin'}),'');
+ for(const [k,v] of [['stores',stores],['init',''],['path',path]])assert.equal(event(k,v),'');
+ assert.equal(c.send('open',open),'');
+ assert.equal(event('start','',{webSession:1,documentID:1}),'');
+ assert.equal(c.send('stop',c.owner()),'');
+ assert.equal(event('start','',{webSession:1,documentID:2}),'');
+ assert.equal(outcome({webSession:1,documentID:2}),'');
+ const lateFrame={frame,top:false,url,pathEpoch:7,webSession:1};
+ assert.equal(event('sample',lateFrame,{webSession:1,documentID:1}),'stale');
+ assert.equal(event('sample',lateFrame,{webSession:1,documentID:2}),'');
+ const close={webSession:1,closeViewing:true};
+ assert.equal(c.send('stop',close),'');
+ assert.equal(outcome({}),'');
+ assert.equal(c.send('open',{...open,webSession:2}),'');
+ assert.equal(c.send('stop',close),'stale');
+ assert.equal(c.send('stream',{...stream,id:1}),'');
+ assert.equal(outcome({id:1}),'');
+ for(const [op,v] of [['playLocal',{key:panel,id:2,customControls:true,lang:'en',restart:false}],
+   ['policyOpen',{...open,webSession:3,revision:2,requireGesture:true}]]){
+   assert.equal(c.send(op,v),'');
+   assert.deepEqual(c.state().confirmed,{id:1});
+   assert.equal(outcome({id:1}),'');
+   assert.deepEqual(c.owner(),{id:1});
+ }
+ assert.equal(c.send('stop',c.owner()),'');
+ assert.deepEqual(out.at(-1).value,{id:1});
+ assert.equal(outcome({}),'');
+ assert.equal(c.send('stream',{...stream,id:3}),'');
+ assert.equal(outcome({id:3}),'');
+ const cancel={previousID:3,id:4,resumeToken:11,pathEpoch:7};
+ assert.equal(c.send('stream',{...stream,...cancel}),'');
+ assert.equal(c.send('stop',{...cancel,resumeToken:12}),'stale');
+ assert.equal(c.send('stop',cancel),'');
+ assert.equal(event('resumeDecision',{...cancel,accepted:true}),'stale');
+ assert.equal(outcome({}),'');
+ assert.equal(c.send('stream',{...stream,id:5}),'');
+ assert.equal(c.send('stop',cancel),'stale');
+ console.log('PASS scoped close, confirmed owner after rejection, cancellation across resume ACK');
+}

@@ -236,6 +236,7 @@ function queueResume(entry) {
   return { ...entry, until: Date.now() + 120000 };
 }
 function openPage(url, request = null, reconnecting = false, returning = 0, userSelected = false) {
+  if(!supports('web'))return;
   PlayerTools.stop();
   if (!reconnecting) Usage.start();
   if (!prefs.host) {
@@ -253,7 +254,7 @@ function openPage(url, request = null, reconnecting = false, returning = 0, user
   if (!net.allowed && !policyLaunch) {
     if (userSelected && ['off','wait'].includes(net.kind) && !request?.returnToken)
       queuedSite = openURL;
-    post('stop');
+    closeViewing();
     opened = loading = false;
     reset();
     show('gate');
@@ -598,10 +599,11 @@ const requirements=[
   ['backup',/^backup$/],['pip',/^pip$/],['updates',/^update-/],['artwork',/^cover-/],
   ['probe',/^src-probe$/],['haptics',/^pt-toggle-feedback$/],['tracks',/^tracks$/],
   ['quality',/^(quality|quality-|height-|pt-height|adapt-rate)/],['rate',/^(speed-|pt-rate)/],
-  ['localMedia',/^movie-/],['web',/^(pick-|site-|src-|webTab$|home$|reload$|presence$|zoom$|resetZoom$|ad$|restore-sites$|extra-sites$)/],
+  ['localMedia',/^movie-/],['web',/^(pick-|site-|src-|webTab$|home$|resume$|presence$|zoom$|resetZoom$|ad$|restore-sites$|extra-sites$)/],
   ['playback',/^(player$|startPlayer$|videoTab$|lens$|wide$|pt-|speed-|quality|pip$|tracks$)/]
 ];
 function available(action){
+  if(action==='reload')return supports(direct?'playback':'web')&&!direct?.localID;
   if(action==='sites')return supports('web')||supports('playback');
   if(action==='add')return supports(inputMode==='video'?'playback':'web');
   if(action.startsWith('lib-open-'))return supports(Library.kind(+action.slice(9))==='video'?'playback':'web');
@@ -835,7 +837,7 @@ function render() {
     ${groupHeading(4)}
     ${libraryNotice !== 'libraryDamaged' && currentLibraryEntry()?.kind === 'site' ? '<div class="card list">' + item('later', 'clock', Library.hasLater(currentLibraryEntry()) ? t('removeLater') : t('libraryWatchLater'), currentLibraryEntry().title) + '</div>' : ''}
     <div class="card list">
-    ${recent ? item('resume', 'play', t('recent'), [episodeLabel(recent.episode), elapsed].filter(Boolean).join(' · ') || prefs.host) : ''}
+    ${recent && supports('web') ? item('resume', 'play', t('recent'), [episodeLabel(recent.episode), elapsed].filter(Boolean).join(' · ') || prefs.host) : ''}
     ${progress ? `<div class="progress" aria-hidden="true"><div style="width:${(100 * recent.pos) / recent.duration}%"></div></div>` : ''}
     ${item('remember', 'clock', t('remember'), t('rememberHint'), prefs.remember)}</div>
     ${Posters.settings()}
@@ -1209,7 +1211,7 @@ function action(a) {
     }
     render();
   } else if (a === 'cancel-recovery' && mode === 'gate') {
-    post('stop');
+    closeViewing();
     Usage.endLens();
     PlayerTools.stop();
     direct = resumeRequest = null;

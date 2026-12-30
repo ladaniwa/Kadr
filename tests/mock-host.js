@@ -1,7 +1,7 @@
 'use strict';
 // Run inside a loaded panel. The historical documents keep their original host.
 // B3 validates every packet including the synthesized cold-start records.
-module.exports=function connectMock({caps,android=false,strict=true}){
+module.exports=function connectMock({caps,android=false,strict=true,suffix='-unsigned.ipa'}){
   if(!strict)return;
   const panel='12345678-ABCD-ABCD-ABCD-123456789ABC';
   const deliver=window.receive,wire=createProtocol(bridgeSchema);
@@ -30,7 +30,7 @@ module.exports=function connectMock({caps,android=false,strict=true}){
   };
   const offer={capabilities};
   if(bridgeSchema.version===2){
-    if(capabilities.includes('updates'))offer.releaseSuffix='-unsigned.ipa';
+    if(capabilities.includes('updates'))offer.releaseSuffix=suffix;
     if(capabilities.includes('localMedia'))offer.formats=android?['mp4']:['mp4','mov'];
   }
   const error=receive({type:'hello',value:offer});

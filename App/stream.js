@@ -210,12 +210,12 @@ const NativeStream = (() => {
         streamID !== pending.previousID) return;
     delete direct.pendingResume;
     delete direct.recovery;
+    if(v.accepted)streamID=pending.id;
     if (!v.accepted || !net.allowed || net.pathEpoch !== pending.pathEpoch) {
       post('stop');
       streamFailure(true);
       return;
     }
-    streamID = pending.id;
     opened = true;
     Usage.endLens();
     didStart(true);
@@ -332,7 +332,7 @@ const NativeStream = (() => {
       openPage(page.href, saved, false, streamID);
       return;
     }
-    post('stop');
+    closeViewing();
     direct = null;
     opened = loading = false;
     reset();
