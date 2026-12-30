@@ -385,6 +385,7 @@
   "movieMore": ["Действия с видео","Video actions"],
   "movieConfirm": ["Удалить копию из приложения? Оригинал останется в «Файлах».","Delete the app copy? The original stays in Files."],
   "movie_read": ["Не удалось прочитать данные. Проверьте доступ к файлу и разблокируйте устройство.","Could not read data. Check file access and unlock your device."],
+  "movie_unavailable": ["Эта функция недоступна на устройстве.","This feature is unavailable on this device."],
   "movie_format": ["Не удалось открыть видео. Нужен исправный MP4 или MOV без внешних ссылок с поддерживаемым кодеком.","Cannot open this video. Use a self-contained MP4 or MOV with a supported codec."],
   "movie_disk": ["Не удалось записать копию. Освободите место и повторите попытку.","Could not save the copy. Free up storage and try again."],
   "movie_size": ["Файл пуст, повреждён или больше 4 ГиБ.","The file is empty, damaged or larger than 4 GiB."],

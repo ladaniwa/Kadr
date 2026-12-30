@@ -10,9 +10,12 @@ const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 // The native cancellation result reaches the panel with the previous path.
 const requests=fs.readFileSync('App/KadrRequestClient.m','utf8');
+const boot=fs.readFileSync('App/SnapshotStore.h','utf8');
+assert.match(boot,/initializePanel \{\s*\/\/[^\n]*\s*if\(!panelSession \|\| !negotiated \|\| clearing \|\| ready\)return;[\s\S]*?protectedDataAvailable[\s\S]*?ready = YES/);
+assert.match(boot,/@"officialInstall":@\(\[\[NSBundle mainBundle\].bundleIdentifier isEqualToString:@"app\.ladaniwa\.kadr"\]\)/);
 assert.match(requests,/finishResource:probeSession status:0/);
 assert.match(native,/requests revalidate[\s\S]*?emit:@"path"/);
-assert(requests.includes('status == 0 && (![self canLoadResource:NO] || (probeEpoch && !mediaNumber(probeEpoch,[sink requestEpoch]))) ? @"network"'));
+assert(requests.includes('status == 0 && (![self canLoadResource:NO] || !mediaNumber(epoch,[sink requestEpoch])) ? @"network"'));
 assert(requests.includes('probeSession && (!mediaNumber(probeEpoch,[sink requestEpoch]) || ![self canLoadResource:NO])'));
 assert(requests.includes('probeEpoch=msg[@"pathEpoch"]'));
 assert(native.includes('websiteConfiguration(privateMode,requireWebGesture)'));
@@ -30,8 +33,10 @@ assert(native.includes('if(blocking && hostFilter)[self pruneRules:hostFilter ho
 assert(native.includes('[candidate isEqualToString:current] || !ownRuleKey(candidate,hosts)'));
 assert(native.includes('[owner->sink siteGeneration]!=epoch || [owner->sink siteClearing] || !owner->site'));
 assert(requests.includes('@"reason":reason'));
-assert(requests.includes('token:probeID status:status'));
-assert(requests.includes('emitProbeForHost:host token:token status:0'));
+assert(requests.includes('@"pathEpoch":epoch'));
+assert(native.includes('@"pathEpoch":msg[@"pathEpoch"],@"status":@0,@"reason":@"network"'));
+assert(requests.includes('token:probeID status:status epoch:probeEpoch'));
+assert(requests.includes('emitProbeForHost:host token:token status:0 epoch:msg[@"pathEpoch"]'));
 const storage=fs.readFileSync('App/KadrStore.m','utf8');
 assert.match(storage,/if\(absent\)\{\s*saved=legacy \?: readBackup\(state\);\s*if\(!legacy\)/);
 assert.match(storage,/!saved \|\| \(saved.length && !settingsEnvelope\(saved,YES\)\)[^]*?state->ready=NO;[^]*?return nil;[^]*?state->ready=KadrStoreConfirmedAbsent\(@"settings.json"\) && persist\(file,saved\);\s*state->restored=state->ready;/);

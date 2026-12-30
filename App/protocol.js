@@ -61,7 +61,10 @@ function createProtocol(schema) {
     const header={...message};delete header[field];delete header.value;
     if(!matches(schema.envelope,header)||!valid(direction,name,message.value))return 'schema';
     if((direction==='events' && schema.bindings.site.includes(name))!==Object.hasOwn(header,'webSession'))return 'schema';
-    if(!caps.includes(schema[direction][name].cap))return 'unsupported';
+    const rule=schema[direction][name];
+    if(!caps.includes(rule.cap)||(rule.also&&!caps.includes(rule.also)))return 'unsupported';
+    for(const [field,cap] of Object.entries(rule.ifPresent||{}))
+      if(Object.hasOwn(message.value,field)&&!caps.includes(cap))return 'unsupported';
     return '';
   }
   return {matches,valid,inspect};
@@ -71,12 +74,15 @@ if(typeof module!=='undefined')module.exports=createProtocol;
 // One instance per document. Only the host can introduce the panel UUID.
 function createChannel(schema,write,dispatch) {
   const codec=createProtocol(schema);
-  let panel='',caps=[],input=0,output=0,fence=0,stage='hello',path=-1,media=-1,revision=-1;
+  let panel='',caps=[],input=0,output=0,fence=0,stage='hello',path=-1,meter=-1,media=-1,revision=-1;
   let active=0,site=0,lastPolicy=-1,opening=false;
   const pending=new Map();
   function resetMedia(id){active=id;lastPolicy=media=revision=-1;}
   function send(op,value){
-    if(!panel || (op==='ready' && output))return 'state';
+    if(stage!=='active'||op==='ready')return 'state';
+    return transmit(op,value);
+  }
+  function transmit(op,value){
     const message={v:schema.version,panel,seq:output+1,fence,op,value};
     const error=codec.inspect('commands',message,caps);
     if(error)return error;
@@ -88,7 +94,7 @@ function createChannel(schema,write,dispatch) {
     if(op==='open'||op==='policyOpen'){site=value.webSession;resetMedia(0);}
     if(op==='stop'){site=0;resetMedia(0);pending.delete('resumeDecision');}
     const reply=schema.replies[op];
-    if(reply)pending.set(reply,{id:value.id,path:value.pathEpoch});
+    if(reply)pending.set(reply,{id:value.id,path:value.pathEpoch,host:value.host});
     output++;
     write(message);
     return '';
@@ -100,7 +106,7 @@ function createChannel(schema,write,dispatch) {
     if(!panel){
       if(type!=='hello'||m.seq!==1||m.fence!==0)return 'state';
       caps=v.capabilities.slice();panel=m.panel;input=1;stage='stores';
-      return send('ready',{capabilities:caps.slice()});
+      return transmit('ready',{capabilities:caps.slice()});
     }
     if(panel!==m.panel)return 'session';
     if(m.seq<=input)return 'sequence';
@@ -131,7 +137,9 @@ function createChannel(schema,write,dispatch) {
       lastPolicy=v.epoch;
     }
     if(type==='path'){
-      if(v.pathEpoch<path)return 'stale';
+      if(v.pathEpoch<path||(v.pathEpoch===path&&v.meter.revision<meter))return 'stale';
+      if(path!==v.pathEpoch)pending.delete('probeResult');
+      meter=v.meter.revision;
       path=v.pathEpoch;
     }
     if(type==='sample' && v.pathEpoch!==path)return 'stale';
@@ -141,6 +149,7 @@ function createChannel(schema,write,dispatch) {
     }
     if(Object.values(schema.replies).includes(type)){
       const request=pending.get(type);
+      if(type==='probeResult' && (v.host!==request?.host||v.pathEpoch!==path))return 'stale';
       if(!request||v.id!==request.id||(v.pathEpoch!==undefined && request.path!==v.pathEpoch))return 'stale';
       pending.delete(type);
     }

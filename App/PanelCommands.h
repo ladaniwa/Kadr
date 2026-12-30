@@ -8,6 +8,9 @@
     BOOL handshake=command==KadrOp_ready;
     if(handshake?(negotiated || !mediaNumber(packet[@"seq"],1)):(!negotiated || !ready || clearing))return;
     commandSequence=[packet[@"seq"] unsignedIntegerValue];
+    BOOL playerScope=[bridgeSchema()[@"commands"][op][@"scope"] isEqual:@"Player"];
+    if(panelCommand(op,kadrPhase(clearing,transport!=nil,browser.site!=nil,browser.waitingURL!=nil))==KadrUnknown ||
+       (playerScope && !mediaNumber(packet[@"value"][@"id"],streamID)))return;
     if(handshake){
         negotiated=YES;
         [self initializePanel];
@@ -20,7 +23,7 @@
     KadrPhase phase=kadrPhase(clearing,transport!=nil,browser.site!=nil,browser.waitingURL!=nil);
     command=panelCommand(op,phase);
     if(command==KadrUnknown)return;
-    if([bridgeSchema()[@"commands"][op][@"scope"] isEqual:@"Player"] && !mediaNumber(msg[@"id"],streamID))return;
+    if(playerScope && !mediaNumber(msg[@"id"],streamID))return;
     if(sceneInactive && (command==KadrOp_open || command==KadrOp_policyOpen || command==KadrOp_permit ||
         command==KadrOp_networkSession || command==KadrOp_reloadPage || command==KadrOp_back ||
         command==KadrOp_command || command==KadrOp_stream))return;
@@ -75,7 +78,7 @@
                 [self emit:command==KadrOp_poster?@"posterResult":@"updateResult"
                      value:@{@"id":msg[@"id"],@"pathEpoch":msg[@"pathEpoch"],@"cancelled":@YES,@"status":@0}];
             }else if(command==KadrOp_probe && textValue(msg[@"host"],150) && numberValue(msg[@"id"])){
-                [self emit:@"probeResult" value:@{@"host":msg[@"host"],@"id":msg[@"id"],@"status":@0,@"reason":@"network"}];
+                [self emit:@"probeResult" value:@{@"host":msg[@"host"],@"id":msg[@"id"],@"pathEpoch":msg[@"pathEpoch"],@"status":@0,@"reason":@"network"}];
             }else if(command==KadrOp_open){
                 [self reportNetwork];
                 if(numberValue(msg[@"webSession"]))[self emit:@"openRejected" value:msg[@"webSession"]];

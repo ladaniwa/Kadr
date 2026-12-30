@@ -15,6 +15,8 @@ function render(schema){
   for(const [name,rule] of entries.concat(Object.entries(schema.events))){
     assert(/^[a-z][a-zA-Z]{0,23}$/.test(name));
     assert(schema.capabilities.includes(rule.cap));
+    if(rule.also)assert(schema.capabilities.includes(rule.also));
+    for(const cap of Object.values(rule.ifPresent||{}))assert(schema.capabilities.includes(cap));
   }
   const declarations=entries.map(([name,{scope}])=>{
     assert(['Always','Normal','Player','Browser','Active'].includes(scope));
@@ -26,6 +28,15 @@ function render(schema){
 module.exports=render;
 if(require.main===module){
   const schema=require('../App/Bridge.json');
+  const sensor=fs.readFileSync('App/sensor.js','utf8').replace(/\r\n/g,'\n');
+  const pattern=schema.types.https[2];
+  assert.equal(schema.types.choice.url[2],pattern);
+  assert.equal(schema.types.frame['?poster'][2],pattern);
+  const line='  const publicSource=new RegExp('+JSON.stringify('^(?:'+pattern+')$')+');';
+  assert(sensor.includes('  const publicSource='));
+  const updated=sensor.replace(/^  const publicSource=.*$/m,()=>line);
+  if(process.argv.includes('--write'))fs.writeFileSync('App/sensor.js',updated);
+  else assert.equal(sensor,updated,'stale sensor URL rule');
   for(const [name,data] of Object.entries(render(schema))){
     if(process.argv.includes('--write'))fs.writeFileSync('App/'+name,data);
     else assert.equal(fs.readFileSync('App/'+name,'utf8').replace(/\r\n/g,'\n'),data,'stale '+name);

@@ -23,7 +23,7 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
     }
     event('stores',{});
     event('init',JSON.stringify({language:android?'en':'ru',hosts:['example.org'],host:'example.org',lens:true}));
-    event('installation',{bundle:'app.ladaniwa.kadr',settingsIssue:0,existing:true,restored:false});
+    event('installation',{officialInstall:!android,settingsIssue:0,existing:true,restored:false});
     event('path',{kind:'wifi',allowed:true,costly:false});
     const id='12345678-ABCD-ABCD-ABCD-123456789ABC';
     results.push(channel.send('archive',{action:'thumbnail',key:id}));
@@ -56,6 +56,33 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
    assert.deepEqual(errors,[]);
    await page.close();
    console.log('PASS strict bundled panel transport',android?'mock Android JSON':'mock iOS dictionary',res.names.join(','));
+  }
+  for(const caps of [['core','playback'],['core','localMedia'],['core','localMedia','playback']]){
+    const page=await browser.newPage({locale:'en-US',reducedMotion:'reduce'});
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:true,caps});
+    const state=await page.evaluate(caps=>{
+      const key='12345678-ABCD-ABCD-ABCD-123456789ABC';
+      const event=(type,value)=>{const error=receive({type,value});if(error)throw Error(type+' '+error)};
+      event('stores',{});
+      event('init',JSON.stringify({language:'en',hosts:[]}));
+      event('installation',{officialInstall:false,settingsIssue:0,existing:true,restored:false});
+      event('path',{kind:'off',allowed:false,costly:false});
+      if(installation.bundle)throw Error('Android mock received iOS identity');
+      LocalMovies.enter();
+      if(caps.includes('localMedia')){
+        event('archive',{busy:false,writable:true,status:'',reason:'',rows:[
+          {key,title:'Film',filename:'Film.mp4',metadata:'',ext:'mp4',duration:90,pos:0,size:65536}]});
+        document.querySelector('[data-do="movie-play-'+key+'"]').click();
+      }
+      return {mode,opened,loading,local:direct?.localID===key,notice:document.body.innerText.includes(t('movie_unavailable')),
+        count:packets.filter(m=>m.op==='playLocal').length};
+    },caps);
+    if(caps.length===3)assert(state.local && state.opened && state.count===1);
+    else assert(state.mode==='archive'&&!state.opened&&!state.loading&&!state.local&&state.notice&&!state.count,JSON.stringify(state));
+    await page.close();
+    console.log('PASS strict offline archive UI',caps);
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

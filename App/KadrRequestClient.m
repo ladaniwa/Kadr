@@ -20,16 +20,16 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     return self;
 }
 - (BOOL)canLoadResource:(BOOL)wifiOnly { return [sink canLoadResource:wifiOnly]; }
-- (void)emitProbeForHost:(NSString*)host token:(NSNumber*)token status:(NSInteger)status {
-    NSString *reason = status == 0 && (![self canLoadResource:NO] || (probeEpoch && !mediaNumber(probeEpoch,[sink requestEpoch]))) ? @"network" : @"";
-    [sink emit:@"probeResult" value:@{@"host":host, @"id":token, @"status":@(status), @"reason":reason}];
+- (void)emitProbeForHost:(NSString*)host token:(NSNumber*)token status:(NSInteger)status epoch:(NSNumber*)epoch {
+    NSString *reason = status == 0 && (![self canLoadResource:NO] || !mediaNumber(epoch,[sink requestEpoch])) ? @"network" : @"";
+    [sink emit:@"probeResult" value:@{@"host":host, @"pathEpoch":epoch, @"id":token, @"status":@(status), @"reason":reason}];
 }
 - (void)finishResource:(NSURLSession*)session status:(NSInteger)status {
     if(!session)return;
     [session invalidateAndCancel];
     if(session==probeSession){
         probeSession=nil;
-        if(![sink requestClearing])[self emitProbeForHost:(probeURL.host?:@"") token:probeID status:status];
+        if(![sink requestClearing])[self emitProbeForHost:(probeURL.host?:@"") token:probeID status:status epoch:probeEpoch];
         probeURL=nil;probeID=nil;probeEpoch=nil;
     }else if(session==imageSession){
         imageSession=nil;
@@ -52,7 +52,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSURL *url=[NSURL URLWithString:image?msg[@"url"]:[NSString stringWithFormat:@"https://%@/",host]];
     if(!allowed(url,host)||url.query||url.fragment||![self canLoadResource:wifi]){
         if(image)[sink emit:@"posterResult" value:@{@"id":token,@"pathEpoch":msg[@"pathEpoch"],@"status":@0,@"host":host}];
-        else [self emitProbeForHost:host token:token status:0];
+        else [self emitProbeForHost:host token:token status:0 epoch:msg[@"pathEpoch"]];
         return;
     }
     [self finishResource:image?imageSession:probeSession status:0];

@@ -79,13 +79,22 @@
   let stalls=0, lost=0, waiting=0, active=false, bufferJob=null, note='', next=0;
   const finite = n => Number.isFinite(n) ? Math.round(n*10)/10 : 0;
   // Only the selected media element. No network interception or cookie transfer.
+  // Generated from the bridge HTTPS rule by tools/contract.js.
+  const publicSource=new RegExp("^(?:https://(?!.*[?&](?:[Tt][Oo][Kk][Ee][Nn]|access_token|password|cookie|api_key|authorization|auth_token|secret)=)(?!(?:[^/?#]*\\.)?(?:local|internal|localhost|lan|home|home\\.arpa|onion)(?:[/:?#]|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(?::443)?(?:[/?#][^\\s\\\\\\x00-\\x1f\\x7f]*)?)$");
+  function eligible(u){
+    if(!publicSource.test(u.href))return false;
+    // URLSearchParams also decodes escaped key names and normalizes the check.
+    for(const key of u.searchParams.keys())
+      if(/^(token|access_token|password|cookie|api_key|authorization|auth_token|secret)$/i.test(key))return false;
+    return true;
+  }
   function directSource(v){
     if(!v || v.mediaKeys || v.webkitKeys || v.srcObject || !v.currentSrc || v.error || !v.readyState || globalThis.kadrPlayingAd?.(v))return '';
     try{
       const u=new URL(v.currentSrc);
       if(u.protocol==='https:' && !u.username && !u.password && !u.port && u.href.length<=8192){
         u.hash='';
-        return u.href;
+        return eligible(u)?u.href:'';
       }
     }catch{}
     return '';
@@ -106,7 +115,7 @@
         const url=new URL(source.src);
         if(url.protocol!=='https:' || url.origin!==origin || url.username || url.password || url.href.length>2048)continue;
         url.hash='';
-        choices.set(+m[1],url.href);
+        if(eligible(url))choices.set(+m[1],url.href);
       }catch{}
     }
     if(![...choices.values()].includes(current)||choices.size<2)return [];
@@ -202,7 +211,7 @@
       if(meta&&meta.length<=512)try{
         const u=new URL(meta,location.href);
         if(u.protocol==='https:' && u.origin===location.origin && !u.username && !u.password &&
-          !u.search && !u.hash && u.href.length<=512 && /\.(?:jpe?g|png|webp)$/i.test(u.pathname))message.poster=u.href;
+          !u.search && !u.hash && u.href.length<=512 && eligible(u) && /\.(?:jpe?g|png|webp)$/i.test(u.pathname))message.poster=u.href;
       }catch{}
       const type=document.querySelector('meta[property="og:type"]')?.content;
       if(type==='video.movie')message.kind='movie';

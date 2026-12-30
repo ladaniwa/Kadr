@@ -85,6 +85,11 @@ static BOOL bridgeValid(NSString *direction,NSString *name,id value,NSArray *cap
     if(!rule || ![caps containsObject:rule[@"cap"]] || !bridgeMatches(rule[@"value"],value))return NO;
     if(![value isKindOfClass:[NSDictionary class]])return YES;
     NSDictionary *v=value;
+    if(rule[@"also"] && ![caps containsObject:rule[@"also"]])return NO;
+    NSDictionary *conditional=rule[@"ifPresent"];
+    NSArray *fields=conditional.allKeys;
+    for(NSUInteger i=0;i<fields.count;i++)
+        if(v[fields[i]] && ![caps containsObject:conditional[fields[i]]])return NO;
     if(v[@"capabilities"] && ![caps isEqual:v[@"capabilities"]])return NO;
     if(v[@"host"] && v[@"url"] && !allowed([NSURL URLWithString:v[@"url"]],v[@"host"]))return NO;
     NSArray *choices=v[@"choices"];

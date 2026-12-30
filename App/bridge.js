@@ -17,6 +17,11 @@ const channel=createChannel(bridgeSchema,packet=>{
 },packet=>{
   const type=({controlsExit:'lensExit',controlsSettings:'lensSettings',controlsUsage:'lensUsage'})[packet.type] || packet.type;
   let value=packet.value;
+  // The iOS diagnostic row belongs to this UI only. A bundle match does not verify a signature.
+  if(type==='installation'){
+    const bundle=value.officialInstall && window.webkit?.messageHandlers?.controls?'app.ladaniwa.kadr':'';
+    value={...value,bundle};
+  }
   if(type==='streamRecovered'){
     const {request,bytes,quality}=value;
     value=request?{...request,bytes,quality}:{...value};

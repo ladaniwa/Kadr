@@ -125,3 +125,38 @@ vm.runInNewContext(source,{
   assert.equal(v.paused,true);assert.deepEqual(published,[false]);assert.equal(plays,0);
   console.log('PASS pause then Home during in-flight sample leaves only stale playing observation');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+// A signed media resource must not suppress the rest of a real sensor frame.
+(async()=>{
+  const codec=require('../App/protocol')(require('../App/Bridge.json'));
+  const location=new URL('https://example.org/show.html');
+  let tick,time=0,last,pauses=0;
+  const urls=['https://example.org/v.mp4?token=PRIVATE','https://example.org/a.mp4','https://example.org/b.mp4'];
+  const v={buffered:{length:0},paused:false,readyState:3,videoHeight:720,isConnected:true,
+    currentTime:3,currentSrc:urls[0],duration:35,pause(){pauses++;this.paused=true},
+    seekable:{length:1,start:()=>0,end:()=>35},
+    getElementsByTagName:()=>urls.map((src,i)=>({src,hasAttribute:()=>true,getAttribute:()=>[480,720,1080][i]+''}))};
+  const win={webkit:{messageHandlers:{sensor:{postMessage(m){
+    last=JSON.parse(JSON.stringify(m));
+    return {id:m.id,action:'restore',page:location.href,duration:35,episode:'S1E2',time:15,paused:true};
+  }}}}};win.top=win;
+  const doc={hidden:false,addEventListener(){},getElementsByTagName:()=>[v],
+    querySelector:s=>s.startsWith('[data-season]')?{dataset:{season:'1',episode:'2'}}:
+      s.includes('og:image')?{content:'https://example.org/p.jpg?token=PRIVATE'}:null};
+  vm.runInNewContext(source,{window:win,document:doc,location,URL,performance:{getEntriesByType:()=>[]},
+    Date:{now:()=>time},setInterval:f=>{tick=()=>{time+=1000;return f()}}});
+  for(const currentSrc of urls.slice(0,2)){
+    v.currentSrc=currentSrc;
+    await tick();
+    assert(!JSON.stringify(last).includes('PRIVATE'),'credential in sensor frame');
+    assert(codec.valid('events','sample',{frame:last,top:true,url:location.href,pathEpoch:1,webSession:1}));
+    assert.equal(last.episode,'S1E2');assert(!last.poster);
+    if(currentSrc===urls[0]){
+      assert.equal(last.direct,'');assert.deepEqual(last.choices,[]);
+      assert.equal(last.pos,3);assert.equal(v.currentTime,15);assert.equal(pauses,1);
+    }else{
+      assert.equal(last.direct,currentSrc);assert.deepEqual(last.choices.map(c=>c.url),urls.slice(1));
+    }
+  }
+  console.log('PASS signed source omitted, safe telemetry, restore and alternatives');
+})().catch(error=>{console.error(error);process.exitCode=1});

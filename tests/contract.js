@@ -58,6 +58,10 @@ const samples=[
  ['events','path',path,true],['events','path',{...path,allowed:1},false],
  ['events','sample',{frame,top:true,pathEpoch:2,webSession:1,url},true],
  ['events','sample',{frame:{...frame,password:'x'},top:true,pathEpoch:2,webSession:1,url},false],
+ ['events','sample',{frame:{...frame,direct:url+'?token=PRIVATE'},top:true,pathEpoch:2,webSession:1,url},false],
+ ['events','installation',{bundle:'legacy',existing:true,restored:false,settingsIssue:0},false],
+ ['events','installation',{officialInstall:1,existing:true,restored:false,settingsIssue:0},false],
+ ['events','probeResult',{host,id:1,status:200,reason:''},false],
  ['events','storageError','',true],['events','unknown','',false]
 ];
 // Exercise every registered command/event on both endpoints. Include each
@@ -107,8 +111,12 @@ assert.equal(take('hello',{capabilities:['core','core']},1),'schema');
 assert.equal(take('hello',{capabilities:['tracks']},1),'schema');
 assert.equal(take('hello',offer,1),'');
 assert.equal(take('hello',offer,1),'sequence');
+for(const op of ['clear','save','ready'])assert.equal(channel.send(op,op==='save'?{data:'{}'}:{}),'state');
+assert.equal(sent.length,1);
 assert.equal(take('init','',2),'state');
 assert.equal(take('stores',stores,2),'');
+assert.equal(channel.send('save',{data:'{}'}),'state');
+assert.equal(channel.send('clear',{}),'state');
 assert.equal(take('init',null,3),'schema');
 assert.equal(take('init','',3,{panel:panel.replace('1','2')}),'session');
 assert.equal(take('init','',3),'');
@@ -136,6 +144,34 @@ assert.equal(channel.send('open',{host,url,block:true,privateMode:false,pathEpoc
 assert.equal(take('page',url,8,{fence:1}),'schema');
 assert.equal(take('page',url,8,{fence:1,webSession:3}),'stale');
 assert.equal(take('page',url,8,{fence:1,webSession:4}),'');
+const local={id:3,localID:panel,time:0,customControls:true,ru:false,bytes:0,quality:0};
+for(const caps of [['core'],['core','localMedia'],['core','playback'],schema.capabilities]){
+  const out=[];
+  const c=require('../App/protocol').channel(schema,m=>out.push(m),m=>{
+    if(m.type==='init')assert.equal(c.send('save',{data:'{}'}),'');
+  });
+  const receive=(...args)=>c.receive(packet(...args));
+  assert.equal(receive('hello',{capabilities:caps},1),'');
+  assert.equal(receive('stores',stores,2),'');
+  const full=caps===schema.capabilities;
+  assert.equal(receive('streamRecovered',local,3),full?'':'unsupported');
+  if(!full)assert.equal(receive('streamRecovered',{request:stream,bytes:0,quality:0},3),caps.includes('playback')?'':'unsupported');
+  assert.equal(receive('init','',4),'');
+  assert.deepEqual(out.map(m=>m.op),['ready','save']);
+  if(!full)continue;
+  assert.equal(receive('path',path,5),'');
+  assert.equal(receive('path',{...path,meter:{...path.meter,revision:1}},6),'stale');
+  const query={host,id:1,pathEpoch:7},ok={...query,status:200,reason:''};
+  assert.equal(c.send('probe',query),'');
+  assert.equal(receive('probeResult',{...ok,host:'other.org'},6),'stale');
+  assert.equal(receive('probeResult',{...ok,pathEpoch:8},6),'stale');
+  assert.equal(receive('probeResult',{...query,status:0,reason:'network'},6),'');
+  assert.equal(c.send('probe',{...query,id:2}),'');
+  assert.equal(receive('path',{...path,pathEpoch:8},7),'');
+  assert.equal(receive('probeResult',{...ok,id:2},8),'stale');
+  assert.equal(c.send('probe',{...query,id:3,pathEpoch:8}),'');
+  assert.equal(receive('probeResult',{...ok,id:3,pathEpoch:8},8),'');
+}
 assert.equal(Object.keys(schema.commands).length,50);
 assert.doesNotMatch(JSON.stringify(schema),/lens|avkit|keychain/i);
 console.log('PASS',samples.length,'shared vectors, version, session, clear, lifecycle and request correlation');

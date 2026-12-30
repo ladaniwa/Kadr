@@ -113,20 +113,27 @@ const LocalMovies = (() => {
       '<p role="status">'+(status?t(`movie_${status}`)+(status==='read'?reason:''):'')+'</p>'+items.join('');
   }
   function enter() {
-    confirm=editing=menu='';status='';pending='';requestSerial++;attempted.clear();show('archive');send('list');
+    confirm=editing=menu='';status='';pending='';requestSerial++;attempted.clear();show('archive');
+    if(send('list')){status='unavailable';render();}
   }
   function play(key,restart=false,live=null) {
     const row=rows.find(r=>r.key===key);
     if(!row || (busy && !live))return;
+    const lens=live?live.lens===true:prefs.lens===true;
+    if(!live){
+      post('pip',{auto:prefs.pipAuto});
+      if(post('playLocal',{key,id:streamID+1,lens,ru:language==='ru',restart})){
+        status='unavailable';render();return;
+      }
+    }
     PlayerTools.stop();Usage.start();reset();
     resumeRequest=null;openURL='';heights=[];pipSupport=null;requestedHeight=0;
-    direct={localID:key,host:title(row),time:restart?0:row.pos,lens:live?live.lens===true:prefs.lens===true,
+    direct={localID:key,host:title(row),time:restart?0:row.pos,lens,
       choices:[],noProgress:true,failed:false,fromPage:false};
     opened=true;loading=true;
     if(live)streamID=live.id;
     else {
-      post('pip',{auto:prefs.pipAuto});
-      post('playLocal',{key,id:++streamID,lens:direct.lens,ru:language==='ru',restart});
+      streamID++;
       PlayerTools.start(false);
     }
     show('watch');refresh();

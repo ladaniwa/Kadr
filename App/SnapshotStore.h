@@ -10,14 +10,14 @@
     return [snapshots storeSnapshot:data file:name];
 }
 - (void)initializePanel {
+    // A clear completion or unlock can race the new document's handshake.
+    if(!panelSession || !negotiated || clearing || ready)return;
     if(![UIApplication sharedApplication].protectedDataAvailable){
         waitingForUnlock=YES;
         return;
     }
     waitingForUnlock=NO;
-    if (ready) return;
     ready = YES;
-    if(clearing){ready=NO;return;}
     [self loadMeterPolicy];
     KadrStorePreferences preferences;
     NSString *saved=KadrStoreLoadPreferences([snapshots pending:@"settings.json"],&preferences);
@@ -64,7 +64,7 @@
         [self emit:@"pipSupport" value:@((BOOL)(playback.audioActive && [AVPictureInPictureController isPictureInPictureSupported]))];
         [self sampleStream];
     }
-    [self emit:@"installation" value:@{@"bundle":[NSBundle mainBundle].bundleIdentifier,
+    [self emit:@"installation" value:@{@"officialInstall":@([[NSBundle mainBundle].bundleIdentifier isEqualToString:@"app.ladaniwa.kadr"]),
         @"settingsIssue":@((NSInteger)preferences.issue),@"restored":@(preferences.restored),@"existing":@(preferences.existing)}];
     if (!storageReady || !trafficReady || !updatesReady || !learningReady) [self emit:@"storageError" value:nil];
     [self reportNetwork];

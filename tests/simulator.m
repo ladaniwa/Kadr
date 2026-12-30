@@ -50,7 +50,7 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     NSArray *caps=bridgeSchema()[@"capabilities"];
     NSData *data=[resource(@"bridge-vectors",@"json") dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *vectors=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
-    if(!panel || vectors.count<737)return NO;
+    if(!panel || vectors.count<743)return NO;
     for(NSArray *row in vectors){
         if(!!bridgeValid(row[0],row[1],row[2],caps)!=[row[3] boolValue])return NO;
     }
@@ -62,12 +62,35 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     NSString *session=[NSUUID UUID].UUIDString;
     NSDictionary *packet=@{@"v":@1,@"panel":session,@"seq":@2,@"fence":@0,
         @"op":@"pip",@"value":@{@"auto":@YES}};
+    NSDictionary *local=@{@"id":@3,@"localID":session,@"time":@0,@"customControls":@YES,
+        @"ru":@NO,@"bytes":@0,@"quality":@0};
+    if(bridgeValid(@"events",@"streamRecovered",local,@[@"core",@"playback"]) ||
+       bridgeValid(@"events",@"streamRecovered",local,@[@"core",@"localMedia"]) ||
+       !bridgeValid(@"events",@"streamRecovered",local,caps))return NO;
     return bridgePacket(packet,@"op",session,1,0,caps) &&
         !bridgePacket(packet,@"op",session,2,0,caps) && !bridgePacket(packet,@"op",session,1,1,caps) &&
         !bridgePacket(packet,@"op",[NSUUID UUID].UUIDString,1,0,caps) &&
         !bridgePacket(packet,@"op",session,1,0,@[@"core"]);
 }
 @implementation Cinema (SimulatorChecks)
+// No purge, file writes or view loading. Exercise the real preconditions for
+// both orders of clear completion and WebContent replacement.
++ (BOOL)checkClearHandshake {
+    Cinema *race=[Cinema new];
+    race->clearing=YES;
+    race->ready=race->negotiated=NO;
+    race->panelSession=nil;
+    race->clearing=NO; // completion before the new hello
+    [race initializePanel];
+    if(race->ready || race->waitingForUnlock)return NO;
+    race->panelSession=NSUUID.UUID.UUIDString;
+    [race initializePanel]; // hello without ready
+    if(race->ready || race->waitingForUnlock)return NO;
+    race->negotiated=YES;
+    race->clearing=YES; // ready before completion
+    [race initializePanel];
+    return !race->ready && !race->waitingForUnlock && !race.isViewLoaded;
+}
 // Exercise only Kadr-owned views; keep every individual assertion in the diagnostic.
 - (void)checkPlayerSurface:(void (^)(BOOL))done {
     NSMutableDictionary *c=[NSMutableDictionary dictionary];
@@ -167,7 +190,7 @@ static BOOL checkPanelProtocol(WKWebView *panel){
             if(step==0){
                 if(!keychainChecked){
                     keychainChecked=YES;
-                    if(!checkPanelProtocol(app->panel)){
+                    if(!app->panelSession || !app->negotiated || ![Cinema checkClearHandshake] || !checkPanelProtocol(app->panel)){
                         recordProbe(@"smoke-failure.json",@{@"failed":@"bridge contract"});
                         [timer invalidate];return;
                     }
