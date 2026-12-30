@@ -15,6 +15,16 @@
       "tintColor": "76EFC4",
       "versions": [
         {
+          "version": "2.8.10",
+          "buildVersion": "10",
+          "date": "2026-12-30T06:51:00Z",
+          "minOSVersion": "16.0",
+          "size": 376485,
+          "sha256": "429e16e3fe88ebaf7156f185d14a50b9f0c1d3a2fff4e2f8ce3787d63a717164",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.8-build.10/Kadr-2.8-build10-unsigned.ipa",
+          "localizedDescription": "Modular storage, network and playback, refined Lens menu, display options and cross-build startup fix. Known LTE prompt limitation."
+        },
+        {
           "version": "2.7.3",
           "buildVersion": "3",
           "date": "2026-12-29T13:52:29Z",
@@ -125,11 +135,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "versionDate": "2026-12-29T13:52:29Z",
-      "version": "2.7.3",
-      "size": 358753,
-      "sha256": "39598f6aae865521b1a074e90d4dde98848feab3338ed8a6d6efa13aa0d01aa4",
-      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.7-build.3/Kadr-2.7-build3-unsigned.ipa"
+      "versionDate": "2026-12-30T06:51:00Z",
+      "version": "2.8.10",
+      "size": 376485,
+      "sha256": "429e16e3fe88ebaf7156f185d14a50b9f0c1d3a2fff4e2f8ce3787d63a717164",
+      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.8-build.10/Kadr-2.8-build10-unsigned.ipa"
     }
   ],
   "news": []

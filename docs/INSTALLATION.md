@@ -1,12 +1,8 @@
 # Installation
 
-## Testing 2.8.8
+## Installing 2.8.10
 
-The candidate is unpublished. Before signing, compare the unsigned IPA size and SHA-256 with the build record. Signing changes the file. Install over the previous version with the same bundle ID and team. Check the library, position, settings and mobile permission after launch. The site also controls whether sign-in survives.
-
-## Installing 2.7.3
-
-The published unsigned IPA is cross-compiled for iOS 16 or later. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies. Keep the originals separately. Local video import, offline playback, position after relaunch and native controls were checked on an iPhone 14 Pro. The [release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.7-build.3) describe the remaining limitations.
+The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) targets iOS 16 or later. Before signing, compare the IPA size and SHA-256 with the release. Signing changes the file. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies, so keep originals separately. The cross-build startup fix was confirmed on iPhone 14 Pro; repeated LTE consent and other limitations are documented in the release notes. Historical builds 2.8.1–2.8.8 are not recommended for installation.
 
 ## AltStore Classic, SideStore and Feather
 

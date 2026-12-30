@@ -1,44 +1,46 @@
 # Changelog
 
-## 2.8.10 · Private candidate
+## 2.8.10
 
 - With startup opening enabled, Kadr can open the selected saved site using valid mobile data consent without asking again. Select another saved site to switch. Restored web video waits for Play.
 - Lens now shows audio and subtitles in a compact dark menu with a white checkmark. Tap outside to dismiss. The Russian language fallback follows the track locale.
 
-## 2.8.9 · Private candidate
+- Known limits: a repeated LTE prompt on app return persisted on iPhone. Studio names are not inferred without reliable track association. Full native CI is not yet complete. Builds 2.8.1–2.8.8 are not recommended for installation because early cross-builds may crash on startup.
 
-- Fixed a cross-build error that could close Kadr before the interface appeared. The fix also protects the playback session and timer objects. The build checks field offsets in the linked arm64 executable before packaging. Launch on iPhone still needs confirmation.
+## 2.8.9 · Historical build
 
-## 2.8.8 · Private candidate
+- Fixed a cross-build error that could close Kadr before the interface appeared. The fix also protects the playback session and timer objects. The build checks field offsets in the linked arm64 executable before packaging. Launch confirmed on iPhone 14 Pro (iOS 18.7.8).
+
+## 2.8.8 · Historical build
 
 - After a mobile network handoff that recreates the page, Kadr requests a paused seek when it can verify the same video and position. Press Play to continue. A stale playing sample cannot request autoplay.
 - Trailing commas and a leading UTF-8 BOM in the settings file no longer cause earlier defaults to be discarded. Settings explains when changes last only for this session. If Keychain is unavailable, unlock the phone and fully restart Kadr.
 
-## 2.8.7 · Private candidate
+## 2.8.7 · Historical build
 
 - When settings are missing, Kadr checks the Keychain backup before writing. An unreadable or damaged backup blocks settings and backup changes. Restoration is reported only after a successful write.
 - Losing access during a 2× hold cancels pending playback even when the reported rate has already fallen to zero.
 
-## 2.8.6 · Private candidate
+## 2.8.6 · Historical build
 
 - Reading an existing empty or malformed settings file, or one missing the expected site list, preserves the old UserDefaults copy. Kadr leaves the file in place.
 - Added checks for two 2.7 migration sources, duplicate track options and loss of protected data access. There was no separate 2.7.4 release.
 
-## 2.8.5 · Private candidate
+## 2.8.5 · Historical build
 
 - Lens marks the current audio and subtitle selection in a scrollable menu. Local names come from the option itself. Otherwise the menu uses language and number. Container IDs are diagnostic only.
 - Appearance adds previews for spring, summer, autumn, Halloween and Retro. Choose OLED black (default), graphite or the theme for the space around Lens video.
 - Losing access during a 2× hold pauses the retained player without changing your saved speed.
 
-## 2.8.4 · Private candidate
+## 2.8.4 · Historical build
 
 - Live playback statistics now update chart paths and numbers in place. Player speed changes check access inside the session. Observer cadence and buffering policy are unchanged.
 
-## 2.8.3 · Private candidate
+## 2.8.3 · Historical build
 
 - Moved native playback, startup, seeking, observation and timing into KadrPlaybackSession. Request the original orientation again when a parked Lens session cannot resume.
 
-## 2.8.2 · Private candidate
+## 2.8.2 · Historical build
 
 - Moved metered access decisions into KadrNetworkGuard. Mobile data settings now have a dedicated screen with one-hour, one-day and until-revoked options.
 - A valid saved foreground grant can continue a previously opened, verified viewing after a network change. Local files remain independent of network access. Explicit background viewing remains a separate choice.
@@ -46,7 +48,7 @@
 - Locked data blocks new saved grants. Unlock rechecks the stored policy. An unconfirmed revocation stays visible for retry.
 - Includes the 2.8.1 storage changes and unreleased 2.7.4 fixes. Apple SDK, iPhone and Windows validation are pending.
 
-## 2.8.1 · Private candidate
+## 2.8.1 · Historical build
 
 - Moved local storage into a separately compiled KadrStore module. Existing paths, JSON formats, library mirror and protected atomic writes are retained.
 - Includes the unreleased 2.7.4 first-launch fix. Missing files are distinguished from read failures before restoring preferences or initializing local records.

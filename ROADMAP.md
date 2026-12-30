@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
 
-**2.7.3** is the published version. 2.8.10 is under review. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.8.10** is the published version. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -25,6 +25,7 @@
 | [2.5.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.5-build.7) | Themes, one-handed controls, fresh measurements and Classic source installation. |
 | [2.6.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.6-build.7) | Experimental Lens controls over AVPlayer, audio and subtitle choices for compatible streams, playback diagnostics, additional offline themes and revised network consent. |
 | [2.7.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.7-build.3) | Local MP4/MOV library, Lens controls and track choices, mobile playback consent, new seasonal illustrations. Track labels and paused-background network recovery still have known limits. |
+| [2.8.10](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) | Independent storage, network and player modules, optimized statistics, compact track menu, appearance options and startup fix. |
 
 ## 2.4 results
 
@@ -38,14 +39,14 @@ We’ll repeat tests on the same iPhone with the same videos and cache condition
 
 The source matters. If a video has only one quality level and the connection stays slower than its bitrate, the buffer will eventually run out. Websites control playback in their own players. [More about networks and playback](docs/NETWORK.md).
 
-## Next steps after 2.7
+## Next steps after 2.8
 
-- **2.8.10 (candidate)** separates storage, network permission and playback sessions into modules. Statistics, track selection and appearance have changed. Paired iPhone measurements and network transitions after a pause remain open.
+- **2.8.10 (published)** separates storage, network permission and playback sessions into modules. Statistics, track selection and appearance have changed. Paired iPhone measurements and network transitions after a pause remain open.
 - **2.9 (planned):** separate shared playback logic from platform-specific UI and system services in preparation for Android.
 
 The next iPhone checks cover VoiceOver, text size, PiP, rotation, network changes, source compatibility and in-place updates. Preserving the website sign-in session remains unresolved. There is no Android release date yet. A movie catalog and media server are outside the scope of 2.x.
 
-### After acceptance of 2.8.10 · separate tasks for the next version
+### Separate tasks for the next version
 
 - Add RU/EN preferences import and export at the bottom of Settings via Files and the share sheet. Use versioned JSON with an allowlist for appearance, language and player preferences. Validate the schema, preview and confirm, then save atomically with rollback. Exclude passwords, cookies, tokens, history, local files and metered network grants.
-- Add large scrolling RU/EN credits in About with Skip, Close and Reduce Motion. Creator & Lead Developer — ladaniwa. Co-development — Codex. Development coordination, design and QA — С.Р.Е.Д.А. Include technologies, thanks, version and license-accurate copyright. After full viewing and a short delay, show “Still here? The developer's gone for tea. You're a true cinephile.” with a short projector shutdown that respects Reduce Motion.
+- Add large scrolling RU/EN credits in About with Skip, Close and Reduce Motion. Creator & Lead Developer — ladaniwa. Co-development — Codex. Development coordination, design and QA — С.Р.Е.Д.А. Include technologies, thanks, version and license-accurate copyright. Add an optional Easter egg respecting Reduce Motion.

@@ -1,8 +1,8 @@
 # Network and playback
 
-## Returning to the app in 2.8.6
+## Returning to the app in 2.8.10
 
-Kadr rechecks saved permission for the same viewing context. That preference alone cannot start video or authorize background transfers. Expiry, revocation or inaccessible protected data block this grant. The site or WebKit may reload the page, discard the buffer or require sign-in again.
+Kadr rechecks saved permission for the same viewing context. That preference alone cannot start video or authorize background transfers. Expiry, revocation or inaccessible protected data block this grant. The site or WebKit may reload the page, discard the buffer or require sign-in again. On iPhone, the repeat LTE consent dialog after a background-to-foreground transition remains a known issue.
 
 ## Local playback and network permission in 2.7.3
 
