@@ -4,6 +4,7 @@
 }
 - (void)foreground {
     [self refreshMeterPolicy];
+    if(waitingURL && !preparingRules && online && (!costly || guard.permitted))[self finishRules];
     [self refreshPlayerPills];
     [self flushPendingWrites];
     [self capturePosition];

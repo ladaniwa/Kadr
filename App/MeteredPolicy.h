@@ -44,3 +44,20 @@ static int meterHostName(const char *s){
     }
     return 1;
 }
+
+// Foreground-only grants and explicit background sessions have different
+// lifetimes. A route callback alone cannot unpark a viewing.
+static inline int meterPathAccess(int up,int paid,int same,int prior,int session,
+                                  int foregroundOnly,int inactive,int parked){
+    if(!up || !paid || parked)return 0;
+    if(session)return !foregroundOnly || !inactive;
+    return same && prior && !inactive;
+}
+static inline int meterReturn(int active,int saved,int sameRevision,int sameGeneration,
+                              int sameSession,double now,double captured){
+    return active && saved && sameRevision && sameGeneration && sameSession &&
+        __builtin_isfinite(now) && captured>=0 && now>=captured && now-captured<120;
+}
+static inline int meterRevoked(int wrote,int protectedData,int confirmedAbsent){
+    return wrote || (protectedData && confirmedAbsent);
+}

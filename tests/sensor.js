@@ -78,13 +78,13 @@ vm.runInNewContext(source,{
 // One synthetic top-level episode, delayed response after a DOM change.
 (async()=>{
   const location=new URL('https://example.org/show.html');
-  let sample, resolve, time=0, part='2', pauses=0;
+  let sample, resolve, time=0, part='2', pauses=0, plays=0, run=false;
   const v={buffered:{length:0},isConnected:true,currentTime:0,currentSrc:'blob:fixture',duration:35,
-    pause(){pauses++},play(){throw Error('unexpected autoplay')},seekable:{length:1,start:()=>0,end:()=>35}};
+    pause(){pauses++;this.paused=true},play(){plays++;return Promise.resolve()},seekable:{length:1,start:()=>0,end:()=>35}};
   const win={webkit:{messageHandlers:{sensor:{postMessage(m){
     assert.equal(m.single,true);
     return new Promise(done=>{resolve=()=>done({id:m.id,action:'restore',page:location.href,
-      duration:35,rate:1.5,episode:'S1E2',time:3.4,paused:true})});
+      duration:35,rate:1.5,episode:'S1E2',time:3.4,paused:!run,continuePlaying:run})});
   }}}}};win.top=win;
   const doc={hidden:false,addEventListener(){},getElementsByTagName:()=>[v],
     querySelector:s=>s.startsWith('[data-season]')?{dataset:{season:'1',episode:part}}:null};
@@ -96,5 +96,9 @@ vm.runInNewContext(source,{
   assert.equal(v.currentTime,0);
   v.seekable.length=1;pending=sample();resolve();await pending;
   assert.equal(v.currentTime,3.4);assert.equal(pauses,2);assert.equal(v.playbackRate,1.5);
+  assert.equal(plays,0);
+  run=true;v.currentTime=0;pending=sample();doc.hidden=true;resolve();await pending;
+  assert.equal(plays,0);doc.hidden=false;
+  pending=sample();resolve();await pending;assert.equal(plays,1);
   console.log('PASS isolated restore, late episode, unavailable range, paused short clip');
 })().catch(error=>{console.error(error);process.exitCode=1});

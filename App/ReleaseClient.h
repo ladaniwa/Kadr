@@ -11,7 +11,7 @@
     releaseID=nil;releaseEpoch=nil;
 }
 - (BOOL)canCheck {
-    return online && (!costly || (permission && !networkSession)) && (!updatesWiFi || ([link isEqualToString:@"wifi"] && !costly));
+    return !sceneInactive && !guard.suspended && online && (!costly || (guard.permitted && !guard.session)) && (!updatesWiFi || ([link isEqualToString:@"wifi"] && !costly));
 }
 - (void)checkUpdates:(NSDictionary*)msg {
     BOOL wifi=[msg[@"wifiOnly"] boolValue];
@@ -25,8 +25,8 @@
     config.HTTPCookieStorage=nil;
     config.URLCredentialStorage=nil;
     config.URLCache=nil;
-    config.allowsCellularAccess=!wifi && permission && [link isEqualToString:@"cell"];
-    config.allowsExpensiveNetworkAccess=!wifi && costly && permission;
+    config.allowsCellularAccess=!wifi && guard.permitted && [link isEqualToString:@"cell"];
+    config.allowsExpensiveNetworkAccess=!wifi && costly && guard.permitted;
     config.timeoutIntervalForRequest=10;
     config.timeoutIntervalForResource=18;
     config.HTTPAdditionalHeaders=@{@"Accept":@"application/vnd.github+json",@"User-Agent":@"Kadr-iOS"};

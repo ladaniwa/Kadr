@@ -8,19 +8,36 @@
     KadrCommand command=panelCommand(op,phase);
     if(command==KadrUnknown)return;
     [self refreshMeterPolicy];
+    if(sceneInactive && (command==KadrOp_open || command==KadrOp_policyOpen || command==KadrOp_permit ||
+        command==KadrOp_networkSession || command==KadrOp_reloadPage || command==KadrOp_back ||
+        command==KadrOp_command || command==KadrOp_stream))return;
     if(command==KadrOp_meterPolicy){[self changeMeterPolicy:msg];return;}
     if(command==KadrOp_policyOpen){
         BOOL current=online && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
-            mediaNumber(msg[@"revision"],meterRevision);
+            mediaNumber(msg[@"revision"],guard.revision);
         BOOL payload=textValue(msg[@"url"],8192) && textValue(msg[@"host"],150) &&
             allowed([NSURL URLWithString:msg[@"url"]],msg[@"host"]) &&
             numberValue(msg[@"webSession"]) && [msg[@"webSession"] doubleValue]>webSession &&
             numberValue(msg[@"block"]) && numberValue(msg[@"privateMode"]);
         BOOL saved=[self meterSavedHost:msg[@"host"]];
-        BOOL launch=meterLaunch(meterPolicy.mode!=MeterAsk,!sceneInactive && !clearing,1,saved,current,payload);
+        BOOL returning=msg[@"returnToken"]!=nil;
+        if(returning){
+            if(!guard.suspended || !mediaNumber(msg[@"returnToken"],generation))return;
+            payload=payload && [guard canReturn:generation webSession:webSession] &&
+                mediaNumber(msg[@"returnToken"],generation) && mediaNumber(msg[@"webSession"],webSession+1) &&
+                [msg[@"host"] isEqual:guard.host] && [msg[@"url"] isEqual:guard.page] &&
+                [msg[@"frame"] isEqual:guard.frame] &&
+                [msg[@"episode"] isEqual:guard.episode] && [msg[@"requireGesture"] isEqual:@YES] &&
+                privateMode==[msg[@"privateMode"] boolValue];
+        }
+        BOOL launch=!clearing && [guard canLaunchSaved:saved current:current valid:payload];
         if(!launch){
+            if(returning){
+                if(guard.suspended && mediaNumber(msg[@"returnToken"],generation))[self endPolicyViewing];
+                [self emit:@"openRejected" value:msg[@"webSession"]];[self reportNetwork];return;
+            }
             // Newly chosen site may not be durable yet. Free Wi-Fi can still open it without a paid grant.
-            if(meterFreeFallback(meterPolicy.mode!=MeterAsk,!sceneInactive && !clearing,saved,current,payload,costly)){
+            if(!returning && !clearing && [guard freeFallback:saved current:current valid:payload costly:costly]){
                 [self open:msg];[self reportNetwork];return;
             }
             [self reportNetwork];if(numberValue(msg[@"webSession"]))[self emit:@"openRejected" value:msg[@"webSession"]];return;
@@ -36,10 +53,10 @@
     if(episodeDeadline && (command==KadrOp_command || command==KadrOp_stream ||
        command==KadrOp_back || command==KadrOp_reloadPage))return;
     if((command==KadrOp_buffer || command==KadrOp_quality || command==KadrOp_limit ||
-        command==KadrOp_wifi) && (!online || (costly && !permission)))return;
+        command==KadrOp_wifi) && (!online || (costly && !guard.permitted)))return;
     if(command==KadrOp_open || command==KadrOp_command || command==KadrOp_back ||
        command==KadrOp_probe || command==KadrOp_poster || command==KadrOp_checkUpdates){
-        if(!online || (costly && !permission) || !mediaNumber(msg[@"pathEpoch"],pathEpoch)){
+        if(guard.suspended || !online || (costly && !guard.permitted) || !mediaNumber(msg[@"pathEpoch"],pathEpoch)){
             if((command==KadrOp_poster || command==KadrOp_checkUpdates) &&
                numberValue(msg[@"id"]) && numberValue(msg[@"pathEpoch"])){
                 [self emit:command==KadrOp_poster?@"posterResult":@"updateResult"
@@ -140,7 +157,7 @@
         if(lens)[self updateLens];
         [self unlockTouches];
         if(wideActive)[self leaveWide];
-    } else if (command==KadrOp_resumeUsage && transport && online && (!costly || permission)) {
+    } else if (command==KadrOp_resumeUsage && transport && online && (!costly || guard.permitted)) {
         if(lens){
             if(!lensAlarm || !numberValue(msg[@"id"]) || [msg[@"id"] doubleValue]!=streamID ||
                !numberValue(msg[@"ticket"]) || [msg[@"ticket"] doubleValue]!=[lensAlarm[@"ticket"] doubleValue] ||
@@ -255,37 +272,36 @@
         BOOL matches=(site && allowed(site.URL,domain) && [site.URL.absoluteString isEqual:msg[@"pageURL"]] &&
                       textValue(msg[@"episode"],48) && mediaNumber(msg[@"webSession"],webSession)) ||
                      (transport && mediaNumber(msg[@"streamID"],streamID));
-        if(matches && online && !sceneInactive && !networkSession && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
+        if(matches && online && !sceneInactive && !guard.session && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
            [link isEqual:msg[@"kind"]] && pathEpoch){
-            grantPage=site?site.URL.absoluteString:streamRequest[@"pageURL"];
-            grantEpisode=site?msg[@"episode"]:streamRequest[@"episode"];
-            networkSession=YES;
-            permission=costly;
+            [guard beginHost:nil page:site?site.URL.absoluteString:streamRequest[@"pageURL"]
+                     episode:site?msg[@"episode"]:streamRequest[@"episode"] costly:costly];
             pathEpoch++;
             webCommands=nil;
         }
         [self reportNetwork];
     } else if (command==KadrOp_permit && textValue(msg[@"kind"],12)) {
         if(mediaNumber(msg[@"pathEpoch"],pathEpoch) && kadrPermit(online,costly,[msg[@"kind"] isEqualToString:link],
-            [msg[@"pathEpoch"] doubleValue],pathEpoch))permission=YES;
+            [msg[@"pathEpoch"] doubleValue],pathEpoch))[guard permitPath];
         [self reportNetwork];
     } else if (command==KadrOp_revoke) {
+        if(guard.host){[self endPolicyViewing];[self reportNetwork];return;}
         if(episodeDeadline){[self expireEpisode:@((NSInteger)generation)];return;}
-        grantPage=grantEpisode=policyViewingHost=nil;networkSession=permission=NO;pathEpoch++;webCommands=nil;
+        [guard end];pathEpoch++;webCommands=nil;
         [self cancelResources];
         if(releaseSession)[self finishUpdate:0];
         if(sourceKind==RemoteHTTPS && transport && (costly || permissiveAsset))[self suspendForPath];
         else if((costly || !online) && (site || waitingURL))[self discard];
         [self reportNetwork];
     } else if(command==KadrOp_reloadPage){
-        if(online && (!costly || permission) && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
+        if(online && (!costly || guard.permitted) && mediaNumber(msg[@"pathEpoch"],pathEpoch) &&
            mediaNumber(msg[@"webSession"],webSession) && allowed(site.URL,domain)){
             // Refresh the committed HTTPS page with a GET, never resubmit a POST.
             webCommands=nil;presenceRevision++;
             [site loadRequest:[NSURLRequest requestWithURL:site.URL]];
         }
     } else if (command==KadrOp_open) [self open:msg];
-    else if (command==KadrOp_back && online && (!costly || permission) && site.canGoBack) [site goBack];
+    else if (command==KadrOp_back && online && (!costly || guard.permitted) && site.canGoBack) [site goBack];
     else if (command==KadrOp_command && site && textValue(msg[@"id"],48)) {
         BOOL seek=[msg[@"action"] isEqual:@"seek"] && numberValue(msg[@"time"]) && positive([msg[@"time"] doubleValue])>0;
         BOOL fill=[msg[@"action"] isEqual:@"fill"] && ([msg[@"target"] isEqual:@10] || [msg[@"target"] isEqual:@25]);
@@ -294,7 +310,7 @@
             textValue(msg[@"episode"],48) && numberValue(msg[@"paused"]) && numberValue(msg[@"time"]) &&
             numberValue(msg[@"duration"]) && [msg[@"time"] doubleValue]>0 &&
             [msg[@"time"] doubleValue]<[msg[@"duration"] doubleValue];
-        if(!online || (costly && !permission) || (!seek && !fill && !restore))return;
+        if(!online || (costly && !guard.permitted) || (!seek && !fill && !restore))return;
         if(restore && msg[@"rate"] && (!numberValue(msg[@"rate"]) ||
            !([msg[@"rate"] doubleValue]>=0.5 && [msg[@"rate"] doubleValue]<=2)))return;
         if(!webCommands)webCommands=[NSMutableArray new];

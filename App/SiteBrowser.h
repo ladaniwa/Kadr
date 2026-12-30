@@ -109,7 +109,7 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
     site = nil;
 }
 - (void)applyPageZoom {
-    if(!site || !online || (costly && !permission))return;
+    if(!site || !online || (costly && !guard.permitted))return;
     site.scrollView.pinchGestureRecognizer.enabled=zoomAllowed;
     if(!zoomAllowed && site.scrollView.minimumZoomScale>0 && site.scrollView.zoomScale>site.scrollView.minimumZoomScale)
         [site.scrollView setZoomScale:site.scrollView.minimumZoomScale animated:NO];
@@ -141,7 +141,11 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
     }];
 }
 - (void)presentURL:(NSURL*)url {
-    if (!online || (costly && !permission)) { [self reportNetwork]; return; }
+    NSUInteger owner=generation;
+    [self refreshMeterPolicy];
+    if(owner!=generation)return;
+    if (guard.suspended || (sceneInactive && (!guard.session || guard.host)) ||
+        !online || (costly && !guard.permitted)) { [self reportNetwork]; return; }
     WKWebViewConfiguration *config=websiteConfiguration(privateMode,requireWebGesture);
     WKUserContentController *uc = config.userContentController;
     WKContentWorld *world = [WKContentWorld defaultClientWorld];
@@ -162,7 +166,7 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
     [uc addUserScript:[[WKUserScript alloc] initWithSource:source
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:world]];
     [self emit:@"filter" value:@{@"core":@(blocking && filter!=nil),@"hosts":@(blocking && hostFilter!=nil)}];
-    paidSite=costly && permission;
+    paidSite=costly && guard.permitted;
     site = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
     if(episodeDeadline)[site setAllMediaPlaybackSuspended:YES completionHandler:nil];
     site.navigationDelegate = self;
@@ -186,6 +190,7 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
 }
 - (void)finishRules {
     preparingRules=NO;
+    if(sceneInactive && !guard.session)return;
     NSURL *url=waitingURL;
     waitingURL=nil;
     if (url) [self presentURL:url];
@@ -204,22 +209,25 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
 }
 - (void)open:(NSDictionary*)msg {
     NSURL *url = [NSURL URLWithString:msg[@"url"]];
-    if (!allowed(url,msg[@"host"]) || !online || (costly && !permission && !meterLaunching)) {
+    if (!allowed(url,msg[@"host"]) || !online || (costly && !guard.permitted && !meterLaunching)) {
         [self reportNetwork]; return;
     }
-    carryingNetwork=!meterLaunching && networkSession && transport && mediaNumber(msg[@"returning"],streamID) &&
-        [grantPage isEqual:msg[@"url"]] && [streamRequest[@"fromPage"] isEqual:@YES] &&
+    BOOL resumePlay=meterLaunching && msg[@"returnToken"] && [guard wasPlaying];
+    carryingNetwork=!meterLaunching && guard.session && transport && mediaNumber(msg[@"returning"],streamID) &&
+        [guard.page isEqual:msg[@"url"]] && [streamRequest[@"fromPage"] isEqual:@YES] &&
         [msg[@"host"] isEqual:streamRequest[@"siteHost"]] && [msg[@"url"] isEqual:streamRequest[@"pageURL"]];
     [self discard];
     carryingNetwork=NO;
     if(meterLaunching){
-        policyViewingHost=msg[@"host"];grantPage=msg[@"url"];grantEpisode=nil;
-        networkSession=YES;permission=costly;pathEpoch++;webCommands=nil;
+        [guard beginHost:msg[@"host"] page:msg[@"url"] episode:msg[@"returnToken"]?msg[@"episode"]:nil costly:costly];
+        pathEpoch++;webCommands=nil;
+        if(resumePlay)[guard armContinuation];
+        if(!guard.session){[self reportNetwork];[self emit:@"openRejected" value:msg[@"webSession"]];return;}
     }
-    if(costly && !permission)return;
+    if(costly && !guard.permitted)return;
     webSession=numberValue(msg[@"webSession"])?[msg[@"webSession"] integerValue]:0;
     requireWebGesture=numberValue(msg[@"requireGesture"]) && [msg[@"requireGesture"] boolValue];
-    if(networkSession && grantEpisode.length){
+    if(guard.session && (guard.episode.length || msg[@"returnToken"])){
         episodeDeadline=playbackClock()+8;
         episodePath=pathEpoch;
         requireWebGesture=YES;
@@ -245,15 +253,17 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
 // A separate isolated world sees only the one-shot commands for its own player.
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m
     replyHandler:(void (^)(id,NSString*))reply {
-    if (!online || (costly && !permission) || !site || m.webView != site || ![m.name isEqualToString:@"sensor"] || ![m.body isKindOfClass:[NSDictionary class]] ||
+    [self refreshMeterPolicy];
+    if (!online || (costly && !guard.permitted) || !site || m.webView != site || ![m.name isEqualToString:@"sensor"] || ![m.body isKindOfClass:[NSDictionary class]] ||
         !textValue(m.body[@"id"],48) || (m.body[@"direct"] && !textValue(m.body[@"direct"],8192))) {
         reply(@{@"op":@""},nil); return;
     }
     NSDictionary *v = m.body;
     if(episodeDeadline){
         NSString *part=m.frameInfo.isMainFrame && textValue(v[@"episode"],48)?v[@"episode"]:nil;
-        KadrEpisodeResult decision=kadrEpisode(networkSession && episodePath==pathEpoch &&
-            [grantPage isEqual:site.URL.absoluteString],part.length>0,[grantEpisode isEqual:part],
+        BOOL movie=guard.episode && !guard.episode.length && part && !part.length && [v[@"kind"] isEqual:@"movie"];
+        KadrEpisodeResult decision=kadrEpisode(guard.session && episodePath==pathEpoch &&
+            [guard.page isEqual:site.URL.absoluteString],movie || part.length>0,[guard.episode isEqual:part],
             playbackClock(),episodeDeadline);
         if(decision!=EpisodeMatch){
             reply(@{@"op":@""},nil);
@@ -263,12 +273,22 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
         episodeDeadline=0;
         [site setAllMediaPlaybackSuspended:NO completionHandler:nil];
     }
-    if(policyViewingHost && allowed(site.URL,policyViewingHost) && m.frameInfo.isMainFrame && textValue(v[@"episode"],48)){
-        if(![grantPage isEqual:site.URL.absoluteString]){grantPage=site.URL.absoluteString;webCommands=nil;}
-        if(![grantEpisode isEqual:v[@"episode"]])webCommands=nil;
-        grantEpisode=v[@"episode"];
-    }else if(networkSession && m.frameInfo.isMainFrame && textValue(v[@"episode"],48) &&
-       ![grantEpisode isEqual:v[@"episode"]])grantPage=nil;
+    if(guard.host && allowed(site.URL,guard.host) && m.frameInfo.isMainFrame && textValue(v[@"episode"],48)){
+        if(![guard.page isEqual:site.URL.absoluteString]){
+            [guard observeFrame:nil playing:NO];webCommands=nil;
+        }
+        if(![guard.episode isEqual:v[@"episode"]]){
+            [guard observeFrame:nil playing:NO];webCommands=nil;
+        }
+        [guard observePage:site.URL.absoluteString episode:v[@"episode"]];
+        // Tie the panel checkpoint to this exact top-level player. No stream
+        // URL or arbitrary sample dictionary enters the continuation ticket.
+        BOOL known=[v[@"single"] isEqual:@YES] && textValue(v[@"id"],48) &&
+            (guard.episode.length || [v[@"kind"] isEqual:@"movie"]);
+        if(known)[guard observeFrame:v[@"id"] playing:[v[@"paused"] isEqual:@NO]];
+        else if([v[@"video"] isEqual:@YES])[guard observeFrame:nil playing:NO];
+    }else if(guard.session && m.frameInfo.isMainFrame && textValue(v[@"episode"],48) &&
+       ![guard.episode isEqual:v[@"episode"]])[guard observePage:nil episode:guard.episode];
     if(![self allowDocument:site.URL]){reply(@{@"op":@""},nil);return;}
     [self emit:@"sample" value:@{@"frame":v,@"webSession":@(webSession),@"pathEpoch":@((NSInteger)pathEpoch),@"top":@(m.frameInfo.isMainFrame),@"url":site.URL.absoluteString ?: @""}];
     // Preserve FIFO order per player. Never deliver a stale seek to a different frame.
@@ -284,32 +304,36 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
             if(m.frameInfo.isMainFrame)[webCommands removeObjectAtIndex:i];else i++;
         }else if([command[@"id"] isEqualToString:v[@"id"]]){
             if(!batch)batch=[NSMutableArray new];
-            [batch addObject:command];
+            if(!command[@"continuePlaying"] ||
+                ([command[@"action"] isEqual:@"restore"] && [guard consumeContinuation]))
+                [batch addObject:command];
             [webCommands removeObjectAtIndex:i];
         }else i++;
     }
-    if(batch)reply(@{@"id":v[@"id"],@"commands":batch},nil);
+    if(batch.count)reply(@{@"id":v[@"id"],@"commands":batch},nil);
     else reply(@{@"op":@""},nil);
 }
 // A navigation or SPA transition cannot inherit a different viewing grant.
 - (BOOL)allowDocument:(NSURL*)url {
-    if(!networkSession || [grantPage isEqual:url.absoluteString])return YES;
-    if(policyViewingHost && !episodeDeadline && allowed(url,policyViewingHost)){
-        grantPage=url.absoluteString;grantEpisode=nil;webCommands=nil;
+    if(!guard.session || [guard.page isEqual:url.absoluteString])return YES;
+    if(guard.host && !episodeDeadline && allowed(url,guard.host)){
+        [guard observeFrame:nil playing:NO];
+        [guard observePage:url.absoluteString episode:nil];webCommands=nil;
         return YES;
     }
-    grantPage=grantEpisode=policyViewingHost=nil;
-    networkSession=permission=NO;pathEpoch++;webCommands=nil;
+    [guard end];
+    pathEpoch++;webCommands=nil;
     if(costly)[self discard];
     [self reportNetwork];
     return !costly;
 }
 - (void)webView:(WKWebView*)view decidePolicyForNavigationAction:(WKNavigationAction*)action
     decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
+    if(view==site)[self refreshMeterPolicy];
     NSURL *url = action.request.URL;
     BOOL ok = NO;
     if (view == panel) ok = [url.absoluteString isEqualToString:@"about:blank"];
-    else if (site && view == site && online && (!costly || permission)) {
+    else if (site && view == site && online && (!costly || guard.permitted)) {
         if (!action.targetFrame) {
             if (blocking) [self emit:@"popup" value:nil];
             else if (action.navigationType == 0 && allowed(url,domain)) [view loadRequest:action.request];
@@ -325,7 +349,8 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
 }
 - (void)webView:(WKWebView*)view decidePolicyForNavigationResponse:(WKNavigationResponse*)r
     decisionHandler:(void (^)(WKNavigationResponsePolicy))decide {
-    if (view==site && (!online || (costly && !permission))){decide(WKNavigationResponsePolicyCancel);return;}
+    if(view==site)[self refreshMeterPolicy];
+    if (view==site && (!online || (costly && !guard.permitted))){decide(WKNavigationResponsePolicyCancel);return;}
     if (view != site && view != panel) { decide(WKNavigationResponsePolicyCancel); return; }
     if (view == site && r.isForMainFrame && (!allowed(r.response.URL,domain) || ![self allowDocument:r.response.URL])) {
         [self emit:@"blocked" value:r.response.URL.host ?: @""];
@@ -339,20 +364,20 @@ static int cookieLifetimeMask(NSArray *cookies, NSString *host) {
 }
 - (void)webView:(WKWebView*)view didStartProvisionalNavigation:(WKNavigation*)n {
     if(view==site)presenceRevision++;
-    if (view == site && online && (!costly || permission)) { webCommands = nil; [self emit:@"start" value:nil]; }
+    if (view == site && online && (!costly || guard.permitted)) { webCommands = nil; [self emit:@"start" value:nil]; }
 }
 - (void)webView:(WKWebView*)view didCommitNavigation:(WKNavigation*)n {
-    if (view == site && online && (!costly || permission)) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
+    if (view == site && online && (!costly || guard.permitted)) { [self applyPageZoom]; [self emit:@"page" value:view.URL.absoluteString]; }
 }
 - (void)webView:(WKWebView*)view didFinishNavigation:(WKNavigation*)n {
     if (view == panel) [self normalizePanel];
-    if (view == site && online && (!costly || permission)) {
+    if (view == site && online && (!costly || guard.permitted)) {
         [self applyPageZoom];
         [self emit:@"finish" value:view.URL.absoluteString];
     }
 }
 - (void)webView:(WKWebView*)view didFailProvisionalNavigation:(WKNavigation*)n withError:(NSError*)e {
-    if (view == site && online && (!costly || permission) && e.code != -999 && e.code != 102)
+    if (view == site && online && (!costly || guard.permitted) && e.code != -999 && e.code != 102)
         [self emit:@"error" value:@{@"code":@(e.code),@"message":e.localizedDescription}];
 }
 - (void)webView:(WKWebView*)view didFailNavigation:(WKNavigation*)n withError:(NSError*)e {

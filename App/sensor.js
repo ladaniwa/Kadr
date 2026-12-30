@@ -74,7 +74,7 @@
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startHints,{once:true});
     else startHints();
   }
-  let busy=false, reportedAds=0, reportedAttempts=0;
+  let busy=false, pausePending=false, pauseSerial=0, reportedAds=0, reportedAttempts=0;
   let player, playerSource, serial=0, id=frame, bytes=0, hiddenSizes=0, resources=0;
   let stalls=0, lost=0, waiting=0, active=false, bufferJob=null, note='', next=0;
   const finite = n => Number.isFinite(n) ? Math.round(n*10)/10 : 0;
@@ -151,6 +151,17 @@
         endWait();
         if(name==='playing'){active=true;bufferJob=null;note=''}
         if(['seeking','pause','ended','error'].includes(name))active=false;
+        // Capture an explicit pause without waiting for the periodic sample.
+        if(name==='pause'){
+          pauseSerial++;
+          if(!document.hidden){
+            next=0;
+            // Finish the command that caused a synchronous pause before
+            // publishing its buffer target or restored seek position.
+            if(busy)pausePending=true;
+            else Promise.resolve().then(sample).catch(()=>{});
+          }
+        }
         if(name==='seeking'||name==='ended'||name==='error')bufferJob=null;
       }
     },true);
@@ -221,13 +232,16 @@
     }
     // Each frame can have only one native request in flight. A reused player
     // may already be showing a different episode when the reply arrives.
-    const src=v?.currentSrc;
+    const src=v?.currentSrc, observedPause=pauseSerial;
     let cmd;
     busy=true;
     try{
       cmd=await send.postMessage(message);
       reportedAds=ads;reportedAttempts=adAttempts;
-    }finally{busy=false}
+    }finally{
+      busy=false;
+      if(pausePending){pausePending=false;Promise.resolve().then(sample).catch(()=>{});}
+    }
     if(!v || !v.isConnected || document.hidden || player!==v || v.currentSrc!==src ||
        message.id!==id || cmd?.id!==id)return;
     const batch=Array.isArray(cmd.commands)?cmd.commands:[cmd];
@@ -238,7 +252,7 @@
         if(ahead(v)>=target){note='enough';continue}
         v.pause();bufferJob={start:Date.now(),target};note='filling';
       }else if(action.action==='restore'){
-        // Recheck DOM identity after the asynchronous native reply. Never call play().
+        // Recheck DOM identity after the asynchronous native reply.
         if(!topFrame || !message.single || v.mediaKeys || v.webkitKeys || v.srcObject || globalThis.kadrPlayingAd?.(v) || videos.length!==1 || videos[0]!==v || location.href!==action.page ||
            episode()!==action.episode || (!action.episode && message.kind!=='movie') ||
            !(Math.abs(v.duration-action.duration)<0.5 && action.time>v.currentTime && action.time<v.duration))continue;
@@ -249,6 +263,10 @@
             if(v.seekable.start(i)<=action.time && action.time<v.seekable.end(i)){
               v.currentTime=action.time;
               if(Number.isFinite(action.rate) && action.rate>=0.5 && action.rate<=2)v.playbackRate=action.rate;
+              // Only a verified foreground continuation can carry play intent.
+              // WebKit may still require a gesture. Never retry a rejected play.
+              if(action.continuePlaying===true && action.paused===false && v.paused && observedPause===pauseSerial &&
+                 !document.hidden && !v.ended)v.play().catch(()=>{});
               note='seekDone';break;
             }
           }

@@ -122,7 +122,7 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(!surface.pipButton.enabled || app->lensPiP.pictureInPicturePossible);
                 [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(original.rate==0 && app->pausePending);
-                app->costly=YES;app->permission=NO;
+                app->costly=YES;[app->guard end];
                 [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(original.rate==0);
                 app->costly=NO;[app updateLens];
@@ -158,20 +158,20 @@ static NSString *lensProbeView(UIView *view) {
                 position=CMTimeGetSeconds(original.currentTime);
                 original.defaultRate=1.25;
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
-                CHECK(!app->transport && !original.currentItem && app->handoff && !app->permission);
+                CHECK(!app->transport && !original.currentItem && app->handoff && !app->guard.permitted);
                 CHECK(!app->site && !app->probeSession && !app->imageSession);
                 [app->panel evaluateJavaScript:@"post('permit',{kind:'cell',pathEpoch:net.pathEpoch-1})" completionHandler:nil];
                 step=30;
             }else if(step==30){
-                CHECK(!app->permission && !app->transport);
+                CHECK(!app->guard.permitted && !app->transport);
                 [app->panel evaluateJavaScript:@"action('permit')" completionHandler:nil];
                 step=31;
             }else if(step==31 && app->transport && !app->restoringVOD){
-                CHECK(app->permission && app->permissiveAsset && app->lensAlarm && !app->handoff);
+                CHECK(app->guard.permitted && app->permissiveAsset && app->lensAlarm && !app->handoff);
                 CHECK(app->transport.rate==0 && app->transport.defaultRate==1.25 && !app->preloadGoal);
                 CHECK(__builtin_fabs(CMTimeGetSeconds(app->transport.currentTime)-position)<0.2);
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
-                CHECK(!app->transport && !app->permission && app->handoff);
+                CHECK(!app->transport && !app->guard.permitted && app->handoff);
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 step=32;
             }else if(step==32 && app->transport && !app->restoringVOD && app->panel.alertHeight>0){
@@ -250,7 +250,7 @@ static NSString *lensProbeView(UIView *view) {
                 [app->panel evaluateJavaScript:@"action('permit')" completionHandler:nil];
                 step=50;
             }else if(step==50 && surface && ![app startupLocked]){
-                CHECK(app->permission && !app->transport.rate && app->pausePending);
+                CHECK(app->guard.permitted && !app->transport.rate && app->pausePending);
                 [app lensAction:surface.playButton];step=51;
             }else if(step==51 && app->transport.timeControlStatus==2){
                 position=CMTimeGetSeconds(app->transport.currentTime);
@@ -278,7 +278,7 @@ static NSString *lensProbeView(UIView *view) {
                 // Handoff in the same main-queue turn as an explicit, still-pending seek.
                 [original seekToTime:CMTimeMakeWithSeconds(2,600) completionHandler:[app trackSeek:2]];
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
-                CHECK(app->handoff && !app->transport && !app->permission);
+                CHECK(app->handoff && !app->transport && !app->guard.permitted);
                 CHECK([app->handoff[@"time"] doubleValue]==2 && ![app->handoff[@"run"] boolValue]);
                 [app->panel evaluateJavaScript:@"action('permit')" completionHandler:nil];
                 step=41;
@@ -303,10 +303,10 @@ static NSString *lensProbeView(UIView *view) {
                 [app->panel evaluateJavaScript:@"action('permit')" completionHandler:nil];
                 step=55;
             }else if(step==55 && app->screen && ![app startupLocked]){
-                CHECK(app->permission && !app->transport.rate);
+                CHECK(app->guard.permitted && !app->transport.rate);
                 [app->panel evaluateJavaScript:@"post('revoke')" completionHandler:nil];
                 step=42;
-            }else if(step==42 && !app->permission && app->handoff){
+            }else if(step==42 && !app->guard.permitted && app->handoff){
                 CHECK(!app->transport && !app->site);
                 [app->panel evaluateJavaScript:@"action('cancel-recovery')" completionHandler:nil];
                 step=43;
@@ -347,7 +347,7 @@ static NSString *lensProbeView(UIView *view) {
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK(app->site==view);
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
-                CHECK(!app->site && !app->permission);
+                CHECK(!app->site && !app->guard.permitted);
                 // Deliver old requests after a same-kind epoch flap, bypassing JS post's epoch stamping.
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 [app->panel evaluateJavaScript:
@@ -397,13 +397,13 @@ static NSString *lensProbeView(UIView *view) {
                     }
                     busy=NO;
                 }];
-            }else if(step==60 && app->networkSession){
+            }else if(step==60 && app->guard.session){
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
-                CHECK(app->permission && app->site==page && token==app->generation && ![app canLoadResource:NO]);
+                CHECK(app->guard.permitted && app->site==page && token==app->generation && ![app canLoadResource:NO]);
                 step=61;
             }else if(step==61){
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
-                CHECK(app->site==page && !app->permission);
+                CHECK(app->site==page && !app->guard.permitted);
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK(app->site==page && token==app->generation);
                 busy=YES;
@@ -415,13 +415,13 @@ static NSString *lensProbeView(UIView *view) {
                         step=62;busy=NO;
                     }];
             }else if(step==62 && surface.video.readyForDisplay && app->transport.rate>0){
-                CHECK(app->networkSession && app->cellularAsset && app->permissiveAsset);
-                CHECK([app->grantPage isEqual:@"https://example.org/rc2.html?ep=2"]);
-                CHECK([app->streamRequest[@"pageURL"] isEqual:app->grantPage] && !app->checkpointEntry);
+                CHECK(app->guard.session && app->cellularAsset && app->permissiveAsset);
+                CHECK([app->guard.page isEqual:@"https://example.org/rc2.html?ep=2"]);
+                CHECK([app->streamRequest[@"pageURL"] isEqual:app->guard.page] && !app->checkpointEntry);
                 original=app->transport;originalItem=original.currentItem;token=app->generation;
                 position=CMTimeGetSeconds(original.currentTime);
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
-                CHECK(app->permission && app->transport==original && original.currentItem==originalItem);
+                CHECK(app->guard.permitted && app->transport==original && original.currentItem==originalItem);
                 step=63;
             }else if(step==63 && CMTimeGetSeconds(original.currentTime)>position){
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
@@ -465,7 +465,7 @@ static NSString *lensProbeView(UIView *view) {
                         (long)orientation,transitioning,(unsigned long)rotationStable,geometry,shown,clean,
                         app->expanded,app->panel.alertHeight,app->lensAlarm!=nil,app->lockShield!=nil,
                         surface.trackOverlay!=nil,app->panel.toolbarOnly,app->panel.nativeBar,app->sceneInactive,
-                        app->online,app->costly,app->permission,[app startupLocked],
+                        app->online,app->costly,app->guard.permitted,[app startupLocked],
                         lensProbeView(window),lensProbeView(app.view),lensProbeView(surface),lensProbeView(surface.videoSurface),
                         lensProbeView(app->panel),lensProbeView(surface.topBar),lensProbeView(surface.deck)];
                 };
@@ -496,13 +496,13 @@ static NSString *lensProbeView(UIView *view) {
                 step=65;
             }else if(step==65 && app->site && !app->transport && !app->lensOrigin && app.view.window.windowScene.interfaceOrientation==origin && app->site.bounds.size.width<app->site.bounds.size.height){
                 CHECK(app->site!=page && app.view.window.windowScene.interfaceOrientation==origin);
-                CHECK(app->site.bounds.size.width<app->site.bounds.size.height && app->networkSession);
+                CHECK(app->site.bounds.size.width<app->site.bounds.size.height && app->guard.session);
                 if(!app->site.URL)return;
-                CHECK([app->site.URL.absoluteString isEqual:app->grantPage]);
+                CHECK([app->site.URL.absoluteString isEqual:app->guard.page]);
                 [app->panel evaluateJavaScript:@"post('stop')" completionHandler:nil];
                 step=66;
             }else if(step==66 && !app->site){
-                CHECK(!app->networkSession && !app->permission);
+                CHECK(!app->guard.session && !app->guard.permitted);
                 finish(@"PASS Lens live iframe, both permitted network directions, landscape Back to portrait site, manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity");
             }
 #undef CHECK

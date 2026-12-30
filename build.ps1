@@ -32,7 +32,7 @@ Get-ChildItem -Path App -Filter '*.js' -File | ForEach-Object {
     if ($LASTEXITCODE -ne 0) { throw "Invalid JavaScript in $($_.Name)" }
 }
 $darwin = Join-Path (Split-Path -Parent $zig) 'lib\libc\include\any-macos-any'
-foreach ($unit in 'main', 'KadrStore') {
+foreach ($unit in 'main', 'KadrStore', 'KadrNetworkGuard') {
     & $zig cc -target aarch64-ios.16.0 -isystem $darwin -fobjc-arc -fblocks -DKADR_CROSS -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Oz -g0 -c "App/$unit.m" -o ".build/$unit.o"
     Assert-KadrExit
 }
@@ -69,6 +69,10 @@ if ($Test) {
     & .\.build\session.exe
     Assert-KadrExit
     Write-Output 'PASS session phases, command permissions and pending write transitions'
+    & $zig cc -target x86_64-windows-gnu -Oz -g0 tests/metered-policy.c -o .build/metered-policy.exe
+    Assert-KadrExit
+    & .\.build\metered-policy.exe
+    Assert-KadrExit
     node tests/player.js
     Assert-KadrExit
     & $zig cc -target x86_64-windows-gnu -Oz -g0 tests/archive.c -o .build/archive.exe

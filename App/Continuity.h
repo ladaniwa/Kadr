@@ -27,8 +27,8 @@
         @"valid":@(valid),@"time":@(valid?pos:0),@"duration":@(resumeDuration>0?resumeDuration:duration),
         @"run":@(run),@"rate":@(rate),@"alarm":lensAlarm ?: @{@"none":@1},
         @"deadline":@(sleepUntil),@"end":@(sleepEnd),@"width":@(quality.width),@"height":@(quality.height)};
-    carryingNetwork=networkSession;
-    replacingLens=lens && online && (!costly || permission) && valid;
+    carryingNetwork=guard.session;
+    replacingLens=lens && online && (!costly || guard.permitted) && valid;
     [self discard];
     replacingLens=carryingNetwork=NO;
     handoff=saved;
@@ -44,7 +44,7 @@
        ![(req[@"pageURL"] ?: @"") isEqual:(msg[@"pageURL"] ?: @"")] ||
        [req[@"lens"] boolValue]!=[msg[@"lens"] boolValue])return nil;
     NSDictionary *saved=handoff;handoff=nil;
-    if(!online || (costly && !permission) || !numberValue(msg[@"pathEpoch"]) ||
+    if(!online || (costly && !guard.permitted) || !numberValue(msg[@"pathEpoch"]) ||
        [msg[@"pathEpoch"] doubleValue]!=pathEpoch ||
        !kadrTicketFresh(playbackClock(),[saved[@"captured"] doubleValue]))return nil;
     return saved;

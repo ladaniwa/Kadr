@@ -63,12 +63,6 @@ static CGRect playerPill(KadrStageArea area,double width,double fraction) {
 
 #import "Diagnostics.h"
 #import "PlaybackMetrics.h"
-// Consent includes device sleep, unlike media presentation clocks.
-static double meterClock(void) {
-    mach_timebase_info_data_t scale={0};
-    if(mach_timebase_info(&scale)!=0 || !scale.denom || !scale.numer)return -1;
-    return (double)mach_continuous_time()*(double)scale.numer/(double)scale.denom/1e9;
-}
 static double playbackClock(void) {
     return CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()));
 }
@@ -93,7 +87,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 #import "LensView.h"
 #import "ArchiveRules.h"
 #import "TrackNames.h"
-#import "MeteredPolicy.h"
+#import "KadrNetworkGuard.h"
 @interface Cinema : UIViewController <UIDocumentPickerDelegate, NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
     KadrSourceKind sourceKind;
     NSMutableDictionary *movies,*movieTimes,*movieLabels,*movieInfo;
@@ -145,7 +139,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     double lensDeadline;
     __weak UIWindowScene *lensScene;
     NSUInteger lensOrigin, lensRestoreSerial;
-    BOOL returnToTracks, replacingLens, networkSession, cellularAsset, carryingNetwork;
+    BOOL returnToTracks, replacingLens, cellularAsset, carryingNetwork;
     id interruptionToken;
     NSDictionary *lensAlarm; // In-memory stream id, threshold ticket and action only.
     UIView *stage;
@@ -197,7 +191,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSURL *waitingURL;
     BOOL preparingRules;
     nw_path_monitor_t monitor;
-    BOOL expanded, ready, online, costly, permission, limited, slowWiFi;
+    BOOL expanded, ready, online, costly, limited, slowWiFi;
     NSString *link, *domain;
     NSMutableArray *webCommands;
     WKContentRuleList *filter, *hostFilter;
@@ -209,8 +203,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL explicitSeekPending, paidSite;
     double explicitSeekTarget, recoveryOrigin, deferredRate;
     BOOL permissiveAsset, restoringVOD, requireWebGesture;
-    NSString *grantPage, *grantEpisode, *policyViewingHost;
-    MeterPolicy meterPolicy; NSUInteger meterRevision; BOOL meterLaunching, meterRevokePending;
+    KadrNetworkGuard *guard;
+    BOOL meterLaunching;
     double episodeDeadline;
     NSUInteger episodePath;
     NSInteger webSession;
@@ -244,7 +238,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 - (BOOL)prefersStatusBarHidden { return wideActive; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return wideActive; }
 - (BOOL)currentPlaybackAllowed {
-    return kadrCanPlay(sourceKind,online,costly,permission);
+    return kadrCanPlay(sourceKind,online,costly,guard.permitted);
 }
 #import "PlayerControls.h"
 #import "LensPresentation.h"
@@ -271,9 +265,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     if(!lens && lensOrigin && !replacingLens)[self returnLensGeometry];
     [self stopPlayback];
     [self closeSite];
-    if(!carryingNetwork){grantPage=grantEpisode=policyViewingHost=nil;}
-    if(networkSession && !carryingNetwork){
-        networkSession=permission=NO;
+    if(guard.session && !carryingNetwork){
+        [guard end];
         pathEpoch++;
         if(!clearing && !meterLaunching)[self reportNetwork];
     }
@@ -283,6 +276,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 #import "PlaybackSession.h"
 - (void)viewDidLoad {
     [super viewDidLoad];
+    guard=[KadrNetworkGuard new];
     self.view.backgroundColor = ink();
     expanded = YES;
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
@@ -386,6 +380,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 @property(strong,nonatomic) Cinema *controller;
 @end
 @implementation AppDelegate
+- (void)applicationProtectedDataWillBecomeUnavailable:(UIApplication*)app {
+    [self.controller lockMeterPolicy];
+}
 - (void)applicationProtectedDataDidBecomeAvailable:(UIApplication*)app {
     [self.controller flushPendingWrites];
 }

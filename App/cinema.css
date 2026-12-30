@@ -64,6 +64,8 @@ h1.section-title {
   border:1px solid var(--line);box-shadow:inset 3px 0 var(--a);
 }
 .card.list .row {padding-block:14px}
+#sheet[data-mode=lte] .card.list .row {padding-block:9px}
+#sheet[data-mode=lte] .row[aria-pressed=true]:disabled {opacity:1}
 .row>svg:first-child,.lib-empty svg {background:var(--mint-bg);color:var(--a)}
 .row>svg:first-child,#tabs svg {stroke-width:1.8}
 .toggle {background:#61717c}

@@ -50,12 +50,12 @@
 - (void)playStream:(NSDictionary*)msg {
     // A stale request is terminal. Never downgrade a recovery to a fresh start.
     if(msg[@"resumeToken"]){
-        if(!mediaNumber(msg[@"resumeToken"],generation) ||
+        if(guard.suspended || !mediaNumber(msg[@"resumeToken"],generation) ||
            !mediaNumber(msg[@"previousID"],streamID) || !mediaNumber(msg[@"id"],streamID+1) ||
-           !mediaNumber(msg[@"pathEpoch"],pathEpoch) || !online || (costly && !permission)){
+           !mediaNumber(msg[@"pathEpoch"],pathEpoch) || !online || (costly && !guard.permitted)){
             [self answerResume:msg accepted:NO];return;
         }
-    }else if (!online || (costly && !permission) ||
+    }else if (guard.suspended || !online || (costly && !guard.permitted) ||
               !mediaNumber(msg[@"pathEpoch"],pathEpoch)) {
         [self reportNetwork];[self emit:@"streamError" value:msg[@"id"]];return;
     }
@@ -85,14 +85,14 @@
         [self answerResume:msg accepted:NO];return;
     }
     replacingLens=[msg[@"lens"] boolValue];
-    carryingNetwork=networkSession && (saved || (site && [msg[@"fromPage"] isEqual:@YES] &&
+    carryingNetwork=guard.session && (saved || (site && [msg[@"fromPage"] isEqual:@YES] &&
         mediaNumber(msg[@"sourceSession"],webSession) && [domain isEqual:msg[@"siteHost"]] &&
-        [grantPage isEqual:site.URL.absoluteString] && [grantPage isEqual:msg[@"pageURL"]] &&
-        [grantEpisode isEqual:msg[@"episode"]] && allowed(site.URL,domain)));
+        [guard.page isEqual:site.URL.absoluteString] && [guard.page isEqual:msg[@"pageURL"]] &&
+        [guard.episode isEqual:msg[@"episode"]] && allowed(site.URL,domain)));
     [self discard];
     carryingNetwork=NO;
     replacingLens=NO;
-    if(costly && !permission)return; // Unrelated new stream now waits at the gate.
+    if(costly && !guard.permitted)return; // Unrelated new stream now waits at the gate.
     [self beginAsset:[self streamAsset:url] request:msg saved:saved];
 }
 - (void)playLocal:(NSDictionary*)input {
@@ -116,8 +116,8 @@
 - (void)beginAsset:(AVURLAsset*)asset request:(NSDictionary*)msg saved:(NSDictionary*)saved {
     restoringVOD=saved!=nil;
     recoveryOrigin=[saved[@"captured"] doubleValue];
-    permissiveAsset=networkSession || (costly && permission);
-    cellularAsset=networkSession || (permission && [link isEqualToString:@"cell"]);
+    permissiveAsset=guard.session || (costly && guard.permitted);
+    cellularAsset=guard.session || (guard.permitted && [link isEqualToString:@"cell"]);
     streamID = [msg[@"id"] integerValue];
     if(saved)[self answerResume:msg accepted:YES];
     policyEpoch++;policyPaused=NO;
@@ -227,11 +227,35 @@
         metricsSeek(&metrics);
         [self invalidatePolicy];
     }
-    sceneInactive=inactive;
+    if(sceneInactive==inactive)return;
+    [guard setInactive:inactive];
     if(inactive){
         [self closeLensTracks];
-        if(policyViewingHost){[self endPolicyViewing];[self reportNetwork];}
         [self capturePosition];
+        // Save play intent before sceneInactive inhibits playback. A saved
+        // foreground preference never grants background AVURLAsset access.
+        if(guard.host && transport && sourceKind==RemoteHTTPS)[self suspendForPath];
+        sceneInactive=YES;
+        [self cancelResources];[self finishUpdate:0];
+        if(sourceKind==LocalImported || (guard.session && !guard.host))return;
+        pathEpoch++;webCommands=nil;
+        if(guard.host){
+            BOOL web=site && !episodeDeadline && [guard freshFrame] &&
+                allowed(site.URL,guard.host) && [site.URL.absoluteString isEqual:guard.page];
+            if(web){
+                // WKWebView has no general network-freeze API. Stop the old
+                // document. The panel retains only an in-memory VOD point.
+                [self closeSite];generation++;
+            }
+            if(web || handoff){
+                [guard parkGeneration:generation webSession:web?webSession:0];
+                [self performSelector:@selector(expireViewing:) withObject:@((NSInteger)generation) afterDelay:120];
+            }else [self endPolicyViewing];
+        }else if(transport && (costly || permissiveAsset))[self suspendForPath];
+        else if((site || waitingURL) && costly)[self discard];
+    }else{
+        sceneInactive=NO;
+        if(guard.suspended)pathEpoch++;
     }
 }
 - (void)unlockStartup {

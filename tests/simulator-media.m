@@ -23,10 +23,10 @@
     if([self selectTrack:[self trackCommand:@"audio" index:@(-2)]] ||
        [self selectTrack:[self trackCommand:@"subtitle" index:@64]] ||
        [self selectTrack:[self trackCommand:@"other" index:@0]])return NO;
-    BOOL oldCost=costly,oldPermission=permission;
-    costly=YES;permission=NO;
+    BOOL oldCost=costly;KadrNetworkGuard *oldGuard=guard;
+    costly=YES;guard=[KadrNetworkGuard new];
     BOOL accepted=[self selectTrack:valid];
-    costly=oldCost;permission=oldPermission;
+    costly=oldCost;guard=oldGuard;
     mediaAlarm=YES;
     accepted|=[self selectTrack:valid];
     mediaAlarm=NO;

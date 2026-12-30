@@ -127,11 +127,12 @@ window.receive = (() => {
       const req = resumeRequest;
       if (req?.transient && v.video && v.duration > 0) {
         resumeRequest = null;
-        if (known && req.url === page && req.episode === episode && req.frame !== v.frame &&
+        if (known && (!req.returnToken || req.returnEpoch===net.pathEpoch) && req.url === page && req.episode === episode && req.frame !== v.frame &&
             req.id !== v.id && freshWebPoint(req) && Math.abs(req.duration - v.duration) < 0.5 &&
             req.pos > 0 && req.pos < v.duration && v.pos < req.pos) {
           post('command', { action: 'restore', webSession, id: v.id, page, episode,
             duration: req.duration, time: req.pos, paused: req.paused,
+            ...(req.returnToken && !req.paused ? {continuePlaying:true} : {}),
             ...(req.rate ? { rate: req.rate } : {}) });
         } else {
           warning = () => t('webManual');
@@ -168,6 +169,37 @@ window.receive = (() => {
     const old = net;
     if (old.pathEpoch !== undefined && !(v.pathEpoch >= old.pathEpoch)) return;
     net = v;
+    if(v.holding && v.kind==='off' && !v.allowed && v.networkSession && opened){
+      if(!['settings','lte','library','sites'].includes(mode))show('gate');
+      return;
+    }
+    // A native foreground ticket only permits the exact interrupted viewing.
+    // It is not a general path permit. Never reopen signed or ambiguous pages.
+    if (v.returnToken) {
+      if (v.returnSession !== webSession || direct || !opened) { net=old; return; }
+      const point=webPoint;
+      if (point && point.id===v.returnFrame && point.episode===episode &&
+          point.url===openURL && point.url===Address.bookmark(pageURL(openURL)) &&
+          freshWebPoint(point) && v.meter?.mode>0 && !v.meter.revokePending &&
+          v.meter.revision===old.meter?.revision && v.networkSession &&
+          v.pathEpoch>old.pathEpoch && prefs.hosts.includes(prefs.host) &&
+          !['wait','off'].includes(v.kind)) {
+        openPage(point.url,{...point,returnToken:v.returnToken,returnRevision:v.meter.revision},true,0,true);
+      } else {
+        opened=loading=false;reset();resumeRequest=null;
+        post('stop');failure=()=>t('webManual');show('error');
+      }
+      return;
+    }
+    if(resumeRequest?.returnToken){
+      // The first allowed path acknowledges the new WebView. A later
+      // route, policy or grant change cancels the outstanding restore.
+      if(!v.allowed || !v.networkSession || !v.meter?.viewing ||
+         v.meter.revision!==resumeRequest.returnRevision ||
+         (resumeRequest.returnEpoch!==undefined && resumeRequest.returnEpoch!==v.pathEpoch)){
+        resumeRequest=null;webPoint=null;
+      }else resumeRequest.returnEpoch=v.pathEpoch;
+    }
     Sources.networkChanged(old);
     Updates.path();
     Posters.schedule();
@@ -218,6 +250,10 @@ window.receive = (() => {
       opened = loading = false;
       reset();
     }
+    if (mode === 'lte' && v.meter) {
+      render();
+      if (!opened || v.allowed || v.loaded) return;
+    }
     if (mode === 'settings' && (v.networkSession !== old.networkSession || v.meter?.revision!==old.meter?.revision ||
         (opened && v.pathEpoch !== old.pathEpoch))) render();
     if (v.costly && !v.allowed) {
@@ -235,7 +271,7 @@ window.receive = (() => {
         reset();
       }
       if (
-        !['sites', 'sourceEdit', 'library', 'traffic', 'updates'].includes(mode) &&
+        !['sites', 'sourceEdit', 'library', 'traffic', 'updates','lte'].includes(mode) &&
         !(mode === 'settings' && !v.loaded && !old.allowed)
       )
         show('gate');
@@ -246,7 +282,7 @@ window.receive = (() => {
         opened = loading = false;
         reset();
       }
-      if (!opened && !['sites', 'sourceEdit', 'settings', 'library', 'traffic', 'updates'].includes(mode)) show('gate');
+      if (!opened && !['sites', 'sourceEdit', 'settings', 'library', 'traffic', 'updates','lte'].includes(mode)) show('gate');
       else refresh();
     } else if (opened && v.loaded && ['stay','gate'].includes(mode)) {
       show('watch');
@@ -298,9 +334,10 @@ window.receive = (() => {
         return (
           ['wait', 'wifi', 'cell', 'other', 'off'].includes(v.kind) &&
           flag(v.allowed) &&
-          ['pathEpoch','resumeID','resumeToken'].every(k =>
+          ['pathEpoch','resumeID','resumeToken','returnToken','returnSession'].every(k =>
             v[k] === undefined || (Number.isSafeInteger(v[k]) && v[k] >= 0)) &&
-          ['costly', 'loaded', 'limited', 'networkSession'].every((k) => v[k] === undefined || flag(v[k])) &&
+          (!v.returnToken || (v.returnSession>0 && typeof v.returnFrame==='string' && v.returnFrame.length<=48)) &&
+          ['costly', 'loaded', 'limited', 'networkSession', 'holding'].every((k) => v[k] === undefined || flag(v[k])) &&
           (v.meter===undefined || (object(v.meter) && [0,1,2,3].includes(v.meter.mode) && Number.isSafeInteger(v.meter.revision) && v.meter.revision>=0 && Number.isSafeInteger(v.meter.remaining) && v.meter.remaining>=0 && v.meter.remaining<=86400 && flag(v.meter.viewing) && (v.meter.revokePending===undefined || flag(v.meter.revokePending))))
         );
       case 'counters':
@@ -522,7 +559,7 @@ window.receive = (() => {
         NativeStream.sample(v);
         return;
       case 'openRejected':
-        if (!direct && opened && v === webSession && net.allowed) {
+        if (!direct && opened && v === webSession && (net.allowed || resumeRequest?.returnToken)) {
           opened = loading = false;
           resumeRequest = null;
           failure = () => t('webManual');

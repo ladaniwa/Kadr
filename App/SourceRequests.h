@@ -1,7 +1,7 @@
 // Separate from both the browsing store and release metadata. At most one
 // manual HEAD request and one lazy image request. No credentials or redirects.
 - (BOOL)canLoadResource:(BOOL)wifiOnly {
-    return online && (!costly || (permission && !networkSession)) && (!wifiOnly || (!costly && [link isEqualToString:@"wifi"]));
+    return !sceneInactive && !guard.suspended && online && (!costly || (guard.permitted && !guard.session)) && (!wifiOnly || (!costly && [link isEqualToString:@"wifi"]));
 }
 // reportNetwork cancels HEAD before sending path. Attach the native decision
 // while it is authoritative, even if the panel still sees the previous Wi-Fi.
@@ -44,8 +44,8 @@
     NSURLSessionConfiguration *config=[NSURLSessionConfiguration ephemeralSessionConfiguration];
     config.HTTPShouldSetCookies=NO;
     config.HTTPCookieStorage=nil;config.URLCredentialStorage=nil;config.URLCache=nil;
-    config.allowsCellularAccess=!wifi && permission && [link isEqualToString:@"cell"];
-    config.allowsExpensiveNetworkAccess=!wifi && permission && costly;
+    config.allowsCellularAccess=!wifi && guard.permitted && [link isEqualToString:@"cell"];
+    config.allowsExpensiveNetworkAccess=!wifi && guard.permitted && costly;
     config.timeoutIntervalForRequest=7;config.timeoutIntervalForResource=12;
     NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:url];
     request.HTTPMethod=image?@"GET":@"HEAD";

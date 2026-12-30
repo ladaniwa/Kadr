@@ -49,6 +49,56 @@ static NSString *storeReadFixture(void) {
         STORE_CHECK(![fm attributesOfItemAtPath:url.path error:NULL],"fixture absence");
         STORE_CHECK([KadrStoreRead(name) isEqual:@""],"genuine absence");
         STORE_CHECK(![fm attributesOfItemAtPath:url.path error:NULL],"absence read did not create file");
+        if([name isEqual:@"metered-policy.json"]){
+            KadrNetworkGuard *probe=[KadrNetworkGuard new];
+            [probe load];
+            STORE_CHECK(KadrStoreConfirmedAbsent(name),"policy genuinely absent");
+            NSDictionary *always=@{@"revision":@(probe.revision),@"mode":@3};
+            STORE_CHECK([probe change:always],"persist durable foreground mode");
+            STORE_CHECK(![probe acceptsChange:always],"stale policy revision");
+            [probe beginHost:@"example.org" page:@"https://example.org/show" episode:@"S1E2" costly:NO];
+            [probe updateOnline:YES paid:YES sameRoute:NO];
+            STORE_CHECK(probe.permitted && probe.session,"active transition");
+            [probe setInactive:YES];
+            [probe parkGeneration:7 webSession:11];
+            [probe updateOnline:YES paid:YES sameRoute:NO];
+            STORE_CHECK(!probe.permitted && ![probe canReturn:7 webSession:11],"inactive paid deny");
+            [probe setInactive:NO];
+            STORE_CHECK(![probe canReturn:8 webSession:11] && ![probe canReturn:7 webSession:10] &&
+                [probe canReturn:7 webSession:11],"foreground identity");
+            NSString *beforeLock=KadrStoreRead(name);
+            STORE_CHECK([probe lock] && ![probe canReturn:7 webSession:11],"locked data deny");
+            [probe end];
+            STORE_CHECK([probe reloadAfterUnlock] && !probe.session && !probe.permitted &&
+                [probe.status[@"mode"] isEqual:@3] && [KadrStoreRead(name) isEqual:beforeLock],
+                "unlock restores preference without viewing");
+            NSDictionary *hour=@{@"revision":@(probe.revision),@"mode":@1};
+            STORE_CHECK([probe change:hour],"timed permission");
+            beforeLock=KadrStoreRead(name);
+            STORE_CHECK([probe lock] && [probe reloadAfterUnlock] && probe.timed &&
+                [KadrStoreRead(name) isEqual:beforeLock],"timed lock never extends or deletes consent");
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove fixture policy");
+            // A directory occupying the record path makes both replacement
+            // and verified removal fail. Do not recursively remove its data.
+            STORE_CHECK([fm createDirectoryAtURL:url withIntermediateDirectories:NO attributes:nil error:NULL],
+                "inaccessible policy fixture");
+            NSURL *evidence=[url URLByAppendingPathComponent:@"preserve"];
+            STORE_CHECK([valid writeToURL:evidence atomically:YES],"policy evidence setup");
+            NSDictionary *ask=@{@"revision":@(probe.revision),@"mode":@0};
+            STORE_CHECK(![probe change:ask] && [probe.status[@"revokePending"] boolValue] &&
+                !KadrStoreConfirmedAbsent(name),"write and removal failure remains pending");
+            [probe load];
+            STORE_CHECK(![probe retryRevocation] && ![probe canLaunchSaved:YES current:YES valid:YES] &&
+                [[NSData dataWithContentsOfURL:evidence] isEqual:valid],"no grant after failed revoke");
+            STORE_CHECK([probe lock] && ![probe reloadAfterUnlock],"pending blocks reload");
+            NSDictionary *retry=@{@"revision":@(probe.revision),@"mode":@0};
+            STORE_CHECK([probe acceptsChange:retry] && ![probe change:retry],"manual retry remains available");
+            STORE_CHECK([fm removeItemAtURL:url error:NULL],"remove isolated policy directory");
+            STORE_CHECK([probe lock] && [probe retryRevocation] && [probe reloadAfterUnlock] &&
+                ![probe.status[@"revokePending"] boolValue] && [probe.status[@"mode"] isEqual:@0],
+                "successful retry after unlock");
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove policy after retry");
+        }
         if([name isEqual:@"settings.json"]){
             NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
             STORE_CHECK(![defaults objectForKey:@"preferences"],"isolated defaults");
@@ -256,7 +306,7 @@ static NSString *storeReadFixture(void) {
                 step=1;
             }else if(step==1 && app->lens && CMTimeGetSeconds(app->transport.currentTime)>1.2){
                 item=app->transport.currentItem;
-                VERIFY(app->sourceKind==LocalImported && !app->permission && !app->networkSession);
+                VERIFY(app->sourceKind==LocalImported && !app->guard.permitted && !app->guard.session);
                 VERIFY([((AVURLAsset*)item.asset).URL isEqual:copy] && !app->streamRequest[@"url"]);
                 [app->transport pause];
                 paused=CMTimeGetSeconds(app->transport.currentTime);
@@ -279,7 +329,7 @@ static NSString *storeReadFixture(void) {
                 [app->panel evaluateJavaScript:@"prefs.lens=false;action('movie-play-12345678-ABCD-ABCD-ABCD-123456789ABC')" completionHandler:nil];
                 step=4;
             }else if(step==4 && app->screen && ![app startupLocked] && app->transport.rate>0){
-                VERIFY(CMTimeGetSeconds(app->transport.currentTime)>=1 && !app->networkSession);
+                VERIFY(CMTimeGetSeconds(app->transport.currentTime)>=1 && !app->guard.session);
                 [app->panel evaluateJavaScript:@"action('return')" completionHandler:nil];
                 step=5;
             }else if(step==5 && !app->transport && app->expanded){

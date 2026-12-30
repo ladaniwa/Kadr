@@ -16,6 +16,9 @@ NSURL *KadrStoreURL(NSString *name);
 // empty library and archive records use the legacy @"null" damage marker.
 NSString *KadrStoreRead(NSString *name);
 BOOL KadrStoreWriteSnapshot(NSString *name, NSString *data);
+// Main queue only. A failed stat or an empty existing file is not proof.
+BOOL KadrStoreConfirmedAbsent(NSString *name);
+BOOL KadrStoreRemoveVerified(NSString *name);
 BOOL KadrStoreRemove(NSString *name);
 BOOL KadrStoreClearBackup(void);
 

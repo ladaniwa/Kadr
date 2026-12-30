@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.8.2 · Private candidate
+
+- Moved metered access decisions into KadrNetworkGuard. Mobile data settings now have a dedicated screen with one-hour, one-day and until-revoked options.
+- A valid saved foreground grant can continue a previously opened, verified viewing after a network change. Local files remain independent of network access. Explicit background viewing remains a separate choice.
+- Web recovery uses a short-lived in-memory checkpoint. The page may reload. Unverified players, expired checkpoints and unavailable seek ranges may require manual playback.
+- Locked data blocks new saved grants. Unlock rechecks the stored policy. An unconfirmed revocation stays visible for retry.
+- Includes the 2.8.1 storage changes and unreleased 2.7.4 fixes. Apple SDK, iPhone and Windows validation are pending.
+
 ## 2.8.1 · Private candidate
 
 - Moved local storage into a separately compiled KadrStore module. Existing paths, JSON formats, library mirror and protected atomic writes are retained.

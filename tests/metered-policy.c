@@ -2,6 +2,19 @@
 #include <assert.h>
 #include <stdio.h>
 int main(){
+    // Active switch, foreground-only parking, explicit background consent.
+    assert(meterPathAccess(1,1,0,0,1,1,0,0));
+    assert(!meterPathAccess(1,1,0,0,1,1,1,1));
+    assert(!meterPathAccess(1,1,0,0,1,1,0,1));
+    assert(meterPathAccess(1,1,0,0,1,0,1,0));
+    assert(!meterPathAccess(1,1,0,1,0,0,0,0));
+    assert(!meterPathAccess(1,1,1,1,0,0,1,0));
+    for(int mask=0;mask<32;mask++)
+        assert(meterReturn(mask&1,mask&2,mask&4,mask&8,mask&16,119.99,0)==(mask==31));
+    assert(!meterReturn(1,1,1,1,1,120,0));
+    assert(!meterReturn(1,1,1,1,1,4,5));
+    assert(!meterRevoked(0,0,0) && !meterRevoked(0,1,0));
+    assert(!meterRevoked(0,0,1) && meterRevoked(0,1,1) && meterRevoked(1,1,0));
     MeterPolicy hour={MeterHour,100000,100};
     assert(meterCurrent(hour,100000,100));
     assert(meterCurrent(hour,101000,1100)); // app restart on same boot

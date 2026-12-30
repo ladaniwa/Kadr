@@ -20,11 +20,14 @@ const assert=require('node:assert/strict');
    await send('init',JSON.stringify({host:'example.org',hosts:['example.org','example.net'],auto:autostart,remember:false,lens:true,language}));
   }
   for(const lang of ['en','ru']){
+   await p.setViewportSize({width:lang==='ru'?320:390,height:lang==='ru'?568:760});
    await init(lang,true);
    await path('cell',1,false,3,1); // restored durable policy is not a path permit/auto-launch
    assert.equal((await all('policyOpen')).length,0);assert.equal((await all('open')).length,0);
-   await p.evaluate(()=>show('settings'));
+   await p.evaluate(()=>show('settings'));await tap('lte');
    assert.equal(await p.locator('[data-do="meter-3"]').getAttribute('aria-pressed'),'true');
+   assert(await p.evaluate(()=>mode==='lte' && document.querySelector('#sheet').scrollWidth<=innerWidth));
+   assert.equal(await p.locator('[data-do="meter-3"]').evaluate(n=>getComputedStyle(n).opacity),'1');
    await tap('meter-1');assert.deepEqual((await all('meterPolicy')).at(-1),{op:'meterPolicy',revision:1,mode:1});
    assert.equal(await p.locator('[data-do="meter-3"]').getAttribute('aria-pressed'),'true'); // no optimistic authority
    await path('cell',2,false,1,2);
@@ -41,14 +44,14 @@ const assert=require('node:assert/strict');
    await p.evaluate(()=>show('sites'));await tap('site-1');
    assert.equal((await all('policyOpen')).at(-1).host,'example.net');
    await path('cell',6,true,1,2,true,true);await send('page','https://example.net/');
-   await p.evaluate(()=>show('settings'));await tap('meter-0');
+   await p.evaluate(()=>show('settings'));await tap('lte');await tap('meter-0');
    assert.equal((await all('meterPolicy')).at(-1).mode,0);
    await path('cell',7,false,0,3);
    await p.evaluate(()=>show('sites'));await tap('site-0');
    assert.equal((await all('policyOpen')).length,2); // revoke blocks new launches
    // Native revoke failed to persist and delete: warning must survive UI redraw;
    // Ask is clickable so the user can retry without granting anything.
-   await p.evaluate(()=>show('settings'));
+   await p.evaluate(()=>show('settings'));await tap('lte');
    await send('path',{kind:'cell',pathEpoch:8,allowed:false,costly:true,networkSession:false,loaded:false,
      meter:{...policy(0,4),revokePending:true}});
    assert.equal(await p.locator('[data-do="meter-0"]').isDisabled(),false);
@@ -61,5 +64,64 @@ const assert=require('node:assert/strict');
    assert.deepEqual(errors,[]);
    console.log('PASS',lang,'manual persisted policy, restored startup deny, native ACK, saved host A/B, route flaps, side request deny, revoke');
   }
+ // Recreate the production foreground handshake. No page receives a
+ // permit from an idle saved preference or a background path notification.
+ const url='https://example.org/show.html';
+ for(const variant of ['paused','playing','episode','expired','frame','signed','revoke','late','offline','flap']){
+   await init('en');
+   await path('wifi',1,true,3,10);
+   const doc=variant==='signed'?url+'?token=private':url;
+   await p.evaluate(u=>openPage(u,null,false,0,true),doc);
+   const opened=(await all('policyOpen')).at(-1);
+   await path('wifi',2,true,3,10,true,true);
+   await send('start');await send('page',doc);
+   const frame={id:'a-1',frame:'a',video:true,single:true,episode:'S1E2',duration:560,pos:97.5,
+     buffer:11,stalls:0,wait:0,paused:variant!=='playing',playbackRate:1.25};
+   await send('sample',{top:true,webSession:opened.webSession,pathEpoch:2,url:doc,frame});
+   if(variant==='expired')await p.evaluate(()=>{webPoint.capturedAt-=120001});
+   const back={kind:'cell',pathEpoch:5,allowed:false,costly:true,loaded:false,networkSession:true,
+     meter:policy(3,10),returnSession:opened.webSession,returnToken:42,returnFrame:variant==='frame'?'other':'a-1'};
+   if(variant==='revoke'){
+     await path('cell',6,false,0,11);
+     await send('path',back);
+     assert.equal((await all('policyOpen')).length,1);continue;
+   }
+   if(variant==='offline'){
+     await send('path',{kind:'off',pathEpoch:4,allowed:false,costly:false,loaded:false,networkSession:true,
+       holding:true,meter:policy(3,10)});
+     assert.equal((await all('policyOpen')).length,1);
+   }
+   await send('path',back);await send('path',back);
+   assert.equal((await all('permit')).length,0);
+   if(['expired','frame','signed'].includes(variant)){
+     assert.equal((await all('policyOpen')).length,1);
+     assert.equal((await all('command')).length,0);continue;
+   }
+   const next=(await all('policyOpen')).at(-1);
+   assert.equal((await all('policyOpen')).length,2);
+   assert.equal(next.webSession,opened.webSession+1);assert.equal(next.returnToken,42);
+   assert.equal(next.url,url);assert.equal(next.episode,'S1E2');assert.equal(next.requireGesture,true);
+   assert.equal(await p.evaluate(()=>mode),'watch');
+   await path('cell',6,true,3,10,true,true);
+   await send('start');await send('page',url);
+   const sample={top:true,webSession:next.webSession,pathEpoch:6,url,frame:{...frame,id:'b-1',frame:'b',pos:0,
+     episode:variant==='episode'?'S1E3':'S1E2',paused:true}};
+   if(variant==='flap'){
+     await path('wifi',7,true,3,10,true,true);sample.pathEpoch=7;
+   }
+   if(variant==='late'){
+     await path('cell',7,false,0,11);
+     await path('wifi',8,true,0,11);
+   }
+   await send('sample',{...sample,webSession:opened.webSession});
+   await send('sample',sample);await send('sample',sample);
+   const ops=await all('command');
+   if(['episode','late','flap'].includes(variant)){assert.equal(ops.length,0);continue;}
+   assert.equal(ops.length,1);assert.equal(ops[0].time,97.5);
+   assert.equal(ops[0].paused,frame.paused);assert.equal(!!ops[0].continuePlaying,!frame.paused);
+   assert.equal(ops[0].rate,1.25);assert.equal((await all('stream')).length,0);
+ }
+ assert.deepEqual(errors,[]);
+ console.log('PASS foreground Wi-Fi to LTE paused/playing, wrong episode/frame, signed URL, expiry, revoked and stale paths');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

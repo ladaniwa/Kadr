@@ -253,7 +253,9 @@ function openPage(url, request = null, reconnecting = false, returning = 0, user
     ...(policyLaunch ? { revision:net.meter.revision, pathEpoch:net.pathEpoch } : {}),
     ...(net.pathEpoch === undefined ? {} : { webSession }),
     ...(returning ? { returning } : {}),
-    ...(request?.transient && request.paused ? { requireGesture: true } : {}),
+    ...(request?.returnToken ? { returnToken:request.returnToken, frame:request.id,
+      episode:request.episode, requireGesture:true } :
+      request?.transient && request.paused ? { requireGesture: true } : {}),
     url: openURL,
     host: prefs.host,
     block: prefs.block,
@@ -677,6 +679,20 @@ function render() {
           `<i aria-hidden="true" class="swatch swatch-${name}"><svg viewBox="0 0 166 80" focusable="false">${samples[name] || `<use href="#art-${name}"/>`}<rect x="10" y="50" width="146" height="22" rx="8" fill="#ffffff17"/><rect x="16" y="56" width="52" height="10" rx="5" fill="var(--a)"/><path stroke="#c7d4da" stroke-width="4" d="M80 61h34m6 0h20"/></svg></i><span>${t(name)}<small>${t(name === 'winter' ? 'winterHint' : name.replace('Theme','Hint'))}</small></span>` +
           (name === selected ? icon('check') : ''), 'row', '', ' aria-pressed="' + (name === selected) + '"'))
         .join('') + '</div>';
+  } else if (mode === 'lte' && net.meter) {
+    const policy=net.meter;
+    const labels=['meterAsk','meterHour','meterDay','meterAlways'];
+    html=`<h1>${t('meterPolicy')}</h1>
+      ${policy.revokePending?`<p role="alert">${t('meterRevokeUnsaved')}</p>`:''}
+      <div class="card list">${labels.map((label,i)=>{
+        const chosen=policy.mode===i && !(i===0 && policy.revokePending);
+        return button('meter-'+i,t(label),'row',chosen?'check':'shield',
+          ` aria-pressed="${chosen}" data-revision="${policy.revision}"${chosen?' disabled':''}`);
+      }).join('')}</div>
+      ${policy.remaining>0?`<p>${t('meterRemaining')} ${Math.ceil(policy.remaining/60)}${t('playerMin')}</p>`:''}
+      <p class="hint">${t('meterScope')}</p>
+      ${!direct?.localID && (net.networkSession || (net.costly && net.allowed)) ?
+        button('end-network',t('endNetwork'),'secondary','shield'):''}`;
   } else if (mode === 'language' || mode === 'wifi') {
     const picker = mode === 'language';
     const choices = picker
@@ -740,17 +756,12 @@ function render() {
     ${item('wifi', 'wifi', t('wifiProfile'), profiles().find((row) => row[0] === prefs.wifi)[1])}
     ${item('stats', 'other', t('stats'), networkName(net.kind))}
     ${item('limit', 'cell', t('limit'), prefs.limit ? bitrate(prefs.limit) : t('automaticPlayer'))}
-    ${item('mobile', net.kind, t('metered'), net.networkSession ? t('networkActive') : net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
+    ${net.meter ? item('lte','cell',t('meterShort'),net.meter.revokePending?t('meterRetry'):
+      t(['meterAsk','meterHour','meterDay','meterAlways'][net.meter.mode])) : item('mobile', net.kind, t('metered'), net.networkSession ? t('networkActive') : net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
     <p class="hint">${t('disableHint')}</p>
     ${net.networkSession ? button('end-network',t('endNetwork'),'secondary','shield') :
       !direct?.localID && opened && net.allowed && net.pathEpoch ? `<details class="card"><summary>${t('keepNetwork')}</summary>
         <p>${t('keepNetworkHint')}</p>${button('allow-network',t('allowNetwork'),'secondary','cell', ` data-path="${net.pathEpoch}"`)}</details>` : ''}
-    ${net.meter ? `<div class="card list"><p>${t('meterPolicy')}</p>
-      <p class="hint">${t('meterScope')}</p>
-      ${net.meter.revokePending?`<p role="alert">${t('meterRevokeUnsaved')}</p>`: ''}
-      ${[0,1,2,3].map(i=>button('meter-'+i, t(['meterAsk','meterHour','meterDay','meterAlways'][i]), 'row',net.meter.mode===i?'check':'shield', ` aria-pressed="${net.meter.mode===i}" data-revision="${net.meter.revision}"${net.meter.mode===i && !(i===0 && net.meter.revokePending)?' disabled':''}`)).join('')}
-      ${net.meter.remaining>0?`<p>${t('meterRemaining')} ${Math.ceil(net.meter.remaining/60)}${t('playerMin')}</p>`:''}
-      </div>` : ''}
     ${Usage.settings()}
     ${groupHeading(3)}
     <div class="card list">
@@ -822,7 +833,7 @@ function leave() {
     else show('sites');
     return;
   }
-  if (['limit', 'wifi', 'language', 'themes', 'erase', 'updates', 'playerTools', 'usage'].includes(mode)) {
+  if (['limit', 'wifi', 'lte', 'language', 'themes', 'erase', 'updates', 'playerTools', 'usage'].includes(mode)) {
     show('settings');
     return;
   }
@@ -1065,6 +1076,7 @@ function action(a) {
     requestedHeight = 0;
     NativeStream.start();
   } else if (a === 'sites') show('sites');
+  else if (a==='lte' && net.meter) show('lte');
   else if (['settings', 'stats', 'stay', 'player', 'limit', 'language', 'themes', 'wifi'].includes(a)) show(a);
   else if (mode === 'language' && ['set-ru', 'set-en'].includes(a)) {
     prefs.language = language = a.slice(4);
@@ -1131,12 +1143,12 @@ function action(a) {
     show('library');
   } else if (a === 'policy-use' && mode==='gate' && !direct && net.meter?.mode>0 && prefs.hosts.includes(prefs.host))
     openPage(openURL || resume(), {transient:true,manual:true,paused:true,url:openURL},false,0,true);
-  else if (/^meter-[0-3]$/.test(a) && mode==='settings' && net.meter)
+  else if (/^meter-[0-3]$/.test(a) && mode==='lte' && net.meter)
     post('meterPolicy',{mode:Number(a.slice(6)),revision:net.meter.revision});
   else if (a === 'permit' && net.costly) post('permit', { kind: net.kind, pathEpoch: net.pathEpoch });
   else if (a === 'allow-network' && mode === 'settings' && opened && net.allowed && !net.networkSession)
     post('networkSession',{kind:net.kind,pathEpoch:net.pathEpoch,...(direct ? {streamID} : {webSession,pageURL:openURL,episode})});
-  else if (a === 'end-network' && mode === 'settings' && net.networkSession) post('revoke');
+  else if (a === 'end-network' && ['settings','lte'].includes(mode) && (net.networkSession || (net.costly && net.allowed))) post('revoke');
   else if (a === 'mobile') {
     if(direct?.localID){show('stats');return;}
     if (net.costly && net.allowed) {

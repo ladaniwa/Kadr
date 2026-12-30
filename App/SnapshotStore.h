@@ -129,7 +129,7 @@
     [self cancelResources];
     [self finishUpdate:0];
     [self discard];
-    networkSession=permission=NO;meterPolicy=(MeterPolicy){0};meterRevision++;policyViewingHost=nil;pathEpoch++;
+    [guard clear];pathEpoch++;
     privateMode=zoomAllowed=NO;
     if(movieAsset)[self cancelMovieImport];else [self finishClearWhenIdle];
 }
@@ -151,13 +151,14 @@
         dispatch_async(dispatch_get_main_queue(),^{
             [Cinema purgeWebsiteData:^{
                 self->clearing=NO;
+                [self retryMeterRevocation];
                 self->libraryReady=removed;
                 self->storageReady=removed;
                 self->trafficReady=removed;
                 self->updatesReady=removed;
                 self->learningReady=removed;
                 if(!self->ready){[self initializePanel];return;}
-                [self emit:@"cleared" value:@(removed && backupRemoved)];
+                [self emit:@"cleared" value:@(removed && backupRemoved && ![self->guard.status[@"revokePending"] boolValue])];
                 [self reportMovies:@""];
                 [self reportNetwork];
             }];

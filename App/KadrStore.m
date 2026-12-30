@@ -149,6 +149,25 @@ NSString *KadrStoreRead(NSString *name) {
     if(![UIApplication sharedApplication].protectedDataAvailable)return nil;
     return readRecord(name,KadrStoreURL(name),NULL);
 }
+BOOL KadrStoreConfirmedAbsent(NSString *name) {
+    if(![UIApplication sharedApplication].protectedDataAvailable)return NO;
+    BOOL absent=NO;
+    readRecord(name,KadrStoreURL(name),&absent);
+    return absent;
+}
+BOOL KadrStoreRemoveVerified(NSString *name) {
+    if(![UIApplication sharedApplication].protectedDataAvailable)return NO;
+    NSURL *file=KadrStoreURL(name);
+    NSFileManager *fm=[NSFileManager defaultManager];
+    if(!file || !storeParentDirectory(fm,file))return NO;
+    NSError *error=nil;
+    NSDictionary *attrs=[fm attributesOfItemAtPath:file.path error:&error];
+    if(!attrs)return archiveAbsent(file,name,error);
+    if(error || ![attrs[NSFileType] isEqual:NSFileTypeRegular] ||
+       ![UIApplication sharedApplication].protectedDataAvailable)return NO;
+    [fm removeItemAtURL:file error:NULL];
+    return KadrStoreConfirmedAbsent(name);
+}
 BOOL KadrStoreClearBackup(void) {
     return writeBackup(nil);
 }
