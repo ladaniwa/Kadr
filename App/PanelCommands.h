@@ -82,12 +82,11 @@
     if (command==KadrOp_ready) {
         [self initializePanel];
     } else if (command==KadrOp_poster || command==KadrOp_probe) {
-        [self requestResource:msg image:command==KadrOp_poster];
+        [requests requestResource:msg image:command==KadrOp_poster];
     } else if (command==KadrOp_cancelPoster) {
-        if(imageSession && mediaNumber(msg[@"id"],imageID.doubleValue) && mediaNumber(msg[@"pathEpoch"],imageEpoch.doubleValue))
-            [self finishResource:imageSession status:0];
+        [requests cancelPoster:msg];
     } else if (command==KadrOp_checkUpdates && numberValue(msg[@"wifiOnly"]) && numberValue(msg[@"id"])) {
-        [self checkUpdates:msg];
+        [requests checkUpdates:msg];
     } else if (command==KadrOp_releaseLink && numberValue(msg[@"download"])) {
         [self releaseLink:msg[@"tag"] download:[msg[@"download"] boolValue]];
     } else if (command==KadrOp_learning) {
@@ -287,8 +286,8 @@
         if(guard.host){[self endPolicyViewing];[self reportNetwork];return;}
         if(episodeDeadline){[self expireEpisode:@((NSInteger)generation)];return;}
         [guard end];pathEpoch++;webCommands=nil;
-        [self cancelResources];
-        if(releaseSession)[self finishUpdate:0];
+        [requests cancelResources];
+        [requests finishUpdate:0];
         if(sourceKind==RemoteHTTPS && transport && (costly || permissiveAsset))[self suspendForPath];
         else if((costly || !online) && (site || waitingURL))[self discard];
         [self reportNetwork];

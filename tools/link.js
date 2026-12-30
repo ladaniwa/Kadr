@@ -12,7 +12,7 @@ const frameworks = {
   CoreFoundation:'___CFConstantStringClassReference',
   UIKit:'_OBJC_CLASS_$_UIWindowScene _OBJC_CLASS_$_UIColor _OBJC_CLASS_$_UIResponder _OBJC_CLASS_$_UIScreen _OBJC_CLASS_$_UIViewController _OBJC_CLASS_$_UIWindow _OBJC_METACLASS_$_UIResponder _OBJC_METACLASS_$_UIViewController _UIApplicationMain',
   WebKit:'_OBJC_CLASS_$_WKContentRuleListStore _OBJC_CLASS_$_WKContentWorld _OBJC_CLASS_$_WKUserScript _OBJC_CLASS_$_WKWebView _OBJC_CLASS_$_WKWebViewConfiguration',
-  Network:'_nw_path_get_status _nw_path_is_constrained _nw_path_is_expensive _nw_path_monitor_create _nw_path_monitor_set_queue _nw_path_monitor_set_update_handler _nw_path_monitor_start _nw_path_uses_interface_type',
+  Network:'_nw_path_get_status _nw_path_is_constrained _nw_path_is_expensive _nw_path_monitor_create _nw_path_monitor_cancel _nw_path_monitor_set_queue _nw_path_monitor_set_update_handler _nw_path_monitor_start _nw_path_uses_interface_type',
   System:'__Unwind_Resume dyld_stub_binder __NSConcreteGlobalBlock __NSConcreteStackBlock __dispatch_main_q ___stack_chk_fail ___stack_chk_guard _memcpy _memset _strcmp _strncmp _getifaddrs _freeifaddrs _bcmp _memcmp',
   objc:'___objc_personality_v0 _objc_retainAutorelease _objc_retainAutoreleaseReturnValue _objc_storeWeak _objc_initWeak _objc_destroyWeak _objc_copyWeak _objc_loadWeakRetained _OBJC_CLASS_$_NSObject _OBJC_METACLASS_$_NSObject __objc_empty_cache _objc_alloc _objc_autoreleasePoolPop _objc_autoreleasePoolPush _objc_autoreleaseReturnValue _objc_msgSend _objc_msgSendSuper2 _objc_release _objc_retainBlock _objc_retain _objc_retainAutoreleasedReturnValue _objc_storeStrong _objc_unsafeClaimAutoreleasedReturnValue'
 };
@@ -54,5 +54,5 @@ for(const [name, symbols] of Object.entries(frameworks)){
   libs.push('-l'+name);
 }
 execFileSync(lld,['-flavor','darwin','-arch','arm64','-platform_version','ios','16.0','18.0',
-   '-no_adhoc_codesign','-headerpad','0x1000','-dead_strip','-x','.build/main.o','.build/KadrStore.o','.build/KadrNetworkGuard.o','.build/KadrPlaybackSession.o',
+   '-no_adhoc_codesign','-headerpad','0x1000','-dead_strip','-x','.build/main.o','.build/KadrStore.o','.build/KadrNetworkGuard.o','.build/KadrPathMonitor.o','.build/KadrRequestClient.o','.build/KadrPlaybackSession.o',
    '-L.build',...libs,'-o','.build/legacy-abi'],{stdio:'inherit'});

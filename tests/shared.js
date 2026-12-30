@@ -9,10 +9,11 @@ assert.equal(html,fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8'));
 const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','KadrPlaybackSession.m','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 // The native cancellation result reaches the panel with the previous path.
-const requests=fs.readFileSync('App/SourceRequests.h','utf8');
-assert.match(native,/finishResource:probeSession status:0[\s\S]*?emit:@"path"/);
-assert(requests.includes('status == 0 && (![self canLoadResource:NO] || (probeEpoch && !mediaNumber(probeEpoch,pathEpoch))) ? @"network"'));
-assert(native.includes('probeSession && (!mediaNumber(probeEpoch,pathEpoch) || ![self canLoadResource:NO])'));
+const requests=fs.readFileSync('App/KadrRequestClient.m','utf8');
+assert.match(requests,/finishResource:probeSession status:0/);
+assert.match(native,/requests revalidate[\s\S]*?emit:@"path"/);
+assert(requests.includes('status == 0 && (![self canLoadResource:NO] || (probeEpoch && !mediaNumber(probeEpoch,[sink requestEpoch]))) ? @"network"'));
+assert(requests.includes('probeSession && (!mediaNumber(probeEpoch,[sink requestEpoch]) || ![self canLoadResource:NO])'));
 assert(requests.includes('probeEpoch=msg[@"pathEpoch"]'));
 assert(native.includes('websiteConfiguration(privateMode,requireWebGesture)'));
 assert(fs.readFileSync('tests/session-fixture.h','utf8').includes('websiteConfiguration(i>=1 && i<=3 && self.relaunch,NO)'));

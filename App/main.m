@@ -25,30 +25,13 @@ KADR_OFFSET(CMTime, epoch, 16);
 _Static_assert(sizeof(CMTime)==24 && sizeof(CMTimeRange)==48, "CoreMedia time ABI");
 #undef KADR_OFFSET
 
-static NSString *resource(NSString *name, NSString *ext) {
-    NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:ext];
-    return [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:0];
-}
 static UIColor *ink(void) {
     return [UIColor colorWithRed:0.047 green:0.059 blue:0.082 alpha:1];
 }
-static double positive(double n) {
-    return __builtin_isfinite(n) && n > 0 ? n : 0;
-}
-static BOOL allowed(NSURL *url, NSString *host) {
-    return [url.scheme.lowercaseString isEqualToString:@"https"] && !url.user && !url.password &&
-        (!url.port || url.port.integerValue == 443) && host.length && host.length<=150 &&
-        url.absoluteString.length<=8192 &&
-        [url.host.lowercaseString isEqualToString:host];
-}
-
 #import "KadrStore.h"
-static BOOL textValue(id v, NSUInteger max) {
-    return [v isKindOfClass:[NSString class]] && [v length]<=max;
-}
-static BOOL numberValue(id v) {
-    return [v isKindOfClass:[NSNumber class]];
-}
+#import "KadrValues.h"
+#import "KadrPathMonitor.h"
+#import "KadrRequestClient.h"
 #import "Bridge.h"
 #import "GestureMath.h"
 static CGRect playerPill(KadrStageArea area,double width,double fraction) {
@@ -62,8 +45,6 @@ static double playbackClock(void) {
     return CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()));
 }
 #import "RuleStore.h"
-
-static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/releases/latest";
 
 // Keep a single viewport. In playback mode the transparent region must pass
 // touches to AVKit or the website, while the toolbar remains interactive.
@@ -83,7 +64,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
 #import "ArchiveRules.h"
 #import "TrackNames.h"
 #import "KadrNetworkGuard.h"
-@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, UIDocumentPickerDelegate, NSURLSessionDataDelegate, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
+@interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, UIDocumentPickerDelegate, KadrPathSink, KadrRequestPolicy, UIGestureRecognizerDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, AVPlayerViewControllerDelegate, AVPictureInPictureControllerDelegate> {
     KadrSourceKind sourceKind;
     NSMutableDictionary *movies,*movieTimes,*movieLabels,*movieInfo;
     AVAssetImageGenerator *movieThumbGenerator;
@@ -101,14 +82,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     BOOL movieBusy;
     WKWebView *site;
     KadrPanel *panel;
-    NSURLSession *imageSession,*probeSession;
-    NSURL *imageURL,*probeURL;
-    NSNumber *imageID,*probeID,*probeEpoch,*imageEpoch,*releaseID,*releaseEpoch;
-    NSMutableData *imageBody;
-    BOOL imageWiFi;
-    NSURLSession *releaseSession;
-    NSMutableData *releaseBody;
-    BOOL updatesWiFi;
+    KadrRequestClient *requests;
     KadrPlaybackSession *playback;
     __weak AVPlayer *transport; // Non-owning rendering and telemetry alias.
     __weak AVPlayerItem *mediaItem;
@@ -175,7 +149,7 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSUInteger logTicks;
     NSURL *waitingURL;
     BOOL preparingRules;
-    nw_path_monitor_t monitor;
+    KadrPathMonitor *paths;
     BOOL expanded, ready, online, costly, limited, slowWiFi;
     NSString *link, *domain;
     NSMutableArray *webCommands;
@@ -234,8 +208,40 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     [panel evaluateJavaScript:[NSString stringWithFormat:@"window.receive(%@)",s] completionHandler:0];
 }
-#import "SourceRequests.h"
-#import "ReleaseClient.h"
+- (void)releaseLink:(NSString*)tag download:(BOOL)download {
+    // Do not accept a URL, even from the local panel.
+    if(!textValue(tag,48)||tag.length<12||[tag characterAtIndex:0]!='v')return;
+    NSArray *parts=[tag componentsSeparatedByString:@"-build."];
+    if(parts.count!=2)return;
+    NSString *version=[parts[0] substringFromIndex:1], *build=parts[1];
+    NSArray *numbers=[version componentsSeparatedByString:@"."];
+    if(numbers.count<2||numbers.count>3)return;
+    for(NSUInteger i=0;i<=numbers.count;i++){
+        NSString *n=i==numbers.count?build:numbers[i];
+        if(!n.length || n.length>(i==numbers.count?9:6) || (i==numbers.count && [n characterAtIndex:0]=='0') || (n.length>1 && [n characterAtIndex:0]=='0'))return;
+        for(NSUInteger j=0;j<n.length;j++){
+            unsigned short c=[n characterAtIndex:j];
+            if(c<'0'||c>'9')return;
+        }
+    }
+    NSString *address=download?
+      [NSString stringWithFormat:@"https://github.com/ladaniwa/Kadr/releases/download/%@/Kadr-%@-build%ld-unsigned.ipa",tag,version,(long)build.integerValue]:
+      [NSString stringWithFormat:@"https://github.com/ladaniwa/Kadr/releases/tag/%@",tag];
+    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:address] options:[NSDictionary new] completionHandler:nil];
+}
+
+- (BOOL)canLoadResource:(BOOL)wifiOnly {
+    return !clearing && !sceneInactive && !guard.suspended && online && (!costly || (guard.permitted && !guard.session)) &&
+        (!wifiOnly || (!costly && [link isEqualToString:@"wifi"]));
+}
+- (BOOL)requestCellular { return guard.permitted && [link isEqualToString:@"cell"]; }
+- (BOOL)requestExpensive { return guard.permitted && costly; }
+- (NSUInteger)requestEpoch { return pathEpoch; }
+- (BOOL)requestClearing { return clearing; }
+- (void)dealloc {
+    [paths stop];
+    [requests invalidate];
+}
 #import "MeteredSettings.h"
 #import "NetworkMonitor.h"
 - (void)discard {
@@ -276,7 +282,9 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
     [self.view addSubview:panel];
     [panel loadHTMLString:resource(@"Panel",@"html") baseURL:nil];
 
-    [self startNetworkMonitor];
+    requests=[[KadrRequestClient alloc] initWithPolicy:self];
+    paths=[KadrPathMonitor new];
+    [paths start:self];
 }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
@@ -348,8 +356,8 @@ static NSString *const KadrLatest=@"https://api.github.com/repos/ladaniwa/Kadr/r
         ready = NO;webSession=0;
         if(lens)panel.alertHeight=0;
         waitingForUnlock=NO;
-        [self cancelResources];
-        [self finishUpdate:0];
+        [requests cancelResources];
+        [requests finishUpdate:0];
         if(!transport)[self discard];
         expanded = transport==nil;
         [self.view setNeedsLayout];

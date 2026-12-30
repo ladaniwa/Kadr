@@ -188,7 +188,7 @@
         // foreground preference never grants background AVURLAsset access.
         if(guard.host && transport && sourceKind==RemoteHTTPS)[self suspendForPath];
         sceneInactive=YES;
-        [self cancelResources];[self finishUpdate:0];
+        [requests cancelResources];[requests finishUpdate:0];
         if(sourceKind==LocalImported || (guard.session && !guard.host))return;
         pathEpoch++;webCommands=nil;
         if(guard.host){

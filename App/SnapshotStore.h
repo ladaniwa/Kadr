@@ -87,8 +87,8 @@
     movies=movieTimes=movieLabels=movieInfo=nil;
     [snapshots beginClear];
     acknowledgedCheckpoint=nil;
-    [self cancelResources];
-    [self finishUpdate:0];
+    [requests cancelResources];
+    [requests finishUpdate:0];
     [self discard];
     [guard clear];pathEpoch++;
     privateMode=zoomAllowed=NO;

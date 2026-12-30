@@ -221,6 +221,7 @@ extern char _dispatch_main_q;
 extern nw_path_monitor_t nw_path_monitor_create(void) __attribute__((ns_returns_retained));
 extern void nw_path_monitor_set_queue(nw_path_monitor_t,void*);
 extern void nw_path_monitor_set_update_handler(nw_path_monitor_t,void(^)(nw_path_t));
+extern void nw_path_monitor_cancel(nw_path_monitor_t);
 extern void nw_path_monitor_start(nw_path_monitor_t);
 extern int nw_path_get_status(nw_path_t);
 extern BOOL nw_path_uses_interface_type(nw_path_t,int);

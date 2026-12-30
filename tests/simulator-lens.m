@@ -201,7 +201,7 @@ static NSString *lensProbeView(UIView *view) {
                 original.defaultRate=1.25;
                 [app updatePath:@"cell" online:YES costly:YES limited:NO];
                 CHECK(!app->transport && !original.currentItem && app->handoff && !app->guard.permitted);
-                CHECK(!app->site && !app->probeSession && !app->imageSession);
+                CHECK(!app->site && !app->requests.probing && !app->requests.loadingImage);
                 [app->panel evaluateJavaScript:@"post('permit',{kind:'cell',pathEpoch:net.pathEpoch-1})" completionHandler:nil];
                 step=30;
             }else if(step==30){
@@ -402,7 +402,7 @@ static NSString *lensProbeView(UIView *view) {
                     completionHandler:nil];
                 step=56;
             }else if(step==56){
-                CHECK(!app->imageSession);
+                CHECK(!app->requests.loadingImage);
                 busy=YES;
                 [app->panel evaluateJavaScript:@"rejected.sort().join(',')==='posterResult,updateResult'"
                     completionHandler:^(id result,NSError *error){

@@ -6,9 +6,7 @@
 }
 - (void)reportNetwork { [self reportNetworkReturning:NO]; }
 - (void)reportNetworkReturning:(BOOL)returningToApp {
-    if(imageSession && (!mediaNumber(imageEpoch,pathEpoch) || ![self canLoadResource:imageWiFi]))[self finishResource:imageSession status:0];
-    if(probeSession && (!mediaNumber(probeEpoch,pathEpoch) || ![self canLoadResource:NO]))[self finishResource:probeSession status:0];
-    if(releaseSession && (!mediaNumber(releaseEpoch,pathEpoch) || ![self canCheck]))[self finishUpdate:0];
+    [requests revalidate];
     // Never let a background path callback drive the panel's reopen logic.
     if(sceneInactive && !(guard.session && !guard.host))return;
     BOOL returning=NO;
@@ -45,8 +43,8 @@
         pathEpoch++;webCommands=nil;
     }
     if(costly && guard.permitted && (!paid || ![kind isEqualToString:link])){
-        [self cancelResources];
-        if(releaseSession)[self finishUpdate:0];
+        [requests cancelResources];
+        [requests finishUpdate:0];
     }
 
     if(changed && guard.host && handoff && !guard.suspended){
@@ -78,17 +76,4 @@
     if (transport && changed)[self invalidatePolicy];
     else if (transport) [self configurePlayer];
     [self reportNetwork];
-}
-- (void)startNetworkMonitor {
-    monitor = nw_path_monitor_create();
-    nw_path_monitor_set_queue(monitor, dispatch_get_main_queue());
-    nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
-        BOOL up = nw_path_get_status(path) == nw_path_status_satisfied;
-        BOOL cell = nw_path_uses_interface_type(path,nw_interface_type_cellular);
-        BOOL wifi = nw_path_uses_interface_type(path,nw_interface_type_wifi);
-        NSString *kind = !up ? @"off" : cell ? @"cell" : wifi ? @"wifi" : @"other";
-        BOOL paid = up && (cell || nw_path_is_expensive(path));
-        [self updatePath:kind online:up costly:paid limited:nw_path_is_constrained(path)];
-    });
-    nw_path_monitor_start(monitor);
 }

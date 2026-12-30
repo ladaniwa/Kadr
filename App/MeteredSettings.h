@@ -7,8 +7,8 @@
     BOOL pending=episodeDeadline>0 || guard.suspended;
     [guard end];episodeDeadline=0;
     pathEpoch++;webCommands=nil;
-    [self cancelResources];
-    if(releaseSession)[self finishUpdate:0];
+    [requests cancelResources];
+    [requests finishUpdate:0];
     if(sourceKind==LocalImported)return;
     if(transport && (costly || permissiveAsset))[self suspendForPath];
     if(handoff){

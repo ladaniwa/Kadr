@@ -1,9 +1,5 @@
 // Cinema owns both registries on the main queue. Only bounded descriptions and
 // indices cross the bridge. -1 requests automatic selection, -2 disables captions.
-static BOOL mediaNumber(id value, double expected) {
-    return numberValue(value) && CFGetTypeID((__bridge CFTypeRef)value)!=CFBooleanGetTypeID() &&
-        [value doubleValue]==expected;
-}
 static NSString *mediaLabel(AVMediaSelectionOption *option) {
     // A manifest can put arbitrary URLs or secrets into displayName. Only expose
     // a system-localized language, never a free-form title or language tag.
