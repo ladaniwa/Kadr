@@ -222,7 +222,8 @@ const Diagnostics = (() => {
   // Export only explicit numeric fields and categories; UI event text is never serialized.
   const exportCodes=new Set(['network','playerOpened','streamUnavailable','waiting','found','stalled','resumed','videoError','http','error','interfaceError']);
   function snapshot() {
-    const m=media;
+    // A resumed panel may export before its next expiry tick.
+    const m=media && sampleAge()<=4200 ? media : null;
     const number=v=> typeof v==='number' && Number.isFinite(v) && v>=0 && v<=Number.MAX_SAFE_INTEGER ? v : null;
     const timings=m?.timing ? Object.fromEntries(
       'firstFrame start firstMovement recovery networkRecovery startupWait preload played wait missing stops changes'
@@ -234,7 +235,7 @@ const Diagnostics = (() => {
     const now=performance.now();
     return {
       route:net.kind,profile:prefs.wifi,costly:!!net.costly,limited:!!net.limited,allowed:!!net.allowed,
-      source:local?'local':direct?'native':opened?'web':'none',status:state(m,diagnosis()),
+      source:local?'local':direct?'native':opened?'web':'none',status:state(m,m?diagnosis():''),
       targetSeconds:number(target),
       media:m?{bufferSeconds:number(m.buffer),height:number(m.height)||null,stalls:number(m.timing?.stops??m.stalls),
         waitSeconds:number(m.timing?.wait??m.wait),bytes:direct&&!local?number(m.bytes):null,

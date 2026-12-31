@@ -62,8 +62,19 @@ const html=require('../tools/shared')(name=>fs.readFileSync('App/'+name,'utf8').
   assert(active.events.some(e=>e.code==='waiting'));
   assert(!JSON.stringify(active).includes('SECRET'));
   assert(!JSON.stringify(active).includes('example.org'));
+  // Resume after suspension: wall time advanced while polling was frozen.
+  const wall=await page.evaluate(()=>Date.now());
+  await page.clock.setSystemTime(new Date(wall+20000));
+  assert(await page.evaluate(()=>!!media && sampleAge()>4200),'stale sample retained before expiry tick');
+  const resumed=await clickExport(3);
+  assert.equal(resumed.media,null,'export before the next timer must reject stale samples');
+  assert.equal(resumed.targetSeconds,null);
+  assert.equal(resumed.status,'dxLoading');
+  assert.equal(resumed.usage.nativeBytes,1000,'keep measured session totals');
+  await page.clock.setSystemTime(new Date(wall));
   await page.clock.runFor(4000); // Past the 4.2 s freshness limit, the next tick must clear it.
-  const stale=await clickExport(3);
+  assert(await page.evaluate(()=>media===null),'expiry tick must clear the live sample');
+  const stale=await clickExport(4);
   assert.equal(stale.source,'native');
   assert.equal(stale.media,null,'expired sample must not be exported as current');
   await page.evaluate(()=>receive({type:'diagnosticExportResult',value:'failed'}));

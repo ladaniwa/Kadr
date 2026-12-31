@@ -21,7 +21,7 @@ console.log('PASS diagnostic report allowlist, null measurements and capability'
 // Exercise the actual export controller, not just a manufactured wire packet.
 const fs=require('node:fs'),vm=require('node:vm');
 let payload;const context=vm.createContext({
-  document:{addEventListener:()=>{}},performance:{now:()=>10000},mode:'stats',
+  document:{addEventListener:()=>{}},performance:{now:()=>10000},sampleAge:()=>0,mode:'stats',
   media:null,direct:null,net:{kind:'wifi',costly:false,limited:false,allowed:true},
   prefs:{wifi:'adsl'},loading:false,opened:false,failure:null,bufferGoal:0,
   Usage:{diagnosticSnapshot:()=>({watchSeconds:null,nativeBytes:null,visibleWebBytes:null}),diagnosis:()=>''},
@@ -44,6 +44,14 @@ for(const [wire,expected] of [[null,null],[0,0],[128,128]]){
   for(const field of ['bytes','peakBitsPerSecond','downloadBitsPerSecond','stalls'])
     assert.equal(payload.media[field],expected,field);
 }
+for(const [age,fresh] of [[4200,true],[4201,false],[Infinity,false]]){
+  context.sampleAge=()=>age;
+  run('Diagnostics.exportReport()');
+  assert.equal(payload.status,fresh?'dxPaused':'dxLoading');
+  assert.equal(payload.targetSeconds,fresh?90:null);
+  assert.equal(!!payload.media,fresh);
+}
+context.sampleAge=()=>0;
 context.media.targetSeconds=0;run('Diagnostics.exportReport()');assert.equal(payload.targetSeconds,0);
 delete context.media.targetSeconds;run('Diagnostics.exportReport()');assert.equal(payload.targetSeconds,null);
 context.media.targetSeconds=90;context.direct.localID='LOCAL';run('Diagnostics.exportReport()');
