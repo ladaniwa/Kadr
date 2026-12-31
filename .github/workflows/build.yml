@@ -23,6 +23,7 @@ jobs:
           persist-credentials: false
       - run: python3 tools/verify-source.py --metadata
       - run: python3 tests/verify-source.py
+      - run: python3 tests/privacy-manifest.py
   android:
     needs: metadata
     # Playwright 1.56.1 supports Ubuntu 24.04; ubuntu-latest now resolves to 26.04.
@@ -147,6 +148,7 @@ jobs:
           test -f "$1"
           device=$(cat .build/device-path)
           KADR_DEVICE_BINARY="$device" node tools/check-release.js "$1"
+          python3 tests/privacy-manifest.py "$1"
           python3 tools/verify-source.py --candidate .build/candidate.json
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             python3 tools/verify-source.py --source .build/candidate.json --tag "$GITHUB_REF_NAME"
