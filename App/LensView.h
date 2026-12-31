@@ -78,6 +78,9 @@ static UIFont *trackFont(double size,double weight) {
     self.lockButton=[self button:self.topBar symbol:@"lock.fill" label:ru?@"Заблокировать касания":@"Lock touches"];
     self.tracksButton=[self button:self.topBar symbol:@"captions.bubble" label:ru?@"Звук и субтитры":@"Audio and subtitles"];
     self.pipButton=[self button:self.topBar symbol:@"pip.enter" label:ru?@"Картинка в картинке":@"Picture in Picture"];
+    self.qualityButton=[self button:self.topBar symbol:@"slider.horizontal.below.rectangle" label:ru?@"Качество видео":@"Video quality"];
+    self.qualityButton.hidden=YES;
+    self.qualityButton.accessibilityIdentifier=@"LensQuality";
     self.route=[AVRoutePickerView new];
     self.route.tintColor=lensWhite();self.route.activeTintColor=lensAccent();
     self.route.prioritizesVideoDevices=YES;
@@ -110,7 +113,7 @@ static UIFont *trackFont(double size,double weight) {
     self.videoSurface.frame=self.bounds;
     CGSize size=self.bounds.size;
     double w=size.width-s.left-s.right;
-    LensLayout l=lensLayout(w);
+    LensLayout l=self.qualityButton.hidden?lensLayout(w):lensQualityLayout(w);
     double x=s.left+w/2;
     self.topBar.frame=(CGRect){{x-l.topWidth/2,s.top+8},{l.topWidth,54}};
     self.exitButton.frame=(CGRect){{8,5},{44,44}};
@@ -118,6 +121,7 @@ static UIFont *trackFont(double size,double weight) {
     self.lockButton.frame=(CGRect){{52+l.gap,5},{l.lockWidth,44}};
     self.tracksButton.frame=(CGRect){{52+l.lockWidth+2*l.gap,5},{44,44}};
     self.pipButton.frame=(CGRect){{96+l.lockWidth+3*l.gap,5},{44,44}};
+    self.qualityButton.frame=(CGRect){{140+l.lockWidth+4*l.gap,5},{44,44}};
     self.route.frame=(CGRect){{l.topWidth-52,5},{44,44}};
     self.deck.frame=(CGRect){{x-l.bottomWidth/2,size.height-s.bottom-116},{l.bottomWidth,108}};
     self.elapsed.frame=(CGRect){{4,3},{70,44}};
@@ -184,7 +188,7 @@ static UIFont *trackFont(double size,double weight) {
 // Only app-owned controls are unbound. Leave the system route picker alone.
 - (void)unbindChrome {
     UIButton *buttons[]={self.exitButton,self.lockButton,self.rotateButton,self.pipButton,
-        self.playButton,self.settingsButton,self.tracksButton,self.backButton,self.aheadButton};
+        self.playButton,self.settingsButton,self.tracksButton,self.qualityButton,self.backButton,self.aheadButton};
     for(NSUInteger i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++)
         [buttons[i] removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
     [self.timeline removeTarget:nil action:NULL forControlEvents:UIControlEventValueChanged];
@@ -206,6 +210,7 @@ static UIFont *trackFont(double size,double weight) {
     self.trackRows=nil;
 }
 - (void)closeTrackPopup {
+    self.qualityOpen=NO;
     [self.trackClose removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
     [self.trackDismiss removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
     [self.trackInfo removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];

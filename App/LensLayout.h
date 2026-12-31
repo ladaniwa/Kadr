@@ -8,6 +8,14 @@ static LensLayout lensLayout(double safeWidth) {
                         bottom-152, (bottom-16)/5};
 }
 
+// The optional sixth control keeps 44-point targets even at 320pt.
+static LensLayout lensQualityLayout(double safeWidth) {
+    LensLayout l=lensLayout(safeWidth);
+    l.lockWidth=l.topWidth>=376?100:44;
+    l.gap=(l.topWidth-16-5*44-l.lockWidth)/5;
+    return l;
+}
+
 // Popup occupies a compact portion of the safe area, scrolls excess rows.
 typedef struct { double width,height; } TrackPopupLayout;
 static TrackPopupLayout lensTrackLayout(double w,double h,double rowsHeight) {

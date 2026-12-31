@@ -10,7 +10,7 @@ class ContractTest {
     private fun steps() = JsonParser.parseString(File("../../tests/lifecycle.json").readText()).asJsonArray
     @Test fun vectors() {
         val cases = JsonParser.parseString(File("build/vectors.json").readText()).asJsonArray
-        assertEquals(911, cases.size())
+        assertEquals(917, cases.size())
         cases.forEachIndexed { index, row ->
             val (direction, key, payload, expected) = row.asJsonArray.toList()
             assertEquals("$index $direction $key", expected.asBoolean,

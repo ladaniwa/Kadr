@@ -73,6 +73,7 @@
         return;
     }
     if(button==lens.exitButton)[self emit:@"lensExit" value:@(streamID)];
+    else if(button==lens.qualityButton)[self openLensQuality];
     else if(button==lens.tracksButton)[self openLensTracks];
     else if(button==lens.settingsButton)[self emit:@"lensSettings" value:@(streamID)];
     else if(button==lens.rotateButton)[self rotateLens];
@@ -133,10 +134,11 @@
         [lens.durationLabel setTitle:duration?lensTime(duration):@"–:––" forState:0];
     }
     if(lens.trackOverlay){
-        if(![self canLensTracks])[self closeLensTracks];
+        if(![self canLensTracks] || (lens.qualityOpen && ![self canLensQuality]))[self closeLensTracks];
         else return;
     }
     lens.tracksButton.enabled=[self canLensTracks];
+    lens.qualityButton.enabled=[self canLensQuality];
     if(lockShield || expanded)return;
     if(!autoHide || UIAccessibilityIsVoiceOverRunning() || lens.timeline.tracking)[self showLens];
     else if(transport.timeControlStatus==2 && lens.visible && playbackClock()>=lensDeadline)
@@ -148,8 +150,8 @@
 }
 - (void)bindLensControls {
     panel.nativeBar=YES;
-    UIButton *actions[]={lens.exitButton,lens.lockButton,lens.rotateButton,lens.pipButton,lens.playButton,lens.settingsButton,lens.tracksButton};
-    for(int i=0;i<7;i++)[actions[i] addTarget:self action:@selector(lensAction:) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *actions[]={lens.exitButton,lens.lockButton,lens.rotateButton,lens.pipButton,lens.playButton,lens.settingsButton,lens.tracksButton,lens.qualityButton};
+    for(NSUInteger i=0;i<sizeof(actions)/sizeof(actions[0]);i++)[actions[i] addTarget:self action:@selector(lensAction:) forControlEvents:UIControlEventTouchUpInside];
     [lens.timeline addTarget:self action:@selector(lensSeek:) forControlEvents:UIControlEventValueChanged];
     [lens.backButton addTarget:self action:@selector(lensSeek:) forControlEvents:UIControlEventTouchUpInside];
     [lens.aheadButton addTarget:self action:@selector(lensSeek:) forControlEvents:UIControlEventTouchUpInside];

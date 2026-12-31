@@ -8,6 +8,8 @@
 
 Each JSON object contains `v` (2), `panel` (uppercase UUID), `seq` (positive safe integer increasing independently in each direction), `fence` (clear counter starting at zero), `value` and exactly one of `op` for commands or `type` for events. Events in `bindings.site` also require the active `webSession` and `documentID`. The dictionary and JSON string transports carry the same object.
 
+The optional `variants.selectedHeight` reports a limit already applied by the host for this player. Zero means Auto. Require multiple distinct available heights and validate any nonzero selection against them. Save the preference without echoing a command. Only `streamSample.height` describes the observed picture.
+
 Records are closed. A leading `?` marks an optional key. Null requires an explicit null rule. Strings use UTF-16 lengths. Numeric and list bounds are inclusive. Integers must be safe, numbers finite and booleans distinct. `match` covers the entire string. `enum` lists literal values and `one` lists alternatives.
 
 The host sends `hello` at sequence 1 with a fresh UUID and unique supported capabilities including `core`. The panel echoes them once in `ready` at sequence 1. It waits for `stores`, optional `streamRecovered` and archive data, then `init`. Installation and path reports follow. Opaque snapshot strings retain the empty string sentinel. Settings and backup allow 64000 units each, library 1000000, traffic 512000 and updates 48000. A malformed handshake cannot initialize storage.

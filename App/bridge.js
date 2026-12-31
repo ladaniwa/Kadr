@@ -565,12 +565,19 @@ const handlePanelEvent = (() => {
         return;
       case 'variants':
         if (!opened || !direct || v.id !== streamID || !Array.isArray(v.sizes)) return;
-        heights = [
+        const availableHeights = [
           ...new Set(
             v.sizes.map((size) => size.height).filter((h) => Number.isInteger(h) && h >= 144 && h <= 4320)
           )
         ].sort((a, b) => a - b);
-        if (requestedHeight && heights.length > 1) {
+        if (v.selectedHeight !== undefined && (availableHeights.length < 2 ||
+            (v.selectedHeight && !availableHeights.includes(v.selectedHeight)))) return;
+        heights = availableHeights;
+        if (v.selectedHeight !== undefined) {
+          // The native menu already applied this cap. No feedback command.
+          requestedHeight = v.selectedHeight;
+          PlayerTools.quality(requestedHeight);
+        } else if (requestedHeight && heights.length > 1) {
           requestedHeight = heights.filter((h) => h <= requestedHeight).at(-1) || heights[0];
           post('quality', { id: streamID, height: requestedHeight });
         } else requestedHeight = 0;

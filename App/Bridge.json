@@ -115,7 +115,7 @@
     "updateResult": {"cap": "updates", "value": {"id": "positive", "pathEpoch": "uint", "?cancelled": "bool", "status": ["int", 0, 599], "?body": ["str", 0, 524288]}},
     "streamSample": {"cap": "playback", "value": {"id": "positive", "paused": "bool", "stalled": "bool", "sleepEnd": "bool", "timing": "timing", "epoch": "uint", "buffer": "metric", "pos": "metric", "duration": "metric", "height": "metric", "bytes": ["one", "metric", "null"], "stalls": ["one", "metric", "null"], "rate": ["one", "metric", "null"], "peak": ["one", "metric", "null"], "?targetSeconds": ["one", ["num", 0, 120], "null"], "sleepUntil": "metric", "speed": "metric", "quality": "metric"}},
     "mediaTracks": {"cap": "tracks", "value": {"id": "positive", "epoch": "uint", "revision": "uint", "audio": "track", "subtitle": "track"}},
-    "variants": {"cap": "quality", "value": {"id": "positive", "sizes": ["list", 0, 256, {"width": "uint", "height": "uint"}]}},
+    "variants": {"cap": "quality", "value": {"id": "positive", "sizes": ["list", 0, 256, {"width": "uint", "height": "uint"}], "?selectedHeight": ["one", ["enum", 0], ["int", 144, 4320]]}},
     "sleepEnded": {"cap": "playback", "value": {"id": "positive"}},
     "pipSupport": {"cap": "pip", "value": "bool"},
     "controlsUsage": {"cap": "playback", "value": {"id": "positive", "ticket": "positive", "ask": "bool"}},

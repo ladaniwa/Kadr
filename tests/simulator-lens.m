@@ -175,6 +175,32 @@ static NSString *lensProbeView(UIView *view) {
                 [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(original.rate==0 && app->playback.pausePending);
                 CHECK(![app->playback beginBoost] && original.rate==0);
+                // Inject variant metadata, keeping the actual paused fixture item.
+                NSArray *priorSizes=app->resolutions;
+                double mark=CMTimeGetSeconds(original.currentTime);
+                app->resolutions=@[@{@"width":@640,@"height":@360},@{@"width":@960,@"height":@720},
+                    @{@"width":@1280,@"height":@720},@{@"width":@64,@"height":@36}];
+                [app prepareLensQuality];
+                CHECK(surface.qualityHeights.count==2 && !surface.qualityButton.hidden && surface.qualityButton.enabled);
+                [surface.qualityButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+                CHECK(surface.qualityOpen && surface.trackRows.count==4 && !app->expanded);
+                UIButton *limit=(UIButton*)surface.trackRows[2];
+                CHECK(limit.tag==720);
+                surface.qualityEpoch++;
+                [limit sendActionsForControlEvents:UIControlEventTouchUpInside];
+                CHECK(!app->quality.height && surface.qualityOpen);
+                surface.qualityEpoch=token;
+                [limit sendActionsForControlEvents:UIControlEventTouchUpInside];
+                CHECK(!surface.trackOverlay && boosted.preferredMaximumResolution.width==1280 &&
+                    boosted.preferredMaximumResolution.height==720 && app->generation==token);
+                [surface.qualityButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+                UIButton *automatic=(UIButton*)surface.trackRows[1];
+                [automatic sendActionsForControlEvents:UIControlEventTouchUpInside];
+                [app lensTrackChoice:limit];
+                CHECK(!app->quality.height && !boosted.preferredMaximumResolution.height && !surface.trackOverlay);
+                CHECK(app->transport==original && original.currentItem==boosted && !original.rate &&
+                    __builtin_fabs(CMTimeGetSeconds(original.currentTime)-mark)<0.1);
+                app->resolutions=priorSizes;[app prepareLensQuality];
                 app->costly=YES;[app->guard end];
                 [surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 CHECK(original.rate==0);

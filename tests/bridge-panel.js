@@ -270,6 +270,18 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
     const stream=packets.find(m=>m.op==='stream');
     if(!stream)throw Error('stream missing '+log.map(m=>m.op));
     if(!android){
+      const variants={id:streamID,sizes:[{width:640,height:360},{width:1280,height:720}]};
+      event('variants',variants);
+      const qCount=()=>packets.filter(p=>p.op==='quality'||p.op==='stream').length;
+      const initial=qCount();
+      event('variants',{...variants,selectedHeight:720});
+      if(requestedHeight!==720||prefs.player.height!==720)throw Error('native limit not reflected');
+      event('variants',{...variants,selectedHeight:1080});
+      if(requestedHeight!==720||prefs.player.height!==720)throw Error('unavailable limit');
+      if(receive({type:'variants',value:{...variants,id:streamID+1,selectedHeight:0}})!=='stale'||requestedHeight!==720)
+        throw Error('stale quality owner');
+      event('variants',{...variants,selectedHeight:0});
+      if(requestedHeight||prefs.player.height||qCount()!==initial)throw Error('Auto or command echo');
       const timing={firstFrame:-1,start:-1,firstMovement:-1,recovery:-1,networkRecovery:-1,
         startupWait:0,preload:0,played:0,wait:0,missing:0,stops:0,changes:0};
       const tick={id:streamID,paused:true,stalled:false,sleepEnd:false,timing,epoch:1,

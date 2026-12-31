@@ -43,7 +43,7 @@ static inline unsigned lensMatteRGB(id mode) {
 @property(readonly) AVPlayerLayer *video;
 @property(strong,nonatomic) KadrVideoSurface *videoSurface;
 @property(strong,nonatomic) UIView *topBar,*deck;
-@property(strong,nonatomic) UIButton *exitButton,*lockButton,*pipButton,*tracksButton,*rotateButton,*settingsButton;
+@property(strong,nonatomic) UIButton *exitButton,*lockButton,*pipButton,*tracksButton,*qualityButton,*rotateButton,*settingsButton;
 @property(strong,nonatomic) UIButton *playButton,*backButton,*aheadButton,*elapsed,*durationLabel;
 @property(strong,nonatomic) AVRoutePickerView *route;
 @property(strong,nonatomic) UISlider *timeline;
@@ -55,7 +55,10 @@ static inline unsigned lensMatteRGB(id mode) {
 @property(strong,nonatomic) UIScrollView *trackScroll;
 @property(strong,nonatomic) UILabel *trackHeading;
 @property(strong,nonatomic) UIButton *trackClose,*trackInfo;
-@property(strong,nonatomic) NSArray *trackRows;
+@property(strong,nonatomic) NSArray *trackRows,*qualityHeights;
+@property(weak,nonatomic) AVPlayerItem *qualityItem;
+@property(nonatomic) NSUInteger qualityEpoch;
+@property(nonatomic) BOOL qualityOpen;
 - (void)applyContrast;
 - (void)setRunningIcon:(BOOL)running;
 - (void)applyMatte:(id)mode;

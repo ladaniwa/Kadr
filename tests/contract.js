@@ -136,6 +136,8 @@ for(const [key,value,ok] of [
  ['bytes',0,true],['stalls',0,true],['rate',-1,false],['peak',false,false],['bytes','0',false],
  ['targetSeconds',0,true],['targetSeconds',90,true],['targetSeconds',121,false],['targetSeconds','90',false]
 ])samples.push(['events','streamSample',{...tick,[key]:value},ok]);
+for(const [selectedHeight,ok] of [[0,true],[720,true],[143,false],[4321,false],[true,false],[null,false]])
+  samples.push(['events','variants',{id:1,sizes:[{height:720,width:1280}],selectedHeight},ok]);
 for(const [d,k,v,expected] of samples)assert.equal(codec.valid(d,k,v),expected,d+' '+k+' '+JSON.stringify(v));
 if(process.argv[2])fs.writeFileSync(process.argv[2],JSON.stringify(samples));
 const sent=[],events=[];

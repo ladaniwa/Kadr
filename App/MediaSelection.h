@@ -249,6 +249,57 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
         !lensStarting && !lensPiP.pictureInPictureActive && [self currentPlaybackAllowed] &&
         [self ownsMediaItem:mediaItem epoch:generation];
 }
+// Limits refer only to variants of this asset. Switching a page source
+// would replace the player and belongs to the full source picker.
+- (BOOL)canLensQuality {
+    return lens.qualityHeights.count>1 && sourceKind==RemoteHTTPS &&
+        [self ownsMediaItem:lens.qualityItem epoch:lens.qualityEpoch] && [self canLensTracks];
+}
+- (void)prepareLensQuality {
+    if(!lens)return;
+    if(lens.qualityOpen)[self closeLensTracks];
+    NSInteger sorted[256];
+    NSUInteger count=0;
+    for(NSUInteger i=0;i<resolutions.count && i<256;i++){
+        NSInteger h=[resolutions[i][@"height"] integerValue];
+        if(h<144 || h>4320)continue;
+        NSUInteger j=0;
+        while(j<count && sorted[j]>h)j++;
+        if(j<count && sorted[j]==h)continue;
+        for(NSUInteger k=count;k>j;k--)sorted[k]=sorted[k-1];
+        sorted[j]=h;count++;
+    }
+    NSMutableArray *heights=[NSMutableArray new];
+    for(NSUInteger i=0;i<count;i++)[heights addObject:@(sorted[i])];
+    lens.qualityHeights=heights;
+    lens.qualityItem=mediaItem;lens.qualityEpoch=generation;
+    lens.qualityButton.hidden=count<2 || sourceKind!=RemoteHTTPS;
+    lens.qualityButton.enabled=[self canLensQuality];
+    [self.view setNeedsLayout];
+}
+- (void)openLensQuality {
+    if(![self canLensQuality] || lens.trackOverlay)return;
+    [self endInteraction];
+    [lens openTrackPopup:self local:NO];
+    lens.qualityOpen=YES;
+    BOOL ru=lens.russian;
+    lens.trackHeading.text=ru?@"Качество":@"Quality";
+    lens.trackClose.accessibilityLabel=ru?@"Закрыть выбор качества":@"Close quality menu";
+    lens.trackClose.accessibilityIdentifier=@"LensQualityClose";
+    [lens.trackIcon setImage:[UIImage systemImageNamed:@"slider.horizontal.below.rectangle"] forState:0];
+    NSInteger actual=(NSInteger)positive(mediaItem.presentationSize.height);
+    NSString *now=actual?[NSString stringWithFormat:@"%ldp",(long)actual]:@"—";
+    NSMutableArray *rows=[NSMutableArray new];
+    [rows addObject:@{@"header":@YES,@"label":[NSString stringWithFormat:ru?@"Сейчас: %@":@"Playing at: %@",now]}];
+    for(NSUInteger i=0;i<=lens.qualityHeights.count;i++){
+        NSInteger h=i?[lens.qualityHeights[i-1] integerValue]:0;
+        NSString *label=h?[NSString stringWithFormat:ru?@"До %ldp":@"Up to %ldp",(long)h]:(ru?@"Авто":@"Auto");
+        [rows addObject:@{@"label":label,@"choice":@(h),@"selected":@(quality.height==h),
+            @"identifier":[NSString stringWithFormat:@"LensLimit-%ld",(long)h]}];
+    }
+    [lens renderTrackRows:rows target:self];
+    UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,lens.trackClose);
+}
 - (void)openLensTracks {
     if(![self canLensTracks])return;
     [self endInteraction];
@@ -257,16 +308,18 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
 }
 - (void)closeLensTracks {
     if(!lens.trackOverlay)return;
+    BOOL wasQuality=lens.qualityOpen;
     trackDiagnosticVisible=NO;
     [lens closeTrackPopup];
     if([self canLensTracks]){
         [self showLens];
-        UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,lens.tracksButton);
+        UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,wasQuality?lens.qualityButton:lens.tracksButton);
     }
 }
 - (void)refreshLensTracks {
     if(!lens.trackOverlay)return;
     if(![self canLensTracks]){[self closeLensTracks];return;}
+    if(lens.qualityOpen)return;
     if(trackDiagnosticVisible){
         lens.trackInfo.accessibilityLabel=lens.russian?@"Вернуться к дорожкам":@"Return to tracks";
         [lens renderTrackRows:[self trackDiagnosticRows] target:self];return;
@@ -317,6 +370,14 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
 }
 - (void)lensTrackChoice:(UIButton*)sender {
     if(![self canLensTracks] || !lens.trackOverlay || sender.superview!=lens.trackScroll)return;
+    if(lens.qualityOpen){
+        if(![self canLensQuality])return;
+        NSInteger h=sender.tag;
+        if(h && ![lens.qualityHeights containsObject:@(h)])return;
+        [self applyHeight:h];
+        if(quality.height==h)[self emit:@"variants" value:@{@"id":@(streamID),@"sizes":resolutions,@"selectedHeight":@(h)}];
+        return;
+    }
     NSInteger tag=sender.tag,slot=tag/100,choice=tag%100;
     if(slot<0 || slot>1 || choice<1 || choice>66)return;
     NSInteger index=choice==1?-1:choice==2?-2:choice-3;

@@ -1,10 +1,11 @@
 // AVFoundation transport and quality. Lifecycle owns the item and observers.
 - (void)inspectVariants:(AVURLAsset*)asset {
     NSUInteger token=generation;
+    __weak AVPlayerItem *observedItem=transport.currentItem;
     // AVFoundation owns the playlist and its credentials. Only dimensions reach the UI.
     [asset loadValuesAsynchronouslyForKeys:@[@"variants"] completionHandler:^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (token!=self->generation || !self->transport) return;
+            if (![self ownsMediaItem:observedItem epoch:token]) return;
             NSMutableArray *sizes=[NSMutableArray new];
             if ([asset statusOfValueForKey:@"variants" error:0]==AVKeyValueStatusLoaded) {
                 NSArray *variants=asset.variants;
@@ -17,6 +18,7 @@
                 }
             }
             self->resolutions=sizes;
+            [self prepareLensQuality];
             [self emit:@"variants" value:@{@"id":@(self->streamID),@"sizes":sizes}];
         });
     }];
@@ -38,6 +40,7 @@
     }
     if (height!=0 && best.height==0) return;
     quality=best;
+    if(lens.qualityOpen)[self closeLensTracks];
     [self invalidatePolicy];
 }
 - (void)configurePlayer {
