@@ -101,7 +101,7 @@ diagnose() {
     for name in smoke.txt library.json settings.json session.txt; do
         if test -s "$data/$name"; then echo "present: $name"; else echo "MISSING: $name"; fi
     done
-    for name in player-stage.json surface.json fixture-stage.json keychain-probe.json smoke-failure.json fixture-failure.json session.txt smoke.txt; do
+    for name in player-stage.json surface.json fixture-stage.json keychain-probe.json bridge-probe.json smoke-failure.json fixture-failure.json session.txt smoke.txt; do
         if test -s "$data/$name"; then printf '%s: ' "$name"; cat "$data/$name"; echo; fi
     done
     if kill -0 "$fixture" 2>/dev/null; then echo "loopback server: running"; else echo "loopback server: stopped"; fi

@@ -7,44 +7,55 @@
 // Disposable fixture: consume actual picker-style files and prove that
 // successful, malformed, oversized, stale and multi-result callbacks remove
 // owned copies. Non-temporary originals and links must not be removed.
-static BOOL preferenceFileIOFixture(void) {
+static NSString *preferenceFileIOFixture(void) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSURL *directory=[[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES]
         URLByAppendingPathComponent:[@"PreferenceFixture-" stringByAppendingString:NSUUID.UUID.UUIDString] isDirectory:YES];
-    if(![fm createDirectoryAtURL:directory withIntermediateDirectories:NO attributes:nil error:NULL])return NO;
-    BOOL passed=YES;
+    if(![fm createDirectoryAtURL:directory withIntermediateDirectories:NO attributes:nil error:NULL])return @"temporary directory setup";
+    NSString *failure=nil;
+    // The first failed stage is reported independently of cleanup, which
+    // makes further SDK-specific filesystem errors distinguishable in CI.
+#define PREF_IO_CHECK(c,label) do { if(!(c) && !failure)failure=(label); }while(0)
     NSData *valid=[@"{\"v\":1,\"preferences\":{\"language\":\"ru\",\"theme\":\"winter\",\"playerBackground\":\"oled\",\"player\":{\"step\":10,\"rate\":1,\"height\":0}}}" dataUsingEncoding:NSUTF8StringEncoding];
     NSData *invalid=[@"{" dataUsingEncoding:NSUTF8StringEncoding];
     NSData *large=[NSMutableData dataWithLength:4097];
     NSArray *payloads=@[valid,invalid,large,valid];
+    NSArray *scenarios=@[@"valid",@"malformed",@"oversized",@"stale"];
     for(NSUInteger i=0;i<payloads.count;i++){
         NSURL *file=[directory URLByAppendingPathComponent:[NSString stringWithFormat:@"%lu.json",(unsigned long)i]];
         NSData *payload=payloads[i];
-        if(![payload writeToURL:file atomically:YES]){passed=NO;break;}
+        PREF_IO_CHECK([payload writeToURL:file atomically:YES],[@"write " stringByAppendingString:scenarios[i]]);
+        if(failure)break;
         NSData *data=preferenceConsumeDocument(@[file],i!=3);
-        if([fm fileExistsAtPath:file.path] || (i<2?![data isEqual:payload]:data!=nil)){passed=NO;break;}
-        if(i==0 && !bridgeMatches(@"preferenceDocument",[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL])){passed=NO;break;}
-        if(i==1 && [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]){passed=NO;break;}
+        PREF_IO_CHECK(![fm fileExistsAtPath:file.path],[@"temporary cleanup " stringByAppendingString:scenarios[i]]);
+        PREF_IO_CHECK(i<2?[data isEqual:payload]:data==nil,[@"bounded read " stringByAppendingString:scenarios[i]]);
+        if(failure)break;
+        if(i==0)PREF_IO_CHECK(bridgeMatches(@"preferenceDocument",[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]),@"valid document schema");
+        if(i==1)PREF_IO_CHECK(![NSJSONSerialization JSONObjectWithData:data options:0 error:NULL],@"malformed document rejected");
+        if(failure)break;
     }
     NSURL *one=[directory URLByAppendingPathComponent:@"one.json"],*two=[directory URLByAppendingPathComponent:@"two.json"];
-    if(![valid writeToURL:one atomically:YES] || ![invalid writeToURL:two atomically:YES] ||
-       preferenceConsumeDocument(@[one,two],YES) || [fm fileExistsAtPath:one.path] || [fm fileExistsAtPath:two.path])passed=NO;
+    PREF_IO_CHECK([valid writeToURL:one atomically:YES] && [invalid writeToURL:two atomically:YES],@"multiple selection setup");
+    PREF_IO_CHECK(!preferenceConsumeDocument(@[one,two],YES) && ![fm fileExistsAtPath:one.path] && ![fm fileExistsAtPath:two.path],@"multiple selection cleanup");
     NSURL *original=KadrStoreURL([@"preference-original-" stringByAppendingString:NSUUID.UUID.UUIDString]);
-    if(!original || ![valid writeToURL:original atomically:YES])passed=NO;
+    if(!original || ![valid writeToURL:original atomically:YES])PREF_IO_CHECK(NO,@"original setup");
     else{
-        if(![preferenceConsumeDocument(@[original],YES) isEqual:valid] || ![fm fileExistsAtPath:original.path])passed=NO;
+        PREF_IO_CHECK([preferenceConsumeDocument(@[original],YES) isEqual:valid] && [fm fileExistsAtPath:original.path],@"non-temporary original preserved");
         NSURL *symbolic=[directory URLByAppendingPathComponent:@"symbolic.json"],*hard=[directory URLByAppendingPathComponent:@"hard.json"];
-        if(![fm createSymbolicLinkAtURL:symbolic withDestinationURL:original error:NULL] ||
-           ![fm linkItemAtURL:hard toURL:original error:NULL])passed=NO;
+        if(![fm createSymbolicLinkAtURL:symbolic withDestinationURL:original error:NULL])PREF_IO_CHECK(NO,@"symbolic link setup");
+        // Foundation takes the existing source first and new destination second.
+        else if(![fm linkItemAtURL:original toURL:hard error:NULL])PREF_IO_CHECK(NO,@"hard link setup");
         else{
+            PREF_IO_CHECK([[fm attributesOfItemAtPath:hard.path error:NULL][NSFileReferenceCount] unsignedIntegerValue]>=2,@"hard link fixture reference count");
             preferenceConsumeDocument(@[symbolic,hard],NO);
-            if(![fm attributesOfItemAtPath:symbolic.path error:NULL] ||
-               ![fm attributesOfItemAtPath:hard.path error:NULL] || ![[NSData dataWithContentsOfURL:original] isEqual:valid])passed=NO;
+            PREF_IO_CHECK([fm attributesOfItemAtPath:symbolic.path error:NULL] &&
+               [fm attributesOfItemAtPath:hard.path error:NULL] && [[NSData dataWithContentsOfURL:original] isEqual:valid],@"links and original preserved");
         }
-        [fm removeItemAtURL:original error:NULL];
+        PREF_IO_CHECK([fm removeItemAtURL:original error:NULL],@"remove original fixture");
     }
-    if(![fm removeItemAtURL:directory error:NULL])passed=NO;
-    return passed;
+    PREF_IO_CHECK([fm removeItemAtURL:directory error:NULL],@"remove temporary fixture directory");
+#undef PREF_IO_CHECK
+    return failure;
 }
 // Exercise actual Foundation paths and production KadrStoreRead, in this disposable
 // simulator only. Temporarily preserve any startup-created fixture snapshots.
@@ -426,7 +437,8 @@ static NSString *storeReadFixture(void) {
             }else if(step==-7){
                 // Do not manipulate even disposable files while the app owns a pending write.
                 if(app->snapshots.pendingWrites.count || app->snapshots.activeWrites.count)return;
-                VERIFY(preferenceFileIOFixture());
+                NSString *preferenceFailure=preferenceFileIOFixture();
+                if(preferenceFailure){finish([@"FAIL archive preference IO: " stringByAppendingString:preferenceFailure]);return;}
                 // An accidental second import must leave the first picker and
                 // its snapshot intact; reset must discard the snapshot and
                 // retain only a weak identity for late, cleanup-only callbacks.

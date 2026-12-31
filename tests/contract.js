@@ -224,7 +224,12 @@ assert.doesNotMatch(JSON.stringify(schema),/lens|avkit|keychain/i);
 const outgoing=[];
 const golden=require('../App/protocol').channel(schema,m=>outgoing.push(m),()=>{});
 let wireSeq=0;
-for(const {packet:m,intent,value,expect,wireOnly,jsSeq} of require('./lifecycle.json')){
+const lifecycle=require('./lifecycle.json');
+// The full-host native replay compares both handshake payloads exactly to the
+// ordered schema capabilities, unlike the JS channel's partial-host negotiation.
+assert.deepEqual(lifecycle[0].packet.value.capabilities,schema.capabilities,'native lifecycle hello must offer the full host');
+assert.deepEqual(lifecycle[1].packet.value.capabilities,schema.capabilities,'native lifecycle ready must echo the full host');
+for(const {packet:m,intent,value,expect,wireOnly,jsSeq} of lifecycle){
   if(intent){
     assert.equal(golden.send(intent,value),expect);
     assert.equal(outgoing.length,0);
