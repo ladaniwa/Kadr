@@ -8,6 +8,10 @@ for(const file of fs.readdirSync('App').filter(n=>/\.[hm]$/.test(n)))
   assert.doesNotMatch(read(file),/Bindings\.h/,file);
 for(const script of ['build.ps1','build-mac.sh','tests/simulator.sh','tools/link.js']){
   const source=fs.readFileSync(script,'utf8');
+  // The SDK-only JSON share sheet calls CGRectGetMidX/Y for its popover anchor.
+  // Keep its CoreGraphics dependency explicit in device and simulator targets.
+  if(script==='build-mac.sh' || script==='tests/simulator.sh')
+    assert.match(source,/-framework CoreGraphics\b/,script+' must link CoreGraphics');
   for(const file of fs.readdirSync('App').filter(n=>n.endsWith('.m'))){
     const name=file.slice(0,-2);
     const token=script==='build.ps1'?"'"+name+"'":script==='tools/link.js'?'.build/'+name+'.o':'App/'+file;
