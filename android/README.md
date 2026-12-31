@@ -1,0 +1,62 @@
+# Kadr 2.9.5 · Android Foundation
+
+Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 20905.
+This project uses the Android SDK, Kotlin, AndroidX WebKit, Material Components and Media3.
+API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
+Android System WebView supporting the origin-restricted AndroidX message listener and
+modern JS (including Object.hasOwn). The host fails closed on incompatible WebViews.
+Target and compile SDK 35. No device ABI-specific libraries are required.
+
+## Build from this directory
+
+Use JDK 17, Node 24 on PATH, Android SDK platform 35 / build tools 35.0.0 and an
+ANDROID_HOME pointing at the SDK. Gradle downloads pinned dependencies on first use.
+
+    ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug
+    ./gradlew connectedDebugAndroidTest
+
+On Windows use gradlew.bat. For the second command start a supported AVD or connect
+a test phone. Install app/build/outputs/apk/debug/app-debug.apk via adb install -r.
+Use the same debug key for an update. A different debug key cannot update this package.
+No keys are committed. This is not a store or production signature.
+
+From the repository root, run node tests/android-panel.js for platform metadata.
+After JVM tests, run node tests/android-browser.js with the repository's Playwright
+setup and EDGE pointing to Chromium. This replays the Kotlin transcript into the
+generated HTML. It does not exercise a real Android renderer or decoder.
+Run node tools/resources.js, node tests/contract.js, node tests/core.js,
+node tests/shared.js and node tests/bridge-panel.js for shared regressions.
+
+## Boundaries
+
+The host generates one UUID per panel, validates both directions against App/Bridge.json
+and accepts only a restricted offline subset of core and playback. The exact logical
+URL https://appassets.androidplatform.net/demo.mp4 selects the packaged raw resource.
+It is never fetched. There is no INTERNET permission, privileged remote page, web browsing,
+arbitrary URL playback, SAF import, PiP, tracks menu, updates or traffic measurement.
+The off path describes network policy. Missing counters are not reported as zero.
+Settings messages are session-only. The UI offers no library or backup persistence.
+The bundled 24-second silent clip and preview are original synthetic assets. To regenerate
+them optionally use python3 make-demo.py with Pillow and ffmpeg (libx264). Regeneration
+is not part of Gradle and encoder versions may affect bytes.
+
+## Проверка владельцем
+
+1. Открыть APK на Android 13 и актуальном Pixel AVD в авиарежиме. Проверить RU/EN,
+   постер и кнопку запуска. Запросов файлов, аккаунта или сети быть не должно.
+2. Запустить ролик, убедиться в движении, поставить на паузу, перемотать на ±10 с
+   и ползунком. Проверить крайние позиции, конец ролика и повторный запуск.
+3. Повернуть экран на паузе и при воспроизведении. После пересоздания ожидается та же
+   позиция на паузе. Уйти на главный экран, вернуться, продолжить явно.
+4. Закрыть кнопкой и системным жестом, повторить запуск несколько раз. Проверить быстрый
+   выход во время подготовки и отсутствие старого кадра поверх следующего запуска.
+5. Проверить узкий экран, крупный шрифт и TalkBack. При ошибке записать модель,
+   версию Android и WebView, действие и наблюдаемый результат.
+
+For a fresh launch, verify that the selected language survives closing the Activity
+and matches playback errors. Test pinch zoom, large text, TalkBack slider actions,
+screen wake during playback only, end/replay and restart after renderer loss.
+The Android-only v2.9-build.5 tag runs metadata and Android checks without an
+iOS release or APK publication. Other tags retain strict iOS candidate validation.
+Direct versions and Gradle distribution checksum are pinned. Transitive dependency
+locking and verification metadata remain follow-up work.

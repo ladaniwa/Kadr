@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     tags: ['v*-build.*']
-    paths: ['App/**', 'tools/**', 'tests/**', 'build.ps1', 'build-mac.sh', 'source.json', 'preview/**/*.png', '.github/workflows/build.yml']
+    paths: ['android/**', 'App/**', 'tools/**', 'tests/**', 'build.ps1', 'build-mac.sh', 'source.json', 'preview/**/*.png', '.github/workflows/build.yml']
   pull_request:
-    paths: ['App/**', 'tools/**', 'tests/**', 'build.ps1', 'build-mac.sh', 'source.json', 'preview/**/*.png', '.github/workflows/build.yml']
+    paths: ['android/**', 'App/**', 'tools/**', 'tests/**', 'build.ps1', 'build-mac.sh', 'source.json', 'preview/**/*.png', '.github/workflows/build.yml']
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -23,7 +23,36 @@ jobs:
           persist-credentials: false
       - run: python3 tools/verify-source.py --metadata
       - run: python3 tests/verify-source.py
+  android:
+    needs: metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.15.0'
+      - name: Check sources and shared panel
+        run: |
+          python3 tests/android-source.py
+          node tools/contract.js
+          node tests/core.js
+          node tests/android-panel.js
+      - name: Build and test offline Android host
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug
+      - name: Replay Kotlin transcript in Chromium
+        run: |
+          npm install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
+          node .build/node_modules/playwright-core/cli.js install chromium
+          node tests/android-browser.js
   build:
+    # Only this source-only Android tag has no corresponding iOS version.
+    if: github.ref != 'refs/tags/v2.9-build.5'
     needs: metadata
     strategy:
       fail-fast: false

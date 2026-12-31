@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Kadr</string>
+    <style name="KadrTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#FFB090</item>
+        <item name="colorOnPrimary">#38170E</item>
+        <item name="android:windowBackground">#10121D</item>
+        <item name="android:navigationBarColor">#10121D</item>
+        <item name="android:statusBarColor">#10121D</item>
+    </style>
+</resources>

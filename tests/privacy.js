@@ -8,3 +8,9 @@ for(const bad of [account,account+'.aralego.com.fake','/'+account+'/private','Us
 for(const bad of ['/ho'+'me/example/path','gh'+'p_'+'z'.repeat(24),'-----BEGIN '+'PRIVATE KEY-----'])
   assert.throws(()=>check(bad));
 console.log('PASS privacy positive and negative cases');
+const hosted='run'+'ner', workflow='.github/workflows/build.yml';
+const expression="if: "+hosted+".os == 'Windows'";
+inspect(Buffer.from(expression),[hosted],workflow);
+assert.throws(()=>inspect(Buffer.from(expression),[hosted]),/identifier/);
+assert.throws(()=>inspect(Buffer.from(expression+'\n/'+hosted+'/private'),[hosted],workflow),/identifier/);
+console.log('PASS source-only hosted account literals and private path rejection');

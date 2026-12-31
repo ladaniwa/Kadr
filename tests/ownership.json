@@ -1,0 +1,15 @@
+[
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":1,"fence":0,"type":"hello","value":{"capabilities":["core","localMedia","web","playback","tracks","pip","quality","rate","backup","updates","artwork","probe","haptics"],"formats":["mp4","mov"],"releaseSuffix":"-unsigned.ipa"}},"expect":""},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":1,"fence":0,"op":"ready","value":{"capabilities":["core","localMedia","web","playback","tracks","pip","quality","rate","backup","updates","artwork","probe","haptics"]}},"expect":""},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":2,"fence":0,"type":"stores","value":{"library":"","libraryCopy":"","traffic":"","playbackPosition":"","mirrored":false,"libraryUnavailable":false,"learning":"","learningUnavailable":false,"updates":""}},"expect":""},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":3,"fence":0,"type":"init","value":""},"expect":""},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":4,"fence":0,"type":"path","value":{"kind":"wifi","limited":false,"costly":false,"allowed":true,"loaded":false,"pathEpoch":7,"networkSession":false,"meter":{"mode":0,"revision":2,"remaining":0,"viewing":false,"revokePending":false,"canRequest":false}}},"expect":""},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":2,"fence":0,"op":"stream","value":{"id":2,"url":"https://example.org/clip.mp4","host":"example.org","wifi":"fast","limit":0,"time":0,"pathEpoch":7}},"expect":""},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":3,"fence":0,"op":"save","value":{"data":"{}"}},"expect":""},
+  {"packet":{"v":1,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":5,"fence":0,"type":"path","value":{"kind":"wifi","limited":false,"costly":false,"allowed":true,"loaded":false,"pathEpoch":7,"networkSession":false,"meter":{"mode":0,"revision":1,"remaining":0,"viewing":false,"revokePending":false,"canRequest":false}}},"expect":"version"},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":5,"fence":0,"type":"path","value":{"kind":"wifi","limited":false,"costly":false,"allowed":true,"loaded":false,"pathEpoch":7,"networkSession":false,"meter":{"mode":0,"revision":1,"remaining":0,"viewing":false,"revokePending":false,"canRequest":false}}},"expect":"stale"},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":6,"fence":0,"type":"ownership","value":{"requestSeq":3,"owner":{"id":2}}},"expect":"stale"},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":7,"fence":0,"type":"ownership","value":{"requestSeq":2,"owner":{"id":2}}},"expect":""},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":8,"fence":0,"type":"ownership","value":{"requestSeq":2,"owner":{"id":2}}},"expect":"stale"},
+  {"packet":{"v":2,"panel":"12345678-ABCD-ABCD-ABCD-123456789ABC","seq":9,"fence":0,"type":"ownership","value":{"requestSeq":2,"owner":{"id":2}}},"expect":"stale"}
+]

@@ -30,7 +30,21 @@ function publicLiterals(text){
   }
   return text;
 }
-function inspect(buf,identifiers=account){
+// The hosted Linux account also occurs in workflow expressions, dependencies
+// and existing simulator diagnostics. Only remove these exact source literals.
+const hostedUser='run'+'ner';
+function sourceLiterals(name,text){
+  const fixed={
+    '.github/workflows/build.yml':["if: @.os == 'Windows'","if: @.os == 'macOS'"],
+    'android/app/build.gradle':['androidx.test.@.AndroidJUnitRunner','androidx.test:@:1.6.2'],
+    'android/app/src/androidTest/java/app/ladaniwa/kadr/PlaybackTest.kt':['import org.junit.@.RunWith'],
+    'tests/simulator-archive.m':['this @ actually made','root/special @ exercised','@ did not enforce unreadable mode'],
+    'tests/simulator-lens.m':['A slow @ may hide chrome']
+  };
+  for(const literal of fixed[name]||[])text=text.replaceAll(literal.replace('@',hostedUser),'');
+  return text;
+}
+function inspect(buf,identifiers=account,sourceName=''){
   for(const encoding of ['utf8','utf16le']){
     for(const offset of encoding==='utf16le'?[0,1]:[0]){
       const text=buf.subarray(offset).toString(encoding).replace(/AppIcon60x60@[23]x\.png/g,'').replaceAll('noreply@openai.com','')
@@ -38,7 +52,8 @@ function inspect(buf,identifiers=account){
       const lower=text.toLowerCase();
       for(const v of paths)assert(!lower.includes(v.toLowerCase()),'local build path');
       for(const a of identifiers){
-        const checked=a==='ag'+'ent'?publicLiterals(text):text;
+        const checked=a==='ag'+'ent'?publicLiterals(text):
+          a===hostedUser && sourceName?sourceLiterals(sourceName,text):text;
         const pattern=a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
         assert(!new RegExp('(^|[^a-z0-9])'+pattern+'([^a-z0-9]|$)','i').test(checked),'local identifier');
       }
@@ -77,6 +92,17 @@ function checkRuntimeImports(raw){
       assert.equal(libraries[raw[j+7]],'/usr/lib/libobjc.A.dylib','Wrong runtime library for '+name);
   }
 }
+// Source-only additions. Never include IDE state, debug signing keys or build outputs.
+const androidSource = new Set([
+  '.gitignore','README.md','settings.gradle','gradle.properties','gradlew','gradlew.bat',
+  'gradle/wrapper/gradle-wrapper.jar','gradle/wrapper/gradle-wrapper.properties',
+  'make-demo.py','panel/build.js','panel/panel.html','panel/foundation.js','panel/foundation.css','panel/dusk.webp',
+  'app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/res/drawable/icon.xml',
+  'app/src/main/res/raw/dusk.mp4','app/src/main/res/values/theme.xml',
+  ...['Codec','Session','MainActivity'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
+  ...['HostTest','ContractTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
+  'app/src/androidTest/java/app/ladaniwa/kadr/PlaybackTest.kt'
+].map(k=>'android/'+k));
 function check(file){
   const ipa=file.endsWith('.ipa');
   assert(ipa||file.endsWith('.zip'),'Expected a release archive');
@@ -85,7 +111,7 @@ function check(file){
   const end=data.lastIndexOf(Buffer.from('504b0506','hex'));
   assert(end>=0 && end+22===data.length,'Unexpected ZIP trailer');
   const count=short(end+10);
-  assert(count>0 && count<300);
+  assert(count>0 && count<300+(ipa?0:androidSource.size));
   let cursor=u(end+16),bytes=0,checked=0;
   const names=new Set(), digests={};
   let info;
@@ -107,7 +133,7 @@ function check(file){
     if(ipa){
       assert(name.startsWith('Payload/Kadr.app/') && ipaFiles.has(name.slice(17)),'unexpected IPA file');
     }else{
-      assert(/^(?:\.github\/(?:workflows\/(?:build\.yml)?)?$|source\.json$|App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|LICENSE$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name) ||
+      assert(androidSource.has(name) || /^(?:\.github\/(?:workflows\/(?:build\.yml)?)?$|source\.json$|App\/|tools\/|tests\/|docs\/|preview\/|\.gitignore$|\.gitattributes$|LICENSE$|README(\.ru)?\.md$|build\.ps1$|build-mac\.sh$)/.test(name) ||
         /^(?:\.github\/(?:ISSUE_TEMPLATE\/(?:(?:bug|feature)\.md)?|PULL_REQUEST_TEMPLATE\.md)|(?:CONTRIBUTING|ROADMAP|SECURITY)(?:\.ru)?\.md)$/.test(name),'unexpected source file');
     }
     const at=start+30+short(start+26)+short(start+28);
@@ -120,7 +146,9 @@ function check(file){
     let raw=data.subarray(at,at+size);
     if(method===8)raw=zlib.inflateRawSync(raw,{maxOutputLength:16*1024*1024});
     assert.equal(raw.length,length);assert.equal(zlib.crc32(raw),u(cursor+16));
-    inspect(raw);
+    inspect(raw,account,ipa?'':name);
+    if(name==='android/gradle/wrapper/gradle-wrapper.jar')
+      assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),'2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046');
     if(name.endsWith('.png'))checkImage(raw);
     if(name==='Payload/Kadr.app/Kadr'){
       assert.equal(u(cursor+38)>>>16,0o100755,'executable mode');
@@ -148,7 +176,12 @@ function check(file){
     }
     cursor+=46+short(cursor+28)+short(cursor+30)+short(cursor+32);
   }
-  if(!ipa)inspect(data.subarray(checked));
+  if(!ipa){
+    inspect(data.subarray(checked));
+    for(const name of androidSource)assert(names.has(name),'missing Android source: '+name);
+    for(const name of ['tests/ownership.json','tests/android-source.py','tests/android-panel.js','tests/android-browser.js'])
+      assert(names.has(name),'missing Android test: '+name);
+  }
   if(ipa){
     assert.equal(names.size,ipaFiles.size);
     for(const [key,digest] of Object.entries(digests))assert(info.includes('<key>'+key+'</key><string>'+digest+'</string>'),'incorrect rule cache key');

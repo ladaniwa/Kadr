@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+    id 'org.jetbrains.kotlin.android' version '2.1.20'
+}
+android {
+    namespace 'app.ladaniwa.kadr'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.ladaniwa.kadr.foundation'
+        minSdk 26
+        targetSdk 35
+        versionCode 20905
+        versionName '2.9.5'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    buildFeatures { buildConfig true }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.media3:media3-exoplayer:1.5.1'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'com.google.code.gson:gson:2.11.0'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+}
+
+def assetsDir = layout.buildDirectory.dir('generated/kadrAssets')
+android.sourceSets.main.assets.srcDir(assetsDir)
+def config = android.defaultConfig
+tasks.register('panel', Exec) {
+    inputs.files(fileTree('../panel'),fileTree('../../App') { include 'Bridge.json','core.js','protocol.js','addresses.js' },file('../../tools/shared.js'))
+    inputs.property('identity', [config.applicationId,config.versionName,config.versionCode])
+    outputs.dir(assetsDir)
+    commandLine 'node','../panel/build.js',assetsDir.get().asFile,config.applicationId,config.versionName,config.versionCode
+}
+tasks.named('preBuild') { dependsOn 'panel' }
+tasks.register('vectors', Exec) {
+    workingDir '../..'
+    commandLine 'node','tests/contract.js',file('build/vectors.json').absolutePath
+}
+tasks.withType(Test).configureEach {
+    dependsOn 'vectors'
+    inputs.files(file('../../App/Bridge.json'),file('../../tests/lifecycle.json'),file('../../tests/ownership.json'),file('build/vectors.json'))
+}

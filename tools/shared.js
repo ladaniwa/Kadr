@@ -55,10 +55,7 @@ function translations(raw, code) {
   return strings;
 }
 
-function buildPanel(file) {
-  const plist = file('Info.plist');
-  const buildInfo = require('./version.js')(plist);
-  const schema=JSON.parse(file('Bridge.json'));
+function iosCommands(file,schema) {
   const generated=require('./contract')(schema);
   assert.equal(file('Bridge.def').replace(/\r\n/g,'\n'),generated['Bridge.def'],'invalid bridge declaration');
   assert.equal(file('BridgeSchema.h').replace(/\r\n/g,'\n'),generated['BridgeSchema.h'],'stale native bridge');
@@ -72,8 +69,22 @@ function buildPanel(file) {
     });
   assert.equal(new Set(commands).size, commands.length, 'duplicate bridge command');
 
-  const code = modules.map((name) => file(name + '.js')).join(';\n');
-  const strings = translations(file('strings.json'), code);
+  return commands;
+}
+
+function buildPanel(file, metadata) {
+  const schema=JSON.parse(file('Bridge.json'));
+  const android = metadata !== undefined;
+  if (android) {
+    assert.equal(metadata.platform,'android');
+    assert(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(metadata.identifier));
+    assert(/^\d+\.\d+\.\d+$/.test(metadata.version) && Number.isSafeInteger(metadata.build) && metadata.build>0);
+  }
+  const buildInfo = android ? metadata : require('./version.js')(file('Info.plist'));
+  const commands = android ? Object.keys(schema.commands) : iosCommands(file,schema);
+  const sources = android ? ['addresses','core','protocol','foundation'] : modules;
+  const code = sources.map((name) => file(name + '.js')).join(';\n');
+  const strings = android ? {} : translations(file('strings.json'), code);
   const script = [
     '"use strict";',
     'const bridgeSchema=' + JSON.stringify(schema).replaceAll('<', '\\u003c') + ';',
@@ -86,7 +97,7 @@ function buildPanel(file) {
   new (require('node:vm').Script)(script);
   const digest = require('node:crypto').createHash('sha256').update(script).digest('base64');
   return file('panel.html')
-    .replace('/*THEME*/', () => themes.map((n) => file(n + '.css')).join('\n'))
+    .replace('/*THEME*/', () => android ? file('foundation.css') : themes.map((n) => file(n + '.css')).join('\n'))
     .replace('/*APP*/', () => script)
     .replace('SCRIPT_DIGEST', digest);
 }

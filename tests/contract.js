@@ -388,3 +388,15 @@ console.log('PASS replacement close ACK ordering, reentrant error, unrelated lat
  assert.equal(c.receive(packet('storageError','',n)),'sequence');
 }
 console.log('PASS reentrant ACK and session-scoped deferred close');
+
+{
+  const sent=[];
+  const delayed=require('../App/protocol').channel(schema,m=>sent.push(m),()=>{});
+  for(const {packet:m,expect} of require('./ownership.json')){
+    const result=m.type?delayed.receive(m):m.op==='ready'?'':delayed.send(m.op,m.value);
+    assert.equal(result,expect,JSON.stringify(m));
+    if(m.op)assert.deepEqual(sent.shift(),m);
+  }
+  assert.deepEqual(delayed.state().confirmed,{id:2});
+  console.log('PASS delayed ownership after save, wrong and duplicate ACK, revision rollback and v1');
+}
