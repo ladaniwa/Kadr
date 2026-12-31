@@ -45,7 +45,7 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 - Sanitized diagnostic report export as JSON.
 - Settings import/export with preview and confirmation, excluding history, sign-in data and network consent.
 - Bilingual project credits.
-- Fixed page reload during system autofill on ordinary Wi-Fi, confirmed by the owner on iPhone 14 Pro. Website sign-in persistence after force-closing remains unresolved.
+- Fixed page reload during system autofill on ordinary Wi-Fi, verified on a physical iPhone 14 Pro. Website sign-in persistence after force-closing remains unresolved.
 - Android: native document selection and Media3 local video playback; APK remains private for testing.
 - [CI #57](https://github.com/ladaniwa/Kadr/actions/runs/52968168170): Windows, Apple SDK/macOS, four native simulator suites, Android and metadata passed. Physical Android checks remain open.
 
@@ -63,28 +63,28 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 ## What’s new in 2.9.5 (Android, source only)
 
 - First native Android host with Kotlin, Media3, a local panel and secured bridge.
-- Offline prototype with a bundled test clip; launch and playback confirmed by the owner, full Android device validation remains pending.
+- Offline prototype with a bundled test clip; launch and playback verified, full Android device validation remains pending.
 - [2.9.5 source](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) is published without APK or IPA. At the time of this release, the current iOS build was 2.9.4. [Android build guide](android/README.md).
 
 ## What’s new in 2.9.4
 
 - Shared platform-neutral logic for addresses, preferences, library, traffic, updates and adaptive playback.
 - Refined bridge capabilities, viewing ownership, stale-command rejection, cancellation, retries and network recovery. Existing iOS presentation and storage formats are retained.
-- [CI #48](https://github.com/ladaniwa/Kadr/actions/runs/52821957835) passed Windows Edge/WebKit, official Apple SDK, four native simulator suites, 843 contract vectors and panel migrations from 2.8.10/2.9.1–2.9.3. The owner confirmed operation on iPhone 14 Pro.
+- [CI #48](https://github.com/ladaniwa/Kadr/actions/runs/52821957835) passed Windows Edge/WebKit, official Apple SDK, four native simulator suites, 843 contract vectors and panel migrations from 2.8.10/2.9.1–2.9.3. Operation verified on a physical iPhone 14 Pro.
 - At the time of 2.9.4, the native Android host was the next step. Website sign-in persistence, recurrent LTE prompts and comparable physical measurements remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4) · [Bridge contract](docs/BRIDGE.md).
 
 ## What’s new in 2.9.3
 
 - A versioned, shared JSON bridge validates 50 commands and 40 events, negotiates host capabilities and rejects malformed or outdated messages. Data formats and familiar playback interfaces are retained.
 - Signed media URLs no longer invalidate safe measurements; sensitive document identities are not resumable or saved. Manual playback and diagnostics continue where supported.
-- [CI #44](https://github.com/ladaniwa/Kadr/actions/runs/52761671257) passed Windows Edge/WebKit, Apple SDK, four native simulator suites, 777 contract vectors and panel migration from 2.8.10/2.9.1/2.9.2. The owner reported no bugs on iPhone 14 Pro.
+- [CI #44](https://github.com/ladaniwa/Kadr/actions/runs/52761671257) passed Windows Edge/WebKit, Apple SDK, four native simulator suites, 777 contract vectors and panel migration from 2.8.10/2.9.1/2.9.2. No issues were observed during testing on a physical iPhone 14 Pro.
 - At the time of 2.9.3, shared logic and the native Android host were planned. [Bridge contract](docs/BRIDGE.md) · [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.3).
 
 ## What’s new in 2.9.2
 
 - Production IPAs now use the official Apple SDK; Windows is for ABI diagnostics and web tests.
 - Dedicated modules own storage write queues, network monitoring and HTTP requests, website sessions, the archive and Lens/AVKit surface lifecycle. Both native surfaces share one AVPlayer; retired controls detach on teardown.
-- Existing interface and data formats are unchanged. [CI #38](https://github.com/ladaniwa/Kadr/actions/runs/52725939664) and [CI #39](https://github.com/ladaniwa/Kadr/actions/runs/52741388928) passed, including iOS Simulator. The owner reported no issues on iPhone 14 Pro.
+- Existing interface and data formats are unchanged. [CI #38](https://github.com/ladaniwa/Kadr/actions/runs/52725939664) and [CI #39](https://github.com/ladaniwa/Kadr/actions/runs/52741388928) passed, including iOS Simulator. No issues were observed during testing on a physical iPhone 14 Pro.
 - At the time of 2.9.2, a versioned bridge protocol, shared core and Android host were still planned. Website sign-in, some network transitions and comparable physical performance measurements remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.2) · [Changelog](docs/CHANGELOG.md).
 
 ## What’s new in 2.8.10

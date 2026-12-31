@@ -53,7 +53,7 @@ The source matters. If a video has only one quality level and the connection sta
 - **2.9.2 (published):** dedicated storage, network, website, archive and player surface modules.
 - **2.9.3 (published):** versioned bridge protocol, validated events and negotiated host capabilities.
 - **2.9.4 (published):** shared platform-neutral logic, lifecycle and ownership contract tests.
-- **2.9.5 (source published):** native Android foundation with Kotlin, Material 3 and Media3; private APK, owner-confirmed launch and playback. At the time of 2.9.5, full official emulator checks were pending.
+- **2.9.5 (source published):** native Android foundation with Kotlin, Material 3 and Media3; private APK, verified launch and playback. At the time of 2.9.5, full official emulator checks were pending.
 - **2.9.6 (published):** network recovery and diagnostic updates; 3/3 Android instrumentation checks; paired iPhone measurements did not establish a general speedup.
 - **2.9.7 (published):** preferences import/export, sanitized diagnostic export, credits, native Android local video and autofill continuity.
 - **2.9.8 (planned):** repository hygiene, release documentation and refinements to the settings-transfer experience.

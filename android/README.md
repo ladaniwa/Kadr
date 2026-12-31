@@ -48,7 +48,7 @@ The bundled 24-second silent clip and preview are original synthetic assets. To 
 them optionally use python3 make-demo.py with Pillow and ffmpeg (libx264). Regeneration
 is not part of Gradle and encoder versions may affect bytes.
 
-## Проверка владельцем
+## Проверка на устройствах
 
 1. Открыть APK на Android 13 и актуальном Pixel AVD в авиарежиме. Проверить RU/EN,
    постер и кнопку запуска. До явного нажатия «Открыть видео» запросов файлов,
