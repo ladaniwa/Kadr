@@ -4,7 +4,7 @@
 
 **Видеоплеер для неидеального интернета**
 
-**Кадр 2.9.4** · iPhone с iOS 16 и новее. [Опубликованные сборки](https://github.com/ladaniwa/Kadr/releases) · [Что изменилось](docs/CHANGELOG.ru.md) · [Установка и обновление](docs/INSTALLATION.ru.md)
+**Кадр 2.9.6** · iPhone с iOS 16 и новее. [Опубликованные сборки](https://github.com/ladaniwa/Kadr/releases) · [Что изменилось](docs/CHANGELOG.ru.md) · [Установка и обновление](docs/INSTALLATION.ru.md)
 
 ![Демонстрация Kadr на iPhone](preview/iphone-demo.ru.webp)
 
@@ -14,7 +14,7 @@
 
 Снимки панели управления Kadr 2.6.7 с демонстрационными данными.
 
-[![Скачать IPA](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4)
+[![Скачать IPA](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6)
 
 На странице релиза откройте **Assets** и скачайте файл, имя которого заканчивается на **`-unsigned.ipa`**. Перед установкой подпишите его своим сертификатом.
 
@@ -40,11 +40,20 @@
 
 Автор проекта — [@ladaniwa](https://github.com/ladaniwa). Соавтор разработки — **OpenAI Codex**.
 
+## Что нового в 2.9.6
+
+- Уточнены восстановление сети и сохранённое согласие на мобильный интернет, включая стартовые страницы с путём.
+- Убраны лишние обновления скрытой диагностики и повторное форматирование неизменного графика.
+- Android-фундамент: восстановление WebView, проверки навигации и 3/3 нативных теста на официальном эмуляторе; публичного APK нет.
+- [CI №53](https://github.com/ladaniwa/Kadr/actions/runs/52935716607): Windows, Apple SDK/macOS, Android и метаданные пройдены. Парные пятиминутные проверки на iPhone 14 Pro не доказывают общего ускорения или экономии батареи; полная физическая проверка LTE и Android, а также сохранение входа на сайтах остаются открытыми.
+
+[Релиз](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6)
+
 ## Что нового в 2.9.5 (Android, только исходники)
 
 - Первый нативный Android-хост на Kotlin и Media3, локальная панель и защищённый мост.
 - Офлайн-прототип с тестовым роликом; подтверждены запуск и воспроизведение, полная проверка Android-устройств остаётся впереди.
-- [Исходники 2.9.5](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) опубликованы без APK/IPA. Последняя iOS-сборка — 2.9.4. [Сборка Android](android/README.md).
+- [Исходники 2.9.5](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) опубликованы без APK/IPA. На момент выпуска последней iOS-сборкой была 2.9.4. [Сборка Android](android/README.md).
 
 ## Что нового в 2.9.4
 

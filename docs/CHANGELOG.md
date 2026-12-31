@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.9.6
+
+- Refined network recovery and saved mobile consent, including homepages with paths.
+- Avoided redundant diagnostic updates while hidden and unchanged chart formatting.
+- Android foundation: renderer recovery, navigation checks and 3/3 native instrumentation tests on the official emulator; no public APK.
+- [CI #53](https://github.com/ladaniwa/Kadr/actions/runs/52935716607) passed Windows, Apple SDK/macOS, Android and metadata. Paired five-minute iPhone 14 Pro playback checks did not establish a general startup or battery improvement; full physical LTE and Android coverage and persistent website sign-in remain open.
+- Website sign-in after force-closing and page reloads during system autofill remain unresolved.
+
 ## 2.9.5 (Android, source only)
 
 - Native Kotlin host, independent Bridge v2 validation, a local panel and Media3.

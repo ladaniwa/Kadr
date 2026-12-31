@@ -4,7 +4,7 @@
 
 **A video player for imperfect connections**
 
-**Kadr 2.9.4** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
+**Kadr 2.9.6** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
 ![Kadr demonstration on iPhone](preview/iphone-demo.webp)
 
@@ -14,7 +14,7 @@
 
 Kadr 2.6.7 control panel screenshots with sample data.
 
-[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4)
+[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6)
 
 On the release page, open **Assets** and download the file ending in **`-unsigned.ipa`**. Sign it with your own certificate before installing.
 
@@ -40,11 +40,20 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
+## What’s new in 2.9.6
+
+- Refined network recovery and saved mobile consent, including homepages with paths.
+- Avoided redundant diagnostic updates while hidden and unchanged chart formatting.
+- Android foundation: renderer recovery, navigation checks and 3/3 native instrumentation tests on the official emulator; no public APK.
+- [CI #53](https://github.com/ladaniwa/Kadr/actions/runs/52935716607) passed Windows, Apple SDK/macOS, Android and metadata. Paired five-minute iPhone 14 Pro playback checks did not establish a general startup or battery improvement; full physical LTE and Android coverage and persistent website sign-in remain open.
+
+[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6)
+
 ## What’s new in 2.9.5 (Android, source only)
 
 - First native Android host with Kotlin, Media3, a local panel and secured bridge.
 - Offline prototype with a bundled test clip; launch and playback confirmed by the owner, full Android device validation remains pending.
-- [2.9.5 source](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) is published without APK or IPA. The current iOS build remains 2.9.4. [Android build guide](android/README.md).
+- [2.9.5 source](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) is published without APK or IPA. At the time of this release, the current iOS build was 2.9.4. [Android build guide](android/README.md).
 
 ## What’s new in 2.9.4
 
