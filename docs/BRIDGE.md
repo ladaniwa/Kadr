@@ -36,6 +36,8 @@ DOM-free modules are `addresses.js`, `adaptive.js`, `core.js`, `accounting.js` a
 
 For an authorized page whose address cannot be shared, `page`, `finish` and `sample.url` carry `{"resumable":false}`. The panel clears the previous identity. Measurements and manual commands remain available. The marker cannot create history, a bookmark or a restore ticket. Ordinary permitted queries retain their exact identity.
 
+In `streamSample`, access-log `bytes`, `stalls`, `rate` and `peak` may be `null`. Zero is a reported value, not a placeholder. Incomplete cumulative counts are unavailable; bitrate values from an earlier policy epoch are withheld until a new transfer. The optional `targetSeconds` is the remote item's sampled `preferredForwardBufferDuration`, including any active preload. Zero means AVPlayer chooses the duration, not a measured zero-second buffer. Diagnostic exports use this sampled value; they do not infer it from panel preferences. An older host without this field, local media and web playback have no reported target.
+
 ## Verification
 
 Run `node tools/contract.js`, `node tests/contract.js` and, after resource staging, `node tests/bridge-panel.js`. Repeat the last test with `--webkit`. The standard simulator runs the shared value vectors. The browser hosts are doubles. Partial UI fixtures use a separate domain adapter. Legacy hosts cannot negotiate v2. [Migration checks](../tests/STABILIZATION.md) load historic panels with their original message format and transfer data to the current panel.

@@ -129,6 +129,13 @@ samples.push(
  ['commands','stop',{id:Number.MAX_SAFE_INTEGER},true],
  ['commands','stop',{id:2**53},false]
 );
+// New samples carry the applied AVPlayer setting; older v2 hosts omit it.
+const tick=example(schema.events.streamSample.value);
+for(const [key,value,ok] of [
+ ['bytes',null,true],['rate',null,true],['peak',null,true],['stalls',null,true],
+ ['bytes',0,true],['stalls',0,true],['rate',-1,false],['peak',false,false],['bytes','0',false],
+ ['targetSeconds',0,true],['targetSeconds',90,true],['targetSeconds',121,false],['targetSeconds','90',false]
+])samples.push(['events','streamSample',{...tick,[key]:value},ok]);
 for(const [d,k,v,expected] of samples)assert.equal(codec.valid(d,k,v),expected,d+' '+k+' '+JSON.stringify(v));
 if(process.argv[2])fs.writeFileSync(process.argv[2],JSON.stringify(samples));
 const sent=[],events=[];

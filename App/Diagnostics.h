@@ -17,16 +17,16 @@ static NSDictionary *readCounters(BOOL cellular) {
                      @"errors":@(errors),@"drops":@(drops),@"found":@(found)} : nil;
 }
 
-typedef struct { double bytes, stalls, rate, peak; } StreamTraffic;
+#include "StreamTraffic.h"
 static StreamTraffic readTraffic(AVPlayerItem *item) {
-    NSArray *events = item.accessLog.events;
-    double bytes = 0, stalls = 0, rate = 0, peak = 0;
-    for (NSUInteger i=0; i<events.count; i++) {
-        AVPlayerItemAccessLogEvent *e = events[i];
-        bytes += positive(e.numberOfBytesTransferred);
-        stalls += positive(e.numberOfStalls);
-        rate = positive(e.observedBitrate);
-        peak = positive(e.indicatedBitrate);
+    NSArray *events=item.accessLog.events;
+    StreamTraffic log={0};
+    for (NSUInteger i=0;i<events.count;i++) {
+        AVPlayerItemAccessLogEvent *e=events[i];
+        kadrAppendTraffic(&log,e.numberOfBytesTransferred,e.numberOfStalls,e.observedBitrate,e.indicatedBitrate);
     }
-    return (StreamTraffic){bytes,stalls,rate,peak};
+    return log;
+}
+static id measuredLogValue(BOOL available,double value) {
+    return available && kadrLogMetric(value) ? (id)@(value) : [NSNull null];
 }

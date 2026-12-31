@@ -52,9 +52,10 @@ function createAdaptive() {
     const horizon = drain && v.buffer > 0 ? Math.ceil(v.buffer / drain) : Infinity;
     const shrinking = falling >= 3 && (v.buffer < 16 || horizon <= 15);
     const risk = shrinking && horizon <= 45 ? horizon : 0;
-    const newStall = continuous && v.stalls > previous.stalls;
+    const newStall = continuous && Number.isFinite(previous.stalls) && Number.isFinite(v.stalls) && v.stalls > previous.stalls;
     // The native log is cached between polls. Count changed transfers only.
-    const fresh = !continuous || v.bytes === undefined || v.bytes > previous.bytes;
+    const fresh = !continuous || v.bytes === undefined ||
+      (Number.isFinite(v.bytes) && Number.isFinite(previous.bytes) && v.bytes > previous.bytes);
     if (ratio === null || ratio >= 1.05) weak = 0;
     else if (fresh) weak = Math.min(2, weak + 1);
     previous = { id:v.id, epoch:v.epoch, automatic, bytes:v.bytes, speed, profile:settings.profile, time:now, pos:v.pos, buffer:v.buffer, stalls:v.stalls };

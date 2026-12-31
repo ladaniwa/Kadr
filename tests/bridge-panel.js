@@ -269,6 +269,23 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
     NativeStream.open('https://example.org/test.mp4',false);
     const stream=packets.find(m=>m.op==='stream');
     if(!stream)throw Error('stream missing '+log.map(m=>m.op));
+    if(!android){
+      const timing={firstFrame:-1,start:-1,firstMovement:-1,recovery:-1,networkRecovery:-1,
+        startupWait:0,preload:0,played:0,wait:0,missing:0,stops:0,changes:0};
+      const tick={id:streamID,paused:true,stalled:false,sleepEnd:false,timing,epoch:1,
+        buffer:0,pos:0,duration:24,height:0,sleepUntil:0,speed:1,quality:0,targetSeconds:90};
+      show('stats');
+      for(const value of [null,0,1600]){
+        event('streamSample',{...tick,bytes:value,stalls:value,rate:value,peak:value});
+        action('diagnostic-export');
+        const report=packets.filter(m=>m.op==='diagnosticExport').at(-1)?.value;
+        if(!report?.media || report.targetSeconds!==90 || report.media.bytes!==value ||
+           report.media.downloadBitsPerSecond!==value || report.media.peakBitsPerSecond!==value ||
+           report.usage.nativeBytes!==value)
+          throw Error('native sample lost before diagnostic export: '+value);
+      }
+      show('watch');
+    }
     if(android){
       const before=direct;
       if(!available('reload')||available('resume'))throw Error('wrong direct retry capability');

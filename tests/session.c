@@ -1,11 +1,25 @@
 #include "../App/SessionState.h"
 #include "../App/PlaybackMetrics.h"
+#include "../App/StreamTraffic.h"
 #define CHECK(condition) do { if(!(condition))return __LINE__; } while(0)
 #define KADR_COMMAND(name, scope) static const KadrScope op_##name=Scope##scope;
 #include "../App/Bridge.def"
 #undef KADR_COMMAND
 #include "../App/MeteredPolicy.h"
 int main(void) {
+    StreamTraffic log={0};
+    CHECK(!log.hasEvent && !kadrCurrentRates(log,-1));
+    kadrAppendTraffic(&log,0,0,0,0);
+    CHECK(log.hasEvent && !log.missingBytes && !log.missingStalls && !log.bytes && !log.stalls);
+    CHECK(kadrCurrentRates(log,-1) && log.rate==0 && log.peak==0);
+    CHECK(!kadrCurrentRates(log,0)); // same log after a path or quality change
+    kadrAppendTraffic(&log,120,0,210,80);
+    CHECK(kadrCurrentRates(log,0) && log.bytes==120 && log.rate==210 && log.peak==80);
+    kadrAppendTraffic(&log,-1,1,-1,0);
+    CHECK(log.missingBytes && !log.missingStalls && log.stalls==1 && log.rate<0 && log.peak==0);
+    kadrAppendTraffic(&log,100,-1,0,__builtin_nan(""));
+    CHECK(log.bytes==220 && log.missingBytes && log.missingStalls && log.rate==0 && log.peak<0);
+    CHECK(!kadrLogMetric(__builtin_inf()) && !kadrLogMetric(9007199254740992.));
     MeterPolicy hour={MeterHour,100000,100};
     CHECK(meterCurrent(hour,101000,1100));CHECK(!meterCurrent(hour,103600,3700));
     CHECK(!meterCurrent(hour,99999,101));CHECK(!meterCurrent(hour,100100,50));

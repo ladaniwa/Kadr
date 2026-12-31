@@ -107,7 +107,7 @@
     highestPlayerID=streamID;
     if(saved)[self answerResume:msg accepted:YES];
     policyEpoch++;policyPaused=NO;
-    traffic=(StreamTraffic){0};policyBytes=0;
+    traffic=(StreamTraffic){0};policyBytes=-1;
     streamRequest=msg;
     checkpointPosition=-1;
     // Preserve a pending recovery until both dependent snapshots commit.
@@ -304,8 +304,11 @@
     [self emit:@"streamSample" value:@{@"id":@(streamID),@"buffer":@(positive(buffer)),@"epoch":@(policyEpoch),
         @"pos":@(pos),@"duration":@(duration),@"height":@(positive(item.presentationSize.height)),
         @"paused":@((BOOL)(p.timeControlStatus==0)),@"stalled":@((BOOL)(p.timeControlStatus==1)),
-        @"bytes":@(traffic.bytes),@"stalls":@(traffic.stalls),@"rate":@(traffic.bytes>policyBytes?traffic.rate:0),
-        @"peak":@(traffic.bytes>policyBytes?traffic.peak:0),
+        @"bytes":measuredLogValue(traffic.hasEvent && !traffic.missingBytes,traffic.bytes),
+        @"stalls":measuredLogValue(traffic.hasEvent && !traffic.missingStalls,traffic.stalls),
+        @"rate":measuredLogValue(kadrCurrentRates(traffic,policyBytes),traffic.rate),
+        @"peak":measuredLogValue(kadrCurrentRates(traffic,policyBytes),traffic.peak),
+        @"targetSeconds":measuredLogValue(sourceKind==RemoteHTTPS && item!=nil,item.preferredForwardBufferDuration),
         @"sleepUntil":@(sleepUntil),@"sleepEnd":@(sleepEnd),@"speed":@((double)p.defaultRate),
         @"timing":[playback timing],
         @"quality":@(quality.height)}];

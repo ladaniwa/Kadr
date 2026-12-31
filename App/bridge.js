@@ -443,7 +443,9 @@ const handlePanelEvent = (() => {
           (v.epoch === undefined || (Number.isSafeInteger(v.epoch) && v.epoch >= 0)) &&
           (v.timing === undefined || validTiming(v.timing)) &&
           ['pos', 'buffer', 'duration'].every((k) => metric(v[k])) &&
-          ['bytes', 'height', 'stalls', 'peak', 'rate', 'speed', 'quality', 'sleepUntil'].every(
+          ['bytes', 'stalls', 'peak', 'rate'].every(k => v[k] == null || metric(v[k])) &&
+          (v.targetSeconds == null || (metric(v.targetSeconds) && v.targetSeconds <= 120)) &&
+          ['height', 'speed', 'quality', 'sleepUntil'].every(
             (k) => v[k] === undefined || metric(v[k])
           )
         );

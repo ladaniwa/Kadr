@@ -17,7 +17,7 @@ const Usage = (() => {
   }
   function start() {
     dismiss();
-    state = { wifi: 0, cell: 0, player: 0, web: 0, seconds: 0, last: null, falling: 0, latest: null };
+    state = { wifi: 0, cell: 0, player: null, web: null, seconds: 0, last: null, falling: 0, latest: null };
   }
   function init(p) {
     const config = p?.usage;
@@ -67,11 +67,12 @@ const Usage = (() => {
     state.latest = { rate: v.rate, peak: v.peak, duration: v.duration, speed };
   }
   function bytes(delta, native, ambiguous = false) {
-    if (!valid(delta, 4e12 - 1) || !delta || !net.allowed) return;
+    if (!valid(delta, 4e12 - 1) || !net.allowed) return;
     const field = native ? 'player' : 'web';
-    if (!Number.isSafeInteger(state[field] + delta)) return;
-    state[field] += delta;
-    if (ambiguous) return;
+    const total=(state[field] ?? 0)+delta;
+    if (!Number.isSafeInteger(total)) return;
+    state[field]=total;
+    if (!delta || ambiguous) return;
     const k = net.kind;
     if (!kinds.includes(k) || !Number.isSafeInteger(state[k] + delta)) return;
     // Web navigation is stopped when AVPlayer takes over. Each delta arrives
@@ -155,7 +156,7 @@ const Usage = (() => {
     return '';
   }
   function diagnosticSnapshot() {
-    return {watchSeconds:state.last?state.seconds:null,nativeBytes:state.player||null,visibleWebBytes:state.web||null};
+    return {watchSeconds:state.last?state.seconds:null,nativeBytes:state.player,visibleWebBytes:state.web};
   }
   function stats(field = row) {
     const last = state.last,

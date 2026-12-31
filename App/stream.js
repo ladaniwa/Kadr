@@ -264,6 +264,8 @@ const NativeStream = (() => {
       bytePath = net.pathEpoch;
       byteKind = net.kind;
     }
+    // A real unchanged counter measures zero new bytes. A missing log does not.
+    else if (v.bytes === playerTotal) Usage.bytes(0, true);
     const goal = Adaptive.update(v, net, prefs.wifi, now);
     const cap = Adaptive.cap();
     const manual = prefs.usage?.buffer || 0;

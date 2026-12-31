@@ -167,3 +167,9 @@ for(let t=0;t<10800;t++){
   assert(!output.cap || (output.cap>=250000 && output.cap<=100000000));
 }
 console.log('PASS three simulated hours, five profiles, live duration, manual and network bounds');
+
+const resumedLog=create(), noStall={id:1,epoch:1,duration:180,pos:40,buffer:30,speed:1};
+resumedLog.update({...noStall,stalls:null},net,preferences,1000);
+assert.notEqual(resumedLog.update({...noStall,pos:41,stalls:2},net,preferences,2000).reason,'stall');
+assert.equal(resumedLog.update({...noStall,pos:42,stalls:3},net,preferences,3000).reason,'stall');
+console.log('PASS unknown stall baseline does not create a stall');

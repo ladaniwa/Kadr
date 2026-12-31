@@ -71,14 +71,19 @@ const Diagnostics = (() => {
     lastPlot={points:points.slice(),paths,svg,language};
     return svg;
   }
-  const nativeTarget = () =>
-    bufferGoal && !net.costly && !net.limited
+  function nativeTarget() {
+    if(direct?.localID)return '—';
+    if(media && Object.hasOwn(media,'targetSeconds'))
+      return media.targetSeconds===null?'—':media.targetSeconds===0?t('auto'):media.targetSeconds+t('sec');
+    // Legacy hosts only expose the requested panel setting.
+    return bufferGoal && !net.costly && !net.limited
       ? bufferGoal + t('sec')
       : net.costly || net.limited
         ? t('eight')
         : net.kind === 'wifi' && prefs.wifi === 'adsl'
           ? 45 + t('sec')
           : t('auto');
+  }
   const filterStatus = () =>
     !prefs.block
       ? t('off')
@@ -224,7 +229,8 @@ const Diagnostics = (() => {
         .split(' ').map(key=>[key,number(m.timing[key])])) : null;
     const p=baseline && performance.now()-baseline.now<6500 ? packetTotals : null;
     const local=!!direct?.localID;
-    const target=!direct||local?null:net.costly||net.limited?8:bufferGoal||(net.kind==='wifi'&&prefs.wifi==='adsl'?45:null);
+    // Same sample as the media counters, including an active native preload.
+    const target=direct && !local ? m?.targetSeconds : null;
     const now=performance.now();
     return {
       route:net.kind,profile:prefs.wifi,costly:!!net.costly,limited:!!net.limited,allowed:!!net.allowed,

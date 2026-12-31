@@ -32,8 +32,20 @@ vm.runInContext(fs.readFileSync('App/diagnostics.js','utf8'),context);
 const run=s=>vm.runInContext(s,context);
 run('Diagnostics.exportReport()');assert.equal(payload.source,'none');assert.equal(payload.media,null);
 Object.assign(context,{direct:{host:'SECRET',url:'SECRET'},opened:true,bufferGoal:45,
- media:{id:'SECRET',title:'SECRET',paused:true,buffer:35,height:480,bytes:1000,peak:100,rate:200,stalls:0,wait:0}});
+ media:{id:'SECRET',title:'SECRET',paused:true,buffer:35,targetSeconds:90,height:480,bytes:1000,peak:100,rate:200,stalls:0,wait:0}});
 run("Diagnostics.record(()=> 'SECRET'); Diagnostics.record(()=> 'SECRET','waiting'); Diagnostics.exportReport()");
-assert.equal(payload.targetSeconds,45);assert.equal(payload.media.bufferSeconds,35);assert.equal(payload.media.stalls,0);
+assert.equal(payload.targetSeconds,90,'applied preload beats requested goal');assert.equal(payload.media.bufferSeconds,35);assert.equal(payload.media.stalls,0);
 assert.deepEqual(payload.events,[{code:'waiting',secondsAgo:0}]);assert(!JSON.stringify(payload).includes('SECRET'));
 console.log('PASS diagnostic controller exports empty and playing session without private data');
+
+for(const [wire,expected] of [[null,null],[0,0],[128,128]]){
+  Object.assign(context.media,{bytes:wire,peak:wire,rate:wire,stalls:wire});
+  run('Diagnostics.exportReport()');
+  for(const field of ['bytes','peakBitsPerSecond','downloadBitsPerSecond','stalls'])
+    assert.equal(payload.media[field],expected,field);
+}
+context.media.targetSeconds=0;run('Diagnostics.exportReport()');assert.equal(payload.targetSeconds,0);
+delete context.media.targetSeconds;run('Diagnostics.exportReport()');assert.equal(payload.targetSeconds,null);
+context.media.targetSeconds=90;context.direct.localID='LOCAL';run('Diagnostics.exportReport()');
+assert.equal(payload.targetSeconds,null);assert.equal(payload.media.bytes,null);assert.equal(payload.media.downloadBitsPerSecond,null);
+console.log('PASS known zero, missing, numeric, system-managed and local metrics');

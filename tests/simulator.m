@@ -136,6 +136,41 @@ static BOOL checkPanelProtocol(WKWebView *panel){
         !bridgePacket(packet,@"op",[NSUUID UUID].UUIDString,1,0,caps) &&
         !bridgePacket(packet,@"op",session,1,0,@[@"core"]);
 }
+// Capture exactly the event produced for one real, never-started bundled item.
+// No access-log fixture needs to implement AVFoundation's private initializers.
+@interface DiagnosticSampleProbe : Cinema
+@property(nonatomic,copy) NSDictionary *sample;
+- (BOOL)check;
+@end
+@implementation DiagnosticSampleProbe
+- (void)emit:(NSString*)event value:(id)value {
+    if([event isEqual:@"streamSample"])self.sample=value;
+}
+- (BOOL)check {
+    NSURL *url=[[NSBundle mainBundle] URLForResource:@"fixture" withExtension:@"mp4"];
+    if(!url)return NO;
+    streamID=1;ready=policyPaused=YES;link=@"wifi";sourceKind=RemoteHTTPS;manualGoal=bufferGoal=45;
+    playback=[[KadrPlaybackSession alloc] initWithAsset:[AVURLAsset URLAssetWithURL:url options:nil]
+        delegate:self position:0 restoring:NO duration:0 preload:90 paused:YES];
+    transport=playback.player;
+    [self configurePlayer];
+    traffic=readTraffic(nil);logTicks=1;policyBytes=-1;
+    [self publishPosition:0 duration:24 buffer:0];
+    NSDictionary *empty=self.sample;
+    BOOL ok=transport.currentItem.preferredForwardBufferDuration==90 && [empty[@"targetSeconds"] isEqual:@90] &&
+        bridgeValid(@"events",@"streamSample",empty,bridgeCapabilities());
+    for(NSString *field in @[@"bytes",@"stalls",@"rate",@"peak"])ok=ok && empty[field]==NSNull.null;
+    [playback cancelPreload];[self configurePlayer];
+    kadrAppendTraffic(&traffic,0,0,0,0);
+    [self publishPosition:0 duration:24 buffer:0];
+    ok=ok && transport.currentItem.preferredForwardBufferDuration==45 && [self.sample[@"targetSeconds"] isEqual:@45];
+    for(NSString *field in @[@"bytes",@"stalls",@"rate",@"peak"])ok=ok && [self.sample[field] isEqual:@0];
+    [self invalidatePolicy];[self publishPosition:0 duration:24 buffer:0];
+    ok=ok && [self.sample[@"bytes"] isEqual:@0] && self.sample[@"rate"]==NSNull.null && self.sample[@"peak"]==NSNull.null;
+    [playback stop];
+    return ok;
+}
+@end
 @implementation Cinema (SimulatorChecks)
 // No purge, file writes or view loading. Exercise the real preconditions for
 // both orders of clear completion and WebContent replacement.
@@ -256,6 +291,10 @@ static BOOL checkPanelProtocol(WKWebView *panel){
                     keychainChecked=YES;
                     if(!app->panelSession || !app->negotiated || ![Cinema checkClearHandshake] || !checkPanelProtocol(app->panel)){
                         recordProbe(@"smoke-failure.json",@{@"failed":@"bridge contract"});
+                        [timer invalidate];return;
+                    }
+                    if(![[DiagnosticSampleProbe new] check]){
+                        recordProbe(@"smoke-failure.json",@{@"failed":@"native access log and forward-buffer sample"});
                         [timer invalidate];return;
                     }
                     if(!checkFixtureKeychain()){

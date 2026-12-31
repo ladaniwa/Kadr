@@ -25,7 +25,7 @@
     policyEpoch++;
     adaptiveCap=0;
     bufferGoal=manualGoal;
-    policyBytes=traffic.bytes;
+    policyBytes=traffic.hasEvent?traffic.bytes:-1;
     [self configurePlayer];
 }
 - (void)applyHeight:(NSInteger)height {
