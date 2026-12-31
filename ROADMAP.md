@@ -1,8 +1,8 @@
 # Kadr roadmap
 
-[Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/latest)
+[Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4)
 
-**2.9.4** is the latest published development build. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.9.5** is the latest published source-only Android build; **2.9.4** remains the latest iOS IPA. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -30,6 +30,7 @@
 | [2.9.2](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.2) | Extracted storage, network, site session, archive and player surface lifecycles. |
 | [2.9.3](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.3) | Versioned bridge, capabilities and strict command/event validation. |
 | [2.9.4](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4) | Platform-neutral shared logic, bridge lifecycle and host capability tests. |
+| [2.9.5](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) | Native Android foundation, source only. |
 
 ## 2.4 results
 
@@ -50,7 +51,7 @@ The source matters. If a video has only one quality level and the connection sta
 - **2.9.2 (published):** dedicated storage, network, website, archive and player surface modules.
 - **2.9.3 (published):** versioned bridge protocol, validated events and negotiated host capabilities.
 - **2.9.4 (published):** shared platform-neutral logic, lifecycle and ownership contract tests.
-- **2.9.5 (planned):** native Android foundation with Kotlin, Jetpack Compose / Material 3, Media3 and official emulator checks.
+- **2.9.5 (source published):** native Android foundation with Kotlin, Material 3 and Media3; private APK, owner-confirmed launch and playback. Full official emulator checks remain pending.
 - **2.9.6 (planned):** performance and network recovery with comparable physical measurements.
 - **2.9.7 (planned):** user experience, preferences import/export and credits.
 - **2.9.8 (planned):** repository hygiene and release documentation.

@@ -14,7 +14,7 @@
 
 Kadr 2.6.7 control panel screenshots with sample data.
 
-[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/latest)
+[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4)
 
 On the release page, open **Assets** and download the file ending in **`-unsigned.ipa`**. Sign it with your own certificate before installing.
 
@@ -40,12 +40,18 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
+## What’s new in 2.9.5 (Android, source only)
+
+- First native Android host with Kotlin, Media3, a local panel and secured bridge.
+- Offline prototype with a bundled test clip; launch and playback confirmed by the owner, full Android device validation remains pending.
+- [2.9.5 source](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) is published without APK or IPA. The current iOS build remains 2.9.4. [Android build guide](android/README.md).
+
 ## What’s new in 2.9.4
 
 - Shared platform-neutral logic for addresses, preferences, library, traffic, updates and adaptive playback.
 - Refined bridge capabilities, viewing ownership, stale-command rejection, cancellation, retries and network recovery. Existing iOS presentation and storage formats are retained.
 - [CI #48](https://github.com/ladaniwa/Kadr/actions/runs/52821957835) passed Windows Edge/WebKit, official Apple SDK, four native simulator suites, 843 contract vectors and panel migrations from 2.8.10/2.9.1–2.9.3. The owner confirmed operation on iPhone 14 Pro.
-- The native Android host is the next step; Android is not released yet. Website sign-in persistence, recurrent LTE prompts and comparable physical measurements remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4) · [Bridge contract](docs/BRIDGE.md).
+- At the time of 2.9.4, the native Android host was the next step. Website sign-in persistence, recurrent LTE prompts and comparable physical measurements remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4) · [Bridge contract](docs/BRIDGE.md).
 
 ## What’s new in 2.9.3
 
