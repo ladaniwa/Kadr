@@ -1,6 +1,6 @@
-# Kadr 2.9.5 · Android Foundation
+# Kadr 2.9.6 · Android Foundation
 
-Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 20905.
+Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 20906.
 This project uses the Android SDK, Kotlin, AndroidX WebKit, Material Components and Media3.
 API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
 Android System WebView supporting the origin-restricted AndroidX message listener and

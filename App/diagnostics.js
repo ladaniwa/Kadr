@@ -6,6 +6,7 @@ const Diagnostics = (() => {
   }
   function reset() {
     historyLog = [];
+    lastPlot=null;
     resetCounters();
   }
   let baseline, packetTotals, rate;
@@ -50,16 +51,25 @@ const Diagnostics = (() => {
     historyLog.unshift([stamp(), s]);
     historyLog.length = Math.min(historyLog.length, 12);
   }
+  // A single value snapshot, never the live mutable array or any DOM node.
+  let lastPlot=null;
   function chart(paths) {
     const points = direct ? nativeChart : samples;
     if (points.length < 2) return '<p>' + t('chartPending') + '</p>';
+    if(lastPlot && lastPlot.language===language && lastPlot.points.length===points.length &&
+       points.every((value,i)=>value===lastPlot.points[i])){
+      paths.push(...lastPlot.paths);
+      return lastPlot.svg;
+    }
     const peak = Math.max(25, ...points),
       x = (i) => 300 - ((points.length - i - 1) * 300) / 59;
     const d = points
       .map((s, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + (74 - (70 * s) / peak).toFixed(1))
       .join(' ');
     paths.push(d + 'L300 78H' + x(0) + 'Z', d);
-    return `<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="var(--a)" stop-opacity=".35"/><stop offset="1" stop-color="var(--a)" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${paths[0]}" fill="url(#fill)"/><path d="${d}" stroke="var(--a)" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;
+    const svg=`<svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="${t('chartLabel')}"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="var(--a)" stop-opacity=".35"/><stop offset="1" stop-color="var(--a)" stop-opacity="0"/></linearGradient></defs><path d="M0 4H300M0 39H300M0 74H300" stroke="#ffffff20" stroke-dasharray="3 4"/><path d="${paths[0]}" fill="url(#fill)"/><path d="${d}" stroke="var(--a)" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>`;
+    lastPlot={points:points.slice(),paths,svg,language};
+    return svg;
   }
   const nativeTarget = () =>
     bufferGoal && !net.costly && !net.limited
@@ -197,8 +207,17 @@ const Diagnostics = (() => {
     });
     return true;
   }
+  let deferred=false;
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden && deferred){
+      deferred=false;
+      if(mode==='stats' && $('dx-status'))render();
+    }
+  });
   function stats(update = false) {
-    if (!update) snapshots.clear();
+    if(update && document.hidden){deferred=true;return '';}
+    deferred=false;
+    if (!update) {snapshots.clear();lastPlot=null;}
     const slot = (id, html, values, paths) => {
       if (!update) {
         snapshots.set(id,html);

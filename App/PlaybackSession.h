@@ -199,6 +199,13 @@
             if(web || handoff){
                 [guard parkGeneration:generation webSession:web?browser.webSession:0];
                 [self performSelector:@selector(expireViewing:) withObject:@((NSInteger)generation) afterDelay:120];
+            }else if(!episodeDeadline && storageReady && browser.site && !guard.frame && !guard.episode.length &&
+                     [guard idleHome:browser.site.URL.absoluteString settings:KadrStoreRead(@"settings.json")
+                             pending:[snapshots pending:@"settings.json"]]){
+                // Closing an already loaded home is not a rejected open.
+                // Revoke access now. The foreground panel can only request
+                // its configured home again after the saved-policy checks.
+                [self discard];
             }else [self endPolicyViewing];
         }else if(transport && (costly || permissiveAsset))[self suspendForPath];
         else if((browser.site || browser.waitingURL) && costly)[self discard];

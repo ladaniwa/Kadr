@@ -11,6 +11,7 @@
 @property(nonatomic,readonly) NSUInteger revision;
 @property(nonatomic,readonly) NSString *host, *page, *episode, *frame;
 - (void)observeFrame:(NSString*)frame;
+- (BOOL)idleHome:(NSString*)url settings:(NSString*)settings pending:(NSString*)pending;
 - (BOOL)freshFrame;
 - (BOOL)canRestoreFrame:(NSString*)frame episode:(NSString*)episode;
 - (NSDictionary*)status;

@@ -182,7 +182,8 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
       receive({type:'init',value:JSON.stringify({language:'en',hosts:[],auto:false})});
       receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
       const request=packets.find(m=>m.op==='checkUpdates').value;
-      const {id,pathEpoch}=request,tag='v2.9-build.5',name='Kadr-2.9-build5-debug.apk';
+      const {id,pathEpoch}=request, next=buildInfo.build+1;
+      const tag='v'+buildInfo.version+'-build.'+next,name='Kadr-'+buildInfo.version+'-build'+next+'-debug.apk';
       const root='https://github.com/ladaniwa/Kadr/releases/';
       const body=JSON.stringify({tag_name:tag,draft:false,prerelease:false,html_url:root+'tag/'+tag,
         published_at:'2026-12-01T10:00:00Z',assets:[{name,state:'uploaded',size:10,

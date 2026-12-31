@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   metadata:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -102,7 +102,7 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'bridge-panel', 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
+          foreach ($suite in 'bridge-panel', 'reliability', 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -175,6 +175,8 @@ jobs:
           shasum -a 256 -c SHA256SUMS.txt
           node tests/bridge-panel.js
           node tests/bridge-panel.js --webkit
+          node tests/reliability.js
+          node tests/reliability.js --webkit
           node tests/migration.js --from-28
           node tests/migration.js --from-28 --webkit
           node tests/migration.js --from-b1
@@ -183,6 +185,8 @@ jobs:
           node tests/migration.js --from-b2 --webkit
           node tests/migration.js --from-b3
           node tests/migration.js --from-b3 --webkit
+          node tests/migration.js --from-b4
+          node tests/migration.js --from-b4 --webkit
           shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: runner.os == 'macOS'

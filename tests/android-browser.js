@@ -33,6 +33,12 @@ const packets=JSON.parse(fs.readFileSync(dir+'host.json','utf8'));
    await page.evaluate(lang=>language(lang),locale==='ru'?'en':'ru');
    assert.equal(await page.locator('#status').textContent(),locale==='ru'?'Playback failed':'Ошибка воспроизведения');
    console.log('PASS real Kotlin transcript / bundled panel',locale,width,height,packets.length);
+   assert(await page.evaluate(()=>{
+     const frame=document.createElement('iframe');
+     try{frame.srcdoc='<p id="nested">blocked</p>'}catch(e){if(!(e instanceof TypeError))throw e}
+     document.body.appendChild(frame);
+     return !frame.hasAttribute('srcdoc') && !frame.contentDocument.getElementById('nested');
+   }),'untrusted srcdoc');
    await page.close();
   }
  }finally{await browser.close()}

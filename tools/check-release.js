@@ -1,5 +1,5 @@
 // Offline checks for this project's small, locally generated ZIP and unsigned IPA.
-// Checks build artifacts only. Never reads user files outside the requested archive.
+// --tracked also compares source entries with the current repository checkout.
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
@@ -103,7 +103,7 @@ const androidSource = new Set([
   ...['HostTest','ContractTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
   'app/src/androidTest/java/app/ladaniwa/kadr/PlaybackTest.kt'
 ].map(k=>'android/'+k));
-function check(file){
+function check(file,tracked=false){
   const ipa=file.endsWith('.ipa');
   assert(ipa||file.endsWith('.zip'),'Expected a release archive');
   const data=fs.readFileSync(file);
@@ -111,7 +111,10 @@ function check(file){
   const end=data.lastIndexOf(Buffer.from('504b0506','hex'));
   assert(end>=0 && end+22===data.length,'Unexpected ZIP trailer');
   const count=short(end+10);
-  assert(count>0 && count<300+(ipa?0:androidSource.size));
+  const expected=tracked && !ipa ? new Set(require('node:child_process')
+    .execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean)) : null;
+  // The exact IPA whitelist remains independent of growth in the source tree.
+  assert(count>0 && count<=(ipa?ipaFiles.size:512),'archive entry limit');
   let cursor=u(end+16),bytes=0,checked=0;
   const names=new Set(), digests={};
   let info;
@@ -146,6 +149,10 @@ function check(file){
     let raw=data.subarray(at,at+size);
     if(method===8)raw=zlib.inflateRawSync(raw,{maxOutputLength:16*1024*1024});
     assert.equal(raw.length,length);assert.equal(zlib.crc32(raw),u(cursor+16));
+    if(expected){
+      assert(expected.delete(name),'unexpected tracked source: '+name);
+      assert(fs.lstatSync(name).isFile() && raw.equals(fs.readFileSync(name)),'changed tracked source: '+name);
+    }
     inspect(raw,account,ipa?'':name);
     if(name==='android/gradle/wrapper/gradle-wrapper.jar')
       assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),'2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046');
@@ -187,11 +194,13 @@ function check(file){
     for(const [key,digest] of Object.entries(digests))assert(info.includes('<key>'+key+'</key><string>'+digest+'</string>'),'incorrect rule cache key');
   }
   else for(const required of ['README.md','README.ru.md','App/main.m','App/Bridge.json','App/Bridge.def','App/BridgeSchema.h','App/protocol.js','App/core.js','App/accounting.js','tests/lifecycle.json','tests/core.js','tools/contract.js','App/KadrStore.h','App/KadrStore.m','App/KadrNetworkGuard.h','App/KadrNetworkGuard.m','App/KadrPathMonitor.h','App/KadrPathMonitor.m','App/KadrRequestClient.h','App/KadrRequestClient.m','App/KadrSiteSession.h','App/KadrSiteSession.m','App/KadrArchiveStore.h','App/KadrArchiveStore.m','App/KadrPlayerSurface.h','App/KadrPlayerSurface.m','App/KadrPlaybackSession.h','App/KadrPlaybackSession.m','App/PrivacyInfo.xcprivacy','docs/PRIVACY.md','docs/PRIVACY.ru.md'])assert(names.has(required));
+  if(expected)assert(!expected.size,'missing tracked source: '+expected.values().next().value);
   console.log('PASS',path.basename(file),count,'entries. SHA256',crypto.createHash('sha256').update(data).digest('hex'));
 }
 if(require.main===module){
-assert(process.argv.length>2,'Supply an unsigned IPA or source ZIP');
-for(const file of process.argv.slice(2))check(file);
+  const tracked=process.argv[2]==='--tracked',files=process.argv.slice(tracked?3:2);
+  assert(files.length,'Supply an unsigned IPA or source ZIP');
+  for(const file of files)check(file,tracked);
 } else module.exports=Object.assign(inspect,{checkExecutable});
 
 function checkExecutable(raw){

@@ -107,10 +107,10 @@ const assert=require('node:assert/strict');
  await init('en',true);await foreground(1,3,{},'wifi');
  assert.equal((await all('policyOpen')).length,1);
  console.log('PASS foreground startup, offline return, source switch, no implicit permit, denial, stay and wrong host');
- for(const mismatch of [false,true]){
-   await init('ru',true);await foreground(1,3,{},'wifi');
+ for(const route of ['wifi','cell'])for(const mismatch of [false,true]){
+   await init('ru',true);await foreground(1,3,{},route);
    const initial=(await all('policyOpen'))[0];
-   await path('wifi',2,true,3,21,true,true);await send('page',initial.url);
+   await path(route,2,true,3,21,true,true);await send('page',initial.url);
    await send('path',{kind:'cell',costly:true,allowed:false,loaded:false,networkSession:false,
       foregroundSession:initial.webSession+Number(mismatch),pathEpoch:4,meter:{...policy(3,21),canRequest:true}});
    const launches=await all('policyOpen');
@@ -120,13 +120,14 @@ const assert=require('node:assert/strict');
  // Recreate the production foreground handshake. No page receives a
  // permit from an idle saved preference or a background path notification.
  const url='https://example.org/show.html';
- for(const variant of ['paused','playing','delayed','episode','expired','frame','signed','revoke','late','offline','flap']){
+ for(const variant of ['sameLTE','paused','playing','delayed','episode','expired','frame','signed','revoke','late','offline','flap']){
    await init('en');
-   await path('wifi',1,true,3,10);
+   const route=variant==='sameLTE'?'cell':'wifi';
+   await path(route,1,true,3,10);
    const doc=variant==='signed'?url+'?token=private':url;
    await p.evaluate(u=>openPage(u,null,false,0,true),doc);
    const opened=(await all('policyOpen')).at(-1);
-   await path('wifi',2,true,3,10,true,true);
+   await path(route,2,true,3,10,true,true);
    await send('start');await send('page',doc);
    const frame={id:'a-1',frame:'a',video:true,single:true,episode:'S1E2',duration:560,pos:97.5,
      buffer:11,stalls:0,wait:0,paused:!['playing','delayed'].includes(variant),playbackRate:1.25};

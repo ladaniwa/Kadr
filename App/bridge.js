@@ -298,13 +298,22 @@ const handlePanelEvent = (() => {
     // A parked video must use the verified return ticket above. A plain
     // homepage has no frame to park. Reopen only that exact visible home
     // on a native foreground transition for the same web session.
-    if (v.foregroundSession && v.foregroundSession === webSession && mode === 'watch' &&
-        opened && !direct && !media && !episode && !webPoint && !resumeRequest &&
-        !v.loaded && !v.networkSession && old.networkSession && old.meter?.viewing &&
-        v.pathEpoch > old.pathEpoch && v.meter?.revision === old.meter.revision &&
-        v.meter?.canRequest && savedSitePolicy() && !Sources.suppressed(prefs.host) &&
-        openURL === home() && pageURL(openURL)?.href === openURL) {
+    const closedHome = v.foregroundSession && v.foregroundSession === webSession &&
+      opened && !direct && !v.loaded && !v.networkSession && old.networkSession &&
+      old.meter?.viewing && v.pathEpoch > old.pathEpoch && openURL === home();
+    if (closedHome && mode === 'watch' && !media && !episode && !webPoint && !resumeRequest &&
+        v.meter?.revision === old.meter.revision && v.meter?.canRequest && savedSitePolicy() &&
+        !Sources.suppressed(prefs.host) && pageURL(openURL)?.href === openURL) {
       openPage(openURL, null, true, 0, true);
+      return;
+    }
+    if (closedHome && (v.allowed || mode === 'settings')) {
+      // A covered or ambiguous page was discarded too. Never present it as live.
+      opened = loading = false;
+      resumeRequest = null;
+      reset();
+      if (mode === 'watch') { failure = () => t('webManual'); show('error'); }
+      else refresh();
       return;
     }
     if (queuedSite && !direct && !opened && !v.loaded && !v.networkSession &&

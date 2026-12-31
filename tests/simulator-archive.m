@@ -56,6 +56,40 @@ static NSString *storeReadFixture(void) {
             NSDictionary *always=@{@"revision":@(probe.revision),@"mode":@3};
             STORE_CHECK([probe change:always],"persist durable foreground mode");
             STORE_CHECK(![probe acceptsChange:always],"stale policy revision");
+            for(NSArray *entry in @[
+                @[@"example.org",@"",@"/"], @[@"www.mosfilm.ru",@"",@"/cinema/"],
+                @[@"act.hdrezka.inc",@"",@"/filmy/"], @[@"www.kmdb.or.kr",@"",@"/eng/main"],
+                @[@"example.org",@"/my/home",@"/my/home"], @[@"www.mosfilm.ru",@"/custom/",@"/custom/"]]){
+                NSString *host=entry[0], *home=[NSString stringWithFormat:@"https://%@%@",host,entry[2]];
+                NSString *settings=[NSString stringWithFormat:
+                    @"{\"hosts\":[\"%@\"],\"extraSites\":true,\"sources\":{\"items\":{\"%@\":{\"path\":\"%@\"}}}}",host,host,entry[1]];
+                NSString *changed=[NSString stringWithFormat:
+                    @"{\"hosts\":[\"%@\"],\"sources\":{\"items\":{\"%@\":{\"path\":\"/changed/\"}}}}",host,host];
+                NSString *wrong=[home stringByAppendingString:@"?x=1"];
+                [probe beginHost:host page:home episode:@"" costly:YES];
+                [probe setInactive:YES];
+                STORE_CHECK([probe idleHome:home settings:settings pending:nil] &&
+                    [probe idleHome:home settings:settings pending:settings] &&
+                    ![probe idleHome:home settings:settings pending:changed] &&
+                    ![probe idleHome:home settings:changed pending:settings] &&
+                    ![probe idleHome:home settings:settings pending:@"{}"] &&
+                    ![probe idleHome:wrong settings:settings pending:nil] &&
+                    ![probe idleHome:nil settings:settings pending:nil],"only the exact saved home may close without rejection");
+                NSString *other=[home stringByAppendingString:@"other"];
+                [probe observePage:other episode:nil];
+                STORE_CHECK(![probe idleHome:other settings:settings pending:nil],"a nonhome cannot resume as home");
+                [probe observePage:home episode:nil];[probe observeFrame:@"old"];
+                STORE_CHECK(![probe idleHome:home settings:settings pending:nil],"a media frame forbids home shortcut");
+                [probe end];[probe setInactive:NO];
+            }
+            NSString *sensitive=@"https://example.org/%6cogin/";
+            NSString *privatePath=@"{\"hosts\":[\"example.org\"],\"sources\":{\"items\":{\"example.org\":{\"path\":\"/%6cogin/\"}}}}";
+            [probe beginHost:@"example.org" page:sensitive episode:nil costly:YES];
+            [probe setInactive:YES];
+            STORE_CHECK(![probe idleHome:sensitive settings:privatePath pending:nil],"encoded account route is not a home");
+            [probe end];[probe setInactive:NO];
+            STORE_CHECK(!probe.session && !probe.permitted && [probe.status[@"canRequest"] boolValue],
+                        "home return requires a fresh request");
             [probe beginHost:@"example.org" page:@"https://example.org/show" episode:@"S1E2" costly:NO];
             [probe updateOnline:YES paid:YES sameRoute:NO];
             STORE_CHECK(probe.permitted && probe.session,"active transition");

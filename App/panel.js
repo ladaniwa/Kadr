@@ -210,7 +210,12 @@ function reopen() {
     const request = resumeRequest?.transient ?
       (freshWebPoint(resumeRequest) ? resumeRequest : { transient:true, manual:true, paused:true }) :
       resumeRequest && { ...resumeRequest, until: Date.now() + 120000 };
-    openPage(openURL || resume(), request, true);
+    // Rebuilding a live policy site (e.g. a filter change) tears down its
+    // native owner. Request a fresh scoped decision for that exact page.
+    const renew = opened && committed && net.loaded && net.allowed && net.networkSession &&
+      net.meter?.viewing && net.meter.canRequest && savedSitePolicy() &&
+      !!openURL && pageURL(openURL)?.href === openURL && !Sources.suppressed(prefs.host);
+    openPage(openURL || resume(), request, true, 0, renew);
   } else show('sites');
 }
 // sensor.js assigns a new id when the video element or currentSrc changes.

@@ -22,6 +22,43 @@ static BOOL available(void){ return [UIApplication sharedApplication].protectedD
 static BOOL current(MeterPolicy p){
     return available() && meterCurrent(p,[NSDate date].timeIntervalSince1970,meterClock());
 }
+#ifdef KADR_CROSS
+@interface NSString (KadrHomeDecoding)
+- (NSString*)stringByRemovingPercentEncoding;
+@end
+#endif
+
+// Match Sources.home precedence, including an explicit "/" overriding a preset.
+// This comparison only classifies teardown. Foreground access still requires policyOpen.
+static BOOL matchesSavedHome(NSString *raw,NSString *host,NSString *page){
+    if(!raw.length || raw.length>64000)return NO;
+    id root=[NSJSONSerialization JSONObjectWithData:[raw dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
+    if(![root isKindOfClass:[NSDictionary class]])return NO;
+    NSArray *hosts=root[@"hosts"];
+    if(![hosts isKindOfClass:[NSArray class]] || hosts.count>15)return NO;
+    BOOL known=NO;
+    for(NSUInteger i=0;i<hosts.count;i++)if([host isEqual:hosts[i]])known=YES;
+    if(!known)return NO;
+    id node=root;
+    NSArray *keys=@[@"sources",@"items",host];
+    for(NSUInteger i=0;i<keys.count;i++){
+        node=node[keys[i]];
+        if(node && ![node isKindOfClass:[NSDictionary class]])return NO;
+    }
+    NSString *path=node[@"path"];
+    if(path && ![path isKindOfClass:[NSString class]])return NO;
+    if(!path.length){
+        NSDictionary *presets=@{@"www.mosfilm.ru":@"/cinema/",@"act.hdrezka.inc":@"/filmy/",@"www.kmdb.or.kr":@"/eng/main"};
+        path=presets[host] ?: @"/";
+    }
+    if(path.length>500 || ![path hasPrefix:@"/"] ||
+       ![page isEqual:[NSString stringWithFormat:@"https://%@%@",host,path]])return NO;
+    NSString *decoded=[path stringByRemovingPercentEncoding];
+    NSString *unsafe=@"(?is).*(?:[?#\\\\@\\x00-\\x1f\\x7f]|//|%[0-9a-f]{2}|/\\.{1,2}(?:/|$)|"
+        @"/(?:account|auth|callback|login|oauth|password|register|reset|session|token|user|access_token|"
+        @"auth_token|signature|sig|bearer|expires|key|secret)(?:[/.;=]|$)).*";
+    return decoded && ![[NSPredicate predicateWithFormat:@"SELF MATCHES %@",unsafe] evaluateWithObject:decoded];
+}
 @implementation KadrNetworkGuard {
     MeterPolicy _policy;
     BOOL _pending, _inactive, _locked, _cleared;
@@ -35,6 +72,12 @@ static BOOL current(MeterPolicy p){
 - (void)observeFrame:(NSString*)frame {
     if(_suspended || !_host)return;
     _frame=frame;_observed=meterClock();
+}
+- (BOOL)idleHome:(NSString*)url settings:(NSString*)settings pending:(NSString*)pending {
+    return _inactive && _host && _session && !_suspended && !_locked && !_pending &&
+        !_frame && !_episode.length && [_page isEqual:url] && current(_policy) &&
+        meterHostName(_host.UTF8String) && matchesSavedHome(settings,_host,_page) &&
+        (!pending || matchesSavedHome(pending,_host,_page));
 }
 - (BOOL)freshFrame {
     double now=meterClock();

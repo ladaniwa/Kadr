@@ -119,10 +119,14 @@ vm.runInNewContext(source,{
     published.push(m.paused);return new Promise(done=>{release=()=>done({id:m.id})});
   }}}}};win.top=win;
   vm.runInNewContext(source,{window:win,HTMLVideoElement,document:doc,location,URL,performance:{getEntriesByType:()=>[]},
-    setInterval:f=>tick=f});
+    setInterval:f=>tick=f,clearInterval:id=>{assert.equal(id,tick);tick=null}});
   const pending=tick();v.pause();listeners.pause({target:v});doc.hidden=true;listeners.visibilitychange();
+  assert.equal(tick,null,"no hidden polling");
   release();await pending;await Promise.resolve();
   assert.equal(v.paused,true);assert.deepEqual(published,[false]);assert.equal(plays,0);
+  doc.hidden=false;listeners.visibilitychange();
+  const restarted=tick;listeners.visibilitychange();
+  assert.equal(typeof restarted,'function');assert.equal(tick,restarted);
   console.log('PASS pause then Home during in-flight sample leaves only stale playing observation');
 })().catch(error=>{console.error(error);process.exitCode=1});
 

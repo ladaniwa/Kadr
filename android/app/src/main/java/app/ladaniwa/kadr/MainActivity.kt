@@ -21,6 +21,9 @@ import java.util.Locale
 
 private const val PAGE="$ORIGIN/assets/Panel.html"
 
+internal fun trustedPanelMessage(main:Boolean, url:String?, origin:String) =
+    main && url==PAGE && (origin==ORIGIN || origin=="$ORIGIN/")
+
 class MainActivity : ComponentActivity() {
     internal lateinit var web:WebView
     internal var player:ExoPlayer?=null
@@ -235,8 +238,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         WebViewCompat.addWebMessageListener(web,"KadrHost",setOf(ORIGIN)) { view,msg,origin,main,_ ->
-            if(!dead && started && view===web && main && view.url==PAGE &&
-                origin.toString() in setOf(ORIGIN,"$ORIGIN/") && msg.type==WebMessageCompat.TYPE_STRING) {
+            if(!dead && started && view===web && trustedPanelMessage(main,view.url,origin.toString()) &&
+                msg.type==WebMessageCompat.TYPE_STRING) {
                 val result=host.receive(msg.data ?: "")
                 if(result in setOf("schema","version","state")) unavailable()
             }

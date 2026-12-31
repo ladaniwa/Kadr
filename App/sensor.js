@@ -282,6 +282,15 @@
       }
     }
   }
-  setInterval(()=>sample().catch(()=>{}),1000);
-  document.addEventListener('visibilitychange',()=>sample().catch(()=>{}));
+  const poll=()=>sample().catch(()=>{});
+  let timer=document.hidden ? null : setInterval(poll,1000);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){
+      if(timer!==null)clearInterval(timer);
+      timer=null;
+    }else{
+      if(timer===null)timer=setInterval(poll,1000);
+      poll();
+    }
+  });
 })();

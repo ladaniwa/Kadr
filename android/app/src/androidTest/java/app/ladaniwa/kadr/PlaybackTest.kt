@@ -42,31 +42,73 @@ class PlaybackTest {
         }
     }
 
+    // Re-read the document on every poll. Never wait on a frozen JS result.
+    private fun checkPage(scenario:ActivityScenario<MainActivity>, label:String, js:String, once:Boolean=false) {
+        val end=SystemClock.elapsedRealtime()+5000
+        do {
+            val done=java.util.concurrent.CountDownLatch(1)
+            var result:String?=null
+            scenario.onActivity { a ->
+                assertFalse(label,a.restart.isShown)
+                assertNull(label,a.player)
+                assertEquals(label,"https://appassets.androidplatform.net/assets/Panel.html",a.web.url)
+                a.web.evaluateJavascript(js) { result=it; done.countDown() }
+            }
+            assertTrue("$label callback",done.await(2,java.util.concurrent.TimeUnit.SECONDS))
+            if(result=="true") return
+            if(once || SystemClock.elapsedRealtime()>=end) fail("$label returned $result")
+            SystemClock.sleep(100)
+        } while(true)
+    }
+
     @Test fun deniedNavigationAndFrame() {
+        val origin="https://appassets.androidplatform.net"
+        val url="$origin/assets/Panel.html"
+        assertTrue(trustedPanelMessage(true,url,origin))
+        assertFalse(trustedPanelMessage(false,url,origin))
+        assertFalse(trustedPanelMessage(true,url,"$origin.invalid"))
+        assertFalse(trustedPanelMessage(true,"$url?child",origin))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             panelReady(scenario)
-            val attempted=AtomicBoolean()
-            scenario.onActivity { a ->
-                a.web.evaluateJavascript("""(()=>{
-                    const frame=document.createElement('iframe');
-                    frame.srcdoc='<p id="nested">blocked</p>';
-                    document.body.appendChild(frame);
-                    location.href='https://example.invalid/';
-                    return true;
-                })()""") { attempted.set(it=="true") }
-            }
-            waitFor("navigation attempted") { attempted.get() }
-            val checked=AtomicBoolean()
-            scenario.onActivity { a ->
-                a.web.evaluateJavascript("""(()=>{
-                    const frame=document.querySelector('iframe');
-                    return !!frame && !frame.contentDocument?.getElementById('nested')
-                        && location.href==='https://appassets.androidplatform.net/assets/Panel.html'
-                        && channel.state().stage==='active';
-                })()""") { checked.set(it=="true") }
-                assertNull(a.player)
-            }
-            waitFor("CSP and navigation blocked") { checked.get() }
+            checkPage(scenario,"external frame attempt","""(()=>{
+                window.deniedFrame=false;
+                document.addEventListener('securitypolicyviolation',e=>{
+                    if(e.effectiveDirective==='frame-src' && e.disposition==='enforce') window.deniedFrame=true;
+                });
+                const f=document.createElement('iframe');
+                f.src='https://example.invalid/';
+                document.body.appendChild(f);
+                return true;
+            })()""",true)
+            checkPage(scenario,"enforced frame-src violation","window.deniedFrame===true")
+            checkPage(scenario,"untrusted srcdoc assignment","""(()=>{
+                const frame=document.createElement('iframe');
+                frame.id='probe';
+                try { frame.srcdoc='<p id="nested">blocked</p>'; }
+                catch(e) { if(!(e instanceof TypeError)) throw e; }
+                document.body.appendChild(frame);
+                return !frame.hasAttribute('srcdoc');
+            })()""",true)
+            checkPage(scenario,"empty child document","""(()=>{
+                const f=document.getElementById('probe');
+                return !!f && !!f.contentDocument && !f.contentDocument.getElementById('nested');
+            })()""")
+            // This invalid envelope would put the main bridge into failure.
+            // Some providers omit the listener in about:blank altogether.
+            checkPage(scenario,"child bridge challenge","""(()=>{
+                const child=document.getElementById('probe').contentWindow;
+                if(child.KadrHost) child.KadrHost.postMessage('{}');
+                return child!==window;
+            })()""",true)
+            checkPage(scenario,"navigation attempted","""(()=>{
+                window.afterNav=false;
+                setTimeout(()=>{window.afterNav=true},250);
+                location.href='https://example.invalid/';
+                return true;
+            })()""",true)
+            checkPage(scenario,"original document survived","window.afterNav===true")
+            checkPage(scenario,"trusted location","location.href==='https://appassets.androidplatform.net/assets/Panel.html'")
+            checkPage(scenario,"bridge still active","channel.state().stage==='active' && !document.getElementById('play').disabled")
         }
     }
 
