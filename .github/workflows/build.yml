@@ -78,6 +78,7 @@ jobs:
           set -euo pipefail
           node tools/contract.js
           node tests/contract.js
+          node tests/history-archive.test.js
           node tests/preferences-file.js
           node tests/diagnostic-export.js
           node tests/core.js
