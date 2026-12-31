@@ -25,7 +25,8 @@ jobs:
       - run: python3 tests/verify-source.py
   android:
     needs: metadata
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 supports Ubuntu 24.04; ubuntu-latest now resolves to 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -48,7 +49,7 @@ jobs:
       - name: Replay Kotlin transcript in Chromium
         run: |
           npm install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
-          node .build/node_modules/playwright-core/cli.js install chromium
+          node .build/node_modules/playwright-core/cli.js install --with-deps chromium
           node tests/android-browser.js
   build:
     # Only this source-only Android tag has no corresponding iOS version.
