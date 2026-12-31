@@ -970,7 +970,7 @@ function addSource() {
 }
 let creditTaps=0, creditDeadline=0;
 function action(a) {
-  if (clearing || PreferenceFiles.busy() || !available(a)) return;
+  if (clearing || (PreferenceFiles.busy() && a!=='preferences-cancel') || !available(a)) return;
   if(a.startsWith('preferences-'))return PreferenceFiles.action(a);
   if(a==='diagnostic-export')return Diagnostics.exportReport();
   if (a==='about-logo' && mode==='settings') {

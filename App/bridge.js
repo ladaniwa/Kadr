@@ -12,6 +12,7 @@ const post = (op, values = {}) => {
 
 // Only these adapters know the names used by the existing presentation layer.
 const channel=createChannel(bridgeSchema,packet=>{
+  if(packet.op==='preferencesFile'&&packet.value.action==='import')PreferenceFiles.sent(packet.seq);
   if(window.webkit?.messageHandlers?.controls)window.webkit.messageHandlers.controls.postMessage(packet);
   else window.KadrHost.postMessage(JSON.stringify(packet));
 },packet=>{

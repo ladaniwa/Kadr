@@ -37,6 +37,10 @@ static NSString *preferenceFileIOFixture(void) {
     NSURL *one=[directory URLByAppendingPathComponent:@"one.json"],*two=[directory URLByAppendingPathComponent:@"two.json"];
     PREF_IO_CHECK([valid writeToURL:one atomically:YES] && [invalid writeToURL:two atomically:YES],@"multiple selection setup");
     PREF_IO_CHECK(!preferenceConsumeDocument(@[one,two],YES) && ![fm fileExistsAtPath:one.path] && ![fm fileExistsAtPath:two.path],@"multiple selection cleanup");
+    PREF_IO_CHECK([valid writeToURL:one atomically:YES],@"replacement setup");
+    NSDictionary *prior=[fm attributesOfItemAtPath:one.path error:NULL];
+    PREF_IO_CHECK([invalid writeToURL:one atomically:YES] && !preferenceRemoveTemporaryFile(one,prior) &&
+        [[NSData dataWithContentsOfURL:one] isEqual:invalid],@"late cleanup preserved replacement");
     NSURL *original=KadrStoreURL([@"preference-original-" stringByAppendingString:NSUUID.UUID.UUIDString]);
     if(!original || ![valid writeToURL:original atomically:YES])PREF_IO_CHECK(NO,@"original setup");
     else{
@@ -453,6 +457,34 @@ static NSString *storeReadFixture(void) {
                     [app->retiredSettingsPickers containsObject:picker]);
                 [app documentPickerWasCancelled:picker];
                 VERIFY(![app->retiredSettingsPickers containsObject:picker]);
+                // Freeze provider completion without blocking main. A retires,
+                // B is admitted, but a third read cannot accumulate behind them.
+                NSString *readA=preferenceImportToken(1),*readB=preferenceImportToken(2);
+                VERIFY([preferenceImportToken(9007199254740991ULL) isEqual:@"00000000-0000-0000-9007-199254740991"]);
+                VERIFY([app settingsFileIdle] && app->panelSession && !preferenceReadsFull());
+                NSOperationQueue *reads=preferenceReads();
+                reads.suspended=YES;
+                for(NSString *ticket in @[readA,readB]){
+                    app->settingsCandidateToken=ticket;app->settingsCandidateBase=@"base";
+                    app->settingsCandidatePanel=app->panelSession;app->settingsCandidateFence=app->clearFence;
+                    [app receivedSettingsDocument:@[]];
+                    [app preferencesFileCommand:@{@"action":@"cancel",@"token":readA}];
+                    if(ticket==readA)VERIFY(!app->settingsCandidateToken && !app->settingsCandidateBase);
+                }
+                VERIFY(preferenceReadsFull());
+                [app finishSettingsRead:nil token:readA panel:app->panelSession fence:app->clearFence];
+                [app finishSettingsRead:nil token:readB panel:@"old panel" fence:app->clearFence];
+                [app finishSettingsRead:nil token:readB panel:app->panelSession fence:app->clearFence+1];
+                VERIFY([app->settingsCandidateToken isEqual:readB] && [app->settingsCandidateBase isEqual:@"base"] &&
+                    !app->settingsCandidate);
+                NSData *validB=[@"{\"v\":1,\"preferences\":{\"language\":\"ru\",\"theme\":\"winter\",\"playerBackground\":\"oled\",\"player\":{\"step\":10,\"rate\":1,\"height\":0}}}" dataUsingEncoding:NSUTF8StringEncoding];
+                [app finishSettingsRead:validB token:readA panel:app->panelSession fence:app->clearFence];
+                VERIFY(!app->settingsCandidate);
+                [app finishSettingsRead:validB token:readB panel:app->panelSession fence:app->clearFence];
+                VERIFY(app->settingsCandidate && [app->settingsCandidateToken isEqual:readB]);
+                [app preferencesFileCommand:@{@"action":@"cancel",@"token":readB}];
+                reads.suspended=NO;
+                VERIFY(!app->settingsCandidateToken && !app->settingsCandidateBase);
                 NSString *storeFailure=storeReadFixture();
                 if(storeFailure){finish([@"FAIL archive KadrStoreRead " stringByAppendingString:storeFailure]);return;}
                 VERIFY(archiveNotFound([NSError errorWithDomain:NSCocoaErrorDomain code:4 userInfo:nil]));

@@ -38,7 +38,7 @@
 }
 - (void)receivedSettingsDocument:(NSArray*)urls {
     settingsPicker=nil;
-    BOOL current=[self settingsFileCurrent];
+    BOOL current=[self settingsFileCurrent] && !preferenceReadsFull();
     if(!current){
         BOOL samePanel=[self settingsFilePanelCurrent];
         [self clearSettingsCandidate];[self discardRetiredSettingsDocument:urls];
@@ -49,28 +49,31 @@
     // directory. A scoped/provider result may need coordinated asynchronous IO.
     // The raw bytes stay in RAM and all owned temporary copies are drained.
     NSArray *selection=[urls copy];
-    NSString *readToken=NSUUID.UUID.UUIDString;
-    settingsCandidateToken=readToken;
+    NSString *readToken=settingsCandidateToken,*session=settingsCandidatePanel;
+    NSUInteger fence=settingsCandidateFence;
     __weak Cinema *owner=self;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+    [preferenceReads() addOperationWithBlock:^{
         NSData *data=preferenceConsumeDocument(selection,YES);
         dispatch_async(dispatch_get_main_queue(),^{
-            Cinema *app=owner;
-            if(!app || ![app->settingsCandidateToken isEqual:readToken])return;
-            if(![app settingsFileCurrent]){
-                BOOL samePanel=[app settingsFilePanelCurrent];
-                [app clearSettingsCandidate];if(samePanel)[app settingsFileStatus:@"busy"];
-                return;
-            }
-            NSError *error=nil;
-            id document=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:&error]:nil;
-            if(error || !bridgeMatches(@"preferenceDocument",document)){
-                [app clearSettingsCandidate];[app settingsFileStatus:@"failed"];return;
-            }
-            app->settingsCandidate=document;
-            [app emit:@"preferencesFileResult" value:@{@"status":@"preview",@"token":readToken,@"document":document}];
+            [owner finishSettingsRead:data token:readToken panel:session fence:fence];
         });
-    });
+    }];
+}
+- (void)finishSettingsRead:(NSData*)data token:(NSString*)readToken panel:(NSString*)session fence:(NSUInteger)fence {
+    if(![readToken isEqual:settingsCandidateToken] || ![session isEqual:settingsCandidatePanel] ||
+       fence!=settingsCandidateFence || settingsCandidate)return;
+    if(![self settingsFileCurrent]){
+        BOOL samePanel=[self settingsFilePanelCurrent];
+        [self clearSettingsCandidate];if(samePanel)[self settingsFileStatus:@"busy"];
+        return;
+    }
+    NSError *error=nil;
+    id document=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:&error]:nil;
+    if(error || !bridgeMatches(@"preferenceDocument",document)){
+        [self clearSettingsCandidate];[self settingsFileStatus:@"failed"];return;
+    }
+    settingsCandidate=document;
+    [self emit:@"preferencesFileResult" value:@{@"status":@"preview",@"token":readToken,@"document":document}];
 }
 - (void)preferencesFileCommand:(NSDictionary*)msg {
     NSString *action=msg[@"action"];
@@ -86,14 +89,14 @@
         return;
     }
     if([action isEqual:@"cancel"]){
-        if([msg[@"token"] isEqual:settingsCandidateToken]){[self clearSettingsCandidate];[self settingsFileStatus:@"cancelled"];}
+        if([msg[@"token"] isEqual:settingsCandidateToken]){[self invalidateSettingsTransfer];[self settingsFileStatus:@"cancelled"];}
         return;
     }
     // A duplicate tap during the picker or its background read belongs to
     // the same pending operation. Never invalidate its token/base or emit a
     // second result that would release the panel's pending gate.
     if([action isEqual:@"import"] && (settingsPicker || (settingsCandidateToken && !settingsCandidate)))return;
-    if(sceneInactive || self.presentedViewController || ![self settingsFileIdle]){
+    if(([action isEqual:@"import"] && preferenceReadsFull()) || sceneInactive || self.presentedViewController || ![self settingsFileIdle]){
         // An apply rejected after a verified preview is terminal for that
         // token. Keep the pending picker/read only when no preview exists.
         if([action isEqual:@"apply"] && settingsCandidate && [msg[@"token"] isEqual:settingsCandidateToken])
@@ -104,6 +107,7 @@
         [self clearSettingsCandidate];
         NSString *base=KadrStoreRead(@"settings.json");
         if(!base){[self settingsFileStatus:@"failed"];return;}
+        settingsCandidateToken=preferenceImportToken(commandSequence);
         settingsCandidateBase=base;
         settingsCandidatePanel=panelSession;settingsCandidateFence=clearFence;
         settingsPicker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeJSON] asCopy:YES];

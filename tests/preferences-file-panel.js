@@ -27,15 +27,37 @@ const html=require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8').replac
   await page.evaluate(()=>action('preferences-import'));
   assert.equal(await page.evaluate(()=>packets.filter(p=>p.op==='preferencesFile').length),count);
   const document={v:1,preferences:{language:'ru',theme:'winter',playerBackground:'oled',player:{step:15,rate:1.25,height:720}}};
-  const token='12345678-ABCD-ABCD-ABCD-123456789ABC';
+  const requestToken=async()=>await page.evaluate(()=>{
+    const seq=packets.filter(p=>p.op==='preferencesFile'&&p.value.action==='import').at(-1).seq;
+    return '00000000-0000-0000-0000-'+String(seq).padStart(12,'0');
+  });
+  const old=await requestToken();
+  const cancel=page.locator('[data-do="preferences-cancel"]');
+  assert(await cancel.isVisible(),'cancel must be accessible while provider stalls');
+  await cancel.click();
+  assert.deepEqual(await page.evaluate(()=>packets.at(-1).value),{action:'cancel',token:old});
+  const late={status:'preview',token:old,document};
+  await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),late);
+  assert(await page.evaluate(()=>PreferenceFiles.busy()),'wait for cancellation acknowledgement');
+  await page.evaluate(()=>receive({type:'preferencesFileResult',value:{status:'cancelled'}}));
+  await page.locator('[data-do="preferences-import"]').click();
+  const token=await requestToken();
+  assert.notEqual(token,old);
+  await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),late);
+  assert(await page.evaluate(()=>PreferenceFiles.busy()),'late preview must not release B');
+  assert.equal(await page.locator('[data-do="preferences-apply"]').count(),0);
   const preview={status:'preview',token,document};
   await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),preview);
   await page.locator('[data-do="preferences-apply"]').click();
+  assert(await cancel.isDisabled());
+  await page.evaluate(()=>action('preferences-cancel'));
+  assert.equal(await page.evaluate(()=>packets.at(-1).value.action),'apply');
   assert.equal(await page.evaluate(()=>prefs.language),'en');
   await page.evaluate(()=>receive({type:'preferencesFileResult',value:{status:'failed'}}));
   assert.equal(await page.evaluate(()=>prefs.theme),'classicTheme');
   // Restart import after a storage failure, and apply only after confirmed persistence.
   await page.locator('[data-do="preferences-import"]').click();
+  preview.token=await requestToken();
   await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),preview);
   await page.locator('[data-do="preferences-apply"]').click();
   await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),{...preview,status:'applied'});

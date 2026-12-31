@@ -34,7 +34,16 @@ const save = Preferences.save;
 
 // The transfer document is deliberately independent of the private snapshot.
 const PreferenceFiles=(()=>{
-  let candidate=null, applying=false, requesting=false, status='';
+  let candidate=null, applying=false, requesting=false, status='', readToken='';
+  // Encode the panel-scoped import sequence in the existing UUID field.
+  function sent(seq){
+    const digits=String(seq).padStart(16,'0');
+    readToken='00000000-0000-0000-'+digits.slice(0,4)+'-'+digits.slice(4);
+  }
+  function cancel(token){
+    if(!token||post('preferencesFile',{action:'cancel',token}))return;
+    requesting='cancel';candidate=null;
+  }
   function document(){
     return {v:1,preferences:{
       language:prefs.language,theme:prefs.theme,playerBackground:prefs.lensMatte,
@@ -73,7 +82,8 @@ const PreferenceFiles=(()=>{
         button('preferences-apply',t('preferencesFileApply'),'primary','check',applying?' disabled':'')+
         button('preferences-cancel',t('cancel'),'secondary','',applying?' disabled':'');
     }
-    if(requesting)return '<h2>'+t('preferencesFileTitle')+'</h2><p role="status" class="hint">'+t('preferencesFilePending')+'</p>';
+    if(requesting)return '<h2>'+t('preferencesFileTitle')+'</h2><p role="status" class="hint">'+t('preferencesFilePending')+'</p>'+
+      (requesting==='import'&&readToken?button('preferences-cancel',t('cancel'),'secondary',''):'');
     return '<h2>'+t('preferencesFileTitle')+'</h2><div class="card list">'+
       item('preferences-export','check',t('preferencesFileExport'))+
       item('preferences-import','other',t('preferencesFileImport'))+
@@ -82,7 +92,11 @@ const PreferenceFiles=(()=>{
       (status?'<p role="status" class="hint">'+t(status)+'</p>':'')+preview;
   }
   function action(a){
-    if(mode!=='settings'||!supports('preferencesFile')||applying||requesting)return;
+    if(mode!=='settings'||!supports('preferencesFile')||applying)return;
+    if(requesting){
+      if(a==='preferences-cancel'&&requesting==='import'){cancel(readToken);render();}
+      return;
+    }
     status='';
     if(a==='preferences-export'){
       requesting=true;
@@ -90,28 +104,32 @@ const PreferenceFiles=(()=>{
     }else if(a==='preferences-import'){
       candidate=null;
       if(!allowed())status='preferencesFileIdle';
-      else {requesting=true;if(post('preferencesFile',{action:'import'})){requesting=false;status='preferencesFileFailed';}}
+      else {readToken='';requesting='import';if(post('preferencesFile',{action:'import'})){requesting=false;status='preferencesFileFailed';}}
     }else if(a==='preferences-apply'&&candidate&&allowed()){
       applying=true;
       if(post('preferencesFile',{action:'apply',token:candidate.token})){
         applying=false;status='preferencesFileFailed';
       }
     }else if(a==='preferences-cancel'&&candidate){
-      post('preferencesFile',{action:'cancel',token:candidate.token});candidate=null;
+      cancel(candidate.token);
     }
     render();
   }
   function receive(v){
-    requesting=false;
     if(v.status==='preview'){
+      if(requesting!=='import'||v.token!==readToken)return;
+      requesting=false;
       if(mode!=='settings'||!allowed()){
-        post('preferencesFile',{action:'cancel',token:v.token});return;
+        cancel(v.token);return;
       }
       candidate=v;status='';applying=false;render();
       // The preview is after the file actions; move it into view.
       $('content').querySelector('[data-do="preferences-apply"]')?.scrollIntoView({block:'nearest'});
       return;
     }
+    // No second request until the host has retired the first. A read
+    // failure already queued before cancel is itself a terminal reply.
+    if(!requesting&&!applying)return;
     if(v.status==='applied'){
       if(!applying||v.token!==candidate?.token)return;
       const p=v.document.preferences;
@@ -127,14 +145,15 @@ const PreferenceFiles=(()=>{
       status='preferencesFileApplied';
       renderChrome();
     }else status=({failed:'preferencesFileFailed',busy:'preferencesFileBusy',cancelled:'preferencesFileCancelled',exported:'preferencesFileExported'})[v.status]||'preferencesFileFailed';
-    candidate=null;applying=false;
+    requesting=false;readToken='';candidate=null;applying=false;
     if(mode==='settings')render();
   }
   function leave(){
-    if(!applying&&candidate){
-      post('preferencesFile',{action:'cancel',token:candidate.token});candidate=null;
+    if(requesting==='import')cancel(readToken);
+    else if(!applying&&!requesting&&candidate){
+      cancel(candidate.token);
     }
   }
-  const reset=()=>{candidate=null;applying=false;requesting=false;status='';};
-  return {settings,action,receive,leave,reset,busy:()=>applying||requesting};
+  const reset=()=>{readToken='';candidate=null;applying=false;requesting=false;status='';};
+  return {settings,action,receive,leave,reset,sent,busy:()=>applying||!!requesting};
 })();
