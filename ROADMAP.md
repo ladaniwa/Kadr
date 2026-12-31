@@ -1,8 +1,8 @@
 # Kadr roadmap
 
-[Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6)
+[Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7)
 
-**2.9.6** is the latest published iOS IPA; Android remains a source-only foundation. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.9.7** is the latest published iOS IPA; Android remains a source-only foundation. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -32,6 +32,7 @@
 | [2.9.4](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4) | Platform-neutral shared logic, bridge lifecycle and host capability tests. |
 | [2.9.5](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) | Native Android foundation, source only. |
 | [2.9.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6) | Network recovery, diagnostic updates, Android instrumentation and paired iPhone checks. |
+| [2.9.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7) | Preferences and diagnostic export, credits, native Android local media and autofill continuity. |
 
 ## 2.4 results
 
@@ -54,8 +55,8 @@ The source matters. If a video has only one quality level and the connection sta
 - **2.9.4 (published):** shared platform-neutral logic, lifecycle and ownership contract tests.
 - **2.9.5 (source published):** native Android foundation with Kotlin, Material 3 and Media3; private APK, owner-confirmed launch and playback. At the time of 2.9.5, full official emulator checks were pending.
 - **2.9.6 (published):** network recovery and diagnostic updates; 3/3 Android instrumentation checks; paired iPhone measurements did not establish a general speedup.
-- **2.9.7 (planned):** user experience, preferences import/export, sanitized diagnostic export and credits.
-- **2.9.8 (planned):** repository hygiene and release documentation.
+- **2.9.7 (published):** preferences import/export, sanitized diagnostic export, credits, native Android local video and autofill continuity.
+- **2.9.8 (planned):** repository hygiene, release documentation and refinements to the settings-transfer experience.
 - **2.9.9 (planned):** final regression and release gate.
 - **3.0 (planned):** Android release and continued iOS development.
 

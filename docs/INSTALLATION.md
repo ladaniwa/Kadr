@@ -1,8 +1,8 @@
 # Installation
 
-## Installing 2.9.6
+## Installing 2.9.7
 
-The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6) targets iOS 16 or later. Before signing, compare the IPA size and SHA-256 with the release. Signing changes the file. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies, so keep originals separately. Playback was checked on iPhone 14 Pro; website sign-in persistence and further physical LTE checks remain open. Historical builds 2.8.1–2.8.8 are not recommended for installation.
+The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7) targets iOS 16 or later. Before signing, compare the IPA size and SHA-256 with the release. Signing changes the file. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies, so keep originals separately. Playback was checked on iPhone 14 Pro; website sign-in persistence and further physical LTE checks remain open. Historical builds 2.8.1–2.8.8 are not recommended for installation.
 
 2.9.5 is Android source only; neither an IPA nor a public APK was released.
 
@@ -18,6 +18,6 @@ The public source is already available and lists published builds only. Add the 
 
 ## Manual installation
 
-Open the [latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6). Under **Assets**, download the file ending in `-unsigned.ipa`. Compare its SHA-256 with `SHA256SUMS.txt` and sign the IPA with your own certificate and provisioning profile. Requires iOS 16 or later. To update in place, keep a compatible signature and the same bundle identifier `app.ladaniwa.kadr`.
+Open the [latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7). Under **Assets**, download the file ending in `-unsigned.ipa`. Compare its SHA-256 with `SHA256SUMS.txt` and sign the IPA with your own certificate and provisioning profile. Requires iOS 16 or later. To update in place, keep a compatible signature and the same bundle identifier `app.ladaniwa.kadr`.
 
 [Русский](INSTALLATION.ru.md)

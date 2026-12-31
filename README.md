@@ -4,7 +4,7 @@
 
 **A video player for imperfect connections**
 
-**Kadr 2.9.6** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
+**Kadr 2.9.7** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
 ![Kadr demonstration on iPhone](preview/iphone-demo.webp)
 
@@ -14,7 +14,7 @@
 
 Kadr 2.6.7 control panel screenshots with sample data.
 
-[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6)
+[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7)
 
 On the release page, open **Assets** and download the file ending in **`-unsigned.ipa`**. Sign it with your own certificate before installing.
 
@@ -39,6 +39,17 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 ## Credits
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
+
+## What’s new in 2.9.7
+
+- Sanitized diagnostic report export as JSON.
+- Settings import/export with preview and confirmation, excluding history, sign-in data and network consent.
+- Bilingual project credits.
+- Fixed page reload during system autofill on ordinary Wi-Fi, confirmed by the owner on iPhone 14 Pro. Website sign-in persistence after force-closing remains unresolved.
+- Android: native document selection and Media3 local video playback; APK remains private for testing.
+- [CI #57](https://github.com/ladaniwa/Kadr/actions/runs/52968168170): Windows, Apple SDK/macOS, four native simulator suites, Android and metadata passed. Physical Android checks remain open.
+
+[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7)
 
 ## What’s new in 2.9.6
 

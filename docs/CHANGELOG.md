@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.7
+
+- Sanitized diagnostic report export as JSON.
+- Settings import/export with preview and confirmation, excluding history, sign-in data and network consent.
+- Bilingual project credits.
+- Fixed page reload during system autofill on ordinary Wi-Fi, confirmed by the owner on iPhone 14 Pro. Website sign-in persistence after force-closing remains unresolved.
+- Android: native document selection and Media3 local video playback; APK remains private for testing.
+- [CI #57](https://github.com/ladaniwa/Kadr/actions/runs/52968168170): Windows, Apple SDK/macOS, four native simulator suites, Android and metadata passed. Physical Android checks remain open.
+
 ## 2.9.6
 
 - Refined network recovery and saved mobile consent, including homepages with paths.

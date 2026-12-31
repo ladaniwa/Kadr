@@ -4,7 +4,7 @@
 
 **Видеоплеер для неидеального интернета**
 
-**Кадр 2.9.6** · iPhone с iOS 16 и новее. [Опубликованные сборки](https://github.com/ladaniwa/Kadr/releases) · [Что изменилось](docs/CHANGELOG.ru.md) · [Установка и обновление](docs/INSTALLATION.ru.md)
+**Кадр 2.9.7** · iPhone с iOS 16 и новее. [Опубликованные сборки](https://github.com/ladaniwa/Kadr/releases) · [Что изменилось](docs/CHANGELOG.ru.md) · [Установка и обновление](docs/INSTALLATION.ru.md)
 
 ![Демонстрация Kadr на iPhone](preview/iphone-demo.ru.webp)
 
@@ -14,7 +14,7 @@
 
 Снимки панели управления Kadr 2.6.7 с демонстрационными данными.
 
-[![Скачать IPA](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6)
+[![Скачать IPA](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7)
 
 На странице релиза откройте **Assets** и скачайте файл, имя которого заканчивается на **`-unsigned.ipa`**. Перед установкой подпишите его своим сертификатом.
 
@@ -39,6 +39,17 @@
 ## Разработка
 
 Автор проекта — [@ladaniwa](https://github.com/ladaniwa). Соавтор разработки — **OpenAI Codex**.
+
+## Что нового в 2.9.7
+
+- Экспорт обезличенного отчёта диагностики в JSON.
+- Импорт и экспорт настроек с предварительным просмотром и подтверждением, без истории, авторизации и сетевых разрешений.
+- Двуязычные титры проекта.
+- Исправлена перезагрузка страницы при системном автозаполнении на обычном Wi-Fi; подтверждено владельцем на iPhone 14 Pro. Вход после полной выгрузки приложения остаётся нерешённым.
+- Android: выбор локального видео в системном меню файлов и нативное воспроизведение Media3; APK остаётся закрытым для тестирования.
+- [CI №57](https://github.com/ladaniwa/Kadr/actions/runs/52968168170): Windows, Apple SDK/macOS, четыре нативных тестовых сценария, Android и метаданные пройдены. Физическая проверка Android остаётся открытой.
+
+[Релиз](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7)
 
 ## Что нового в 2.9.6
 
