@@ -1,6 +1,6 @@
-# Kadr 2.9.6 · Android Foundation
+# Kadr 2.9.7 · Android Foundation
 
-Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 20906.
+Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 20907.
 This project uses the Android SDK, Kotlin, AndroidX WebKit, Material Components and Media3.
 API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
 Android System WebView supporting the origin-restricted AndroidX message listener and
@@ -32,8 +32,16 @@ node tests/shared.js and node tests/bridge-panel.js for shared regressions.
 The host generates one UUID per panel, validates both directions against App/Bridge.json
 and accepts only a restricted offline subset of core and playback. The exact logical
 URL https://appassets.androidplatform.net/demo.mp4 selects the packaged raw resource.
-It is never fetched. There is no INTERNET permission, privileged remote page, web browsing,
-arbitrary URL playback, SAF import, PiP, tracks menu, updates or traffic measurement.
+It is never fetched. A separate native Open video button uses the system Storage
+Access Framework to select one user-owned document. The picker requests local,
+openable videos; providers must grant temporary read access and identify the
+document as a concrete video type. Media3 reads the selected content URI through
+a progressive ContentDataSource, never through the WebView or bridge. There is
+no persistent grant, library copy, filename/URI export or new panel capability.
+Closing discards the Activity's reference; Android manages the temporary grant
+for the task lifetime. A provider may handle its own storage/sync independently.
+There is no INTERNET permission, privileged remote page, web browsing, arbitrary
+URL playback, PiP, tracks menu, updates or traffic measurement.
 The off path describes network policy. Missing counters are not reported as zero.
 Settings messages are session-only. The UI offers no library or backup persistence.
 The bundled 24-second silent clip and preview are original synthetic assets. To regenerate
@@ -43,19 +51,33 @@ is not part of Gradle and encoder versions may affect bytes.
 ## Проверка владельцем
 
 1. Открыть APK на Android 13 и актуальном Pixel AVD в авиарежиме. Проверить RU/EN,
-   постер и кнопку запуска. Запросов файлов, аккаунта или сети быть не должно.
+   постер и кнопку запуска. До явного нажатия «Открыть видео» запросов файлов,
+   аккаунта или сети быть не должно.
 2. Запустить ролик, убедиться в движении, поставить на паузу, перемотать на ±10 с
    и ползунком. Проверить крайние позиции, конец ролика и повторный запуск.
 3. Повернуть экран на паузе и при воспроизведении. После пересоздания ожидается та же
    позиция на паузе. Уйти на главный экран, вернуться, продолжить явно.
 4. Закрыть кнопкой и системным жестом, повторить запуск несколько раз. Проверить быстрый
    выход во время подготовки и отсутствие старого кадра поверх следующего запуска.
-5. Проверить узкий экран, крупный шрифт и TalkBack. При ошибке записать модель,
+5. Нажать «Открыть видео», отменить, затем повторно выбрать собственный локальный
+   MP4/MOV. Видео должно открыться в нативном плеере на паузе. Проверить
+   действительные длительность/пропорции кадра, запуск, перемотку, паузу,
+   возврат из фона, поворот и закрытие. Повторно выбрать другой файл; проверить
+   понятную ошибку неподдерживаемого или недоступного видео. Содержимое
+   не импортируется в постоянную медиатеку.
+6. Проверить узкий экран, крупный шрифт и TalkBack. При ошибке записать модель,
    версию Android и WebView, действие и наблюдаемый результат.
 
 For a fresh launch, verify that the selected language survives closing the Activity
 and matches playback errors. Test pinch zoom, large text, TalkBack slider actions,
 screen wake during playback only, end/replay and restart after renderer loss.
+The native SAF instrumentation case creates one uniquely named synthetic video in
+Downloads through MediaStore on Android 10+, selects it through the actual system
+picker, checks Media3 playback and lifecycle, then deletes only the fixture.
+Run on a stock emulator in English/Russian; other document-picker layouts may
+need manual verification. Cancel, invalid and ungranted results are checked via
+a controlled Activity result. These tests require running the instrumentation,
+not merely assembling its APK.
 The Android-only v2.9-build.5 tag runs metadata and Android checks without an
 iOS release or APK publication. Other tags retain strict iOS candidate validation.
 Direct versions and Gradle distribution checksum are pinned. Transitive dependency

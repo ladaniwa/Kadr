@@ -9,6 +9,7 @@ const modules = [
   'core',
   'accounting',
   'components',
+  'credits',
   'preferences',
   'sources',
   'adaptive',

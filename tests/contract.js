@@ -113,7 +113,10 @@ for(const d of ['commands','events'])for(const [k,rule] of Object.entries(schema
       for(const field of Object.keys(v)){
         const minus={...v};delete minus[field];
         samples.push([d,k,minus,false]);
-        samples.push([d,k,{...v,[field]:null},false]);
+        // Nullable schema fields deliberately accept an unavailable metric.
+        const fieldRule=variant[field];
+        const nullable=Array.isArray(fieldRule)&&fieldRule[0]==='one'&&fieldRule.includes('null');
+        samples.push([d,k,{...v,[field]:null},nullable]);
       }
     }
   }
@@ -216,7 +219,7 @@ assert.equal(channel.send('pauseUsage',first),'stale');
 assert.equal(channel.send('stop',first),'stale');
 assert.equal(channel.send('stop',{}),'schema');
 assert.equal(channel.send('stop',channel.owner()),'');
-assert.equal(Object.keys(schema.commands).length,50);
+assert.equal(Object.keys(schema.commands).length,52);
 assert.doesNotMatch(JSON.stringify(schema),/lens|avkit|keychain/i);
 const outgoing=[];
 const golden=require('../App/protocol').channel(schema,m=>outgoing.push(m),()=>{});

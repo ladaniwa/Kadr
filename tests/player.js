@@ -99,6 +99,17 @@ assert.match(playerControls,/gesture.state==UIGestureRecognizerStateEnded\)\{\s*
 assert.match(playerControls,/if\(!pinch.enabled\)screen.videoGravity=AVLayerVideoGravityResizeAspect;/);
 assert.match(playerControls,/if\(!brightnessEnabled\)\[self restoreBrightness\]/);
 assert.match(native,/sceneWillResignActive:[^{]*\{[^}]+suspendGestures/);
+// A temporary system sheet is not a hidden/background scene. Guard inactivity
+// is immediate, while the app-switcher cover and final site teardown belong
+// to the real background callback.
+const sceneDelegate=fs.readFileSync('App/main.m','utf8').split('@implementation SceneDelegate')[1];
+const resign=sceneDelegate.split('- (void)sceneWillResignActive:')[1].split('- (void)sceneDidEnterBackground:')[0];
+const background=sceneDelegate.split('- (void)sceneDidEnterBackground:')[1].split('- (void)sceneDidBecomeActive:')[0];
+assert.match(resign,/setSceneInactive:YES holdingFreeSite:YES/);
+assert.doesNotMatch(resign,/privacyCover/);
+assert.match(background,/setSceneInactive:YES/);
+assert.match(background,/addSubview:self.privacyCover/);
+
 assert.match(native,/numberOfTapsRequired\s*==\s*1/);
 assert.match(playerControls,/finishSleep\s*\{[^]*?sleepEnded[^]*?\[self capturePosition\]/);
 const plist=fs.readFileSync('App/Info.plist','utf8');

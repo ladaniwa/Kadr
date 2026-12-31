@@ -60,6 +60,7 @@ static double playbackClock(void) {
 #import "KadrPlayerSurface.h"
 #import "KadrArchiveStore.h"
 #import "ArchiveRules.h"
+#import "PreferenceFileIO.h"
 #import "TrackNames.h"
 #import "KadrNetworkGuard.h"
 @interface Cinema : UIViewController <KadrStoreDelegate, KadrPlaybackDelegate, KadrArchiveHost, UIDocumentPickerDelegate, KadrPathSink, KadrRequestPolicy, UIGestureRecognizerDelegate, KadrSiteHost, KadrSurfaceHost> {
@@ -67,6 +68,13 @@ static double playbackClock(void) {
     KadrArchiveStore *archive;
     NSString *movieKey;
     UIDocumentPickerViewController *moviePicker;
+#ifndef KADR_CROSS
+    UIDocumentPickerViewController *settingsPicker;
+    NSHashTable<UIDocumentPickerViewController*> *retiredSettingsPickers;
+    NSDictionary *settingsCandidate;
+    NSString *settingsCandidateToken,*settingsCandidateBase,*settingsCandidatePanel;
+    NSUInteger settingsCandidateFence;
+#endif
     KadrSiteSession *browser;
     KadrPanel *panel;
     KadrRequestClient *requests;
@@ -114,7 +122,7 @@ static double playbackClock(void) {
     NSTimer *sleepTimer;
     NSDictionary *streamRequest, *failedStreamRequest;
     double checkpointPosition;
-    BOOL sceneInactive;
+    BOOL sceneInactive, transientFreeSiteHeld;
     NSDictionary *checkpointEntry;
     NSString *acknowledgedCheckpoint;
     double sleepUntil,seekTarget,seekMoment;
@@ -168,6 +176,7 @@ static double playbackClock(void) {
 - (void)capturePosition;
 - (void)sampleStream;
 - (void)setSceneInactive:(BOOL)inactive;
+- (void)setSceneInactive:(BOOL)inactive holdingFreeSite:(BOOL)transient;
 - (BOOL)storeSnapshot:(NSString*)data file:(NSString*)name;
 - (void)finishClearWhenIdle;
 - (void)clearPlaybackCheckpoint;
@@ -209,7 +218,7 @@ static double playbackClock(void) {
         bound[@"webSession"]=@(browser.webSession);
         bound[@"documentID"]=@((NSInteger)browser.documentID);payload=bound;
     }
-    if(!bridgePacket(payload,@"type",panelSession,eventSequence,clearFence,bridgeSchema()[@"capabilities"]))return;
+    if(!bridgePacket(payload,@"type",panelSession,eventSequence,clearFence,bridgeCapabilities()))return;
     if(![NSJSONSerialization isValidJSONObject:payload])return;
     NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:0];
     if (!data) return;
@@ -254,6 +263,7 @@ static double playbackClock(void) {
 #import "MeteredSettings.h"
 #import "NetworkMonitor.h"
 - (void)discard {
+    transientFreeSiteHeld=NO;
     episodeDeadline=0;
     deferredRate=0;deferredGestures=nil;paidSite=NO;recoveryOrigin=0;
     handoff=nil;permissiveAsset=NO;
@@ -268,6 +278,8 @@ static double playbackClock(void) {
     }
 }
 #import "MediaSelection.h"
+#import "DiagnosticExport.h"
+#import "PreferenceFile.h"
 #import "ArchivePresentation.h"
 #import "PlaybackSession.h"
 - (void)viewDidLoad {
@@ -360,6 +372,9 @@ static double playbackClock(void) {
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)view {
     if (view == browser.site) [self emit:@"error" value:@{@"reason":@"closed",@"code":@0L}];
     if (view == panel) {
+#ifndef KADR_CROSS
+        [self invalidateSettingsTransfer];
+#endif
         ready = negotiated = NO;panelSession=nil;[browser resetIdentity];
         if(lens)panel.alertHeight=0;
         waitingForUnlock=NO;
@@ -402,14 +417,18 @@ static double playbackClock(void) {
 - (void)sceneWillResignActive:(UIScene*)scene {
     Cinema *controller=(Cinema*)self.window.rootViewController;
     [controller unlockTouches];[controller suspendGestures];
+    // A system Passwords sheet is inactive, but not necessarily background.
+    [controller setSceneInactive:YES holdingFreeSite:YES];
+}
+- (void)sceneDidEnterBackground:(UIScene*)scene {
+    Cinema *controller=(Cinema*)self.window.rootViewController;
+    // UIKit captures the scene shortly after this callback returns.
     [controller setSceneInactive:YES];
+    [controller capturePosition];
     if(!self.window || self.privacyCover)return;
     self.privacyCover=[[UIView alloc] initWithFrame:self.window.bounds];
     self.privacyCover.backgroundColor=ink();
     [self.window addSubview:self.privacyCover];
-}
-- (void)sceneDidEnterBackground:(UIScene*)scene {
-    [(Cinema*)self.window.rootViewController capturePosition];
 }
 - (void)sceneDidBecomeActive:(UIScene*)scene {
     Cinema *controller=(Cinema*)self.window.rootViewController;
@@ -419,7 +438,9 @@ static double playbackClock(void) {
     self.privacyCover=nil;
 }
 - (void)sceneDidDisconnect:(UIScene*)scene {
-    [self sceneWillResignActive:scene];
+    Cinema *controller=(Cinema*)self.window.rootViewController;
+    [controller unlockTouches];[controller suspendGestures];
+    [controller setSceneInactive:YES];
     self.window.rootViewController=nil;
     self.privacyCover=nil;
     self.window=nil;

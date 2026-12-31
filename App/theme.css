@@ -285,3 +285,37 @@ nav:has(#playButton:not([hidden])) #signal{min-width:76px}
   #credits[open]>div{animation:credits-roll 1.8s ease-out}
   @keyframes credits-roll{from{opacity:0;transform:translateY(32px)}to{opacity:1;transform:none}}
 }
+
+/* About credits: keep the controls in view while the independent roll scrolls. */
+#about-credits{
+  width:min(480px,calc(100vw - 24px));height:min(680px,calc(100vh - 24px));
+  height:min(680px,calc(100dvh - 24px));max-width:none;max-height:none;
+  color:var(--text);background:linear-gradient(155deg,var(--card),var(--bg) 40%,var(--bg));
+  border:1px solid var(--line);border-radius:var(--radius);padding:0;
+  overflow:hidden;text-align:center;
+}
+#about-credits::backdrop{background:#000b}
+.about-layout{height:100%;display:flex;flex-direction:column;min-height:0}
+.about-header{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  border-bottom:1px solid var(--line);padding:10px 16px;text-align:start}
+.about-header h2{margin:0;font-size:18px;font-weight:650}
+.about-close{flex-shrink:0;background:var(--raised)}
+.about-roll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y;scroll-behavior:auto;
+  padding:16px 22px 24px;scrollbar-width:thin}
+.about-roll:focus-visible{outline:2px solid var(--a);outline-offset:-3px}
+.about-credit-content{display:grid;gap:clamp(32px,9vh,64px);text-wrap:balance}
+.about-credit-content section{overflow-wrap:anywhere}
+.about-credit-content h3{font-size:14px;letter-spacing:.055em;line-height:1.45;color:var(--muted);
+  margin:0 0 8px;font-weight:700;text-transform:uppercase}
+.about-credit-content strong{display:block;font-size:clamp(23px,6vw,32px);line-height:1.2;color:var(--a)}
+.about-credit-content p{color:var(--muted);margin:8px 0;line-height:1.5}
+.about-credit-content .about-opening{padding:18px 0 12px;color:var(--a)}
+.about-opening h3,.about-ending h3{color:var(--text);font-size:clamp(24px,7vw,36px);
+  letter-spacing:-.04em;line-height:1.15;text-transform:none;margin-top:12px}
+.about-ending{padding:12px 0 28px}
+.about-actions{display:flex;gap:8px;justify-content:center;border-top:1px solid var(--line);padding:8px 12px}
+.about-actions .secondary{width:auto;flex:1;min-height:44px;margin:0;padding:8px;font-size:14px}
+@media(prefers-reduced-motion:reduce){
+  .about-credit-content{gap:28px}
+}

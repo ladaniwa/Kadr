@@ -2,7 +2,7 @@
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m {
     if(!panelSession || !bridgeSource(panel,m.webView,m.frameInfo.isMainFrame,m.name,panel.URL.absoluteString))return;
     NSDictionary *packet=m.body;
-    if(!bridgeIngress(packet,panelSession,&commandSequence,clearFence,bridgeSchema()[@"capabilities"],
+    if(!bridgeIngress(packet,panelSession,&commandSequence,clearFence,bridgeCapabilities(),
                       negotiated,ready,clearing))return;
     [self applyPanelPacket:packet];
     if([bridgeSchema()[@"bindings"][@"transitions"] containsObject:packet[@"op"]]){
@@ -81,6 +81,18 @@
             [self reportNetwork];if(numberValue(msg[@"webSession"]))[self emit:@"openRejected" value:msg[@"webSession"]];return;
         }
         meterLaunching=YES;[self open:msg];meterLaunching=NO;return;
+    }
+    if(command==KadrOp_preferencesFile){
+#ifndef KADR_CROSS
+        [self preferencesFileCommand:target];
+#endif
+        return;
+    }
+    if(command==KadrOp_diagnosticExport){
+#ifndef KADR_CROSS
+        [self exportDiagnostics:target];
+#endif
+        return;
     }
     if(command==KadrOp_archive){[self archiveCommand:msg];return;}
     if(command==KadrOp_playLocal){[self playLocal:msg];return;}

@@ -1,22 +1,32 @@
 package app.ladaniwa.kadr
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Process
+import android.provider.DocumentsContract
 import android.view.*
 import android.widget.*
 import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.ContentDataSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.common.util.UnstableApi
 import androidx.webkit.*
 import com.google.android.material.button.MaterialButton
 import java.io.ByteArrayInputStream
+import java.lang.ref.WeakReference
 import java.util.Locale
 
 private const val PAGE="$ORIGIN/assets/Panel.html"
@@ -52,6 +62,31 @@ class MainActivity : ComponentActivity() {
     private var dead=false
     private var restore:Long?=null
     private var current=0L
+    // A picked document stays in the native Activity. Never pass it into Host,
+    // WebView, JavaScript, persistent preferences or a logging/telemetry sink.
+    private var localUri:Uri?=null
+    private var candidate:Uri?=null
+    private var candidatePosition:Long?=null
+    private var pickerOpen=false
+    private var selectionEpoch=0L
+    private var playbackEpoch=0L
+    private var validationInFlight=false
+    private var aspect=16.0/9.0
+    private enum class LocalNotice { UNAVAILABLE, INVALID, PLAYBACK }
+    private var localNotice:LocalNotice?=null
+    internal lateinit var openDocument:MaterialButton
+    internal lateinit var documentNotice:TextView
+    private val documentPicker=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if(pickerOpen && !dead) {
+            pickerOpen=false
+            val uri=result.data?.data
+            if(result.resultCode==RESULT_OK) {
+                if(uri==null) showDocumentNotice(LocalNotice.INVALID)
+                else validateDocument(uri,null)
+            }
+            updatePicker()
+        }
+    }
     private val back=object:OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = closePlayer()
     }
@@ -72,6 +107,7 @@ class MainActivity : ComponentActivity() {
         ru=state?.getBoolean("ru") ?: getPreferences(MODE_PRIVATE)
             .getBoolean("ru",Locale.getDefault().language=="ru")
         restore=state?.getLong("time")?.takeIf { state.containsKey("time") }
+        pickerOpen=state?.getBoolean("pickerOpen") ?: false
         WindowCompat.setDecorFitsSystemWindows(window,false)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view,insets ->
@@ -96,6 +132,19 @@ class MainActivity : ComponentActivity() {
         }
         header.addView(language,dp(60),-2)
         root.addView(header,-1,-2)
+        openDocument=button().apply {
+            isEnabled=false
+            setOnClickListener { if(candidate!=null) cancelDocumentValidation() else chooseDocument() }
+        }
+        root.addView(openDocument,-1,-2)
+        documentNotice=TextView(this).apply {
+            gravity=Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(16),dp(4),dp(16),dp(4))
+            accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility=View.GONE
+        }
+        root.addView(documentNotice,-1,-2)
         banner=TextView(this).apply { gravity=Gravity.CENTER; visibility=View.GONE; textSize=18f }
         root.addView(banner,-1,-2)
         restart=button().apply {
@@ -120,12 +169,13 @@ class MainActivity : ComponentActivity() {
         deck.addView(viewport,LinearLayout.LayoutParams(-1,0,1f))
         val progress=line()
         timeline=SeekBar(this).apply {
-            max=24000
+            max=0
+            isEnabled=false
             setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar:SeekBar) {}
-                override fun onStopTrackingTouch(bar:SeekBar) { player?.seekTo(bar.progress.toLong()) }
+                override fun onStopTrackingTouch(bar:SeekBar) { seekProgress(bar.progress) }
                 override fun onProgressChanged(bar:SeekBar,n:Int,user:Boolean) {
-                    if(user && !bar.isPressed) player?.seekTo(n.toLong())
+                    if(user && !bar.isPressed) seekProgress(n)
                 }
             })
         }
@@ -158,6 +208,9 @@ class MainActivity : ComponentActivity() {
             } },::effect)
         labels()
         loadPanel()
+        if(!dead) state?.getString("localDocument")?.let { encoded ->
+            validateDocument(Uri.parse(encoded),state.getLong("localTime"))
+        }
     }
 
     private fun labels() {
@@ -169,7 +222,10 @@ class MainActivity : ComponentActivity() {
         rewind.contentDescription=label("Назад на 10 секунд","Back 10 seconds")
         forward.contentDescription=label("Вперёд на 10 секунд","Forward 10 seconds")
         timeline.contentDescription=label("Позиция","Position")
+        openDocument.text=label("Открыть видео","Open video")
+        labelDocumentNotice()
         refresh()
+        updatePicker()
         if(started && !dead) web.evaluateJavascript("language('"+(if(ru) "ru" else "en")+"')",null)
         restart.text=label("Перезапустить","Restart")
         banner.text=when(failure) {
@@ -186,6 +242,10 @@ class MainActivity : ComponentActivity() {
         if(dead) return
         failure=reason
         restore=null
+        selectionEpoch++
+        candidate=null
+        candidatePosition=null
+        pickerOpen=false
         dead=true
         host.close()
         release()
@@ -242,15 +302,127 @@ class MainActivity : ComponentActivity() {
                 msg.type==WebMessageCompat.TYPE_STRING) {
                 val result=host.receive(msg.data ?: "")
                 if(result in setOf("schema","version","state")) unavailable()
+                updatePicker()
             }
         }
         web.loadUrl(PAGE)
     }
 
+    private fun updatePicker() {
+        val panelShown=deck.visibility!=View.VISIBLE && !dead
+        val pending=pickerOpen || candidate!=null
+        host.localExclusive=pending || localUri!=null
+        web.visibility=when {
+            !panelShown -> View.GONE
+            pending -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+        openDocument.visibility=if(panelShown) View.VISIBLE else View.GONE
+        openDocument.text=if(candidate!=null) label("Отмена","Cancel") else label("Открыть видео","Open video")
+        openDocument.isEnabled=panelShown && if(candidate!=null) true else
+            started && host.idleForLocal && !pickerOpen && !validationInFlight && restore==null
+        labelDocumentNotice()
+        documentNotice.visibility=if(panelShown && (localNotice!=null || candidate!=null)) View.VISIBLE else View.GONE
+    }
+
+    private fun labelDocumentNotice() {
+        documentNotice.text=if(candidate!=null) label("Проверяем видео…","Checking video…") else when(localNotice) {
+            LocalNotice.UNAVAILABLE -> label("Приложение «Файлы» недоступно.","The system file picker is unavailable.")
+            LocalNotice.INVALID -> label("Выберите доступный видеофайл.","Choose a readable video file.")
+            LocalNotice.PLAYBACK -> label("Не удалось открыть видео. Проверьте формат и доступ.","Could not open video. Check the format and access.")
+            null -> ""
+        }
+    }
+
+    private fun showDocumentNotice(notice:LocalNotice?) {
+        localNotice=notice
+        labelDocumentNotice()
+        updatePicker()
+    }
+
+    private fun chooseDocument() {
+        if(!openDocument.isEnabled || dead || current!=0L || localUri!=null || !host.idleForLocal) return
+        showDocumentNotice(null)
+        pickerOpen=true
+        updatePicker()
+        val request=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type="video/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE,false)
+            putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+        }
+        try { documentPicker.launch(request) }
+        catch(_:ActivityNotFoundException) {
+            pickerOpen=false
+            showDocumentNotice(LocalNotice.UNAVAILABLE)
+        } catch(_:SecurityException) {
+            pickerOpen=false
+            showDocumentNotice(LocalNotice.UNAVAILABLE)
+        }
+    }
+
+    private fun cancelDocumentValidation() {
+        selectionEpoch++
+        candidate=null
+        candidatePosition=null
+        showDocumentNotice(null)
+    }
+
+    private fun validateDocument(uri:Uri,saved:Long?) {
+        if(dead || validationInFlight || (started && host.owner!=0L) || current!=0L || localUri!=null) return
+        // Reject other URI kinds before consulting a provider. URI and MIME
+        // are evaluated only within native code, on a background thread.
+        if(uri.scheme!="content" || uri.authority.isNullOrBlank()) {
+            showDocumentNotice(LocalNotice.INVALID)
+            return
+        }
+        val epoch=++selectionEpoch
+        candidate=uri
+        candidatePosition=saved
+        validationInFlight=true
+        updatePicker()
+        val context=applicationContext
+        val weak=WeakReference(this)
+        Thread {
+            val accepted=runCatching {
+                val readable=context.checkUriPermission(uri, Process.myPid(), Process.myUid(),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED
+                val document=readable && DocumentsContract.isDocumentUri(context,uri)
+                document && acceptsVideoDocument(uri.scheme,uri.authority,
+                    document,context.contentResolver.getType(uri),readable)
+            }.getOrDefault(false)
+            weak.get()?.runOnUiThread {
+                val activity=weak.get() ?: return@runOnUiThread
+                activity.validationInFlight=false
+                if(!activity.dead && epoch==activity.selectionEpoch && activity.candidate==uri) {
+                    activity.candidate=null
+                    activity.candidatePosition=null
+                    if(accepted && activity.current==0L && activity.host.owner==0L) activity.openLocal(uri,saved)
+                    else activity.showDocumentNotice(LocalNotice.INVALID)
+                }
+                if(!activity.dead) activity.updatePicker()
+            }
+        }.start()
+    }
+
+    private fun openLocal(uri:Uri,saved:Long?) {
+        release()
+        localUri=uri
+        back.isEnabled=true
+        deck.visibility=View.VISIBLE
+        web.visibility=View.GONE
+        showDocumentNotice(null)
+        // Opening a document is deliberately paused; Play is an explicit
+        // action, including after activity recreation or return from Home.
+        if(visible) attach(0L,saved ?: 0L) else suspended=saved ?: 0L
+        updatePicker()
+    }
+
     private fun effect(op:String,id:Long) {
         when(op) {
             "stream" -> open(id)
-            "stop","clear" -> release()
+            "stop","clear" -> if(!host.localExclusive) release()
             "pauseUsage" -> player?.pause()
             "resumeUsage" -> if(inForeground) player?.play()
         }
@@ -264,45 +436,95 @@ class MainActivity : ComponentActivity() {
         deck.visibility=View.VISIBLE
         web.visibility=View.GONE
         if(visible) attach(id,saved) else suspended=saved ?: 0L
+        updatePicker()
     }
 
+    @androidx.annotation.OptIn(markerClass=[UnstableApi::class])
     private fun attach(id:Long,saved:Long?) {
-        if(dead || player!=null || id!=current || id!=host.owner) return
+        val local=localUri
+        if(dead || player!=null || id!=current || (local==null && (id==0L || id!=host.owner)) ||
+            (local!=null && (id!=0L || host.owner!=0L))) return
         suspended=null
+        val epoch=++playbackEpoch
         try {
             val p=ExoPlayer.Builder(this).build()
             player=p
+            p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),true)
             p.addListener(object:Player.Listener {
                 override fun onRenderedFirstFrame() { if(player===p && current==id) rendered=true }
+                override fun onVideoSizeChanged(size:VideoSize) {
+                    if(player===p) {
+                        aspect=videoAspect(size.width,size.height,size.pixelWidthHeightRatio)
+                        fit()
+                    }
+                }
                 override fun onEvents(source:Player,events:Player.Events) { if(player===p) syncPlayback() }
                 override fun onPlayerError(error:PlaybackException) {
                     web.post { if(player===p && current==id) closePlayer(true) }
                 }
             })
             p.setVideoSurfaceView(video)
-            p.setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://$packageName/${R.raw.dusk}")),saved ?: 0L)
-            p.playWhenReady=inForeground && saved==null
+            if(local!=null) {
+                // Progressive extractor plus ContentDataSource prevents
+                // local documents from turning into arbitrary URL requests.
+                val source=ProgressiveMediaSource.Factory { ContentDataSource(this) }
+                    .createMediaSource(MediaItem.fromUri(local))
+                p.setMediaSource(source,saved ?: 0L)
+            } else {
+                p.setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://$packageName/${R.raw.dusk}")),saved ?: 0L)
+            }
+            p.playWhenReady=inForeground && saved==null && local==null
             p.prepare()
             syncPlayback()
         } catch(_:RuntimeException) {
             val failed=player
-            web.post { if(current==id && player===failed && suspended==null) closePlayer(true) }
+            web.post { if(playbackEpoch==epoch && current==id && player===failed && suspended==null) closePlayer(true) }
         }
     }
 
     private fun fit() {
         val v=video.parent as View
-        val w=minOf(v.width,v.height*16/9)
-        if(w>0 && video.layoutParams.width!=w) video.layoutParams=FrameLayout.LayoutParams(w,w*9/16,Gravity.CENTER)
+        val (w,h)=fittedVideo(v.width,v.height,aspect)
+        if(w>0 && h>0 && (video.layoutParams.width!=w || video.layoutParams.height!=h))
+            video.layoutParams=FrameLayout.LayoutParams(w,h,Gravity.CENTER)
     }
     private fun seek(delta:Long) {
-        player?.let { it.seekTo((it.currentPosition+delta).coerceIn(0L,24000L)) }
+        player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
+            it.seekTo(seekPosition(it.currentPosition,delta,it.duration)) }
+    }
+    private fun seekProgress(progress:Int) {
+        player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
+            it.seekTo(positionForProgress(progress,it.duration)) }
+    }
+    private fun formatTime(ms:Long):String {
+        if(ms<0L) return "--:--"
+        val seconds=ms/1000
+        return if(seconds>=3600) String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60)
+            else String.format(Locale.ROOT,"%d:%02d",seconds/60,seconds%60)
     }
     private fun refresh() {
-        val p=player ?: return
-        val pos=p.currentPosition.coerceIn(0L,24000L)
-        if(!timeline.isPressed) timeline.progress=pos.toInt()
-        clock.text=String.format(Locale.ROOT,"0:%02d / 0:24",pos/1000)
+        val p=player
+        if(p==null) {
+            timeline.isEnabled=false
+            timeline.progress=0
+            timeline.max=0
+            rewind.isEnabled=false
+            forward.isEnabled=false
+            toggle.isEnabled=false
+            toggle.text=label("Пуск","Play")
+            clock.text="--:-- / --:--"
+            return
+        }
+        val duration=p.duration
+        val seekable=duration>0L && p.isCurrentMediaItemSeekable
+        timeline.max=timelineMaximum(duration)
+        timeline.isEnabled=seekable
+        rewind.isEnabled=seekable
+        forward.isEnabled=seekable
+        toggle.isEnabled=true
+        if(!timeline.isPressed) timeline.progress=progressForPosition(p.currentPosition,duration)
+        clock.text=formatTime(p.currentPosition)+" / "+formatTime(duration)
         toggle.text=if(p.playWhenReady && p.playbackState!=Player.STATE_ENDED) label("Пауза","Pause") else label("Пуск","Play")
     }
     private val tick=Runnable { syncPlayback() }
@@ -314,24 +536,31 @@ class MainActivity : ComponentActivity() {
     }
     private fun closePlayer(failed:Boolean=false) {
         val id=current
+        val wasLocal=localUri!=null
         release()
         if(id!=0L) host.exit(id,failed)
+        else if(wasLocal && failed) showDocumentNotice(LocalNotice.PLAYBACK)
     }
     private fun releaseEngine() {
+        playbackEpoch++
         timeline.removeCallbacks(tick)
         deck.keepScreenOn=false
         val previous=player
         player=null
         rendered=false
         previous?.release()
+        refresh()
     }
     private fun release() {
         current=0
+        localUri=null
         suspended=null
+        aspect=16.0/9.0
         releaseEngine()
         back.isEnabled=false
         deck.visibility=View.GONE
         if(!dead) web.visibility=View.VISIBLE
+        updatePicker()
     }
     override fun onStart() {
         super.onStart()
@@ -359,10 +588,21 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(out:Bundle) {
         super.onSaveInstanceState(out)
         out.putBoolean("ru",ru)
-        (player?.currentPosition ?: suspended ?: restore)?.let { out.putLong("time",it) }
+        out.putBoolean("pickerOpen",pickerOpen)
+        val document=localUri ?: candidate
+        if(document!=null) {
+            // Saved instance state is private and short-lived; no persistent
+            // URI permission is taken. The next Activity revalidates the grant.
+            out.putString("localDocument",document.toString())
+            out.putLong("localTime",player?.currentPosition ?: suspended ?: candidatePosition ?: 0L)
+        } else (player?.currentPosition ?: suspended ?: restore)?.let { out.putLong("time",it) }
     }
     override fun onDestroy() {
         dead=true
+        selectionEpoch++
+        candidate=null
+        candidatePosition=null
+        pickerOpen=false
         host.close()
         release()
         if(web.parent!=null) {

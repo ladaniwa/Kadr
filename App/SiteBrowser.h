@@ -224,7 +224,7 @@
             panelSession=[NSUUID UUID].UUIDString;
             commandSequence=eventSequence=clearFence=0;negotiated=NO;
             highestPlayerID=(transport || failedStreamRequest)?streamID:0;
-            [self emit:@"hello" value:@{@"capabilities":bridgeSchema()[@"capabilities"],
+            [self emit:@"hello" value:@{@"capabilities":bridgeCapabilities(),
                 @"releaseSuffix":@"-unsigned.ipa",@"formats":@[@"mp4",@"mov"]}];
         }
     }

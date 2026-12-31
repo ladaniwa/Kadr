@@ -154,6 +154,9 @@ const Usage = (() => {
     if (state.falling >= 3 && media.buffer < 16) return t('usageThePlaybackBufferIsSteadilyShrinking');
     return '';
   }
+  function diagnosticSnapshot() {
+    return {watchSeconds:state.last?state.seconds:null,nativeBytes:state.player||null,visibleWebBytes:state.web||null};
+  }
   function stats(field = row) {
     const last = state.last,
       latest = state.latest;
@@ -255,5 +258,5 @@ const Usage = (() => {
     show('settings');
     return true;
   }
-  return { init, start, prompt, endLens, sample, bytes, settings, stats, render, action, reset, notice, diagnosis };
+  return { diagnosticSnapshot, init, start, prompt, endLens, sample, bytes, settings, stats, render, action, reset, notice, diagnosis };
 })();

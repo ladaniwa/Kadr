@@ -1,34 +1,86 @@
 // Generate a short, silent H.264 clip on the host without external media.
 import AVFoundation
+import Foundation
+import Darwin
 
-let output = URL(fileURLWithPath: CommandLine.arguments[1])
-let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
-let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-    AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 180
-])
-let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input,
-    sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: 320, kCVPixelBufferHeightKey as String: 180])
-writer.add(input)
-precondition(writer.startWriting())
-writer.startSession(atSourceTime: .zero)
-let frames = CommandLine.arguments.last == "lens" ? 600 : 100
-for index in 0..<frames {
-    while !input.isReadyForMoreMediaData {
-        precondition(writer.status == .writing)
-        Thread.sleep(forTimeInterval: 0.01)
-    }
-    var frame: CVPixelBuffer?
-    CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &frame)
-    let buffer = frame!
-    CVPixelBufferLockBaseAddress(buffer, [])
-    // Dim moving grayscale keeps white toolbar glyphs distinct in screen captures.
-    let gray = CommandLine.arguments.last == "lens" ? 40 + index % 48 : 40 + index
-    memset(CVPixelBufferGetBaseAddress(buffer)!, Int32(gray), CVPixelBufferGetBytesPerRow(buffer) * 180)
-    CVPixelBufferUnlockBaseAddress(buffer, [])
-    precondition(adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: 10)))
+struct FixtureError: Error {
+    let stage: String
+    let detail: String
 }
-input.markAsFinished()
-let done = DispatchSemaphore(value: 0)
-writer.finishWriting { done.signal() }
-precondition(done.wait(timeout: .now() + 30) == .success && writer.status == .completed)
+
+func generateFixture(_ output: URL, lens: Bool) throws {
+    let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 180
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input,
+        sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 320, kCVPixelBufferHeightKey as String: 180])
+    func failure(_ stage: String, _ detail: String = "") -> FixtureError {
+        let error = writer.error.map { String(describing: $0) } ?? "none"
+        return FixtureError(stage: stage, detail: "\(detail) writer.status=\(writer.status.rawValue) writer.error=\(error)")
+    }
+    defer { if writer.status == .writing { writer.cancelWriting() } }
+    guard writer.canAdd(input) else { throw failure("add input") }
+    writer.add(input)
+    guard writer.startWriting() else { throw failure("start writing") }
+    writer.startSession(atSourceTime: .zero)
+    let frames = lens ? 600 : 100
+    let generationDeadline = DispatchTime.now() + 90
+    for index in 0..<frames {
+        // No indefinite wait and no skipped frame; an encoder failure is not a
+        // valid playback test input. Drain temporary pixel objects per frame.
+        let readyDeadline = DispatchTime.now() + 15
+        while !input.isReadyForMoreMediaData {
+            guard writer.status == .writing else { throw failure("wait ready", "frame=\(index)") }
+            guard DispatchTime.now() < readyDeadline && DispatchTime.now() < generationDeadline else {
+                throw failure("wait ready timeout", "frame=\(index)")
+            }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        guard writer.status == .writing && DispatchTime.now() < generationDeadline else {
+            throw failure("before append", "frame=\(index)")
+        }
+        try autoreleasepool {
+            guard let pool = adaptor.pixelBufferPool else { throw failure("pixel pool", "frame=\(index)") }
+            var frame: CVPixelBuffer?
+            let created = CVPixelBufferPoolCreatePixelBuffer(nil, pool, &frame)
+            guard created == kCVReturnSuccess, let buffer = frame else {
+                throw failure("create pixel buffer", "frame=\(index) CVReturn=\(created)")
+            }
+            let locked = CVPixelBufferLockBaseAddress(buffer, [])
+            guard locked == kCVReturnSuccess else { throw failure("lock pixel buffer", "frame=\(index) CVReturn=\(locked)") }
+            guard let bytes = CVPixelBufferGetBaseAddress(buffer) else {
+                CVPixelBufferUnlockBaseAddress(buffer, [])
+                throw failure("pixel base address", "frame=\(index)")
+            }
+            // Dim moving grayscale keeps white toolbar glyphs distinct in screen captures.
+            let gray = lens ? 40 + index % 48 : 40 + index
+            memset(bytes, Int32(gray), CVPixelBufferGetBytesPerRow(buffer) * 180)
+            // Unlock before handing the buffer to the encoder.
+            let unlocked = CVPixelBufferUnlockBaseAddress(buffer, [])
+            guard unlocked == kCVReturnSuccess else { throw failure("unlock pixel buffer", "frame=\(index) CVReturn=\(unlocked)") }
+            guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: 10)) else {
+                throw failure("append", "frame=\(index)")
+            }
+        }
+    }
+    input.markAsFinished()
+    let done = DispatchSemaphore(value: 0)
+    writer.finishWriting { done.signal() }
+    guard done.wait(timeout: .now() + 30) == .success && writer.status == .completed else { throw failure("finish writing") }
+}
+
+if CommandLine.arguments.count < 2 {
+    fputs("Usage: fixture.swift output.mp4 [scenario]\n", stderr)
+    exit(2)
+}
+do {
+    try generateFixture(URL(fileURLWithPath: CommandLine.arguments[1]), lens: CommandLine.arguments.last == "lens")
+} catch let error as FixtureError {
+    fputs("Host fixture writer failed: \(error.stage) \(error.detail)\n", stderr)
+    exit(75)
+} catch {
+    fputs("Host fixture writer setup failed: \(error)\n", stderr)
+    exit(75)
+}

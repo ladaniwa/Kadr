@@ -601,7 +601,7 @@ function settingsIndex() {
 }
 const supports=cap=>hostState().capabilities.includes(cap);
 const requirements=[
-  ['backup',/^backup$/],['pip',/^pip$/],['updates',/^update-/],['artwork',/^cover-/],
+  ['preferencesFile',/^preferences-/],['diagnosticExport',/^diagnostic-export$/],['backup',/^backup$/],['pip',/^pip$/],['updates',/^update-/],['artwork',/^cover-/],
   ['probe',/^src-probe$/],['haptics',/^pt-toggle-feedback$/],['tracks',/^tracks$/],
   ['quality',/^(quality|quality-|height-|pt-height|adapt-rate)/],['rate',/^(speed-|pt-rate)/],
   ['localMedia',/^movie-/],['web',/^(pick-|site-|src-|webTab$|home$|resume$|presence$|zoom$|resetZoom$|ad$|restore-sites$|extra-sites$)/],
@@ -625,6 +625,7 @@ function markUnavailable(){
   }
 }
 function render() {
+  if (mode !== 'settings' || clearing) AboutCredits.close(false);
   if (mode === 'stats' && $('dx-status')) {
     const y = $('sheet').scrollTop;
     Diagnostics.render(true);
@@ -856,6 +857,8 @@ function render() {
     <div class="card list">
     ${row('Bundle ID', installation?.bundle || '—')}
     ${row(t('onStart'), settingsIssue() ? t('settingsSession') : installation ? t(installation.restored ? 'fromBackup' : installation.existing ? 'dataFound' : 'newData') : '—')}</div>
+    <div class="card list">${item('about-open','logo',t('aboutTitle'),t('aboutCreditsLabel'))}</div>
+    ${PreferenceFiles.settings()}
     ${button('about-logo', t('brand')+' · '+buildInfo.display, 'about-logo', 'logo')}
     <dialog id="credits" aria-labelledby="credits-brand">
       <div><h2 id="credits-brand">${t('brand')}</h2><p>${t('creditsRole')}</p>
@@ -967,7 +970,9 @@ function addSource() {
 }
 let creditTaps=0, creditDeadline=0;
 function action(a) {
-  if (clearing || !available(a)) return;
+  if (clearing || PreferenceFiles.busy() || !available(a)) return;
+  if(a.startsWith('preferences-'))return PreferenceFiles.action(a);
+  if(a==='diagnostic-export')return Diagnostics.exportReport();
   if (a==='about-logo' && mode==='settings') {
     const now=performance.now();
     if(!creditTaps || now>creditDeadline){creditTaps=0;creditDeadline=6500+now;}
@@ -975,6 +980,7 @@ function action(a) {
     return;
   }
   creditTaps=0;
+  if(a==='about-open' && mode==='settings'){AboutCredits.open();return;}
   if(a==='credits-close'){$('credits')?.close();return;}
   if (a.startsWith('movie-')) return LocalMovies.action(a);
   if (a.startsWith('intro-')) return Intro.action(a);

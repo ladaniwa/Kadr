@@ -6,6 +6,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HostTest {
+    @Test fun localViewerDoesNotAcquireOrLeakBridgeOwnership() {
+        val out=mutableListOf<JsonObject>()
+        val effects=mutableListOf<String>()
+        val host=Host(Codec(File("../../App/Bridge.json").readText()),{ out.add(parse(it).asJsonObject) }) { op,id ->
+            effects.add("$op/$id")
+        }
+        assertFalse(host.idleForLocal)
+        assertTrue(host.start())
+        var seq=0
+        fun cmd(op:String,value:JsonObject)=json("v" to 2,"op" to op,"panel" to out.first().str("panel"),
+            "seq" to ++seq,"fence" to 0,"value" to value).toString()
+        fun stream(id:Int,url:String=CLIP)=cmd("stream",json("host" to "appassets.androidplatform.net",
+            "url" to url,"id" to id,"time" to 0,"wifi" to "fast","pathEpoch" to 1,"limit" to 0))
+        assertEquals("",host.receive(cmd("ready",out.first().obj("value"))))
+        assertTrue(host.idleForLocal)
+        host.localExclusive=true
+        assertEquals("unsupported",host.receive(stream(1)))
+        assertEquals("ownership",out.last().str("type"))
+        assertEquals(0,out.last().obj("value").obj("owner").size())
+        assertEquals(0L,host.owner)
+        assertTrue(effects.isEmpty())
+        host.localExclusive=false
+        // Native content URI must remain unrepresentable as a panel stream.
+        assertNotEquals("",host.receive(stream(2,"content://test/document/clip")))
+        assertTrue(effects.isEmpty())
+        assertEquals("",host.receive(stream(3)))
+        assertFalse(host.idleForLocal)
+        assertEquals(listOf("stream/3"),effects)
+        assertEquals("",host.receive(cmd("stop",json("id" to 3))))
+        assertTrue(host.idleForLocal)
+    }
     @Test fun ownerAndIngress() {
         val out=mutableListOf<JsonObject>()
         val effects=mutableListOf<String>()

@@ -77,6 +77,8 @@ jobs:
           set -euo pipefail
           node tools/contract.js
           node tests/contract.js
+          node tests/preferences-file.js
+          node tests/diagnostic-export.js
           node tests/core.js
           node tests/architecture.js
           node tests/privacy.js
@@ -102,7 +104,7 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'bridge-panel', 'reliability', 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
+          foreach ($suite in 'preferences-file-panel', 'diagnostic-export-panel', 'bridge-panel', 'reliability', 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'credits', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -173,6 +175,10 @@ jobs:
           npm install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
           node .build/node_modules/playwright-core/cli.js install chromium webkit
           shasum -a 256 -c SHA256SUMS.txt
+          node tests/preferences-file-panel.js
+          node tests/preferences-file-panel.js --webkit
+          node tests/diagnostic-export-panel.js
+          node tests/diagnostic-export-panel.js --webkit
           node tests/bridge-panel.js
           node tests/bridge-panel.js --webkit
           node tests/reliability.js

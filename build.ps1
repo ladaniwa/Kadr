@@ -79,6 +79,14 @@ if ($Test) {
     Assert-KadrExit
     & .\.build\metered-policy.exe
     Assert-KadrExit
+    node tests/preferences-file.js
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    node tests/preferences-file-panel.js
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    node tests/diagnostic-export.js
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    node tests/diagnostic-export-panel.js
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     node tests/bridge-panel.js
     Assert-KadrExit
     node tests/reliability.js
@@ -124,7 +132,7 @@ if ($Test) {
     Assert-KadrExit
     node tests/ads.js
     Assert-KadrExit
-    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'lens-appearance', 'tracks', 'compatibility', 'query-identity', 'archive', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates') {
+    foreach ($suite in 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'lens-appearance', 'tracks', 'compatibility', 'query-identity', 'archive', 'credits', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates') {
         node "tests/$suite.js"
         Assert-KadrExit
     }

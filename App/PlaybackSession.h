@@ -171,13 +171,52 @@
     [playback start];
 }
 #import "PlaybackCheckpoint.h"
+// Hard background teardown remains the same for the paid/foreground-only
+// guard. A retained transient site is closed here on actual background entry.
+- (void)finishInactiveBrowserAccess {
+    if(sourceKind==LocalImported || (guard.session && !guard.host))return;
+    pathEpoch++;[browser invalidateCommands];
+    if(guard.host){
+        BOOL web=browser.site && !episodeDeadline && [guard freshFrame] &&
+            allowed(browser.site.URL,guard.host) && [browser.site.URL.absoluteString isEqual:guard.page];
+        if(web){
+            // WKWebView has no general network-freeze API. Stop the old
+            // document. The panel retains only an in-memory VOD point.
+            [browser closeSite];generation++;
+        }
+        if(web || handoff){
+            [guard parkGeneration:generation webSession:web?browser.webSession:0];
+            [self performSelector:@selector(expireViewing:) withObject:@((NSInteger)generation) afterDelay:120];
+        }else if(!episodeDeadline && storageReady && browser.site && !guard.frame && !guard.episode.length &&
+                 [guard idleHome:browser.site.URL.absoluteString settings:KadrStoreRead(@"settings.json")
+                         pending:[snapshots pending:@"settings.json"]]){
+            // Closing an already loaded home is not a rejected open.
+            // Revoke access now. The foreground panel can only request
+            // its configured home again after the saved-policy checks.
+            [self discard];
+        }else [self endPolicyViewing];
+    }else if(transport && (costly || permissiveAsset))[self suspendForPath];
+    else if((browser.site || browser.waitingURL) && costly)[self discard];
+}
+
+// Existing callers (including disconnect and fixtures) use hard inactivity.
 - (void)setSceneInactive:(BOOL)inactive {
+    [self setSceneInactive:inactive holdingFreeSite:NO];
+}
+- (void)setSceneInactive:(BOOL)inactive holdingFreeSite:(BOOL)transient {
     if(transport && sceneInactive!=inactive){
         [playback resetTiming];
         [self invalidatePolicy];
     }
-    if(sceneInactive==inactive)return;
+    if(sceneInactive==inactive){
+        if(inactive && !transient && transientFreeSiteHeld){
+            transientFreeSiteHeld=NO;
+            [self finishInactiveBrowserAccess];
+        }
+        return;
+    }
     [guard setInactive:inactive];
+    transientFreeSiteHeld=NO;
     if(inactive){
         [self closeLensTracks];
         [self capturePosition];
@@ -186,29 +225,20 @@
         if(guard.host && transport && sourceKind==RemoteHTTPS)[self suspendForPath];
         sceneInactive=YES;
         [requests cancelResources];[requests finishUpdate:0];
-        if(sourceKind==LocalImported || (guard.session && !guard.host))return;
-        pathEpoch++;[browser invalidateCommands];
-        if(guard.host){
-            BOOL web=browser.site && !episodeDeadline && [guard freshFrame] &&
-                allowed(browser.site.URL,guard.host) && [browser.site.URL.absoluteString isEqual:guard.page];
-            if(web){
-                // WKWebView has no general network-freeze API. Stop the old
-                // document. The panel retains only an in-memory VOD point.
-                [browser closeSite];generation++;
-            }
-            if(web || handoff){
-                [guard parkGeneration:generation webSession:web?browser.webSession:0];
-                [self performSelector:@selector(expireViewing:) withObject:@((NSInteger)generation) afterDelay:120];
-            }else if(!episodeDeadline && storageReady && browser.site && !guard.frame && !guard.episode.length &&
-                     [guard idleHome:browser.site.URL.absoluteString settings:KadrStoreRead(@"settings.json")
-                             pending:[snapshots pending:@"settings.json"]]){
-                // Closing an already loaded home is not a rejected open.
-                // Revoke access now. The foreground panel can only request
-                // its configured home again after the saved-policy checks.
-                [self discard];
-            }else [self endPolicyViewing];
-        }else if(transport && (costly || permissiveAsset))[self suspendForPath];
-        else if((browser.site || browser.waitingURL) && costly)[self discard];
+        // Password autofill can deactivate an otherwise visible free Wi-Fi
+        // site. Preserve only its already committed standard idle document;
+        // no paid access, new opens, commands, or stream launches are enabled.
+        // A paid path callback still discards it in updatePath: while inactive.
+        if([guard canHoldFreeSite:transient online:online costly:costly wifi:[link isEqualToString:@"wifi"]] &&
+            sourceKind!=LocalImported && browser.site && browser.hasCommittedDocument && !browser.privateMode &&
+            !browser.waitingURL && !transport && !handoff && !episodeDeadline && !clearing &&
+            !guard.frame && !guard.episode.length && allowed(browser.site.URL,guard.host) &&
+            [browser.site.URL.absoluteString isEqual:guard.page]){
+            pathEpoch++;[browser invalidateCommands];
+            transientFreeSiteHeld=YES;
+            return;
+        }
+        [self finishInactiveBrowserAccess];
     }else{
         sceneInactive=NO;
         if(!lens && lensOrigin && !handoff && !replacingLens)[self returnLensGeometry];

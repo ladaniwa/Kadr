@@ -32,6 +32,7 @@
 - (void)updateOnline:(BOOL)up paid:(BOOL)paid sameRoute:(BOOL)same;
 - (void)permitPath;
 - (void)setInactive:(BOOL)inactive;
+- (BOOL)canHoldFreeSite:(BOOL)transient online:(BOOL)up costly:(BOOL)paid wifi:(BOOL)wifi;
 - (void)parkGeneration:(NSUInteger)generation webSession:(NSInteger)webSession;
 - (BOOL)canReturn:(NSUInteger)generation webSession:(NSInteger)session;
 - (BOOL)resumeGeneration:(NSUInteger)generation costly:(BOOL)costly;

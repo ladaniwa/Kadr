@@ -2,7 +2,7 @@
 
 [Русский](BRIDGE.ru.md)
 
-[Bridge.json](../App/Bridge.json) defines 50 commands and 41 events. Run `node tools/contract.js --write` after edits and commit both generated files. The bundler verifies the native schema and dispatch list before embedding the same schema in the panel.
+[Bridge.json](../App/Bridge.json) defines 52 commands and 43 events. Run `node tools/contract.js --write` after edits and commit both generated files. The bundler verifies the native schema and dispatch list before embedding the same schema in the panel.
 
 ## Messages
 

@@ -4,6 +4,48 @@
 #if !TARGET_OS_SIMULATOR
 #error Simulator only
 #endif
+// Disposable fixture: consume actual picker-style files and prove that
+// successful, malformed, oversized, stale and multi-result callbacks remove
+// owned copies. Non-temporary originals and links must not be removed.
+static BOOL preferenceFileIOFixture(void) {
+    NSFileManager *fm=NSFileManager.defaultManager;
+    NSURL *directory=[[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES]
+        URLByAppendingPathComponent:[@"PreferenceFixture-" stringByAppendingString:NSUUID.UUID.UUIDString] isDirectory:YES];
+    if(![fm createDirectoryAtURL:directory withIntermediateDirectories:NO attributes:nil error:NULL])return NO;
+    BOOL passed=YES;
+    NSData *valid=[@"{\"v\":1,\"preferences\":{\"language\":\"ru\",\"theme\":\"winter\",\"playerBackground\":\"oled\",\"player\":{\"step\":10,\"rate\":1,\"height\":0}}}" dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *invalid=[@"{" dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *large=[NSMutableData dataWithLength:4097];
+    NSArray *payloads=@[valid,invalid,large,valid];
+    for(NSUInteger i=0;i<payloads.count;i++){
+        NSURL *file=[directory URLByAppendingPathComponent:[NSString stringWithFormat:@"%lu.json",(unsigned long)i]];
+        NSData *payload=payloads[i];
+        if(![payload writeToURL:file atomically:YES]){passed=NO;break;}
+        NSData *data=preferenceConsumeDocument(@[file],i!=3);
+        if([fm fileExistsAtPath:file.path] || (i<2?![data isEqual:payload]:data!=nil)){passed=NO;break;}
+        if(i==0 && !bridgeMatches(@"preferenceDocument",[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL])){passed=NO;break;}
+        if(i==1 && [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]){passed=NO;break;}
+    }
+    NSURL *one=[directory URLByAppendingPathComponent:@"one.json"],*two=[directory URLByAppendingPathComponent:@"two.json"];
+    if(![valid writeToURL:one atomically:YES] || ![invalid writeToURL:two atomically:YES] ||
+       preferenceConsumeDocument(@[one,two],YES) || [fm fileExistsAtPath:one.path] || [fm fileExistsAtPath:two.path])passed=NO;
+    NSURL *original=KadrStoreURL([@"preference-original-" stringByAppendingString:NSUUID.UUID.UUIDString]);
+    if(!original || ![valid writeToURL:original atomically:YES])passed=NO;
+    else{
+        if(![preferenceConsumeDocument(@[original],YES) isEqual:valid] || ![fm fileExistsAtPath:original.path])passed=NO;
+        NSURL *symbolic=[directory URLByAppendingPathComponent:@"symbolic.json"],*hard=[directory URLByAppendingPathComponent:@"hard.json"];
+        if(![fm createSymbolicLinkAtURL:symbolic withDestinationURL:original error:NULL] ||
+           ![fm linkItemAtURL:hard toURL:original error:NULL])passed=NO;
+        else{
+            preferenceConsumeDocument(@[symbolic,hard],NO);
+            if(![fm attributesOfItemAtPath:symbolic.path error:NULL] ||
+               ![fm attributesOfItemAtPath:hard.path error:NULL] || ![[NSData dataWithContentsOfURL:original] isEqual:valid])passed=NO;
+        }
+        [fm removeItemAtURL:original error:NULL];
+    }
+    if(![fm removeItemAtURL:directory error:NULL])passed=NO;
+    return passed;
+}
 // Exercise actual Foundation paths and production KadrStoreRead, in this disposable
 // simulator only. Temporarily preserve any startup-created fixture snapshots.
 static NSString *storeReadFixture(void) {
@@ -136,6 +178,17 @@ static NSString *storeReadFixture(void) {
         if([name isEqual:@"settings.json"]){
             NSUserDefaults *defaults=[NSUserDefaults standardUserDefaults];
             STORE_CHECK(![defaults objectForKey:@"preferences"],"isolated defaults");
+            KadrStore *transfer=[[KadrStore alloc] initWithDelegate:nil];
+            NSString *initial=@"{\"hosts\":[\"example.org\"],\"language\":\"en\"}";
+            NSString *changed=@"{\"hosts\":[\"example.org\"],\"language\":\"ru\"}";
+            STORE_CHECK([transfer replaceSettings:initial ifCurrent:@""] &&
+                [KadrStoreRead(name) isEqual:initial],"atomic settings import into empty store");
+            STORE_CHECK(![transfer replaceSettings:changed ifCurrent:@""] &&
+                ![transfer replaceSettings:@"bad JSON" ifCurrent:initial] &&
+                [KadrStoreRead(name) isEqual:initial],"stale or invalid import cannot replace current settings");
+            STORE_CHECK([transfer replaceSettings:changed ifCurrent:initial] &&
+                [KadrStoreRead(name) isEqual:changed],"atomic import commits exact new settings");
+            STORE_CHECK(KadrStoreRemoveVerified(name),"remove import fixture");
             NSString *legacy=@"{\"v\":1}";
             [defaults setObject:legacy forKey:@"preferences"];
             KadrStorePreferences state;
@@ -373,6 +426,21 @@ static NSString *storeReadFixture(void) {
             }else if(step==-7){
                 // Do not manipulate even disposable files while the app owns a pending write.
                 if(app->snapshots.pendingWrites.count || app->snapshots.activeWrites.count)return;
+                VERIFY(preferenceFileIOFixture());
+                // An accidental second import must leave the first picker and
+                // its snapshot intact; reset must discard the snapshot and
+                // retain only a weak identity for late, cleanup-only callbacks.
+                UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeJSON] asCopy:YES];
+                VERIFY(picker!=nil);
+                app->settingsPicker=picker;app->settingsCandidateBase=@"test snapshot";
+                app->settingsCandidatePanel=app->panelSession;app->settingsCandidateFence=app->clearFence;
+                [app preferencesFileCommand:@{@"action":@"import"}];
+                VERIFY(app->settingsPicker==picker && [app->settingsCandidateBase isEqual:@"test snapshot"]);
+                [app invalidateSettingsTransfer];
+                VERIFY(!app->settingsPicker && !app->settingsCandidateBase && !app->settingsCandidatePanel &&
+                    [app->retiredSettingsPickers containsObject:picker]);
+                [app documentPickerWasCancelled:picker];
+                VERIFY(![app->retiredSettingsPickers containsObject:picker]);
                 NSString *storeFailure=storeReadFixture();
                 if(storeFailure){finish([@"FAIL archive KadrStoreRead " stringByAppendingString:storeFailure]);return;}
                 VERIFY(archiveNotFound([NSError errorWithDomain:NSCocoaErrorDomain code:4 userInfo:nil]));

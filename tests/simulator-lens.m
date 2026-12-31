@@ -8,7 +8,10 @@ static NSString *kadrSiteFixture(void);
 #if !TARGET_OS_SIMULATOR
 #error Simulator only
 #endif
+static BOOL loginFixture=NO;
 static NSString *kadrSiteFixture(void) {
+    if(loginFixture)return @"<!doctype html><meta name=viewport content='width=device-width'>"
+        "<form><input autocomplete='username'><input type='password' autocomplete='current-password'></form>";
     NSURL *file=[[NSBundle mainBundle] URLForResource:@"fixture" withExtension:@"mp4"];
     NSString *data=[[NSData dataWithContentsOfURL:file] base64EncodedStringWithOptions:0];
     return [NSString stringWithFormat:@"<!doctype html><meta name=viewport content='width=device-width'>"
@@ -845,7 +848,70 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(app->handoff);
                 [app applyPanelPacket:@{@"op":@"stop",@"value":cancel}];
                 CHECK(!app->handoff && !app->transport && !app->guard.session);
-                finish(@"PASS Lens parked successor cancellation, stale seek, repeat teardown, parked expiry/revoke/reject geometry, live iframe, both permitted network directions, landscape Back to portrait site, manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity");
+                loginFixture=YES;
+                // A saved metered policy can create a foreground host grant
+                // while the route is ordinary free Wi-Fi. Use a synthetic
+                // login form without a real password manager or network.
+                NSDictionary *loginConsent=@{@"mode":@3,@"revision":@(app->guard.revision)};
+                CHECK([app->guard change:loginConsent]);
+                step=73;
+            }else if(step==73 || step==75){
+                [app updatePath:@"wifi" online:YES costly:NO limited:NO];
+                app->meterLaunching=YES;
+                [app open:@{@"url":@"https://example.org/auth-fixture",@"host":@"example.org",
+                    @"block":@NO,@"privateMode":@NO,@"webSession":@(app->browser.webSession+1),@"requireGesture":@YES}];
+                app->meterLaunching=NO;
+                CHECK(app->browser.site && app->guard.host && app->guard.session && !app->guard.permitted);
+                step++;
+            }else if((step==74 || step==76) && app->browser.hasCommittedDocument){
+                WKWebView *auth=app->browser.site;
+                UIWindowScene *scene=app.view.window.windowScene;
+                SceneDelegate *delegate=(SceneDelegate*)scene.delegate;
+                CHECK(auth && scene && delegate.window==app.view.window);
+                NSInteger session=app->browser.webSession;
+                NSUInteger doc=app->browser.documentID;
+                busy=YES;
+                [auth evaluateJavaScript:@"window.authFixtureMarker=(document.querySelector('input')!==null);authFixtureMarker"
+                    completionHandler:^(id ok,NSError *error){
+                        CHECK(!error && [ok isEqual:@YES]);
+                        [delegate sceneWillResignActive:scene];
+                        CHECK(app->sceneInactive && !app->guard.permitted && app->guard.session &&
+                            app->browser.site==auth && app->browser.webSession==session &&
+                            app->browser.documentID==doc && !delegate.privacyCover);
+                        [app->guard permitPath];
+                        CHECK(!app->guard.permitted && ![app canLoadResource:NO]);
+                        if(step==76){
+                            // A paid transition while the system sheet is up
+                            // MUST still tear down the web view immediately.
+                            [app updatePath:@"cell" online:YES costly:YES limited:NO];
+                            CHECK(app->sceneInactive && !app->guard.permitted &&
+                                !app->guard.session && !app->browser.site);
+                            [delegate sceneDidEnterBackground:scene];
+                            CHECK(delegate.privacyCover);
+                            [delegate sceneDidBecomeActive:scene];
+                            CHECK(!delegate.privacyCover && !app->sceneInactive);
+                            [app updatePath:@"wifi" online:YES costly:NO limited:NO];
+                            [app discard];
+                            finish(@"PASS Lens parked successor cancellation, stale seek, repeat teardown, parked expiry/revoke/reject geometry, live iframe, both permitted network directions, landscape Back to portrait site, manual Play, AVKit manual Play, sleep, epoch cancellation, transport, Ask/Pause, new session, gate, interruption, controls, geometry, teardown, AVKit handoff, failed seek, offline, revoke, stale path, cancel, WK identity and free Wi-Fi transient login continuity");
+                            return;
+                        }
+                        [delegate sceneDidBecomeActive:scene];
+                        CHECK(!app->sceneInactive && !delegate.privacyCover && app->browser.site==auth);
+                        [auth evaluateJavaScript:@"window.authFixtureMarker===true"
+                            completionHandler:^(id retained,NSError *failure){
+                                CHECK(!failure && [retained isEqual:@YES] && app->browser.site==auth);
+                                [delegate sceneWillResignActive:scene];
+                                CHECK(app->browser.site==auth && !app->guard.permitted);
+                                // Real background still invalidates the guarded
+                                // document and protects the switcher snapshot.
+                                [delegate sceneDidEnterBackground:scene];
+                                CHECK(app->sceneInactive && !app->browser.site &&
+                                    !app->guard.session && !app->guard.permitted && delegate.privacyCover);
+                                [delegate sceneDidBecomeActive:scene];
+                                CHECK(!app->sceneInactive && !delegate.privacyCover);
+                                step=75;busy=NO;
+                            }];
+                    }];
             }
 #undef CHECK
         }];

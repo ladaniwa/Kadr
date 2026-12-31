@@ -222,7 +222,7 @@ const NativeStream = (() => {
   }
   function didStart(recovery) {
     PlayerTools.start(recovery);
-    Diagnostics.record(() => t('playerOpened'));
+    Diagnostics.record(() => t('playerOpened'), 'playerOpened');
     show('watch');
     refresh();
   }
@@ -233,7 +233,7 @@ const NativeStream = (() => {
     loading = false;
     opened = false;
     failure = () => t(resumeFailed ? 'resumeFailed' : 'streamFailure');
-    Diagnostics.record(() => t('streamUnavailable'));
+    Diagnostics.record(() => t('streamUnavailable'), 'streamUnavailable');
     show('error');
   }
   function streamSample(v) {
@@ -254,7 +254,7 @@ const NativeStream = (() => {
       PlayerTools.sample(media);
       refresh();return;
     }
-    if (media && !media.stalled && v.stalled) Diagnostics.record(() => t('waiting'));
+    if (media && !media.stalled && v.stalled) Diagnostics.record(() => t('waiting'), 'waiting');
     if (Number.isFinite(v.bytes) && v.bytes > playerTotal) {
       // Cached access logs can span path changes. Attribute only a stable interval.
       const ambiguous = byteKind !== undefined && (byteKind !== net.kind || bytePath !== net.pathEpoch);

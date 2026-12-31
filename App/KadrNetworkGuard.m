@@ -223,6 +223,10 @@ static BOOL matchesSavedHome(NSString *raw,NSString *host,NSString *page){
     _inactive=inactive;
     if(inactive && (!_session || _host))_permitted=NO;
 }
+- (BOOL)canHoldFreeSite:(BOOL)transient online:(BOOL)up costly:(BOOL)paid wifi:(BOOL)wifi {
+    return meterHoldFreeSite(transient,up,paid,wifi,_inactive && _host && _session &&
+        !_locked && !_pending && !_suspended && !_permitted && current(_policy));
+}
 - (void)parkGeneration:(NSUInteger)generation webSession:(NSInteger)session {
     if(!_host || _suspended)return;
     _parkRevision=_revision;_parkGeneration=generation;_parkSession=session;

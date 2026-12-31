@@ -78,6 +78,7 @@ const kadrNavigation = (() => {
   }
   function show(where) {
     const old = mode;
+    if(old==='settings' && where!==old)PreferenceFiles.leave();
     if (old !== where) {
       if (settingsPages.includes(where) && !settingsPages.includes(old)) {
         returnPage = old === 'traffic' ? 'traffic' :

@@ -21,6 +21,18 @@ static NSDictionary *bridgeSchema(void) {
     if(!schema)schema=[NSJSONSerialization JSONObjectWithData:[kadrSchemaJSON dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
     return schema;
 }
+// Legacy Windows ABI diagnostic build does not expose new UIKit file-sharing APIs.
+static NSArray *bridgeCapabilities(void) {
+    NSArray *caps=bridgeSchema()[@"capabilities"];
+#ifdef KADR_CROSS
+    NSMutableArray *out=[NSMutableArray new];
+    for(NSUInteger i=0;i<caps.count;i++)
+        if(![caps[i] isEqual:@"diagnosticExport"] && ![caps[i] isEqual:@"preferencesFile"])[out addObject:caps[i]];
+    return out;
+#else
+    return caps;
+#endif
+}
 static BOOL bridgeBoolean(id value) {
     return numberValue(value) && CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID();
 }

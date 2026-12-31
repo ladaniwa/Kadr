@@ -36,7 +36,7 @@ const Diagnostics = (() => {
           packetTotals[key]=packetTotals[key]===null || diff[key]===undefined ? null : packetTotals[key]+diff[key];
         rate = (diff.rx * 8) / (dt * 1000);
         if (diff.errors || diff.drops)
-          record(() => t('errorsLabel') + (diff.errors??'—') + t('dropsLabel') + (diff.drops??'—'));
+          record(() => t('errorsLabel') + (diff.errors??'—') + t('dropsLabel') + (diff.drops??'—'), 'interfaceError');
       }
     }
     baseline = { ...stats, now };
@@ -47,8 +47,8 @@ const Diagnostics = (() => {
     return true;
   }
   const stamp = () => new Date().toTimeString().slice(0, 8);
-  function record(s) {
-    historyLog.unshift([stamp(), s]);
+  function record(s, code) {
+    historyLog.unshift([stamp(), s, code, performance.now()]);
     historyLog.length = Math.min(historyLog.length, 12);
   }
   // A single value snapshot, never the live mutable array or any DOM node.
@@ -214,6 +214,41 @@ const Diagnostics = (() => {
       if(mode==='stats' && $('dx-status'))render();
     }
   });
+  // Export only explicit numeric fields and categories; UI event text is never serialized.
+  const exportCodes=new Set(['network','playerOpened','streamUnavailable','waiting','found','stalled','resumed','videoError','http','error','interfaceError']);
+  function snapshot() {
+    const m=media;
+    const number=v=> typeof v==='number' && Number.isFinite(v) && v>=0 && v<=Number.MAX_SAFE_INTEGER ? v : null;
+    const timings=m?.timing ? Object.fromEntries(
+      'firstFrame start firstMovement recovery networkRecovery startupWait preload played wait missing stops changes'
+        .split(' ').map(key=>[key,number(m.timing[key])])) : null;
+    const p=baseline && performance.now()-baseline.now<6500 ? packetTotals : null;
+    const local=!!direct?.localID;
+    const target=!direct||local?null:net.costly||net.limited?8:bufferGoal||(net.kind==='wifi'&&prefs.wifi==='adsl'?45:null);
+    const now=performance.now();
+    return {
+      route:net.kind,profile:prefs.wifi,costly:!!net.costly,limited:!!net.limited,allowed:!!net.allowed,
+      source:local?'local':direct?'native':opened?'web':'none',status:state(m,diagnosis()),
+      targetSeconds:number(target),
+      media:m?{bufferSeconds:number(m.buffer),height:number(m.height)||null,stalls:number(m.timing?.stops??m.stalls),
+        waitSeconds:number(m.timing?.wait??m.wait),bytes:direct&&!local?number(m.bytes):null,
+        peakBitsPerSecond:direct&&!local?number(m.peak):null,downloadBitsPerSecond:direct&&!local?number(m.rate):null,timing:timings}:null,
+      interface:p?{...Object.fromEntries(['rx','tx','in','out','errors','drops'].map(key=>[key,number(p[key])])),
+        receiveMbps:number(rate)}:null,
+      usage:Usage.diagnosticSnapshot(),
+      events:historyLog.filter(([, ,code])=>exportCodes.has(code))
+        .map(([, ,code,when])=>({code,secondsAgo:Math.max(0,Math.floor((now-when)/1000))}))
+    };
+  }
+  function exportReport() {
+    if(mode!=='stats' || !supports('diagnosticExport'))return;
+    const error=post('diagnosticExport',snapshot());
+    if(error)exportResult('failed');
+  }
+  function exportResult(value) {
+    const label=$('dx-export-message');
+    if(label)label.textContent=value==='closed'?'':value==='busy'?t('diagnosticExportBusy'):t('diagnosticExportFailed');
+  }
   function stats(update = false) {
     if(update && document.hidden){deferred=true;return '';}
     deferred=false;
@@ -305,10 +340,11 @@ const Diagnostics = (() => {
     ${slot('usage',Usage.stats(fields(usageValues)), usageValues)}
     ${slot('events',`<div class="kicker">${t('events')}</div><div class="card list" id="changes">${historyLog.map(([time, s]) => row(safe(s()), time)).join('')}</div>`)}
     </details>
+    ${supports('diagnosticExport') ? '<p id="dx-export-message" role="status" class="hint"></p>' + button('diagnostic-export',t('diagnosticExport'),'secondary','check') + '<p class="hint">'+t('diagnosticExportHint')+'</p>' : ''}
     ${item('traffic', 'other', trafficName())}
     ${button('settings', t('settings'), 'secondary', 'menu')}`;
     snapshotLanguage = language;
     return html;
   }
-  return { render: stats, filterStatus, counters, record, reset, resetCounters, expire };
+  return { render: stats, filterStatus, counters, record, reset, resetCounters, expire, exportReport, exportResult };
 })();

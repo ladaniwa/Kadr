@@ -34,6 +34,7 @@
 - (void)checkSessionPresence:(NSNumber*)ticket savedHost:(NSString*)saved;
 - (void)invalidateCommands;
 @property(nonatomic,readonly) NSUInteger documentID;
+@property(nonatomic,readonly) BOOL hasCommittedDocument;
 - (void)navigationStarted:(WKNavigation*)navigation;
 - (BOOL)currentNavigation:(WKNavigation*)navigation;
 - (void)committedDocument;

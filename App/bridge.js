@@ -157,11 +157,11 @@ const handlePanelEvent = (() => {
     ) {
       if (media?.id !== v.id) {
         samples = [];
-        Diagnostics.record(() => t('found'));
+        Diagnostics.record(() => t('found'), 'found');
       }
-      if (v.stalled && !media?.stalled) Diagnostics.record(() => t('stalled') + v.buffer + t('sec'));
-      if (!v.stalled && media?.stalled) Diagnostics.record(() => t('resumed'));
-      if (v.mediaError && !media?.mediaError) Diagnostics.record(() => t('videoError') + v.mediaError);
+      if (v.stalled && !media?.stalled) Diagnostics.record(() => t('stalled') + v.buffer + t('sec'), 'stalled');
+      if (!v.stalled && media?.stalled) Diagnostics.record(() => t('resumed'), 'resumed');
+      if (v.mediaError && !media?.mediaError) Diagnostics.record(() => t('videoError') + v.mediaError, 'videoError');
       media = v;
       Usage.sample(v, false);
       acceptSampleTime(Date.now());
@@ -263,7 +263,7 @@ const handlePanelEvent = (() => {
     }
     if (old.kind !== v.kind || old.allowed !== v.allowed) {
       Diagnostics.resetCounters();
-      Diagnostics.record(() => networkName(v.kind));
+      Diagnostics.record(() => networkName(v.kind), 'network');
     }
     // A path event is not an acknowledgement. Keep the old ID until the host decides.
     if (direct?.pendingResume) {
@@ -479,6 +479,8 @@ const handlePanelEvent = (() => {
     if (direct && ['start', 'page', 'finish', 'http', 'blocked', 'error', 'sample', 'filter'].includes(type))
       return;
     switch (type) {
+      case 'preferencesFileResult': PreferenceFiles.receive(v); return;
+      case 'diagnosticExportResult': Diagnostics.exportResult(v); return;
       case 'archive': LocalMovies.receive(v); return;
       case 'sessionPresence':
         showPresence(v);
@@ -514,6 +516,7 @@ const handlePanelEvent = (() => {
         const stored = Preferences.parse(v);
         prefs = Preferences.read(stored);
         Preferences.resetBackup();
+        PreferenceFiles.reset();
         language = prefs.language;
         Sources.init(stored);
         Posters.reset();
@@ -626,6 +629,7 @@ const handlePanelEvent = (() => {
         backupError = false;
         if (installation) installation = { bundle: installation.bundle };
         Preferences.resetBackup();
+        PreferenceFiles.reset();
         libraryNotice = '';
         prefs = Preferences.defaults();
         language = prefs.language;
@@ -723,7 +727,7 @@ const handlePanelEvent = (() => {
         break;
       case 'http':
         pageStatus = v;
-        Diagnostics.record(() => t('http') + v);
+        Diagnostics.record(() => t('http') + v, 'http');
         if (v >= 400) {
           loading = false;
           failure = () =>
@@ -759,7 +763,7 @@ const handlePanelEvent = (() => {
         loading = false;
         failure = () => t(({closed:'tabClosed',timeout:'timeout',dns:'dnsError',offline:'noInternet',
           tls:'tlsError'})[v.reason]||'pageFailure')+(v.reason==='other'&&Number.isInteger(v.code)?' ('+v.code+')':'');
-        Diagnostics.record(() => t('error') + (v.code??v.reason));
+        Diagnostics.record(() => t('error') + (v.code??v.reason), 'error');
         if (mode === 'watch') show('error');
         break;
       case 'sample':

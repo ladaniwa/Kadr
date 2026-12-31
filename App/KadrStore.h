@@ -14,6 +14,10 @@
 - (BOOL)storeSnapshot:(NSString*)data file:(NSString*)name;
 - (NSString*)pending:(NSString*)name;
 - (void)flush;
+#ifndef KADR_CROSS
+// Atomically replace only an unchanged idle settings snapshot.
+- (BOOL)replaceSettings:(NSString*)data ifCurrent:(NSString*)expected;
+#endif
 - (void)beginClear;
 - (void)deleteWhenIdle:(void (^)(BOOL removed, BOOL backupRemoved))done;
 - (void)endClear;

@@ -9,6 +9,12 @@ int main(){
     assert(meterPathAccess(1,1,0,0,1,0,1,0));
     assert(!meterPathAccess(1,1,0,1,0,0,0,0));
     assert(!meterPathAccess(1,1,1,1,0,0,1,0));
+    // A retained document is eligible only during transient inactivity on
+    // known free Wi-Fi; it receives no foreground-only permission while held.
+    for(int mask=0;mask<32;mask++)
+        assert(!!meterHoldFreeSite(mask&1,mask&2,mask&4,mask&8,mask&16)==(mask==27));
+    assert(!meterPathAccess(1,1,0,0,1,1,1,0));
+
     for(int mask=0;mask<32;mask++)
         assert(meterReturn(mask&1,mask&2,mask&4,mask&8,mask&16,119.99,0)==(mask==31));
     assert(!meterReturn(1,1,1,1,1,120,0));

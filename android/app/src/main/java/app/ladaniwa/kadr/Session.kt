@@ -24,6 +24,9 @@ internal class Session(private val codec:Codec, private val clip:String,
     private var busy=false
     var owner=0L
         private set
+    // A native-only document viewer never borrows or exposes a bridge owner.
+    val idleForLocal get()=stage=="active" && owner==0L && pendingTransition==0L
+    var localExclusive=false
 
     fun intent(op:String,v:JsonObject):String {
         if(stage!="active") return "state"
@@ -96,7 +99,7 @@ internal class Session(private val codec:Codec, private val clip:String,
         val old=owner
         when(name) {
             "stream" -> {
-                if(v.str("url")!=clip || v.size()!=7 || v.num("limit")!=0L || v["time"].asDouble!=0.0) return "unsupported"
+                if(localExclusive || v.str("url")!=clip || v.size()!=7 || v.num("limit")!=0L || v["time"].asDouble!=0.0) return "unsupported"
                 high=v.num("id")
                 owner=high
             }
@@ -119,6 +122,12 @@ internal class Host(codec:Codec, private val write:(String)->Unit, effect:(Strin
     private var closed=false
     private var settings=""
     val owner get()=session.owner
+    val idleForLocal get()=!closed && session.idleForLocal
+    // Reject a panel stream with the normal ownership ACK while native
+    // playback is reserved. No URI or document metadata enters this host.
+    var localExclusive:Boolean
+        get()=session.localExclusive
+        set(value) { session.localExclusive=value }
     fun close() { closed=true }
 
     private fun emit(name:String,value:JsonElement):Boolean {

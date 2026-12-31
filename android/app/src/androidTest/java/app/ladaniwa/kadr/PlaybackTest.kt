@@ -7,6 +7,15 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicBoolean
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ContentValues
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.SystemClock
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
@@ -126,6 +135,183 @@ class PlaybackTest {
             }
             scenario.onActivity { it.restart.performClick() }
             panelReady(scenario)
+        }
+    }
+
+    @Test fun cancelledAndInvalidDocumentSelectionsAreRecoverable() {
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            panelReady(scenario)
+            fun chooseWithResult(result:Instrumentation.ActivityResult) {
+                val filter=IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    addDataType("video/*")
+                }
+                val monitor=instrumentation.addMonitor(filter,result,true)
+                try {
+                    scenario.onActivity {
+                        assertTrue("native picker available",it.openDocument.isEnabled)
+                        it.openDocument.performClick()
+                    }
+                    waitFor("native picker callback and no player") {
+                        var ready=false
+                        scenario.onActivity { ready=it.openDocument.isEnabled && it.player==null }
+                        monitor.hits==1 && ready
+                    }
+                } finally {
+                    instrumentation.removeMonitor(monitor)
+                }
+            }
+            chooseWithResult(Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null))
+            scenario.onActivity { assertFalse(it.documentNotice.isShown) }
+            chooseWithResult(Instrumentation.ActivityResult(Activity.RESULT_OK,
+                Intent().setData(Uri.parse("https://example.invalid/video.mp4"))))
+            scenario.onActivity {
+                assertTrue(it.documentNotice.isShown)
+                assertNull(it.player)
+                assertTrue(it.openDocument.isEnabled)
+            }
+            chooseWithResult(Instrumentation.ActivityResult(Activity.RESULT_OK,
+                Intent().setData(Uri.parse("content://com.android.providers.media.documents/document/video%3A0"))))
+            scenario.onActivity {
+                assertTrue("ungranted document rejected",it.documentNotice.isShown)
+                assertNull(it.player)
+                assertTrue(it.openDocument.isEnabled)
+            }
+            panelReady(scenario)
+        }
+    }
+
+    // Real SAF integration on a stock Android 10+ device/emulator. Creates
+    // one uniquely named synthetic fixture in Downloads and deletes only it.
+    // No Photos permission, file:// URL, hard-coded path, or test-only grant.
+    @Test fun nativeSafDocumentPlayback() {
+        if(Build.VERSION.SDK_INT<29) {
+            assumeTrue("Downloads collection requires Android 10",false)
+            return
+        }
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val app=instrumentation.targetContext
+        val resolver=app.contentResolver
+        val grantsBefore=resolver.persistedUriPermissions.size
+        val name="Kadr-SAF-"+SystemClock.elapsedRealtime()+".mp4"
+        val values=ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME,name)
+            put(MediaStore.MediaColumns.MIME_TYPE,"video/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.IS_PENDING,1)
+        }
+        val uri=checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values))
+        try {
+            app.resources.openRawResource(R.raw.dusk).use { source ->
+                checkNotNull(resolver.openOutputStream(uri)).use { dest -> source.copyTo(dest) }
+            }
+            resolver.update(uri,ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) },null,null)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                panelReady(scenario)
+                val automation=instrumentation.uiAutomation
+                fun click(node:AccessibilityNodeInfo):Boolean {
+                    var current:AccessibilityNodeInfo?=node
+                    while(current!=null) {
+                        if(current.isClickable && current.isEnabled)
+                            return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        current=current.parent
+                    }
+                    return false
+                }
+                fun find(root:AccessibilityNodeInfo, wanted:(AccessibilityNodeInfo)->Boolean):AccessibilityNodeInfo? {
+                    if(wanted(root)) return root
+                    for(i in 0 until root.childCount) {
+                        val child=root.getChild(i) ?: continue
+                        find(child,wanted)?.let { return it }
+                    }
+                    return null
+                }
+                fun selectFixture() {
+                    scenario.onActivity {
+                        assertTrue("picker can be reopened",it.openDocument.isEnabled)
+                        it.openDocument.performClick()
+                    }
+                    var openedNavigation=false
+                    var selectedDownloads=false
+                    waitFor("select the synthetic video from the system document picker") {
+                        val root=automation.rootInActiveWindow ?: return@waitFor false
+                        if(root.packageName?.toString()==app.packageName) return@waitFor false
+                        val file=root.findAccessibilityNodeInfosByText(name)
+                            .firstOrNull { it.text?.toString()==name }
+                        if(file!=null && click(file)) return@waitFor true
+                        if(!selectedDownloads) {
+                            val downloads=root.findAccessibilityNodeInfosByText("Downloads")
+                                .plus(root.findAccessibilityNodeInfosByText("Загрузки"))
+                                .firstOrNull { n ->
+                                    val text=n.text?.toString()
+                                    (text=="Downloads" || text=="Загрузки") && n.isVisibleToUser
+                                }
+                            if(downloads!=null && click(downloads)) selectedDownloads=true
+                            else if(!openedNavigation) {
+                                val navigation=find(root) { n ->
+                                    n.contentDescription?.toString() in setOf("Show roots","Open navigation drawer",
+                                        "Показать корневые каталоги","Открыть меню навигации")
+                                }
+                                if(navigation!=null && click(navigation)) openedNavigation=true
+                            }
+                        }
+                        false
+                    }
+                }
+                selectFixture()
+                fun await(description:String,condition:(MainActivity)->Boolean) {
+                    waitFor(description) {
+                        var matches=false
+                        scenario.onActivity { matches=condition(it) }
+                        matches
+                    }
+                }
+                await("document reaches native Media3 paused with duration") {
+                    it.rendered && it.player?.let { p -> !p.playWhenReady && p.duration in 23000L..25000L }==true
+                }
+                // The native-only source is never represented in the panel.
+                val state=AtomicBoolean()
+                scenario.onActivity {
+                    assertFalse(it.web.isShown)
+                    assertFalse(it.deck.keepScreenOn)
+                    it.web.evaluateJavascript("JSON.stringify([location.href,document.body.textContent])") { result ->
+                        state.set(result?.let { text ->
+                            text.contains("https://appassets.androidplatform.net/assets/Panel.html") &&
+                                !text.contains(name) && !text.contains("content://")
+                        }==true)
+                    }
+                }
+                waitFor("trusted panel remains uninformed") { state.get() }
+                scenario.onActivity { it.toggle.performClick() }
+                await("native SAF playback begins") { it.player?.isPlaying==true }
+                scenario.onActivity { it.toggle.performClick(); it.forward.performClick() }
+                await("paused seek") { it.player?.let { p -> !p.playWhenReady && p.currentPosition>=9500 }==true }
+                val saved=longArrayOf(0L)
+                scenario.onActivity { saved[0]=checkNotNull(it.player).currentPosition }
+                scenario.recreate()
+                await("recreated native document at paused position") {
+                    it.rendered && it.player?.let { p -> !p.playWhenReady && abs(p.currentPosition-saved[0])<=1000 }==true
+                }
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.onActivity { assertNull(it.player); assertFalse(it.deck.keepScreenOn) }
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                await("native document resumes on Home return paused") {
+                    it.rendered && it.player?.let { p -> !p.playWhenReady && abs(p.currentPosition-saved[0])<=1000 }==true
+                }
+                scenario.onActivity { it.closeButton.performClick() }
+                await("document closed, picker available") { it.player==null && it.openDocument.isEnabled && it.web.isShown }
+                selectFixture()
+                await("second explicit selection starts paused from zero") {
+                    it.rendered && it.player?.let { p -> !p.playWhenReady && p.currentPosition<1000 }==true
+                }
+                scenario.onActivity { it.closeButton.performClick() }
+                await("repeated selection closed") { it.player==null && it.openDocument.isEnabled }
+                assertEquals("no persistent URI permission taken",grantsBefore,resolver.persistedUriPermissions.size)
+                panelReady(scenario)
+            }
+        } finally {
+            resolver.delete(uri,null,null)
         }
     }
 

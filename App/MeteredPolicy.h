@@ -45,6 +45,12 @@ static int meterHostName(const char *s){
     return 1;
 }
 
+// The temporary system overlay can retain a previously committed idle site
+// only on known free Wi-Fi. The scene itself is still inactive for all grants.
+static inline int meterHoldFreeSite(int transient,int up,int paid,int wifi,int eligible){
+    return transient && up && !paid && wifi && eligible;
+}
+
 // Foreground-only grants and explicit background sessions have different
 // lifetimes. A route callback alone cannot unpark a viewing.
 static inline int meterPathAccess(int up,int paid,int same,int prior,int session,

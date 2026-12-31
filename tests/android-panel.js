@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),build=require('
 const read=n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n');
 const ios=build(read);
 assert(ios.includes('app.ladaniwa.kadr'));
-const info={platform:'android',identifier:'app.ladaniwa.kadr.foundation',version:'2.9.6',build:20906};
+const info={platform:'android',identifier:'app.ladaniwa.kadr.foundation',version:'2.9.7',build:20907};
 const html=build(n=>{
   assert(!/plist|\.def|\.h$/.test(n),n);
   return fs.existsSync('android/panel/'+n)?fs.readFileSync('android/panel/'+n,'utf8'):read(n);

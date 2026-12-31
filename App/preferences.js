@@ -7,6 +7,9 @@ const Preferences = (() => {
     backupTime = 0;
   function save(progressOnly = false) {
     post('save', { data: JSON.stringify(prefs) });
+    syncBackup(progressOnly);
+  }
+  function syncBackup(progressOnly=false) {
     if (!prefs.backup || !supports('backup')) {
       backupSnapshot = '';
       return;
@@ -25,6 +28,113 @@ const Preferences = (() => {
     backupSnapshot = '';
     backupTime = 0;
   }
-  return { themes, selectTheme, defaults, parse: parseSettings, read: readPreferences, save, resetBackup };
+  return { themes, selectTheme, defaults, parse: parseSettings, read: readPreferences, save, syncBackup, resetBackup };
 })();
 const save = Preferences.save;
+
+// The transfer document is deliberately independent of the private snapshot.
+const PreferenceFiles=(()=>{
+  let candidate=null, applying=false, requesting=false, status='';
+  function document(){
+    return {v:1,preferences:{
+      language:prefs.language,theme:prefs.theme,playerBackground:prefs.lensMatte,
+      player:{step:prefs.player.step,rate:prefs.player.rate,height:prefs.player.height},
+      gestures:Object.fromEntries(['brightness','volume','scrub','boost','pinch','autoHide','feedback'].map(k=>[k,prefs.gestures[k]])),
+      comfort:Object.fromEntries(['rewind','threshold','ask','adapt','preload'].map(k=>[k,prefs.comfort[k]]))
+    }};
+  }
+  const allowed=()=>!opened&&!direct&&!settingsIssue();
+  function settings(){
+    if(!supports('preferencesFile'))return '';
+    let preview='';
+    if(candidate){
+      const p=candidate.document.preferences;
+      const statusFlag=x=>t(x?'sgOn':'sgOff');
+      const groups=[
+        row(t('language'),languageNames[p.language]),
+        row(t('themes'),t(p.theme)),
+        row(t('preferencesFileMatte'),t(({oled:'matteOLED',graphite:'matteGraphite',theme:'matteTheme'})[p.playerBackground])),
+        row(t('preferencesFileStep'),p.player.step+t('sec')),
+        row(t('playerPlaybackSpeed'),speedLabel(p.player.rate)),
+        row(t('quality'),p.player.height?p.player.height+'p':t('autoShort'))
+      ];
+      // Show every transferred setting; boolean labels and numbers are localized.
+      if(p.gestures){
+        const names={brightness:'playerBrightness',volume:'playerVideoVolume',scrub:'playerSeek',
+          boost:'playerSpeedUpTo2',pinch:'playerZoom',autoHide:'playerAutoHide',feedback:'playerHaptics'};
+        groups.push(...Object.entries(names).map(([k,name])=>row(t(name),statusFlag(p.gestures[k]))));
+      }
+      if(p.comfort){
+        groups.push(row(t('preferencesFileRewind'),p.comfort.rewind+t('sec')),row(t('preferencesFileThreshold'),p.comfort.threshold+'%'),
+          row(t('preferencesFileAsk'),statusFlag(p.comfort.ask)),row(t('preferencesFileAdapt'),statusFlag(p.comfort.adapt)),
+          row(t('preferencesFilePreload'),p.comfort.preload+t('sec')));
+      }
+      preview='<h2>'+t('preferencesFilePreview')+'</h2><div class="card list">'+groups.join('')+'</div>'+
+        button('preferences-apply',t('preferencesFileApply'),'primary','check',applying?' disabled':'')+
+        button('preferences-cancel',t('cancel'),'secondary','',applying?' disabled':'');
+    }
+    if(requesting)return '<h2>'+t('preferencesFileTitle')+'</h2><p role="status" class="hint">'+t('preferencesFilePending')+'</p>';
+    return '<h2>'+t('preferencesFileTitle')+'</h2><div class="card list">'+
+      item('preferences-export','check',t('preferencesFileExport'))+
+      item('preferences-import','other',t('preferencesFileImport'))+
+      '</div><p class="hint">'+t('preferencesFileHint')+'</p>'+
+      (!allowed()?'<p class="hint">'+t('preferencesFileIdle')+'</p>':'')+
+      (status?'<p role="status" class="hint">'+t(status)+'</p>':'')+preview;
+  }
+  function action(a){
+    if(mode!=='settings'||!supports('preferencesFile')||applying||requesting)return;
+    status='';
+    if(a==='preferences-export'){
+      requesting=true;
+      if(post('preferencesFile',{action:'export',document:document()})){requesting=false;status='preferencesFileFailed';}
+    }else if(a==='preferences-import'){
+      candidate=null;
+      if(!allowed())status='preferencesFileIdle';
+      else {requesting=true;if(post('preferencesFile',{action:'import'})){requesting=false;status='preferencesFileFailed';}}
+    }else if(a==='preferences-apply'&&candidate&&allowed()){
+      applying=true;
+      if(post('preferencesFile',{action:'apply',token:candidate.token})){
+        applying=false;status='preferencesFileFailed';
+      }
+    }else if(a==='preferences-cancel'&&candidate){
+      post('preferencesFile',{action:'cancel',token:candidate.token});candidate=null;
+    }
+    render();
+  }
+  function receive(v){
+    requesting=false;
+    if(v.status==='preview'){
+      if(mode!=='settings'||!allowed()){
+        post('preferencesFile',{action:'cancel',token:v.token});return;
+      }
+      candidate=v;status='';applying=false;render();
+      // The preview is after the file actions; move it into view.
+      $('content').querySelector('[data-do="preferences-apply"]')?.scrollIntoView({block:'nearest'});
+      return;
+    }
+    if(v.status==='applied'){
+      if(!applying||v.token!==candidate?.token)return;
+      const p=v.document.preferences;
+      prefs.language=language=p.language;
+      Preferences.selectTheme(prefs,p.theme);
+      prefs.lensMatte=p.playerBackground;
+      prefs.player={...prefs.player,...p.player};
+      if(p.gestures)prefs.gestures={...prefs.gestures,...p.gestures};
+      if(p.comfort)prefs.comfort={...prefs.comfort,...p.comfort};
+      // The native atomic write already persisted these exact fields. Keep an
+      // already enabled backup current without importing or changing consent.
+      Preferences.syncBackup();
+      status='preferencesFileApplied';
+      renderChrome();
+    }else status=({failed:'preferencesFileFailed',busy:'preferencesFileBusy',cancelled:'preferencesFileCancelled',exported:'preferencesFileExported'})[v.status]||'preferencesFileFailed';
+    candidate=null;applying=false;
+    if(mode==='settings')render();
+  }
+  function leave(){
+    if(!applying&&candidate){
+      post('preferencesFile',{action:'cancel',token:candidate.token});candidate=null;
+    }
+  }
+  const reset=()=>{candidate=null;applying=false;requesting=false;status='';};
+  return {settings,action,receive,leave,reset,busy:()=>applying||requesting};
+})();

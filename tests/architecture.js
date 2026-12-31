@@ -51,7 +51,7 @@ assert.equal(surface.match(/if\(detached\)return;/g).length>=2,true);
 assert.match(surface,/if\(!locked && !screen.player\)screen.player=player/);
 assert.match(surface,/lens.video.player=player/);
 assert(!surface.includes('[AVPlayer new]'));
-assert.deepEqual(require('../tools/version')(read('Info.plist')),{version:'2.9',build:6,display:'2.9.6'});
+assert.deepEqual(require('../tools/version')(read('Info.plist')),{version:'2.9',build:7,display:'2.9.7'});
 for(const name of ['PanelCommands.h','PlaybackSession.h'])
   assert(!read(name).includes('canStartPictureInPictureAutomaticallyFromInline'),name);
 assert.match(archive,/movieUnder\(file,movieFolder\(\).path\) && movieBytes\(file\)>0 \? movies\[key\] : nil/);

@@ -86,6 +86,7 @@ static BOOL ownRuleKey(NSString *key,BOOL hosts) {
     provisional=YES;documentCommitted=NO;verifiedFrames=nil;currentNavigation=navigation;
 }
 - (BOOL)currentNavigation:(WKNavigation*)navigation { return currentNavigation==navigation; }
+- (BOOL)hasCommittedDocument { return documentCommitted && !provisional; }
 - (void)committedDocument {
     documentCommitted=YES;provisional=NO;lastCommit=currentNavigation;
     documentMarker=[NSUUID UUID].UUIDString;
