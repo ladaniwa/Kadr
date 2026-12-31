@@ -15,6 +15,7 @@ import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
@@ -26,7 +27,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.webkit.*
 import com.google.android.material.button.MaterialButton
 import java.io.ByteArrayInputStream
-import java.lang.ref.WeakReference
 import java.util.Locale
 
 private const val PAGE="$ORIGIN/assets/Panel.html"
@@ -65,14 +65,18 @@ class MainActivity : ComponentActivity() {
     // A picked document stays in the native Activity. Never pass it into Host,
     // WebView, JavaScript, persistent preferences or a logging/telemetry sink.
     private var localUri:Uri?=null
-    private var candidate:Uri?=null
-    private var candidatePosition:Long?=null
+    private val validation by lazy {
+        DocumentValidation<Uri>(ContextCompat.getMainExecutor(applicationContext)) { uri, saved, accepted ->
+            if(!dead) {
+                if(accepted && current==0L && host.owner==0L) openLocal(uri,saved)
+                else showDocumentNotice(LocalNotice.INVALID)
+            }
+        }
+    }
     private var pickerOpen=false
-    private var selectionEpoch=0L
     private var playbackEpoch=0L
-    private var validationInFlight=false
     private var aspect=16.0/9.0
-    private enum class LocalNotice { UNAVAILABLE, INVALID, PLAYBACK }
+    private enum class LocalNotice { UNAVAILABLE, INVALID, PLAYBACK, BUSY }
     private var localNotice:LocalNotice?=null
     internal lateinit var openDocument:MaterialButton
     internal lateinit var documentNotice:TextView
@@ -134,7 +138,7 @@ class MainActivity : ComponentActivity() {
         root.addView(header,-1,-2)
         openDocument=button().apply {
             isEnabled=false
-            setOnClickListener { if(candidate!=null) cancelDocumentValidation() else chooseDocument() }
+            setOnClickListener { if(validation.pending!=null) cancelDocumentValidation() else chooseDocument() }
         }
         root.addView(openDocument,-1,-2)
         documentNotice=TextView(this).apply {
@@ -242,9 +246,7 @@ class MainActivity : ComponentActivity() {
         if(dead) return
         failure=reason
         restore=null
-        selectionEpoch++
-        candidate=null
-        candidatePosition=null
+        validation.cancel()
         pickerOpen=false
         dead=true
         host.close()
@@ -310,7 +312,7 @@ class MainActivity : ComponentActivity() {
 
     private fun updatePicker() {
         val panelShown=deck.visibility!=View.VISIBLE && !dead
-        val pending=pickerOpen || candidate!=null
+        val pending=pickerOpen || validation.pending!=null
         host.localExclusive=pending || localUri!=null
         web.visibility=when {
             !panelShown -> View.GONE
@@ -318,15 +320,16 @@ class MainActivity : ComponentActivity() {
             else -> View.VISIBLE
         }
         openDocument.visibility=if(panelShown) View.VISIBLE else View.GONE
-        openDocument.text=if(candidate!=null) label("Отмена","Cancel") else label("Открыть видео","Open video")
-        openDocument.isEnabled=panelShown && if(candidate!=null) true else
-            started && host.idleForLocal && !pickerOpen && !validationInFlight && restore==null
+        openDocument.text=if(validation.pending!=null) label("Отмена","Cancel") else label("Открыть видео","Open video")
+        openDocument.isEnabled=panelShown && if(validation.pending!=null) true else
+            started && host.idleForLocal && !pickerOpen && restore==null
         labelDocumentNotice()
-        documentNotice.visibility=if(panelShown && (localNotice!=null || candidate!=null)) View.VISIBLE else View.GONE
+        documentNotice.visibility=if(panelShown && (localNotice!=null || validation.pending!=null)) View.VISIBLE else View.GONE
     }
 
     private fun labelDocumentNotice() {
-        documentNotice.text=if(candidate!=null) label("Проверяем видео…","Checking video…") else when(localNotice) {
+        documentNotice.text=if(validation.pending!=null) label("Проверяем видео…","Checking video…") else when(localNotice) {
+            LocalNotice.BUSY -> label("Проверка файлов занята. Попробуйте позже.","File checks are busy. Try again shortly.")
             LocalNotice.UNAVAILABLE -> label("Приложение «Файлы» недоступно.","The system file picker is unavailable.")
             LocalNotice.INVALID -> label("Выберите доступный видеофайл.","Choose a readable video file.")
             LocalNotice.PLAYBACK -> label("Не удалось открыть видео. Проверьте формат и доступ.","Could not open video. Check the format and access.")
@@ -363,47 +366,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun cancelDocumentValidation() {
-        selectionEpoch++
-        candidate=null
-        candidatePosition=null
+        validation.cancel()
         showDocumentNotice(null)
     }
 
     private fun validateDocument(uri:Uri,saved:Long?) {
-        if(dead || validationInFlight || (started && host.owner!=0L) || current!=0L || localUri!=null) return
+        if(dead || validation.pending!=null || (started && host.owner!=0L) || current!=0L || localUri!=null) return
         // Reject other URI kinds before consulting a provider. URI and MIME
         // are evaluated only within native code, on a background thread.
         if(uri.scheme!="content" || uri.authority.isNullOrBlank()) {
             showDocumentNotice(LocalNotice.INVALID)
             return
         }
-        val epoch=++selectionEpoch
-        candidate=uri
-        candidatePosition=saved
-        validationInFlight=true
-        updatePicker()
         val context=applicationContext
-        val weak=WeakReference(this)
-        Thread {
-            val accepted=runCatching {
-                val readable=context.checkUriPermission(uri, Process.myPid(), Process.myUid(),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED
-                val document=readable && DocumentsContract.isDocumentUri(context,uri)
-                document && acceptsVideoDocument(uri.scheme,uri.authority,
-                    document,context.contentResolver.getType(uri),readable)
-            }.getOrDefault(false)
-            weak.get()?.runOnUiThread {
-                val activity=weak.get() ?: return@runOnUiThread
-                activity.validationInFlight=false
-                if(!activity.dead && epoch==activity.selectionEpoch && activity.candidate==uri) {
-                    activity.candidate=null
-                    activity.candidatePosition=null
-                    if(accepted && activity.current==0L && activity.host.owner==0L) activity.openLocal(uri,saved)
-                    else activity.showDocumentNotice(LocalNotice.INVALID)
-                }
-                if(!activity.dead) activity.updatePicker()
-            }
-        }.start()
+        val admitted=validation.start(uri,saved) { documentUri ->
+            val readable=context.checkUriPermission(documentUri, Process.myPid(), Process.myUid(),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED
+            val document=readable && DocumentsContract.isDocumentUri(context,documentUri)
+            document && acceptsVideoDocument(documentUri.scheme,documentUri.authority,
+                document,context.contentResolver.getType(documentUri),readable)
+        }
+        if(admitted) updatePicker() else showDocumentNotice(LocalNotice.BUSY)
     }
 
     private fun openLocal(uri:Uri,saved:Long?) {
@@ -589,19 +572,17 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(out)
         out.putBoolean("ru",ru)
         out.putBoolean("pickerOpen",pickerOpen)
-        val document=localUri ?: candidate
+        val document=localUri ?: validation.pending?.document
         if(document!=null) {
             // Saved instance state is private and short-lived; no persistent
             // URI permission is taken. The next Activity revalidates the grant.
             out.putString("localDocument",document.toString())
-            out.putLong("localTime",player?.currentPosition ?: suspended ?: candidatePosition ?: 0L)
+            out.putLong("localTime",player?.currentPosition ?: suspended ?: validation.pending?.position ?: 0L)
         } else (player?.currentPosition ?: suspended ?: restore)?.let { out.putLong("time",it) }
     }
     override fun onDestroy() {
         dead=true
-        selectionEpoch++
-        candidate=null
-        candidatePosition=null
+        validation.cancel()
         pickerOpen=false
         host.close()
         release()

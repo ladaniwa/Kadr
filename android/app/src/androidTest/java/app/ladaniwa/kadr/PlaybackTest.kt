@@ -155,7 +155,7 @@ class PlaybackTest {
                     }
                     waitFor("native picker callback and no player") {
                         var ready=false
-                        scenario.onActivity { ready=it.openDocument.isEnabled && it.player==null }
+                        scenario.onActivity { ready=it.openDocument.isEnabled && it.web.isShown && it.player==null }
                         monitor.hits==1 && ready
                     }
                 } finally {
