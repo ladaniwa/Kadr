@@ -340,6 +340,7 @@ class MainActivity : ComponentActivity() {
             ImportIssue.MISSING -> return label("Файл не найден.","File not found.")
             ImportIssue.CORRUPT -> return label("Видео повреждено или не читается.","The video is damaged or unreadable.")
             ImportIssue.UNSUPPORTED -> return label("Формат видео не поддерживается.","Video format is not supported.")
+            ImportIssue.BUSY -> return label("Проверка файла занята. Попробуйте ещё раз позже.","Document checks are busy. Try again shortly.")
             ImportIssue.NO_SPACE -> return label("Недостаточно места на устройстве.","Not enough storage space.")
             ImportIssue.IO -> return label("Не удалось выполнить операцию с медиатекой.","Library operation failed.")
             ImportIssue.CANCELLED,null -> Unit
