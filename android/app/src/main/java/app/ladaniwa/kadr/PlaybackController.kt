@@ -1,0 +1,281 @@
+package app.ladaniwa.kadr
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.SurfaceView
+import androidx.lifecycle.*
+import java.util.concurrent.Executors
+import androidx.media3.common.*
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.ContentDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+
+internal class PlaybackViewModel(val state:PlaybackState):ViewModel() {
+    // Serialized across Activity and model lifetimes. Worker jobs use the
+    // application context and an immutable preference name only.
+    private companion object {
+        val io=Executors.newSingleThreadExecutor()
+    }
+    private val main=Handler(Looper.getMainLooper())
+    // A slow provider gets one validation job across configuration changes.
+    // Results are delivered only to a started owner. A new process must probe again.
+    private val verdict=MutableLiveData<Boolean?>()
+    val documentResult:LiveData<Boolean?> get()=verdict
+    val validation=DocumentValidation<Uri>({ task -> main.post(task) }) { _,_,accepted ->
+        verdict.value=accepted
+    }
+    fun consumeDocumentResult() { verdict.value=null }
+    fun cancelValidation() {
+        validation.cancel()
+        consumeDocumentResult()
+    }
+
+    private var loaded=false
+    private var revision=0L
+    private val selected=MutableLiveData<LanguagePreference>()
+    val language:LiveData<LanguagePreference> get()=selected
+    private val failed=MutableLiveData<Boolean>()
+    val saveFailed:LiveData<Boolean> get()=failed
+
+    fun loadLanguage(app:Context,legacyName:String) {
+        if(loaded) return
+        loaded=true
+        io.execute {
+            val legacy=try {
+                app.getSharedPreferences(legacyName,Context.MODE_PRIVATE).all["ru"] as? Boolean
+            } catch(_:RuntimeException) { null }
+            val result=try {
+                SafePreferencesStore(app.noBackupFilesDir).read(legacy)
+            } catch(_:RuntimeException) { LanguagePreference.SYSTEM }
+            main.post { if(revision==0L) selected.value=result }
+        }
+    }
+
+    fun selectLanguage(app:Context,ru:Boolean) {
+        val version=++revision
+        val preference=if(ru) LanguagePreference.RU else LanguagePreference.EN
+        selected.value=preference
+        failed.value=false
+        io.execute {
+            val saved=try {
+                SafePreferencesStore(app.noBackupFilesDir).save(preference)
+            } catch(_:RuntimeException) { false }
+            if(!saved) main.post { if(version==revision) failed.value=true }
+        }
+    }
+    fun acknowledgeFailure() { failed.value=false }
+    override fun onCleared() {
+        revision++
+        cancelValidation()
+        state.clear()
+    }
+
+    class Factory(saved:Bundle?):ViewModelProvider.Factory {
+        private val snapshot=PlaybackSnapshot(
+            saved?.getString("localDocument"),saved?.getLong("localTime") ?: 0L,
+            saved?.getLong("time")?.takeIf { saved.containsKey("time") },
+            saved?.getBoolean("pickerOpen") ?: false
+        )
+        override fun <T:ViewModel> create(modelClass:Class<T>):T {
+            require(modelClass==PlaybackViewModel::class.java)
+            return modelClass.cast(PlaybackViewModel(PlaybackState(snapshot)))!!
+        }
+    }
+}
+
+// Activity-scoped. The retained model has no reference back to this controller.
+internal class PlaybackController(
+    private val state:PlaybackState,
+    private val host:Host,
+    private val video:SurfaceView,
+    private val changed:()->Unit,
+    private val localError:()->Unit
+):DefaultLifecycleObserver {
+    private val context=video.context.applicationContext
+    private val handler=Handler(Looper.getMainLooper())
+    private var playbackEpoch=0L
+    private var callbacks:Player.Listener?=null
+    private var visible=false
+    private var closed=false
+    var inForeground=false
+        private set
+    var player:ExoPlayer?=null
+        private set
+    var rendered=false
+        private set
+    var aspect=16.0/9.0
+        private set
+
+    fun effect(op:String,id:Long) {
+        if(closed) return
+        when(op) {
+            "stream" -> {
+                releaseEngine()
+                val autoplay=state.stream(id)
+                attach(autoplay)
+                changed()
+            }
+            "stop","clear" -> if(!state.exclusive) reset()
+            "pauseUsage" -> player?.let {
+                state.pauseUsage(id,it.playWhenReady && it.playbackState!=Player.STATE_ENDED)
+                it.pause()
+            }
+            "resumeUsage" -> if(inForeground && state.resumeUsage(id)) player?.play()
+        }
+    }
+
+    fun openLocal() {
+        if(closed || host.owner!=0L) return
+        state.acceptDocument()
+        attach()
+        changed()
+    }
+
+    fun toggle() {
+        if(closed) return
+        state.interrupt()
+        player?.let {
+            if(it.playWhenReady && it.playbackState!=Player.STATE_ENDED) it.pause()
+            else if(inForeground) {
+                if(it.playbackState==Player.STATE_ENDED) it.seekTo(0)
+                it.play()
+            }
+        }
+    }
+
+    fun seek(delta:Long) {
+        player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
+            it.seekTo(seekPosition(it.currentPosition,delta,it.duration)) }
+    }
+    fun seekProgress(progress:Int) {
+        player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
+            it.seekTo(positionForProgress(progress,it.duration)) }
+    }
+    @androidx.annotation.OptIn(markerClass=[UnstableApi::class])
+    private fun attach(autoplay:Boolean=false) {
+        if(closed || !visible || player!=null || !state.canAttach(host.owner)) return
+        val id=state.owner
+        val local=state.snapshot.document?.let(Uri::parse)
+        val saved=state.position
+        val epoch=++playbackEpoch
+        try {
+            val p=ExoPlayer.Builder(context).build()
+            player=p
+            p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),true)
+            val listener=object:Player.Listener {
+                override fun onRenderedFirstFrame() { if(player===p && state.owner==id) rendered=true }
+                override fun onVideoSizeChanged(size:VideoSize) {
+                    if(player===p) {
+                        aspect=videoAspect(size.width,size.height,size.pixelWidthHeightRatio)
+                        changed()
+                    }
+                }
+                override fun onPlaybackSuppressionReasonChanged(reason:Int) {
+                    // Media3 retains play intent while audio focus is transiently
+                    // lost and would resume on gain. Clear it for this owner only,
+                    // before a later gain callback can restart playback.
+                    // Leave focus acquisition, permanent loss and ducking to Media3.
+                    if(player===p && state.owner==id &&
+                        reason==Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) {
+                        state.interrupt()
+                        p.pause()
+                    }
+                }
+                override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int) {
+                    if(player===p && reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)
+                        state.interrupt()
+                }
+                override fun onEvents(source:Player,events:Player.Events) { if(player===p) changed() }
+                override fun onPlayerError(error:PlaybackException) {
+                    handler.post { if(player===p && state.owner==id) closePlayer(true) }
+                }
+            }
+            callbacks=listener
+            p.addListener(listener)
+            p.setVideoSurfaceView(video)
+            if(local!=null) {
+                // Progressive extractor plus ContentDataSource prevents
+                // local documents from turning into arbitrary URL requests.
+                val source=ProgressiveMediaSource.Factory { ContentDataSource(context) }
+                    .createMediaSource(MediaItem.fromUri(local))
+                p.setMediaSource(source,saved)
+            } else {
+                p.setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://${context.packageName}/${R.raw.dusk}")),saved)
+            }
+            p.playWhenReady=inForeground && autoplay && local==null
+            p.prepare()
+            changed()
+        } catch(_:RuntimeException) {
+            val failed=player
+            handler.post { if(playbackEpoch==epoch && state.owner==id && player===failed && visible) closePlayer(true) }
+        }
+    }
+
+    fun closePlayer(failed:Boolean=false) {
+        if(closed || !state.active) return
+        val id=state.owner
+        reset()
+        if(id!=0L) host.exit(id,failed)
+        else if(failed) localError()
+    }
+
+    private fun releaseEngine() {
+        playbackEpoch++
+        handler.removeCallbacksAndMessages(null)
+        val previous=player
+        player=null
+        rendered=false
+        if(previous!=null) {
+            callbacks?.let { previous.removeListener(it) }
+            callbacks=null
+            previous.clearVideoSurfaceView(video)
+            previous.release()
+        }
+    }
+    private fun reset() {
+        state.clear()
+        releaseEngine()
+        aspect=16.0/9.0
+        changed()
+    }
+
+    override fun onStart(owner:LifecycleOwner) {
+        visible=true
+        attach()
+    }
+    override fun onResume(owner:LifecycleOwner) {
+        if(closed) return
+        inForeground=true
+        changed()
+    }
+    override fun onPause(owner:LifecycleOwner) {
+        inForeground=false
+        if(closed) return
+        state.interrupt()
+        player?.pause()
+        changed()
+    }
+    override fun onStop(owner:LifecycleOwner) {
+        visible=false
+        if(closed) return
+        checkpoint()
+        releaseEngine()
+        changed()
+    }
+    fun checkpoint() {
+        player?.let { state.checkpoint(it.currentPosition) }
+    }
+    fun dispose(discard:Boolean) {
+        if(closed) return
+        closed=true
+        checkpoint()
+        releaseEngine()
+        if(discard) state.clear() else state.detach()
+    }
+    override fun onDestroy(owner:LifecycleOwner) = dispose(false)
+}

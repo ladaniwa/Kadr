@@ -28,6 +28,13 @@ internal class Session(private val codec:Codec, private val clip:String,
     val idleForLocal get()=stage=="active" && owner==0L && pendingTransition==0L
     var localExclusive=false
 
+    fun revoke() {
+        owner=0L
+        pendingTransition=0L
+        localExclusive=false
+        stage="closed"
+    }
+
     fun intent(op:String,v:JsonObject):String {
         if(stage!="active") return "state"
         if(op in listOf("stop","pauseUsage","resumeUsage") &&
@@ -128,7 +135,7 @@ internal class Host(codec:Codec, private val write:(String)->Unit, effect:(Strin
     var localExclusive:Boolean
         get()=session.localExclusive
         set(value) { session.localExclusive=value }
-    fun close() { closed=true }
+    fun close() { closed=true; session.revoke() }
 
     private fun emit(name:String,value:JsonElement):Boolean {
         if(closed) return false

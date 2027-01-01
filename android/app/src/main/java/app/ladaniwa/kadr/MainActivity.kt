@@ -1,6 +1,5 @@
 package app.ladaniwa.kadr
 
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,35 +14,25 @@ import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
-import androidx.media3.common.*
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.datasource.ContentDataSource
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.common.util.UnstableApi
-import androidx.webkit.*
+import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.Player
 import com.google.android.material.button.MaterialButton
-import java.io.ByteArrayInputStream
 import java.util.Locale
-
-private const val PAGE="$ORIGIN/assets/Panel.html"
-
-internal fun trustedPanelMessage(main:Boolean, url:String?, origin:String) =
-    main && url==PAGE && (origin==ORIGIN || origin=="$ORIGIN/")
 
 class MainActivity : ComponentActivity() {
     internal lateinit var web:WebView
-    internal var player:ExoPlayer?=null
-        private set
-    internal var rendered=false
-        private set
+    private lateinit var state:PlaybackState
+    private lateinit var panel:PanelHost
+    private lateinit var playback:PlaybackController
+    internal val player get()=playback.player
+    internal val rendered get()=playback.rendered
     internal lateinit var toggle:MaterialButton
     internal lateinit var closeButton:MaterialButton
     internal lateinit var forward:MaterialButton
-    private lateinit var host:Host
+    private val host get()=panel.host
     internal lateinit var deck:LinearLayout
     private lateinit var video:SurfaceView
     internal lateinit var timeline:SeekBar
@@ -52,30 +41,15 @@ class MainActivity : ComponentActivity() {
     internal lateinit var banner:TextView
     private lateinit var rewind:MaterialButton
     private var ru=false
-    private var inForeground=false
-    private var started=false
-    private enum class Failure { FEATURE, LOAD, RENDERER, BRIDGE }
+    private val started get()=panel.started
+    private val dead get()=panel.dead
     private var failure:Failure?=null
     internal lateinit var restart:MaterialButton
-    private var visible=false
-    private var suspended:Long?=null
-    private var dead=false
-    private var restore:Long?=null
-    private var current=0L
-    // A picked document stays in the native Activity. Never pass it into Host,
-    // WebView, JavaScript, persistent preferences or a logging/telemetry sink.
-    private var localUri:Uri?=null
-    private val validation by lazy {
-        DocumentValidation<Uri>(ContextCompat.getMainExecutor(applicationContext)) { uri, saved, accepted ->
-            if(!dead) {
-                if(accepted && current==0L && host.owner==0L) openLocal(uri,saved)
-                else showDocumentNotice(LocalNotice.INVALID)
-            }
-        }
-    }
-    private var pickerOpen=false
-    private var playbackEpoch=0L
-    private var aspect=16.0/9.0
+    private var pickerOpen:Boolean
+        get()=state.snapshot.pickerOpen
+        set(value) { state.picker(value) }
+    private lateinit var model:PlaybackViewModel
+    private val validation get()=model.validation
     private enum class LocalNotice { UNAVAILABLE, INVALID, PLAYBACK, BUSY }
     private var localNotice:LocalNotice?=null
     internal lateinit var openDocument:MaterialButton
@@ -92,7 +66,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val back=object:OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = closePlayer()
+        override fun handleOnBackPressed() = playback.closePlayer()
     }
     private fun label(r:String,e:String)=if(ru) r else e
     private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()
@@ -108,10 +82,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
-        ru=state?.getBoolean("ru") ?: getPreferences(MODE_PRIVATE)
-            .getBoolean("ru",Locale.getDefault().language=="ru")
-        restore=state?.getLong("time")?.takeIf { state.containsKey("time") }
-        pickerOpen=state?.getBoolean("pickerOpen") ?: false
+        model=ViewModelProvider(this,PlaybackViewModel.Factory(state))[PlaybackViewModel::class.java]
+        this.state=model.state
+        val systemRu=Locale.getDefault().language=="ru"
+        ru=model.language.value?.isRussian(systemRu) ?: systemRu
+        model.loadLanguage(applicationContext,localClassName)
+        // A stale saved selection cannot overwrite a live retained decision.
+        if(state?.containsKey("localDocument")==true && this.state.snapshot.document==null)
+            localNotice=LocalNotice.INVALID
         WindowCompat.setDecorFitsSystemWindows(window,false)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view,insets ->
@@ -129,9 +107,7 @@ class MainActivity : ComponentActivity() {
         },weight(1f))
         language=button().apply {
             setOnClickListener {
-                ru=!ru
-                getPreferences(MODE_PRIVATE).edit().putBoolean("ru",ru).apply()
-                labels()
+                if(!dead) model.selectLanguage(applicationContext,!ru)
             }
         }
         header.addView(language,dp(60),-2)
@@ -177,9 +153,9 @@ class MainActivity : ComponentActivity() {
             isEnabled=false
             setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar:SeekBar) {}
-                override fun onStopTrackingTouch(bar:SeekBar) { seekProgress(bar.progress) }
+                override fun onStopTrackingTouch(bar:SeekBar) { playback.seekProgress(bar.progress) }
                 override fun onProgressChanged(bar:SeekBar,n:Int,user:Boolean) {
-                    if(user && !bar.isPressed) seekProgress(n)
+                    if(user && !bar.isPressed) playback.seekProgress(n)
                 }
             })
         }
@@ -187,15 +163,10 @@ class MainActivity : ComponentActivity() {
         progress.addView(timeline,LinearLayout.LayoutParams(0,dp(48),1f))
         progress.addView(clock)
         deck.addView(progress)
-        rewind=button().apply { setOnClickListener { seek(-10000) } }
-        forward=button().apply { setOnClickListener { seek(10000) } }
-        toggle=button().apply { setOnClickListener {
-            player?.let {
-                if(it.playWhenReady && it.playbackState!=Player.STATE_ENDED) it.pause()
-                else if(inForeground) { if(it.playbackState==Player.STATE_ENDED) it.seekTo(0); it.play() }
-            }
-        } }
-        closeButton=button().apply { setOnClickListener { closePlayer() } }
+        rewind=button().apply { setOnClickListener { playback.seek(-10000) } }
+        forward=button().apply { setOnClickListener { playback.seek(10000) } }
+        toggle=button().apply { setOnClickListener { playback.toggle() } }
+        closeButton=button().apply { setOnClickListener { playback.closePlayer() } }
         val actions=line()
         for(b in listOf(rewind,toggle,forward,closeButton)) {
             actions.addView(b,weight(if(b===toggle) 1.7f else 1f).apply { setMargins(dp(2),0,dp(2),0) })
@@ -204,17 +175,38 @@ class MainActivity : ComponentActivity() {
         root.addView(deck,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         onBackPressedDispatcher.addCallback(this,back)
-        host=Host(Codec(assets.open("Bridge.json").bufferedReader().use { it.readText() }),
-            { if(!dead) web.evaluateJavascript("receive($it)") { result ->
-                if(!dead && result!="\"\"") unavailable()
-                else if(!dead && restore!=null && it.contains("\"type\":\"path\""))
-                    web.evaluateJavascript("document.getElementById('play').click()",null)
-            } },::effect)
-        labels()
-        loadPanel()
-        if(!dead) state?.getString("localDocument")?.let { encoded ->
-            validateDocument(Uri.parse(encoded),state.getLong("localTime"))
+        panel=PanelHost(web,{ this.state.restoring },::labels,::updatePicker,::unavailable) { op,id ->
+            playback.effect(op,id)
         }
+        playback=PlaybackController(this.state,host,video,::renderPlayback) {
+            showDocumentNotice(LocalNotice.PLAYBACK)
+        }
+        lifecycle.addObserver(playback)
+        model.documentResult.observe(this) { accepted ->
+            if(accepted!=null && !dead) {
+                model.consumeDocumentResult()
+                if(accepted && !this.state.active && host.owner==0L) {
+                    localNotice=null
+                    playback.openLocal()
+                } else rejectDocument(LocalNotice.INVALID)
+            }
+        }
+        model.language.observe(this) {
+            ru=it.isRussian(systemRu)
+            if(!dead) labels()
+        }
+        model.saveFailed.observe(this) {
+            if(it && !dead) {
+                Toast.makeText(applicationContext,label("Язык не сохранён.","Language was not saved."),
+                    Toast.LENGTH_SHORT).show()
+                model.acknowledgeFailure()
+            }
+        }
+        labels()
+        panel.loadPanel()
+        val saved=this.state.snapshot
+        if(!dead && validation.pending==null && model.documentResult.value==null)
+            saved.document?.let { validateDocument(Uri.parse(it),saved.localTime) }
     }
 
     private fun labels() {
@@ -242,78 +234,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun unavailable(reason:Failure=Failure.BRIDGE) {
-        if(dead) return
+    private fun unavailable(reason:Failure) {
         failure=reason
-        restore=null
-        validation.cancel()
-        pickerOpen=false
-        dead=true
-        host.close()
-        release()
-        web.visibility=View.GONE
+        model.cancelValidation()
+        playback.dispose(true)
+        renderPlayback()
         banner.visibility=View.VISIBLE
         restart.visibility=View.VISIBLE
         labels()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun loadPanel() {
-        if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return unavailable(Failure.FEATURE)
-        val loader=WebViewAssetLoader.Builder().addPathHandler("/assets/",
-            WebViewAssetLoader.AssetsPathHandler(this)).build()
-        web.settings.apply {
-            setSupportZoom(true)
-            builtInZoomControls=true
-            displayZoomControls=false
-            allowContentAccess=false
-            allowFileAccess=false
-            blockNetworkLoads=true
-            mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            javaScriptEnabled=true
-        }
-        CookieManager.getInstance().setAcceptCookie(false)
-        web.webViewClient=object:WebViewClient() {
-            override fun shouldOverrideUrlLoading(view:WebView,r:WebResourceRequest)=true
-            override fun shouldInterceptRequest(view:WebView,r:WebResourceRequest):WebResourceResponse {
-                if(r.isForMainFrame && r.method=="GET" && r.url.toString()==PAGE)
-                    loader.shouldInterceptRequest(r.url)?.let { return it }
-                return WebResourceResponse("text/plain","utf-8",403,"Blocked",emptyMap(),ByteArrayInputStream(byteArrayOf()))
-            }
-            override fun onReceivedError(view:WebView,r:WebResourceRequest,e:WebResourceError) {
-                if(r.isForMainFrame && !dead) unavailable(Failure.LOAD)
-            }
-            override fun onPageStarted(view:WebView,url:String,icon:android.graphics.Bitmap?) {
-                if(!dead && (started || url!=PAGE)) unavailable(Failure.LOAD)
-            }
-            override fun onPageFinished(view:WebView,url:String) {
-                if(dead || started || url!=PAGE || view.url!=PAGE) return
-                started=true
-                labels()
-                if(!host.start()) unavailable()
-            }
-            override fun onRenderProcessGone(view:WebView,detail:RenderProcessGoneDetail):Boolean {
-                if(!dead) unavailable(Failure.RENDERER)
-                (view.parent as? ViewGroup)?.removeView(view)
-                view.destroy()
-                return true
-            }
-        }
-        WebViewCompat.addWebMessageListener(web,"KadrHost",setOf(ORIGIN)) { view,msg,origin,main,_ ->
-            if(!dead && started && view===web && trustedPanelMessage(main,view.url,origin.toString()) &&
-                msg.type==WebMessageCompat.TYPE_STRING) {
-                val result=host.receive(msg.data ?: "")
-                if(result in setOf("schema","version","state")) unavailable()
-                updatePicker()
-            }
-        }
-        web.loadUrl(PAGE)
-    }
-
     private fun updatePicker() {
         val panelShown=deck.visibility!=View.VISIBLE && !dead
-        val pending=pickerOpen || validation.pending!=null
-        host.localExclusive=pending || localUri!=null
+        val pending=pickerOpen || validation.pending!=null || model.documentResult.value!=null
+        host.localExclusive=state.exclusive
         web.visibility=when {
             !panelShown -> View.GONE
             pending -> View.INVISIBLE
@@ -322,7 +256,7 @@ class MainActivity : ComponentActivity() {
         openDocument.visibility=if(panelShown) View.VISIBLE else View.GONE
         openDocument.text=if(validation.pending!=null) label("Отмена","Cancel") else label("Открыть видео","Open video")
         openDocument.isEnabled=panelShown && if(validation.pending!=null) true else
-            started && host.idleForLocal && !pickerOpen && restore==null
+            started && host.idleForLocal && !pending && !state.restoring
         labelDocumentNotice()
         documentNotice.visibility=if(panelShown && (localNotice!=null || validation.pending!=null)) View.VISIBLE else View.GONE
     }
@@ -344,7 +278,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun chooseDocument() {
-        if(!openDocument.isEnabled || dead || current!=0L || localUri!=null || !host.idleForLocal) return
+        if(!openDocument.isEnabled || dead || state.active || state.restoring || !host.idleForLocal) return
         showDocumentNotice(null)
         pickerOpen=true
         updatePicker()
@@ -366,16 +300,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun cancelDocumentValidation() {
-        validation.cancel()
+        model.cancelValidation()
+        state.clear()
         showDocumentNotice(null)
     }
 
     private fun validateDocument(uri:Uri,saved:Long?) {
-        if(dead || validation.pending!=null || (started && host.owner!=0L) || current!=0L || localUri!=null) return
+        if(dead || validation.pending!=null || (started && host.owner!=0L) || state.active || state.restoring) return
+        state.select(uri.toString(),saved ?: 0L)
         // Reject other URI kinds before consulting a provider. URI and MIME
         // are evaluated only within native code, on a background thread.
         if(uri.scheme!="content" || uri.authority.isNullOrBlank()) {
-            showDocumentNotice(LocalNotice.INVALID)
+            rejectDocument(LocalNotice.INVALID)
             return
         }
         val context=applicationContext
@@ -386,107 +322,27 @@ class MainActivity : ComponentActivity() {
             document && acceptsVideoDocument(documentUri.scheme,documentUri.authority,
                 document,context.contentResolver.getType(documentUri),readable)
         }
-        if(admitted) updatePicker() else showDocumentNotice(LocalNotice.BUSY)
+        if(admitted) updatePicker() else rejectDocument(LocalNotice.BUSY)
     }
 
-    private fun openLocal(uri:Uri,saved:Long?) {
-        release()
-        localUri=uri
-        back.isEnabled=true
-        deck.visibility=View.VISIBLE
-        web.visibility=View.GONE
-        showDocumentNotice(null)
-        // Opening a document is deliberately paused; Play is an explicit
-        // action, including after activity recreation or return from Home.
-        if(visible) attach(0L,saved ?: 0L) else suspended=saved ?: 0L
+    private fun rejectDocument(notice:LocalNotice) {
+        state.clear()
+        showDocumentNotice(notice)
+    }
+
+    private fun renderPlayback() {
+        back.isEnabled=state.active
+        deck.visibility=if(state.active) View.VISIBLE else View.GONE
+        if(state.active) fit()
         updatePicker()
-    }
-
-    private fun effect(op:String,id:Long) {
-        when(op) {
-            "stream" -> open(id)
-            "stop","clear" -> if(!host.localExclusive) release()
-            "pauseUsage" -> player?.pause()
-            "resumeUsage" -> if(inForeground) player?.play()
-        }
-    }
-    private fun open(id:Long) {
-        release()
-        val saved=restore
-        restore=null
-        current=id
-        back.isEnabled=true
-        deck.visibility=View.VISIBLE
-        web.visibility=View.GONE
-        if(visible) attach(id,saved) else suspended=saved ?: 0L
-        updatePicker()
-    }
-
-    @androidx.annotation.OptIn(markerClass=[UnstableApi::class])
-    private fun attach(id:Long,saved:Long?) {
-        val local=localUri
-        if(dead || player!=null || id!=current || (local==null && (id==0L || id!=host.owner)) ||
-            (local!=null && (id!=0L || host.owner!=0L))) return
-        suspended=null
-        val epoch=++playbackEpoch
-        try {
-            val p=ExoPlayer.Builder(this).build()
-            player=p
-            p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),true)
-            p.addListener(object:Player.Listener {
-                override fun onRenderedFirstFrame() { if(player===p && current==id) rendered=true }
-                override fun onVideoSizeChanged(size:VideoSize) {
-                    if(player===p) {
-                        aspect=videoAspect(size.width,size.height,size.pixelWidthHeightRatio)
-                        fit()
-                    }
-                }
-                override fun onPlaybackSuppressionReasonChanged(reason:Int) {
-                    // Media3 retains play intent while audio focus is transiently
-                    // lost and would resume on gain. Clear it for this owner only,
-                    // before a later gain callback can restart playback.
-                    // Leave focus acquisition, permanent loss and ducking to Media3.
-                    if(player===p && current==id && p.playWhenReady &&
-                        reason==Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) p.pause()
-                }
-                override fun onEvents(source:Player,events:Player.Events) { if(player===p) syncPlayback() }
-                override fun onPlayerError(error:PlaybackException) {
-                    web.post { if(player===p && current==id) closePlayer(true) }
-                }
-            })
-            p.setVideoSurfaceView(video)
-            if(local!=null) {
-                // Progressive extractor plus ContentDataSource prevents
-                // local documents from turning into arbitrary URL requests.
-                val source=ProgressiveMediaSource.Factory { ContentDataSource(this) }
-                    .createMediaSource(MediaItem.fromUri(local))
-                p.setMediaSource(source,saved ?: 0L)
-            } else {
-                p.setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://$packageName/${R.raw.dusk}")),saved ?: 0L)
-            }
-            p.playWhenReady=inForeground && saved==null && local==null
-            p.prepare()
-            syncPlayback()
-        } catch(_:RuntimeException) {
-            val failed=player
-            web.post { if(playbackEpoch==epoch && current==id && player===failed && suspended==null) closePlayer(true) }
-        }
+        syncPlayback()
     }
 
     private fun fit() {
         val v=video.parent as View
-        val (w,h)=fittedVideo(v.width,v.height,aspect)
+        val (w,h)=fittedVideo(v.width,v.height,playback.aspect)
         if(w>0 && h>0 && (video.layoutParams.width!=w || video.layoutParams.height!=h))
             video.layoutParams=FrameLayout.LayoutParams(w,h,Gravity.CENTER)
-    }
-    private fun seek(delta:Long) {
-        player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
-            it.seekTo(seekPosition(it.currentPosition,delta,it.duration)) }
-    }
-    private fun seekProgress(progress:Int) {
-        player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
-            it.seekTo(positionForProgress(progress,it.duration)) }
     }
     private fun formatTime(ms:Long):String {
         if(ms<0L) return "--:--"
@@ -522,82 +378,26 @@ class MainActivity : ComponentActivity() {
     private fun syncPlayback() {
         timeline.removeCallbacks(tick)
         refresh()
-        deck.keepScreenOn=inForeground && player?.isPlaying==true
+        deck.keepScreenOn=playback.inForeground && player?.isPlaying==true
         if(deck.keepScreenOn) timeline.postDelayed(tick,500)
-    }
-    private fun closePlayer(failed:Boolean=false) {
-        val id=current
-        val wasLocal=localUri!=null
-        release()
-        if(id!=0L) host.exit(id,failed)
-        else if(wasLocal && failed) showDocumentNotice(LocalNotice.PLAYBACK)
-    }
-    private fun releaseEngine() {
-        playbackEpoch++
-        timeline.removeCallbacks(tick)
-        deck.keepScreenOn=false
-        val previous=player
-        player=null
-        rendered=false
-        previous?.release()
-        refresh()
-    }
-    private fun release() {
-        current=0
-        localUri=null
-        suspended=null
-        aspect=16.0/9.0
-        releaseEngine()
-        back.isEnabled=false
-        deck.visibility=View.GONE
-        if(!dead) web.visibility=View.VISIBLE
-        updatePicker()
-    }
-    override fun onStart() {
-        super.onStart()
-        visible=true
-        suspended?.let { attach(current,it) }
-    }
-    override fun onResume() {
-        super.onResume()
-        inForeground=true
-        syncPlayback()
-    }
-    override fun onPause() {
-        inForeground=false
-        player?.pause()
-        syncPlayback()
-        super.onPause()
-    }
-    override fun onStop() {
-        visible=false
-        // Keep the session and viewing owner while the decoder is detached.
-        player?.let { suspended=it.currentPosition }
-        releaseEngine()
-        super.onStop()
     }
     override fun onSaveInstanceState(out:Bundle) {
         super.onSaveInstanceState(out)
-        out.putBoolean("ru",ru)
-        out.putBoolean("pickerOpen",pickerOpen)
-        val document=localUri ?: validation.pending?.document
-        if(document!=null) {
-            // Saved instance state is private and short-lived; no persistent
-            // URI permission is taken. The next Activity revalidates the grant.
-            out.putString("localDocument",document.toString())
-            out.putLong("localTime",player?.currentPosition ?: suspended ?: validation.pending?.position ?: 0L)
-        } else (player?.currentPosition ?: suspended ?: restore)?.let { out.putLong("time",it) }
-    }
-    override fun onDestroy() {
-        dead=true
-        validation.cancel()
-        pickerOpen=false
-        host.close()
-        release()
-        if(web.parent!=null) {
-            (web.parent as ViewGroup).removeView(web)
-            web.destroy()
+        playback.checkpoint()
+        val saved=state.snapshot
+        out.putBoolean("pickerOpen",saved.pickerOpen)
+        saved.document?.let {
+            out.putString("localDocument",it)
+            out.putLong("localTime",saved.localTime)
         }
+        saved.demoTime?.let { out.putLong("time",it) }
+    }
+
+    override fun onDestroy() {
+        timeline.removeCallbacks(tick)
+        deck.keepScreenOn=false
+        playback.dispose(!isChangingConfigurations)
+        panel.destroy()
         super.onDestroy()
     }
 }
