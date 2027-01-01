@@ -16,6 +16,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import okhttp3.Authenticator;
+import okhttp3.Call;
+import okhttp3.Request;
 import okhttp3.CookieJar;
 import okhttp3.OkHttpClient;
 
@@ -25,10 +27,16 @@ final class KadrRemoteTransport implements Closeable {
     private final BooleanSupplier meteredAllowed;
     private final ConnectivityManager cm;
     private final AtomicLong generation=new AtomicLong();
+    private final KadrRemoteCalls calls=new KadrRemoteCalls();
     private final ConnectivityManager.NetworkCallback callback=new ConnectivityManager.NetworkCallback(){
-        @Override public void onAvailable(Network n){generation.incrementAndGet();}
-        @Override public void onLost(Network n){generation.incrementAndGet();}
-        @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities c){generation.incrementAndGet();}
+        @Override public void onAvailable(Network n){generation.incrementAndGet();changedPath(n);}
+        @Override public void onLost(Network n){generation.incrementAndGet();revokedPath(n);}
+        @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities c){
+            generation.incrementAndGet();
+            boolean costly=KadrRemoteNetworkPolicy.costly(c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),false);
+            if(!c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || costly && !meteredAllowed.getAsBoolean())revokedPath(n);
+        }
     };
     private Network owner;
     private OkHttpClient pool;
@@ -119,13 +127,23 @@ final class KadrRemoteTransport implements Closeable {
         owner=n;
         return pool;
     }
+    synchronized Call newCall(OkHttpClient expected, Request request){
+        Call call=expected.newCall(request);
+        if(closed || pool!=expected){call.cancel();return call;}
+        return calls.track(call);
+    }
+    void forget(Call call){calls.forget(call);}
+    private synchronized void changedPath(Network n){if(owner!=null&&!owner.equals(n))clearPool();}
+    private synchronized void revokedPath(Network n){if(n.equals(owner))clearPool();}
     private void clearPool(){
+        calls.cancelAll();
         if(pool!=null){pool.dispatcher().cancelAll();pool.connectionPool().evictAll();pool=null;}
         owner=null;
     }
     @Override public synchronized void close(){
         if(closed)return;
         closed=true;
+        calls.close();
         if(observed)try{cm.unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}
         clearPool();
     }

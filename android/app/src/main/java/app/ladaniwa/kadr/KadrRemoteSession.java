@@ -28,6 +28,8 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import okhttp3.Call;
+import okhttp3.OkHttpClient;
 
 @UnstableApi
 final class KadrRemoteSession implements Closeable {
@@ -81,6 +83,7 @@ final class KadrRemoteSession implements Closeable {
         private final int type;
         private DataSource delegate;
         private KadrRemoteTransport.Route route;
+        private Call call;
         Scoped(int type){this.type=type;}
         @Override public void addTransferListener(TransferListener t){
             if(!listeners.contains(t)){listeners.add(t);if(delegate!=null)delegate.addTransferListener(t);}
@@ -91,27 +94,50 @@ final class KadrRemoteSession implements Closeable {
                     || KadrRemoteUrls.resource(page,spec.uri.toString())==null)throw new KadrRemoteFailure("source");
             try{
                 route=transport.route();
-                delegate=new OkHttpDataSource.Factory(transport.client(route)).createDataSource();
+                OkHttpClient client=transport.client(route);
+                delegate=new OkHttpDataSource.Factory(request->{
+                    Call next=transport.newCall(client,request);
+                    call=next;
+                    return next;
+                }).createDataSource();
                 for(TransferListener t:listeners)delegate.addTransferListener(t);
                 // Keep only Media3's position/length. No arbitrary request headers or compression.
                 DataSpec clean=spec.buildUpon().setHttpRequestHeaders(Collections.emptyMap()).setFlags(0).build();
                 return delegate.open(clean);
-            }catch(IOException e){throw KadrRemoteFailure.clean(e);}
+            }catch(IOException e){
+                if(call!=null)call.cancel();
+                IOException failure=transportError(e);
+                try{close();}catch(IOException ignored){}
+                throw failure;
+            }
         }
         @Override public int read(byte[] b,int offset,int length)throws IOException{
             if(delegate==null)throw new KadrRemoteFailure("closed");
             try{
                 transport.checkRead(route);
                 int n=delegate.read(b,offset,length);
+                transport.checkRead(route);
                 if(n>0)bytes.addAndGet(n);
                 return n;
-            }catch(IOException e){throw KadrRemoteFailure.clean(e);}
+            }catch(IOException e){
+                if(call!=null)call.cancel();
+                throw transportError(e);
+            }
+        }
+        private IOException transportError(IOException e) {
+            // A revoked lease or lost route can cancel a blocked socket read. Preserve that
+            // policy result rather than reporting a misleading generic network failure.
+            if(route!=null)try{transport.checkRead(route);}catch(IOException changed){return KadrRemoteFailure.clean(changed);}
+            return KadrRemoteFailure.clean(e);
         }
         @Override public Uri getUri(){return delegate==null?null:delegate.getUri();}
         @Override public void close()throws IOException{
             try{if(delegate!=null)delegate.close();}
             catch(IOException ex){throw KadrRemoteFailure.clean(ex);}
-            finally{route=null;delegate=null;}
+            finally{
+                if(call!=null)transport.forget(call);
+                call=null;route=null;delegate=null;
+            }
         }
     }
 
