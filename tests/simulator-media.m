@@ -283,7 +283,32 @@
                         else if([value isEqual:@YES])phase=10;
                         busy=NO;
                     }];
-            }else if(phase==10){
+            }else if(phase==10 && pass==2){
+                [app->panel evaluateJavaScript:@"show('watch')" completionHandler:nil];
+                phase=14;
+            }else if(phase==14){
+                if(app->expanded || !app->resolutions || ![app canLensTracks])return;
+                AVPlayerLayer *layer=app->lens.video;
+                REQUIRE(layer.player==player && app->lens.qualityHeights.count==2);
+                REQUIRE(!app->lens.qualityButton.hidden && app->lens.qualityButton.enabled);
+                // Real AVAsset variants. The limit is a preference, not an instant format change.
+                for(NSNumber *height in @[@720,@0]){
+                    [app->lens.qualityButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+                    REQUIRE(app->lens.qualityOpen && app->lens.trackRows.count==4);
+                    UIButton *row=(UIButton*)app->lens.trackRows[height.integerValue?2:1];
+                    REQUIRE(row.tag==height.integerValue);
+                    [row sendActionsForControlEvents:UIControlEventTouchUpInside];
+                    REQUIRE(!app->lens.trackOverlay && !app->expanded);
+                    REQUIRE(item.preferredMaximumResolution.height==height.integerValue);
+                    REQUIRE(item.preferredMaximumResolution.width==(height.integerValue?1280:0));
+                    REQUIRE(app->generation==epoch && app->lens.video==layer && layer.player==player);
+                    REQUIRE(app->transport==player && player.currentItem==item && !player.rate &&
+                        player.defaultRate==1.25 && __builtin_fabs(CMTimeGetSeconds(player.currentTime)-position)<0.5);
+                }
+                phase=15;
+            }else if(phase==15 || phase==10){
+                if(pass==2)REQUIRE(app->transport==player && player.currentItem==item && !player.rate &&
+                    !item.preferredMaximumResolution.height && __builtin_fabs(CMTimeGetSeconds(player.currentTime)-position)<0.5);
                 [app->panel evaluateJavaScript:@"NativeStream.returnToSite()" completionHandler:nil];
                 phase=11;
             }else if(phase==11 && !app->transport){

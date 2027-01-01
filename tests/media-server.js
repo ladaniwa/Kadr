@@ -3,7 +3,7 @@ const fs=require('node:fs'),http=require('node:http');
 const types={m3u8:'application/vnd.apple.mpegurl',ts:'video/mp2t',vtt:'text/vtt'};
 const data=new Map();
 for(const name of fs.readdirSync(__dirname+'/hls')){
-  if(/^(?:(?:master|video|a|b|captions)\.m3u8|(?:video|a|b)[0-2]\.ts|caption[0-2]\.vtt)$/.test(name))
+  if(/^(?:(?:master|video|v360|v720|a|b|captions)\.m3u8|(?:video|v360-|v720-|a|b)[0-2]\.ts|caption[0-2]\.vtt)$/.test(name))
     data.set('/'+name,fs.readFileSync(__dirname+'/hls/'+name));
 }
 const server=http.createServer((req,res)=>{
