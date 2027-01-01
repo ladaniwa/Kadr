@@ -397,19 +397,6 @@ class MainActivity : ComponentActivity() {
 
     private fun mediaVolume()=if(platform.canSetVolume) platform.volumeFraction() else null
 
-    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
-        val token=session
-        val handled=super.dispatchKeyEvent(event)
-        // Leave all key handling to Android. Read back the quantized level after key-up.
-        if(token!=0L && event.action==KeyEvent.ACTION_UP && (event.keyCode==KeyEvent.KEYCODE_VOLUME_UP ||
-            event.keyCode==KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode==KeyEvent.KEYCODE_VOLUME_MUTE)) {
-            overlay.postDelayed({
-                if(accepts(token,true)) chrome=chrome?.copy(volume=mediaVolume())
-            },100)
-        }
-        return handled
-    }
-
     private val clearFeedback=Runnable { chrome=chrome?.copy(feedback=null) }
     private fun feedback(value:String) {
         chrome=chrome?.copy(feedback=value)

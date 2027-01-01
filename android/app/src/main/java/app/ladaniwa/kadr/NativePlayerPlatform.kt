@@ -341,5 +341,8 @@ internal class NativePlayerPlatform(private val activity: Activity) {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
+            // Media3 observes the active audio stream and emits device-volume events.
+            // The existing owner-scoped onEvents hook refreshes the UI; Android handles the keys.
+            .setDeviceVolumeControlEnabled(true)
     }
 }

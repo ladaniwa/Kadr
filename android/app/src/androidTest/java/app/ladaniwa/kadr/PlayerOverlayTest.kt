@@ -170,6 +170,21 @@ class PlayerOverlayTest {
             try {
                 audio.setStreamVolume(stream,baseline,0)
                 wait("disposable route accepted the known mid-range media level") { audio.getStreamVolume(stream)==baseline }
+                // With the movie paused and the sheet already open, an external stream change
+                // must update its slider from Media3's device-volume event, not a playback tick.
+                ui.revealPlayer(); physical("more")
+                ui.await(hasTestTag("kadr_player_volume"))
+                val mediaSlider=ui.node("kadr_player_volume")
+                fun sliderAt(index:Int):Boolean {
+                    val value=mediaSlider.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current
+                    return value!=null && abs(value-(index-minIndex).toFloat()/(maxIndex-minIndex))<.015f
+                }
+                wait("open sheet shows actual baseline media index") { sliderAt(baseline) }
+                audio.setStreamVolume(stream,baseline+1,0)
+                wait("paused open sheet observes external stream change") { audio.getStreamVolume(stream)==baseline+1 && sliderAt(baseline+1) }
+                audio.setStreamVolume(stream,baseline,0)
+                wait("open sheet observes restored mid-range index") { audio.getStreamVolume(stream)==baseline && sliderAt(baseline) }
+                closeSheet(); ui.revealPlayer()
                 vertical(.86f,.44f,.68f)
                 s.awaitStatus("right swipe reduces Android media stream by at least one physical index; engine gain unchanged") {
                     it.player===p && audio.getStreamVolume(stream) in minIndex until baseline && p.volume==gainBefore

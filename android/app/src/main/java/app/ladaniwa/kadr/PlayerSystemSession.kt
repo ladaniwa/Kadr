@@ -130,7 +130,7 @@ internal class PlayerSystemSession(
 
     // Media-session notifications are exempt on 33+; there is no reason to request permission to
     // post arbitrary notifications. A disabled channel/OEM skin is not a playback error.
-    @Suppress("MissingPermission")
+    // https://developer.android.com/develop/ui/compose/notifications/notification-permission#exemptions
     fun show(ru: Boolean) {
         val pausing = engine.playWhenReady
         val key = pausing to ru
@@ -148,13 +148,19 @@ internal class PlayerSystemSession(
                     if (pausing) pause else play).build())
                 .setStyle(Notification.MediaStyle().setMediaSession(session.platformToken).setShowActionsInCompactView(0))
                 .build()
-            manager.notify(requestId, NOTICE, notice)
+            postMediaNotice(notice)
             shown = key
         } catch (_: RuntimeException) {
             // A notification is optional; the native session and its PiP action still work.
             shown = key
         }
     }
+    // This sole notification always carries the live MediaSession token (Android 13 exemption).
+    @android.annotation.SuppressLint("NotificationPermission")
+    private fun postMediaNotice(notice: Notification) {
+        manager?.notify(requestId, NOTICE, notice)
+    }
+
     fun close() {
         if (!live) return
         live = false
