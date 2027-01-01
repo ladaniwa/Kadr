@@ -150,14 +150,21 @@ is not part of Gradle and encoder versions may affect bytes.
     системной настройке, нажать кнопку полноэкранного режима, проверить тот же
     кадр/позицию/паузу в landscape и возврат. При наличии поддерживаемого HLS
     сменить дорожку/качество и убедиться, что реальный источник не подменяется.
-11. В разделе «Источники» открыть разрешённый HTTPS-адрес, явно подтвердить
-    передачу совместимого видео, проверить запуск, качество и диагностику.
-    Проверить отказ при неподдерживаемой/защищённой ссылке и при запрете мобильной
-    сети. Сценарии реальной сети отдельно от синтетических TLS/декодерных тестов.
+11. В разделе «Источники» добавить HTTPS-домен в список и открыть одной кнопкой.
+    Проверить возврат, историю, обновление, отклонение перехода на другой сайт и
+    открытие после отдельного подтверждения. Проверить обычный вход на разрешённом
+    сайте и холодный перезапуск (срок сессии определяется сервером).
+12. После запуска совместимого видео на странице явно подтвердить «Открыть видео
+    в Kadr»; проверить одно подтверждение на внешний CDN, начало просмотра,
+    качество, диагностику и возможность возврата к исходной странице.
+    Проверить штатный отказ неподдерживаемого/недоступного видео и запрет мобильной
+    сети. Сценарии реальной сети отдельно от синтетических TLS/декодерных проверок.
+13. На локальном видео с двухстрочными субтитрами проверить Fit/Fill в портрете и
+    альбомной ориентации, с видимыми контролами и системным шрифтом 100% и 200%.
 
 Run `transientAudioFocusLossRequiresExplicitPlay` with the Activity in the foreground.
 Verify that playback stays paused after focus returns and resumes on explicit Play.
-For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires the 18 inherited PlaybackTest, LifecycleBoundaryTest, HorizonShellTest and PlayerOverlayTest cases, plus seven Android-specific cases for local named audio, physical window bounds/fullscreen, local test TLS and explicit WebView handoff. The default 25-case suite runs against its disposable API 35 emulator in light mode. The separate public HTTPS and metered fixture checks require an actual suitable test-device route and must not be recorded as passed when not run. The adaptive theme test also runs in dark mode. Before instrumentation on a fresh disposable emulator, acknowledge the first-use Android full-screen system hint (the CI setup records the same confirmed state only on its own emulator). This hint otherwise consumes system Back before the app sees it. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
+For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires the 18 inherited PlaybackTest, LifecycleBoundaryTest, HorizonShellTest and PlayerOverlayTest cases, plus seven Android-specific cases for local named audio, physical window bounds/fullscreen, local test TLS and explicit WebView handoff. The inherited 25-case suite runs against a disposable Android emulator in light mode. The B6 preview adds saved-origin, stale native confirmation and actual subtitle geometry cases; opt-in public fixture checks exercise browser history, explicitly approved cross-origin HLS and unavailable-media fallback. The persistent first-party fixture needs separate seed and verify invocations with an actual process force-stop. These checks use synthetic Kadr-controlled media and do not assert vendor-site compatibility. The separate public HTTPS and metered fixture checks require an actual suitable test-device route and must not be recorded as passed when not run. The adaptive theme test also runs in dark mode. Before instrumentation on a fresh disposable emulator, acknowledge the first-use Android full-screen system hint (the CI setup records the same confirmed state only on its own emulator). This hint otherwise consumes system Back before the app sees it. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
 
 For a fresh launch, verify that the selected language survives closing the Activity
 and matches playback errors. Test accessible navigation, large text, TalkBack slider actions,
