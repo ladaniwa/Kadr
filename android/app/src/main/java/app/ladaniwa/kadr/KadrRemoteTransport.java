@@ -53,7 +53,8 @@ final class KadrRemoteTransport implements Closeable {
             NetworkCapabilities caps=n==null?null:cm.getNetworkCapabilities(n);
             if(caps==null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
                 throw new KadrRemoteFailure("offline");
-            boolean metered=!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)||cm.isActiveNetworkMetered();
+            boolean metered=KadrRemoteNetworkPolicy.costly(caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),cm.isActiveNetworkMetered());
             if(metered && !meteredAllowed.getAsBoolean())throw new KadrRemoteFailure("metered");
             if(!n.equals(cm.getActiveNetwork()))throw new IOException("path_changed");
             return new Route(n,metered);
