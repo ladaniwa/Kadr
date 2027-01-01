@@ -54,13 +54,14 @@ internal fun KadrLibraryScreen(
     onRename: (String, String) -> Unit = { _, _ -> },
     onRemove: (String) -> Unit = {},
     catalogDamaged: Boolean = false,
-    canPlayFiles: Boolean = canPlayDemo && !validating
+    canPlayFiles: Boolean = canPlayDemo && !validating,
+    catalogLoading: Boolean = false
 ) {
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     // Do not put user filenames, rename drafts or file paths in the Activity saved-state bundle.
     var dialog by remember { mutableStateOf<Pair<String, LibraryDialog>?>(null) }
-    val visible = remember(rows, filter) { filter.select(rows) }
-    val canEdit = !catalogDamaged && !validating
+    val visible = remember(rows, filter, catalogLoading) { if (catalogLoading) emptyList() else filter.select(rows) }
+    val canEdit = !catalogDamaged && !catalogLoading && !validating
     val state = rememberLazyListState()
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -82,7 +83,16 @@ internal fun KadrLibraryScreen(
                                 style = MaterialTheme.typography.bodyMedium)
                         }
                     }
-                    LibraryHeader(ru, hasRows = rows.isNotEmpty(), canPick = canPick && (!catalogDamaged || validating),
+                    if (catalogLoading) {
+                        Row(Modifier.fillMaxWidth().testTag("library_loading").semantics { liveRegion = LiveRegionMode.Polite }
+                            .padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CircularProgressIndicator(Modifier.size(22.dp))
+                            Text(ru.word("Загружаем медиатеку…", "Loading library…"), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        return@Column
+                    }
+                    LibraryHeader(ru, hasRows = rows.isNotEmpty() || catalogDamaged, canPick = canPick && (!catalogDamaged || validating),
                         validating = validating, onPick = onPickOrCancel)
                     FilterBar(ru, filter) {
                         if (filter != it) {
@@ -224,6 +234,11 @@ private fun LibraryCard(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(label, style = MaterialTheme.typography.titleLarge,
                             maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (item.filename.isNotBlank() && item.filename != label) {
+                            Text(item.filename, Modifier.testTag("library_filename_${item.id}"), maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, color = c.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
                         val elapsed = libraryClock(if (item.durationMs > 0)
                             item.positionMs.coerceAtMost(item.durationMs) else item.positionMs)
                         val duration = libraryClock(item.durationMs)
