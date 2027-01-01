@@ -101,11 +101,13 @@ const androidSource = new Set([
   'gradle/wrapper/gradle-wrapper.jar','gradle/wrapper/gradle-wrapper.properties',
   'make-demo.py','panel/build.js','panel/panel.html','panel/foundation.js','panel/foundation.css','panel/dusk.webp',
   'app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/res/drawable/icon.xml',
-  'app/src/main/res/raw/dusk.mp4','app/src/main/res/values/theme.xml',
+  'app/src/main/res/raw/dusk.mp4','app/src/main/res/values/theme.xml','app/src/androidTest/assets/library-probe.mp4',
   ...['Codec','Session','MainActivity','LocalVideo','DocumentValidation','PanelHost','PlaybackController','PlaybackState','SafePreferencesStore','KadrHome','KadrScreens',
+      'KadrLibraryModels','KadrLibraryScreen','KadrLibraryStore','LibraryDocumentImporter','LibraryImportPolicy','LibraryManager',
       'design/KadrTheme','design/KadrComponents'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
-  ...['HostTest','ContractTest','LocalVideoTest','DocumentValidationTest','PlaybackStateTest','SafePreferencesStoreTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
-  ...['PlaybackTest','LifecycleBoundaryTest','HorizonUi','HorizonShellTest'].map(k=>'app/src/androidTest/java/app/ladaniwa/kadr/'+k+'.kt')
+  ...['HostTest','ContractTest','LocalVideoTest','DocumentValidationTest','PlaybackStateTest','SafePreferencesStoreTest',
+      'KadrLibraryStoreTest','LibraryImportPolicyTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
+  ...['PlaybackTest','LifecycleBoundaryTest','HorizonUi','HorizonShellTest','DurableSafChecks'].map(k=>'app/src/androidTest/java/app/ladaniwa/kadr/'+k+'.kt')
 ].map(k=>'android/'+k));
 function check(file,tracked=false){
   const ipa=file.endsWith('.ipa');
