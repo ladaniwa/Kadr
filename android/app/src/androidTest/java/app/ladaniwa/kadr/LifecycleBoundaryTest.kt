@@ -20,6 +20,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Choreographer
 import android.view.View
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -181,6 +182,74 @@ class LifecycleBoundaryTest {
                 assertTrue(it.closeButton.performClick())
             }
             scenario.awaitIdlePanel() // native exit, JS stop and ownership ACK
+            scenario.latePickerCannotCancelSuccessor()
+        }
+    }
+
+    private fun ActivityScenario<MainActivity>.latePickerCannotCancelSuccessor() {
+        val uri = Uri.parse("content://fixture.kadr/document/synthetic-probe")
+        val probeEntered = CountDownLatch(1)
+        val releaseProbe = CountDownLatch(1)
+        val releasedByTest = AtomicBoolean()
+        val previousModel = AtomicReference<PlaybackViewModel>()
+        val previousPicker = AtomicReference<View>()
+        val previousSelection = AtomicReference<DocumentValidation.Selection<Uri>>()
+        val previousSnapshot = AtomicReference<PlaybackSnapshot>()
+        try {
+            onActivity { a ->
+                previousPicker.set(a.openDocument)
+                val retained = ViewModelProvider(a)[PlaybackViewModel::class.java]
+                previousModel.set(retained)
+                // Controlled asynchronous provider verdict. This exercises the
+                // real retained DocumentValidation worker/model and stale UI
+                // callback, not SAF permission acquisition or provider I/O.
+                // No timing assumption about an actual provider being slow.
+                retained.state.select(uri.toString(), 0L)
+                assertTrue(retained.validation.start(uri, null) {
+                    probeEntered.countDown()
+                    releasedByTest.set(releaseProbe.await(60, TimeUnit.SECONDS))
+                    false // rejected document
+                })
+                previousSelection.set(checkNotNull(retained.validation.pending))
+                previousSnapshot.set(retained.state.snapshot)
+            }
+            assertTrue("retained document probe entered its worker", probeEntered.await(5, TimeUnit.SECONDS))
+            recreate()
+            onActivity { current ->
+                val model = ViewModelProvider(current)[PlaybackViewModel::class.java]
+                assertSame("the real pending probe survived the owner replacement", previousModel.get(), model)
+                assertSame(previousSelection.get(), model.validation.pending)
+                assertEquals(previousSnapshot.get(), model.state.snapshot)
+                assertTrue(current.openDocument.isEnabled && current.openDocument.isShown)
+                assertTrue(current.openDocument.text.toString() in setOf("Cancel", "Отмена"))
+                assertTrue(current.documentNotice.isShown)
+                assertNull(current.player)
+                val notice = current.documentNotice.text.toString()
+                assertFalse(previousPicker.get().isAttachedToWindow)
+
+                // Deliver the retired owner's click after the successor is
+                // showing Cancel. The detached listener must not cancel the
+                // successor's validation, even when both share the same model.
+                // No-op because a listener was removed is also correct.
+                previousPicker.get().performClick()
+                assertSame("retired picker cancelled the live validation",
+                    previousSelection.get(), model.validation.pending)
+                assertEquals("retired picker cleared the live document",
+                    previousSnapshot.get(), model.state.snapshot)
+                assertEquals(notice, current.documentNotice.text.toString())
+                assertNull(model.documentResult.value)
+                assertNull(current.player)
+            }
+            releaseProbe.countDown()
+            awaitView("successor gets live rejection rather than cancellation from retired UI") {
+                it.documentNotice.isShown && it.documentNotice.text.toString() in setOf(
+                    "Choose a readable video file.", "Выберите доступный видеофайл.") &&
+                    it.player == null && it.openDocument.isEnabled
+            }
+            assertTrue("controlled probe must be released by the test, not time out", releasedByTest.get())
+            awaitIdlePanel()
+        } finally {
+            releaseProbe.countDown() // never occupy a worker slot on assertion failure
         }
     }
 
