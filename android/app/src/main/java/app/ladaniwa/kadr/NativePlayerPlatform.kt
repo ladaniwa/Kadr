@@ -35,6 +35,7 @@ internal class NativePlayerPlatform(private val activity: Activity) {
     private var player: Player? = null
     private var surface: View? = null
     private var transport: PlayerSystemSession? = null
+    private var externalAction: () -> Unit = {}
     private var sessionUnavailable = false
     private var inPip = false
     private var russian = activity.resources.configuration.locales[0].language == "ru"
@@ -89,10 +90,11 @@ internal class NativePlayerPlatform(private val activity: Activity) {
         syncWindow()
     }
 
-    fun bind(engine: Player, videoView: View) {
+    fun bind(engine: Player, videoView: View, onExternalTransport: () -> Unit = {}) {
         if (player === engine && surface === videoView) { sync(); return }
         unbind()
         player = engine
+        externalAction = onExternalTransport
         surface = videoView
         inPip = activity.isInPictureInPictureMode
         previousVolumeStream = activity.volumeControlStream
@@ -118,6 +120,7 @@ internal class NativePlayerPlatform(private val activity: Activity) {
             applyBrightness(originalBrightness)
             applyImmersive(false)
         }
+        externalAction = {}
         surface = null
         inPip = false
         wantedBrightness = null
@@ -148,7 +151,7 @@ internal class NativePlayerPlatform(private val activity: Activity) {
         }
         if (owns(engine)) {
             if (transport == null && !sessionUnavailable) {
-                try { transport = PlayerSystemSession(activity, engine) { owns(engine) } }
+                try { transport = PlayerSystemSession(activity, engine, externalAction) { owns(engine) } }
                 catch (_: RuntimeException) {
                     // A faulty/disabled OEM media service must not kill the in-app player.
                     sessionUnavailable = true
@@ -180,13 +183,17 @@ internal class NativePlayerPlatform(private val activity: Activity) {
     fun canEnterPip(): Boolean {
         val engine = player ?: return false
         val size = engine.videoSize
-        return pipAllowed && foreground.isResumed && !actualPip() && owns(engine) && transport != null &&
+        return pipAllowed && foreground.isResumed && !actualPip() && owns(engine) && !sessionUnavailable &&
             engine.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO) && size.width > 0 && size.height > 0
     }
 
     fun enterPip(): Boolean {
         pipAllowed = hasPipAccess()
-        if (!canEnterPip() || !foreground.requestPip(now())) return false
+        if (!canEnterPip()) return false
+        // Other player listeners may have rendered the menu before our first ready event.
+        // Create/recheck the current session here before asking Android to pin a window.
+        sync()
+        if (transport == null || !foreground.requestPip(now())) return false
         handler.removeCallbacks(deadline)
         handler.postDelayed(deadline, PlayerWindowPolicy.ENTRY_TIMEOUT_MS)
         val accepted = try { activity.enterPictureInPictureMode(params()) } catch (_: RuntimeException) { false }

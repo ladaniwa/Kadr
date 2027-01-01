@@ -50,13 +50,19 @@ class PlayerNotificationAction : BroadcastReceiver() {
 internal class PlayerSystemSession(
     private val activity: Activity,
     private val engine: Player,
+    onExternalTransport: () -> Unit,
     ownsControl: () -> Boolean
 ) {
     private var live = true
     // The notification and PiP use the same underlying player. Even a delayed media-key callback
     // must not start a stale, stopped or merely transitioning Activity.
     private val guarded = object : ForwardingPlayer(engine) {
-        private fun allowed() = live && ownsControl()
+        private fun allowed(): Boolean {
+            if (!live || !ownsControl()) return false
+            // Includes a redundant external Pause: it must still revoke any panel auto-resume.
+            onExternalTransport()
+            return true
+        }
         override fun play() { if (allowed()) super.play() }
         override fun pause() { if (allowed()) super.pause() }
         override fun setPlayWhenReady(playWhenReady: Boolean) {
@@ -64,7 +70,7 @@ internal class PlayerSystemSession(
         }
         override fun seekTo(positionMs: Long) { if (allowed()) super.seekTo(positionMs) }
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-            if (allowed() && mediaItemIndex == engine.currentMediaItemIndex)
+            if (mediaItemIndex == engine.currentMediaItemIndex && allowed())
                 super.seekTo(mediaItemIndex, positionMs)
         }
         // Also restrict the underlying platform session's published playback capabilities.
