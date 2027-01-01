@@ -1,6 +1,6 @@
-# Kadr 3.0.3 · Android
+# Kadr 3.0.4 · Android
 
-Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 30003.
+Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 30004.
 This project uses the Android SDK, Kotlin, Jetpack Compose, Material 3, AndroidX WebKit and Media3.
 The native home includes Library, Sources, Data usage and Settings destinations,
 with system light/dark and dynamic colors on supported devices. The shared offline
@@ -56,8 +56,22 @@ its deletion before releasing its no-longer-needed grant. A damaged or newer
 store is preserved rather than silently overwritten. The language preference
 remains independent and uses the existing versioned preference record.
 
+The native fullscreen player overlays controls on the aspect-preserving video
+surface. Single tap reveals the controls; double-tap the left/right video area
+to seek. Use the timeline, fit/crop, playback speed, audio and subtitle selectors
+for supported local tracks. Subtitles are rendered from the selected Media3
+cues. Track choices describe only the media metadata and supported tracks; a
+single-rendition file has no fictitious quality selector. The lock prevents
+accidental gestures but does not trap the user; unlock and Back remain available.
+Window-local brightness is restored on exit, and normal media volume is bounded
+by the device's system controls. Picture-in-picture is entered explicitly when
+supported; only the actual visible PiP activity may continue playback while
+not in the foreground. The session belongs to the current decoder and has no
+background playback service. Normal backgrounding and audio interruptions
+preserve the existing paused-resume behavior.
+
 There is no INTERNET permission, privileged remote page, web browsing, arbitrary
-URL playback, PiP, tracks menu, updates or traffic measurement. The Sources and
+URL playback, updates or traffic measurement. The Sources and
 Data usage destinations disclose these limitations, and missing counters are
 not reported as zero. The optional appTrafficV1 bridge contract defines lossless
 totals but neither host advertises or measures it in this build.
@@ -72,7 +86,8 @@ is not part of Gradle and encoder versions may affect bytes.
    Проверить понятные ограничения источников и трафика. До явного нажатия «Открыть видео» запросов файлов,
    аккаунта или сети быть не должно.
 2. Запустить ролик, убедиться в движении, поставить на паузу, перемотать на ±10 с
-   и ползунком. Проверить крайние позиции, конец ролика и повторный запуск.
+   двойным касанием и ползунком. Проверить крайние позиции, конец ролика, повторный
+   запуск, появление/скрытие контролов, блокировку и безопасный выход из плеера.
 3. Повернуть экран на паузе и при воспроизведении. После пересоздания ожидается та же
    позиция на паузе. Уйти на главный экран, вернуться, продолжить явно.
 4. Закрыть кнопкой и системным жестом, повторить запуск несколько раз. Проверить быстрый
@@ -88,10 +103,15 @@ is not part of Gradle and encoder versions may affect bytes.
    версию Android и WebView, действие и наблюдаемый результат.
 7. Во время просмотра временно передать аудиофокус другому приложению. После
    возврата фокуса плеер должен оставаться на паузе до нажатия кнопки воспроизведения.
+8. Проверить локальное видео с несколькими озвучками и субтитрами: сменить
+   дорожки и скорость без перезапуска видео, выключить субтитры, изменить
+   масштаб и убедиться, что изображение не растягивается.
+9. Проверить явный PiP на поддерживаемом устройстве, возврат и закрытие;
+   обычный уход в фон не должен незаметно продолжать воспроизведение.
 
 Run `transientAudioFocusLossRequiresExplicitPlay` with the Activity in the foreground.
 Verify that playback stays paused after focus returns and resumes on explicit Play.
-For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires seven PlaybackTest cases, four LifecycleBoundaryTest cases and three HorizonShellTest cases, to pass on its disposable API 35 emulator in light mode. The adaptive theme test also runs in dark mode. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
+For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires seven PlaybackTest cases, four LifecycleBoundaryTest cases, three HorizonShellTest cases and four PlayerOverlayTest cases, to pass on its disposable API 35 emulator in light mode. The adaptive theme test also runs in dark mode. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
 
 For a fresh launch, verify that the selected language survives closing the Activity
 and matches playback errors. Test accessible navigation, large text, TalkBack slider actions,
