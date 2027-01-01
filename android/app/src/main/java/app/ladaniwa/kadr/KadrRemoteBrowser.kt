@@ -152,9 +152,10 @@ internal class KadrRemoteBrowser(
         ?.takeUnless { it.host.equals("appassets.androidplatform.net",ignoreCase=true) }
     private fun available() = !disposed && active && watching && allowNetwork()
     private fun checkGrant() {
-        if (!disposed && (web!=null || pendingDirect!=null || savedPage!=null) && (!watching || !allowNetwork())) {
-            interrupt(); forgetPage(); dropWeb(); blocked()
-        }
+        // A suspended browser owns no network and deliberately has no lease during native
+        // playback. Only the host knows when the decoder's actual grant is revoked.
+        if (!disposed && active && (web!=null || pendingDirect!=null || savedPage!=null) && (!watching || !allowNetwork()))
+            revokeBrowser()
     }
     private fun forgetPage() {
         savedPage=null; resume.visibility=View.GONE
@@ -349,6 +350,12 @@ internal class KadrRemoteBrowser(
             status.text=tr("Просмотр сайта приостановлен. Автоматической загрузки не будет.",
                 "Site browsing paused. Nothing will be loaded automatically.")
         }
+    }
+    /** Actual revocation/unsupported decoder, distinct from a deliberate handoff to a native
+     * viewer. No live page, pending decision or resume URL survives this operation. */
+    fun revokeBrowser() {
+        if (disposed) return
+        active=false; interrupt(); forgetPage(); dropWeb(); blocked()
     }
     fun resumeBrowser() {
         if(disposed) return
