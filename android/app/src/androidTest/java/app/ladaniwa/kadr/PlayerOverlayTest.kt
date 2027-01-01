@@ -363,7 +363,7 @@ class PlayerOverlayTest {
             } else null
             val fullscreenBounds=android.graphics.Rect()
             s.onActivity { assertTrue(it.window.decorView.getGlobalVisibleRect(fullscreenBounds)) }
-            ui.playerClick("more"); ui.click("kadr_player_pip")
+            ui.playerClick("pip")
             fun observed(state:(MainActivity)->Boolean):Boolean {
                 var result=false; inst.runOnMainSync { result=state(owner) }; return result
             }

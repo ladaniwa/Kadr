@@ -3,11 +3,9 @@ package app.ladaniwa.kadr
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Environment
@@ -220,12 +218,15 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
         assertFalse(text.contains("content://"))
     }
     private fun import(s: ActivityScenario<MainActivity>, f: Fixture, expected: ByteArray = bytes, duration: String = "0:16"): Pair<String, Uri> {
-        // Offline by construction: check the installed target, not its source manifest.
-        assertEquals(PackageManager.PERMISSION_DENIED,
-            app.packageManager.checkPermission(Manifest.permission.INTERNET, app.packageName))
+        // B5 also has an explicit online entry. SAF import itself must stay local: no remote browser,
+        // no player owner and a real persisted provider URI, never a URL sent through the web bridge.
+        s.onActivity { assertNull(it.window.decorView.findViewWithTag<android.view.View>("remote-address")); assertNull(it.player) }
         val before = grants().keys
         selectInSystemPicker(f.name)
         val doc = findNewDoc(f, before, expected)
+        assertEquals("content",doc.scheme)
+        verifyPrivate(s,f)
+        s.onActivity { assertNull(it.window.decorView.findViewWithTag<android.view.View>("remote-address")) }
         ui.notice("Video added.", "Видео добавлено.") // committed result, not just picker return
         ui.enabled("open_document")
         val id = itemId(f.name)

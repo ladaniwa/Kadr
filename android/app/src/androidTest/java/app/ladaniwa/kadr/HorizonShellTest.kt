@@ -46,12 +46,11 @@ class HorizonShellTest {
             }
             ui.select("sources")
             val local = hasAnyAncestor(hasTestTag("screen_sources"))
-            val unavailable = hasText("Websites and stream links are not supported yet.") or
-                hasText("Сайты и ссылки на потоки пока не поддерживаются.")
-            compose.onNode(unavailable).performScrollTo().assertIsDisplayed()
-            // Only SAF acts as a source here; the online explanation is not an action.
-            compose.onAllNodes(local and hasClickAction()).assertCountEquals(1)
+            // Two explicit source entries; entering Sources starts neither a site nor playback.
+            compose.onAllNodes(local and hasClickAction()).assertCountEquals(2)
             ui.node("open_document").assertHasClickAction()
+            ui.node("open_browser").performScrollTo().assertIsDisplayed().assertHasClickAction()
+            s.onActivity { assertNull(it.player); assertFalse(it.web.isShown) }
             back()
             ui.await(hasTestTag("screen_library"))
 
@@ -117,10 +116,12 @@ class HorizonShellTest {
                     it.resources.configuration.orientation == actual && it.home.isLaidOut &&
                         (it.home.width > it.home.height) == (actual == Configuration.ORIENTATION_LANDSCAPE)
                 }
+                ui.await(hasTestTag("home_safe_bounds"))
+                val safeWidthPx=ui.node("home_safe_bounds").fetchSemanticsNode().size.width
                 var availableWidthDp = 0f
                 var dark = false
                 s.onActivity {
-                    availableWidthDp = it.home.width / it.resources.displayMetrics.density
+                    availableWidthDp = safeWidthPx / it.resources.displayMetrics.density
                     dark = (it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                         Configuration.UI_MODE_NIGHT_YES
                 }
