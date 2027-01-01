@@ -98,15 +98,54 @@ class RemoteHandoffRegressionTest {
                     assertNotSame(it.web,site); assertTrue(site.settings.blockNetworkLoads)
                     assertFalse(site.settings.allowFileAccess); assertFalse(site.settings.allowContentAccess)
                 }
+                // The synthetic page deliberately cannot use the network. Let that navigation
+                // finish before replacing its direct-link confirmation; do not race its error callback.
+                s.awaitStatus("isolated fixture navigation settled") { site.progress==100 }
+                fun dialogButton(kind:String,excluded:View?=null):androidx.test.espresso.ViewInteraction {
+                    val decor=object:org.hamcrest.TypeSafeMatcher<View>() {
+                        override fun describeTo(d:org.hamcrest.Description) {
+                            d.appendText("attached, visible, focused native $kind confirmation, not the retired window")
+                        }
+                        override fun matchesSafely(root:View):Boolean =
+                            root!==excluded && root.isAttachedToWindow && root.isShown && root.hasWindowFocus() &&
+                            root.findViewById<android.widget.TextView>(android.R.id.message)?.text?.contains(" · $kind")==true
+                    }
+                    return positive().inRoot(org.hamcrest.Matchers.allOf(
+                        androidx.test.espresso.matcher.RootMatchers.isDialog(),
+                        androidx.test.espresso.matcher.RootMatchers.withDecorView(decor)))
+                }
+                fun capture(interaction:androidx.test.espresso.ViewInteraction):View {
+                    lateinit var result:View
+                    interaction.check { v,e ->
+                        if(e!=null) throw e
+                        result=checkNotNull(v)
+                        assertTrue(result.isShown && result.isAttachedToWindow && result.hasWindowFocus())
+                    }
+                    return result
+                }
                 val first="$FIXTURE/titled-tracks.mp4"; val next="$FIXTURE/hls/master.m3u8"
                 s.onActivity { browser.findViewWithTag<EditText>("remote-address").setText(first) }; clickTag("remote-go")
-                val stale=confirmedButton()
-                s.onActivity { assertTrue(accepted.isEmpty()); assertNull(it.player); browser.open(next) }
-                val fresh=confirmedButton()
-                s.onActivity { assertNotSame(fresh,stale); stale.performClick() }
+                val stale=capture(dialogButton("MP4"))
+                lateinit var retiredWindow:View
+                s.onActivity {
+                    retiredWindow=stale.rootView
+                    assertTrue(accepted.isEmpty()); assertNull(it.player); browser.open(next)
+                }
+                // Dismiss/show happen in the same main-thread turn, but WindowManager detaches
+                // the old decor asynchronously. Do not let Espresso choose that unfocused root.
+                s.awaitStatus("retired native confirmation detached") {
+                    !retiredWindow.isAttachedToWindow && !retiredWindow.hasWindowFocus()
+                }
+                val freshInteraction=dialogButton("HLS",retiredWindow)
+                val fresh=capture(freshInteraction)
+                s.onActivity {
+                    assertNotSame(fresh,stale); assertNotSame(retiredWindow,fresh.rootView)
+                    assertTrue("retired button listener must actually receive the deliberate stale click",stale.performClick())
+                }
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 s.onActivity { assertTrue("retired native consent must be ignored",accepted.isEmpty()); assertNull(it.player) }
-                positive().perform(click())
+                // Accept only the new visible native HLS dialog through a genuine Espresso click.
+                freshInteraction.perform(click())
                 s.awaitStatus("one native consent for the current link only") { accepted==listOf(next to next) && it.player==null }
                 initialPanel(s)
             } finally { s.onActivity { (browser.parent as? ViewGroup)?.removeView(browser); browser.dispose() } }
