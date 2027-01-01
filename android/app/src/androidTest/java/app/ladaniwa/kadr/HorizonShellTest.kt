@@ -74,6 +74,31 @@ class HorizonShellTest {
         }
     }
 
+    @Test fun savedSiteIsAnInertOriginAndSurvivesActivityRelaunch() {
+        val host="cdn.jsdelivr.net"
+        launch().use { s ->
+            ui.click("saved_site_new",true)
+            val field=ui.node("saved_site_address")
+            field.performScrollTo().performTextInput("https://$host/path?query=fixture")
+            ui.click("saved_site_add",true)
+            ui.node("saved_site_error").assertIsDisplayed()
+            ui.node("saved_site_open_0").assertDoesNotExist()
+            field.performTextClearance();field.performTextInput(host)
+            ui.click("saved_site_add",true)
+            ui.await(hasTestTag("saved_site_open_0"))
+            ui.node("saved_site_open_0").performScrollTo().assertIsDisplayed().assertTextContains(host)
+            s.onActivity { assertNull(it.player);assertNull(it.window.decorView.findViewWithTag<View>("remote-web")) }
+        }
+        launch().use { s ->
+            ui.await(hasTestTag("saved_site_open_0"))
+            ui.node("saved_site_open_0").performScrollTo().assertTextContains(host)
+            s.onActivity { assertNull(it.player);assertNull(it.window.decorView.findViewWithTag<View>("remote-web")) }
+            // A saved origin never independently starts traffic. Remove the exact test only.
+            ui.click("saved_site_remove_0",true)
+            compose.waitUntil(timeoutMillis=15_000) { !ui.has("saved_site_open_0") }
+        }
+    }
+
     @Test fun languageSelectionSurvivesRelaunchAndRestoresSystem() {
         // Each .close() ends the Activity and releases its ViewModel. This tests a
         // fresh Activity/VM load of the durable preference, not an OS process kill.

@@ -223,4 +223,235 @@ class RemoteHandoffRegressionTest {
     @Test fun publishedHttpsCommittedWebsiteHlsDecodesAfterNativeConfirmation()=publishedFixture(true,true)
     @Test fun publishedHttpsHlsDecodesAfterNativeConfirmation()=publishedFixture(true)
     @Test fun publishedHttpsMp4DecodesAfterNativeConfirmation()=publishedFixture(false)
+
+    /** Browser UX on genuinely committed first-party HTTPS documents and original silent geometry.
+     * The script fixture is inserted by instrumentation only, as in B5. No production test hooks,
+     * credential values, HTTP bypass, third-party page access, or synthetic network success. */
+    private fun requirePublic() {
+        assumeTrue("explicit public Kadr fixture gate",InstrumentationRegistry.getArguments().getString("publicKadrFixture")=="true")
+        val cm=app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        assertNotNull(cm.activeNetwork); assertFalse("unmetered disposable test Wi-Fi required",cm.isActiveNetworkMetered)
+    }
+    private fun browser(s:ActivityScenario<MainActivity>):KadrRemoteBrowser {
+        lateinit var b:KadrRemoteBrowser
+        s.awaitStatus("native browser has separate controls") { a ->
+            var v:View?=a.window.decorView.findViewWithTag<EditText>("remote-address")
+            while(v!=null && v !is KadrRemoteBrowser) v=v.parent as? View
+            if(v is KadrRemoteBrowser) { b=v; true } else false
+        }
+        return b
+    }
+    private fun visit(s:ActivityScenario<MainActivity>,b:KadrRemoteBrowser,page:String) {
+        s.onActivity { b.findViewWithTag<EditText>("remote-address").setText(page) }
+        clickTag("remote-go")
+    }
+    private fun committed(s:ActivityScenario<MainActivity>,b:KadrRemoteBrowser,page:String):WebView {
+        lateinit var live:WebView
+        s.awaitStatus("real committed HTTPS test document") {
+            val v=b.findViewWithTag<WebView>("remote-web")
+            if(v!=null && v.url==page && v.progress==100 && b.findViewWithTag<View>("remote-check")?.isEnabled==true) {
+                live=v;true
+            } else false
+        }
+        awaitValue("remote document is current and isolated from privileged panel") {
+            js(s,{live},"location.href==='$page' && typeof KadrHost==='undefined' && typeof channel==='undefined'")=="true"
+        }
+        s.onActivity { assertNotSame(it.web,live);assertFalse(live.settings.allowFileAccess);assertFalse(live.settings.allowContentAccess) }
+        return live
+    }
+    private fun openPage(s:ActivityScenario<MainActivity>,page:String):Pair<KadrRemoteBrowser,WebView> {
+        initialPanel(s); ui.select("sources"); ui.click("open_browser",true)
+        val b=browser(s);visit(s,b,page)
+        return b to committed(s,b,page)
+    }
+    private fun cancel()=onView(withId(android.R.id.button2)).perform(click())
+    private fun noDialog()=positive().check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+    private fun ownMedia(s:ActivityScenario<MainActivity>,web:WebView,url:String) {
+        val script="""(() => {
+            const old=document.getElementById('kadr-b6-qa-video'); if(old) old.remove();
+            const v=document.createElement('video');v.id='kadr-b6-qa-video';
+            v.preload='none';v.controls=true;v.width=320;v.height=180;v.src='$url';
+            document.body.appendChild(v);return !!v.isConnected;
+        })()"""
+        assertEquals("synthetic test video attached","true",js(s,{web},script))
+        awaitValue("HTML5 currentSrc selected by actual browser") {
+            js(s,{web},"document.getElementById('kadr-b6-qa-video').currentSrc==='$url'")=="true"
+        }
+    }
+    private fun assertNoOwner(s:ActivityScenario<MainActivity>) {
+        s.onActivity { assertNull(it.player);assertFalse(it.deck.isShown) }
+    }
+    private fun browserLink(s:ActivityScenario<MainActivity>,live:WebView,target:String) {
+        // The page's visible full-area HTML anchor is activated by a real Espresso touch, not
+        // evaluateJavascript(click), so user-gesture gating is exercised.
+        val html="""(() => {
+            const a=document.createElement('a');a.href='$target';a.textContent='Open synthetic test page';
+            a.style.cssText='position:fixed;inset:0;z-index:100000;background:white;color:black;display:flex;align-items:center;justify-content:center;font:24px sans-serif';
+            document.body.replaceChildren(a);return a.isConnected;
+        })()"""
+        assertEquals("true",js(s,{live},html));clickTag("remote-web")
+    }
+    private fun confirmNamesHost(host:String) {
+        positive().check(androidx.test.espresso.assertion.ViewAssertions.matches(isDisplayed()))
+        onView(withText(org.hamcrest.Matchers.containsString(host)))
+            .check(androidx.test.espresso.assertion.ViewAssertions.matches(isDisplayed()))
+    }
+
+    @Test fun siteNavigationDeclinesUnapprovedDestinationAndReopensHistory() {
+        requirePublic()
+        launch().use { s ->
+            val first="$PAGE?kadr-b6=nav-a"
+            val second="$PAGE?kadr-b6=nav-b"
+            val foreign="https://raw.githubusercontent.com/ladaniwa/Kadr/9f9e2af5350a70fc5c227c0bf64368694634ad31/LICENSE"
+            val (b,live)=openPage(s,first)
+            browserLink(s,live,second);committed(s,b,second)
+            clickTag("remote-back");committed(s,b,first)
+            clickTag("remote-forward");val forward=committed(s,b,second)
+            clickTag("remote-reload");committed(s,b,second)
+            browserLink(s,forward,foreign)
+            confirmNamesHost("raw.githubusercontent.com");cancel()
+            committed(s,b,second);assertNoOwner(s);noDialog()
+            browserLink(s,committed(s,b,second),foreign)
+            confirmNamesHost("raw.githubusercontent.com");positive().perform(click())
+            // raw GitHub's genuine CSP deliberately disables scripts. Do not try to bypass it.
+            s.awaitStatus("real approved foreign HTTPS destination committed") { a ->
+                val w=b.findViewWithTag<WebView>("remote-web")
+                w!=null && w!==a.web && w.url==foreign && w.progress==100 &&
+                    b.findViewWithTag<View>("remote-check")?.isEnabled==true
+            }
+            assertNoOwner(s)
+            clickTag("remote-close");ui.await(hasTestTag("screen_sources"));initialPanel(s)
+        }
+    }
+
+    @Test fun explicitCrossOriginHlsConsentThenReturnsToOriginalPage() {
+        requirePublic()
+        launch().use { s ->
+            val page="$PAGE?kadr-b6=handoff"
+            val media="$FIXTURE/hls/master.m3u8"
+            val (b,live)=openPage(s,page)
+            ownMedia(s,live,media)
+            checkSource(s,b);confirmNamesHost("raw.githubusercontent.com");cancel()
+            committed(s,b,page);assertNoOwner(s)
+            checkSource(s,b);confirmNamesHost("raw.githubusercontent.com");assertNoOwner(s)
+            positive().perform(click())
+            s.awaitStatus("actual approved second-origin HLS rendered and clock advanced") {
+                it.rendered && it.player?.isPlaying==true && (it.player?.currentPosition?:0)>150
+            }
+            ui.playerClick("play_pause")
+            s.awaitStatus("pause preserves decoded owner") { it.player?.playWhenReady==false }
+            ui.revealPlayer();ui.node("kadr_player_quality_button").assertIsDisplayed().assertIsEnabled()
+            ui.playerClick("back")
+            s.awaitStatus("decoder released and browser visible again") {
+                it.player==null && !it.deck.isShown && b.isShown && b.findViewWithTag<View>("remote-close")?.isShown==true
+            }
+            // The browser kept no active network while native playback owned it. Return is explicit.
+            s.awaitStatus("explicit resume on prior page offered") { b.findViewWithTag<View>("remote-resume")?.isShown==true }
+            s.onActivity { assertNull(b.findViewWithTag<WebView>("remote-web")) }
+            clickTag("remote-resume")
+            committed(s,b,page);assertNoOwner(s)
+            clickTag("remote-close")
+            ui.select("traffic")
+            val stats=hasAnyAncestor(hasTestTag("online_playback_stats"))
+            compose.onNode(stats and (hasText("Received by the player") or hasText("Принято плеером"))).performScrollTo().assertIsDisplayed()
+            compose.onNode(stats and (hasText("No data") or hasText("Нет данных"))).assertDoesNotExist()
+        }
+    }
+
+    @Test fun unsupportedAndExpiredSyntheticSourcesRemainRecoverable() {
+        requirePublic()
+        launch().use { s ->
+            val page="$PAGE?kadr-b6=unsupported"
+            val (b,live)=openPage(s,page)
+            checkSource(s,b)
+            awaitValue("no-source fallback stays in native browser") {
+                var shown=false;s.onActivity { shown=(b.findViewWithTag<android.widget.TextView>("remote-status")?.text?.toString() ?: "").let { it.contains("No compatible",true)||it.contains("MP4/HLS",true)||it.contains("MP4",true) } };shown
+            }
+            noDialog();assertNoOwner(s);committed(s,b,page)
+            val missing="$FIXTURE/hls/kadr-b6-qa-missing-4f8d6208.m3u8"
+            ownMedia(s,live,missing);checkSource(s,b);confirmNamesHost("raw.githubusercontent.com")
+            positive().perform(click())
+            s.awaitStatus("expired/missing source terminates; browser remains available, no endless decoder") {
+                it.player==null && !it.deck.isShown && b.isShown && b.findViewWithTag<View>("remote-close")?.isShown==true
+            }
+            assertNoOwner(s)
+            // A safe explicit way back, never silent retry of an expired media URL.
+            var canReturn=false
+            s.onActivity { canReturn=b.findViewWithTag<View>("remote-resume")?.isShown==true }
+            if(canReturn) clickTag("remote-resume") else visit(s,b,page)
+            committed(s,b,page);clickTag("remote-close");ui.await(hasTestTag("screen_sources"));initialPanel(s)
+        }
+    }
+
+    @Test fun persistentFirstPartyFixtureCookieAndStorageColdRelaunch() {
+        requirePublic()
+        // Run as separate seed and verify instrumentation invocations with adb force-stop
+        // between them. The only cookie is our fixed name on a maintainer-owned synthetic page.
+        // Never read a CookieManager value into Kotlin, export cookies, or report their contents.
+        val phase=InstrumentationRegistry.getArguments().getString("b6CookiePhase")
+        assumeTrue("explicit two-phase isolated fixture",phase in setOf("seed","verify"))
+        val page="$PAGE?kadr-b6=cookie"
+        val persist="(document.cookie.split(';').some(x=>x.trim().startsWith('kadr_b6_qa_persist_4f8d6208=')) && localStorage.getItem('kadr_b6_qa_local_4f8d6208')!==null)"
+        val transient="document.cookie.split(';').some(x=>x.trim().startsWith('kadr_b6_qa_session_4f8d6208='))"
+        launch().use { s ->
+            val (b,live)=openPage(s,page)
+            if(phase=="seed") {
+                // Standard secure first-party browser storage through an actual visible button,
+                // not a real account, direct CookieManager mutation or credential replay.
+                val html="""(() => {
+                    const btn=document.createElement('button');btn.textContent='Enable synthetic fixture session';
+                    btn.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:100000';
+                    btn.onclick=()=>{
+                        document.cookie='kadr_b6_qa_persist_4f8d6208=fixture; Max-Age=7200; Path=/; Secure; SameSite=Lax';
+                        document.cookie='kadr_b6_qa_session_4f8d6208=fixture; Path=/; Secure; SameSite=Lax';
+                        localStorage.setItem('kadr_b6_qa_local_4f8d6208','fixture');
+                        btn.textContent='Synthetic session enabled';
+                    };
+                    document.body.replaceChildren(btn); return btn.isConnected;
+                })()"""
+                assertEquals("true",js(s,{live},html));clickTag("remote-web")
+                awaitValue("boolean first-party persistent and session-only fixture markers present") { js(s,{live},"$persist && $transient")=="true" }
+                clickTag("remote-reload");val reloaded=committed(s,b,page)
+                awaitValue("normal reload retains first-party state") { js(s,{reloaded},"$persist && $transient")=="true" }
+                clickTag("remote-close")
+                val (_,another)=openPage(s,page)
+                awaitValue("a newly created browser retains the persistent first-party session marker") { js(s,{another},persist)=="true" }
+                clickTag("remote-close")
+            } else {
+                // Persistent marker survives true app process restart. Deliberately DO NOT demand
+                // persistence of a session-only cookie across process death (website policy).
+                awaitValue("real cold app open retained the allowed persistent first-party marker") { js(s,{live},persist)=="true" }
+                val cleanup="""(() => {
+                    document.cookie='kadr_b6_qa_persist_4f8d6208=; Max-Age=0; Path=/; Secure; SameSite=Lax';
+                    document.cookie='kadr_b6_qa_session_4f8d6208=; Max-Age=0; Path=/; Secure; SameSite=Lax';
+                    localStorage.removeItem('kadr_b6_qa_local_4f8d6208');return !$persist;
+                })()"""
+                assertEquals("true",js(s,{live},cleanup));clickTag("remote-close")
+            }
+            initialPanel(s)
+        }
+    }
+
+    @Test fun explicitRevocationRetiresPendingNativeConsentWithoutReopeningAnything() {
+        launch().use { s ->
+            initialPanel(s)
+            lateinit var b:KadrRemoteBrowser
+            val accepted=mutableListOf<String>()
+            s.onActivity { a ->
+                b=KadrRemoteBrowser(a,false,{true},{_,media -> accepted.add(media)},{})
+                a.addContentView(b,ViewGroup.LayoutParams(-1,-1));b.open("$FIXTURE/titled-tracks.mp4")
+            }
+            try {
+                val retired=confirmedButton()
+                s.onActivity { b.revokeBrowser();retired.performClick() }
+                noDialog();s.onActivity {
+                    assertTrue(accepted.isEmpty());assertNull(it.player)
+                    assertNull(b.findViewWithTag<WebView>("remote-web"))
+                    assertFalse(b.findViewWithTag<View>("remote-check")?.isEnabled==true)
+                    assertFalse(b.findViewWithTag<View>("remote-resume")?.isShown==true)
+                }
+                initialPanel(s)
+            } finally { s.onActivity { (b.parent as? ViewGroup)?.removeView(b);b.dispose() } }
+        }
+    }
 }
