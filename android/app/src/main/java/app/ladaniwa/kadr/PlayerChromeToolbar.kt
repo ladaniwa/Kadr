@@ -15,7 +15,8 @@ import androidx.compose.ui.unit.dp
 /** A short window sheds the title first. Portrait gets a real second row, not a more-menu maze. */
 @Composable
 internal fun PlayerChromeToolbar(state: PlayerOverlayState, actions: PlayerOverlayActions,
-    widthDp: Float, heightDp: Float, back: () -> Unit, show: () -> Unit, open: (PlayerMenu) -> Unit) {
+    widthDp: Float, heightDp: Float, back: () -> Unit, show: () -> Unit, open: (PlayerMenu) -> Unit,
+    modifier: Modifier = Modifier) {
     val ru = state.russian
     val quality = state.tracks.quality.count { it.enabled } >= 2
     val quick = 1 + (if (state.canSpeed) 1 else 0) + (if (quality) 1 else 0) + (if (state.canPip) 1 else 0)
@@ -32,7 +33,7 @@ internal fun PlayerChromeToolbar(state: PlayerOverlayState, actions: PlayerOverl
         if (state.canPip) PlayerIconButton(PlayerIcon.PIP, ru.playerWord("Картинка в картинке", "Picture-in-picture"),
             "kadr_player_pip", { show(); actions.onPip() })
     }
-    Column(Modifier.fillMaxWidth().testTag("kadr_player_toolbar")) {
+    Column(modifier.fillMaxWidth().testTag("kadr_player_toolbar")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             PlayerIconButton(PlayerIcon.BACK, ru.playerWord("Назад", "Back"), "kadr_player_back", back)
             if (title) Text(state.title, Modifier.weight(1f).padding(horizontal = 4.dp),

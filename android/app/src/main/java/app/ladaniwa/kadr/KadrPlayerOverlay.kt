@@ -28,6 +28,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -39,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlin.math.floor
+import kotlin.math.ceil
 
 /** Presentation values for exactly one engine lifetime. No Player, Activity or document URI. */
 internal data class PlayerOverlayState(
@@ -131,12 +136,14 @@ internal fun KadrPlayerOverlay(
     state: PlayerOverlayState,
     actions: PlayerOverlayActions,
     modifier: Modifier = Modifier,
+    onSubtitleChrome: (CaptionChromeArea?) -> Unit = {},
     gestureLayer: @Composable (Modifier, () -> Unit, Boolean) -> Unit = { plane, tap, enabled ->
         val currentTap by rememberUpdatedState(tap)
         Box(plane.pointerInput(enabled) { if (enabled) detectTapGestures(onTap = { currentTap() }) })
     },
 ) = key(state.sessionId) {
     val ru = state.russian
+    val reportCaptionChrome by rememberUpdatedState(onSubtitleChrome)
     val chromeInsets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures)
     val explore = touchExploration()
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
@@ -188,6 +195,9 @@ internal fun KadrPlayerOverlay(
         // Lock and a modal remove interactive controls immediately, even during the exit fade.
         if (!state.locked && menu == null) AnimatedVisibility(visible = activeChrome, modifier = Modifier.fillMaxSize(),
             enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
+            // Keep real control bounds through the exit animation, then let the
+            // captions return to the movie's ordinary bottom margin.
+            DisposableEffect(Unit) { onDispose { reportCaptionChrome(null) } }
             CompositionLocalProvider(LocalChromeInteractive provides activeChrome) {
             Box(Modifier.fillMaxSize().then(if (!activeChrome) Modifier.clearAndSetSemantics {} else Modifier)) {
             // Local gradients, not an opaque player background; the center stays clear while watching.
@@ -203,11 +213,14 @@ internal fun KadrPlayerOverlay(
                 val compact = maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.6f
                 val previewMs = preview?.let { PlayerTimeline.target(it, state.durationMs) }
                 Column(Modifier.fillMaxSize().padding(horizontal = inset)) {
-                    PlayerChromeToolbar(state, actions, toolbarWidth, toolbarHeight, back, show, ::open)
+                    PlayerChromeToolbar(state, actions, toolbarWidth, toolbarHeight, back, show, ::open,
+                        Modifier.captionObstruction(CaptionChromePart.Header) { reportCaptionChrome(it) })
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        Transport(state, actions, seekable, compact || short, show)
+                        Transport(state, actions, seekable, compact || short, show,
+                            Modifier.captionObstruction(CaptionChromePart.Transport) { reportCaptionChrome(it) })
                     }
-                    Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1000.dp).fillMaxWidth()) {
+                    Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1000.dp).fillMaxWidth()
+                        .captionObstruction(CaptionChromePart.Timeline) { reportCaptionChrome(it) }) {
                         val time = PlayerTimeline.clock(previewMs ?: state.positionMs) + "  /  " + PlayerTimeline.clock(state.durationMs)
                         if (!short) Text(time, Modifier.padding(start = 6.dp).testTag("kadr_player_time"),
                             color = PlayerInk, fontSize = 14.sp, fontWeight = FontWeight.Medium,
@@ -247,7 +260,9 @@ internal fun KadrPlayerOverlay(
         }
         }
         if (state.locked) {
-            Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(chromeInsets).padding(12.dp)) {
+            DisposableEffect(Unit) { onDispose { reportCaptionChrome(null) } }
+            Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(chromeInsets).padding(12.dp)
+                .captionObstruction(CaptionChromePart.Header) { reportCaptionChrome(it) }) {
                 PlayerTextChip(ru.playerWord("Разблокировать", "Unlock"), ru.playerWord("Разблокировать экран", "Unlock screen"),
                     "kadr_player_unlock", { actions.onLock(false); show() }, PlayerIcon.UNLOCK)
             }
@@ -268,10 +283,24 @@ internal fun KadrPlayerOverlay(
     }
 }
 
+/** Full measured, not clipped, bounds in the full-window overlay's own coordinates. */
+private fun Modifier.captionObstruction(part:CaptionChromePart,report:(CaptionChromeArea)->Unit):Modifier =
+    onGloballyPositioned { coordinates ->
+        if(coordinates.isAttached) {
+            val root=coordinates.findRootCoordinates().size
+            val origin=coordinates.positionInRoot()
+            if(origin.x.isFinite() && origin.y.isFinite()) report(CaptionChromeArea(part,
+                SubtitleGeometry.Rect(floor(origin.x).toInt(),floor(origin.y).toInt(),
+                    ceil(origin.x+coordinates.size.width).toInt(),ceil(origin.y+coordinates.size.height).toInt()),
+                root.width,root.height))
+        }
+    }
+
 @Composable
-private fun Transport(state: PlayerOverlayState, actions: PlayerOverlayActions, canSeek: Boolean, compact: Boolean, interact: () -> Unit) {
+private fun Transport(state: PlayerOverlayState, actions: PlayerOverlayActions, canSeek: Boolean, compact: Boolean,
+                      interact: () -> Unit, modifier: Modifier = Modifier) {
     val ru = state.russian
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp)) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp)) {
         PlayerIconButton(PlayerIcon.REWIND, ru.playerWord("Назад на 10 секунд", "Back 10 seconds"),
             "kadr_player_rewind", { interact(); actions.onSkip(-10_000L) }, enabled = canSeek, glass = true)
         PlayerIconButton(if (state.playWhenReady) PlayerIcon.PAUSE else PlayerIcon.PLAY,

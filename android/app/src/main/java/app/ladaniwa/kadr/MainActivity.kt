@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     internal lateinit var deck:FrameLayout
     internal lateinit var video:SurfaceView
     internal lateinit var subtitles:SubtitleView
+    private lateinit var subtitleSurface:PlayerSubtitleSurface
     internal lateinit var overlay:ComposeView
     private lateinit var platform:NativePlayerPlatform
     private var chrome by mutableStateOf<PlayerOverlayState?>(null)
@@ -131,7 +132,8 @@ class MainActivity : ComponentActivity() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         }
         deck.addView(video,FrameLayout.LayoutParams(1,1,Gravity.CENTER))
-        deck.addView(subtitles,-1,-1)
+        deck.addView(subtitles,FrameLayout.LayoutParams(1,1,Gravity.TOP or Gravity.LEFT))
+        subtitleSurface=PlayerSubtitleSurface(deck,subtitles)
         deck.addView(overlay,-1,-1)
         root.addView(deck,-1,-1)
         setContentView(root)
@@ -151,7 +153,9 @@ class MainActivity : ComponentActivity() {
                 val token=view.sessionId
                 val actions=remember(token) { actionsFor(token) }
                 KadrTheme(darkTheme=true) {
-                    KadrPlayerOverlay(view,actions) { plane,tap,enabled ->
+                    KadrPlayerOverlay(view,actions,onSubtitleChrome={ bounds ->
+                        if(attached && token==session && !isInPictureInPictureMode) subtitleSurface.chrome(bounds)
+                    }) { plane,tap,enabled ->
                         key(view.sessionId) {
                             KadrPlayerGestures(plane,enabled,tap,actions.onSkip,actions.onFit,
                                 { if(accepts(token)) platform.brightnessFraction() else -1f },
@@ -454,6 +458,7 @@ class MainActivity : ComponentActivity() {
         if(session!=token || !active) {
             overlay.removeCallbacks(clearFeedback)
             session=if(active) token else 0L
+            subtitleSurface.reset()
             crop=false
             locked=false
             navigation.restore()
@@ -519,6 +524,7 @@ class MainActivity : ComponentActivity() {
         }
         if(video.layoutParams.width!=w || video.layoutParams.height!=h)
             video.layoutParams=FrameLayout.LayoutParams(w,h,Gravity.CENTER)
+        subtitleSurface.fit(w,h,overlay.visibility==View.VISIBLE)
     }
 
     private val tick=Runnable { syncPlayback() }
@@ -551,6 +557,7 @@ class MainActivity : ComponentActivity() {
         navigation.restore()
         state.retireScreen(screen)
         selector?.close()
+        subtitleSurface.dispose()
         site.dispose()
         deck.removeCallbacks(tick)
         overlay.removeCallbacks(clearFeedback)
