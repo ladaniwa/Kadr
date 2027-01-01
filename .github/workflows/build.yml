@@ -53,7 +53,7 @@ jobs:
           ffmpeg -version
           ffprobe -version
           node tests/hls-fixture.js
-      - name: Build and test offline Android host
+      - name: Build and test Android host
         working-directory: android
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -73,8 +73,10 @@ jobs:
           unzip -p "$apk" assets/Panel.html | cmp - app/build/generated/kadrAssets/Panel.html
           badging=$("$tools/aapt" dump badging "$apk")
           grep -Fq "package: name='app.ladaniwa.kadr.foundation'" <<<"$badging"
-          if grep -Fq "name='android.permission.INTERNET'" <<<"$badging"; then
-            echo 'Offline Android host must not request network access'; exit 1
+          grep -Fq "name='android.permission.INTERNET'" <<<"$badging"
+          grep -Fq "name='android.permission.ACCESS_NETWORK_STATE'" <<<"$badging"
+          if grep -E "name='android.permission.(READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|POST_NOTIFICATIONS)'" <<<"$badging"; then
+            echo 'Unexpected broad storage or arbitrary notification permission'; exit 1
           fi
           cmp panel/dusk.webp app/build/generated/kadrPosterRes/drawable-nodpi/dusk.webp
           if grep -q '^application-debuggable' <<<"$badging"; then
