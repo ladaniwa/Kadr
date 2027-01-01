@@ -1,7 +1,5 @@
 #pragma once
-#ifndef KADR_CROSS
 #import <Foundation/Foundation.h>
-#endif
 // The coordinator queries the guard at each decision. No permission is cached.
 @protocol KadrRequestPolicy
 - (BOOL)canLoadResource:(BOOL)wifiOnly;

@@ -57,3 +57,62 @@ delete context.media.targetSeconds;run('Diagnostics.exportReport()');assert.equa
 context.media.targetSeconds=90;context.direct.localID='LOCAL';run('Diagnostics.exportReport()');
 assert.equal(payload.targetSeconds,null);assert.equal(payload.media.bytes,null);assert.equal(payload.media.downloadBitsPerSecond,null);
 console.log('PASS known zero, missing, numeric, system-managed and local metrics');
+
+assert.equal(run('accumulatedInterfaceCount(Number.MAX_SAFE_INTEGER-1, 1)'),Number.MAX_SAFE_INTEGER);
+assert.equal(run('accumulatedInterfaceCount(Number.MAX_SAFE_INTEGER, 1)'),null);
+assert.equal(run('accumulatedInterfaceCount(null, 5)'),null);
+
+// Drive the packed uint32 snapshots through the real accumulator and history writer.
+{
+  let clock=10000;
+  context.performance.now=()=>clock;
+  context.direct=context.media=null;
+  context.net={kind:'wifi',allowed:true,pathEpoch:1};
+  const ledger=vm.runInContext(fs.readFileSync('App/accounting.js','utf8')+';createLedger(()=>new Date(2026,0,1,12))',context);
+  ledger.init('');
+  context.Traffic={add:ledger.add};
+  const base={rx:0,tx:0,in:0,out:0,found:1};
+  const feed=(stats,kind=context.net.kind)=>{
+    assert(codec.valid('events','counters',{kind,stats}));
+    clock+=1000;
+    context.reading={kind,stats};
+    run('Diagnostics.counters(reading); Diagnostics.exportReport()');
+    return payload.interface;
+  };
+  const amount=(kind='wifi')=>JSON.parse(ledger.encode()).hours['2026-01-01T12/'+kind]?.[0]??0;
+  const span=2**32;
+  assert(!codec.valid('events','counters',{kind:'wifi',stats:{...base,rx:span}}),'wire must remain uint32');
+  assert.equal(feed({...base,rx:span-1}),null,'no initial device lifetime charge');
+  assert.equal(feed(base).rx,1,'max to zero is one byte');
+  assert.equal(feed(base).receiveMbps,0,'unchanged measured pair');
+  // Several individually credible, modulo-32 samples total more than one whole word.
+  for(let i=1;i<=5;i++) feed({...base,rx:(i*1e9)%span});
+  assert.equal(payload.interface.rx,5000000001);
+  assert.equal(payload.interface.errors,null,'omitted is not zero');
+  assert.equal(amount(),5000000001,'history must not wrap at 4 GiB');
+  // A low counter falling by ten cannot be a plausible forward delta. Its next
+  // stable pair is counted from the new reading, never from either lifetime total.
+  const low=5e9%span;
+  assert.equal(feed({...base,rx:low-10}).receiveMbps,null);
+  assert.equal(feed({...base,rx:low-3}).rx,5000000008);
+  assert.equal(amount(),5000000008);
+  // A new route epoch can retain the same kind and number of devices.
+  context.net.pathEpoch=2;
+  run('Diagnostics.exportReport()');
+  assert.equal(payload.interface,null,'do not export a previous route as current');
+  assert.equal(feed({...base,rx:low+5000}),null,'first sample of a new route is only a baseline');
+  assert.equal(feed({...base,rx:low+5011}).rx,11);
+  assert.equal(amount(),5000000019);
+  context.net={kind:'cell',allowed:true,pathEpoch:3};
+  assert.equal(feed({...base,rx:40240}),null,'never mix cellular and Wi-Fi');
+  assert.equal(feed({...base,rx:999},'wifi'),null,'ignore late Wi-Fi sample');
+  assert.equal(feed({...base,rx:40260}).rx,20);
+  assert.equal(amount('cell'),20);
+  const noData={...base,found:0};
+  assert.equal(feed(noData),null,'unavailable sample is not measured zero');
+  feed({...base,rx:55550});feed({...base,rx:55555});
+  assert.equal(amount('cell'),25,'missing poll fences the next baseline');
+  feed({...base,found:2,rx:85000});feed({...base,found:2,rx:85003});
+  assert.equal(amount('cell'),28,'no charge across membership count changes');
+}
+console.log('PASS interface uint32 wrap, cumulative bytes above 4 GiB, zero, absent, resets, route changes and history');

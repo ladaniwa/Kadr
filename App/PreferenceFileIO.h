@@ -1,6 +1,5 @@
 // Reading preferences from Files must never leave arbitrary picked contents
 // in the app's temporary directory or remove a provider-owned original.
-#ifndef KADR_CROSS
 // Mirror PreferenceFiles.sent. Sequence numbers are unique within panelSession.
 static NSString *preferenceImportToken(NSUInteger sequence) {
     return [NSString stringWithFormat:@"00000000-0000-0000-%04llu-%012llu",
@@ -100,4 +99,3 @@ static NSData *preferenceConsumeDocument(NSArray *urls,BOOL current) {
     // pathname resolves differently after a long coordination wait.
     return data;
 }
-#endif

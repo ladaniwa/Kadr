@@ -3,10 +3,8 @@
 #import "KadrValues.h"
 #import "KadrTrackTitle.h"
 #import "ArchiveRules.h"
-#ifndef KADR_CROSS
 #import <UIKit/UIKit.h>
 #include <string.h>
-#endif
 
 #ifdef KADR_STORE_TEST
 #define ARCHIVE_PRIVATE

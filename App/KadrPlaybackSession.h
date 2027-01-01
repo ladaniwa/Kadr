@@ -1,8 +1,6 @@
 #pragma once
-#ifndef KADR_CROSS
 #import <AVFoundation/AVFoundation.h>
 #import <AVFAudio/AVFAudio.h>
-#endif
 
 // Main queue. The delegate owns presentation, policy and persistence.
 @protocol KadrPlaybackDelegate

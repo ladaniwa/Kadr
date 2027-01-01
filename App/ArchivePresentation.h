@@ -54,26 +54,22 @@
     [self presentViewController:moviePicker animated:YES completion:nil];
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)picker {
-#ifndef KADR_CROSS
     if(picker && picker==settingsPicker){
         [self cancelSettingsPicker];return;
     }
     if(picker && [retiredSettingsPickers containsObject:picker]){
         [retiredSettingsPickers removeObject:picker];return;
     }
-#endif
     if(!picker || picker!=moviePicker)return;
     moviePicker=nil;[self reportMovies:@"cancel"];
 }
 - (void)documentPicker:(UIDocumentPickerViewController*)picker didPickDocumentsAtURLs:(NSArray*)urls {
-#ifndef KADR_CROSS
     if(picker && picker==settingsPicker){
         [self receivedSettingsDocument:urls];return;
     }
     if(picker && [retiredSettingsPickers containsObject:picker]){
         [retiredSettingsPickers removeObject:picker];[self discardRetiredSettingsDocument:urls];return;
     }
-#endif
     if(!picker || picker!=moviePicker)return;
     moviePicker=nil;
     NSURL *url=urls.count==1?urls[0]:nil;

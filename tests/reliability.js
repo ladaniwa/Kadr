@@ -94,6 +94,7 @@ const html=fs.readFileSync(process.env.KADR_BENCH_PANEL || '.build/Payload/Kadr.
   }
   const homes=[['www.mosfilm.ru','','/cinema/'],['act.hdrezka.inc','','/filmy/'],
     ['www.kmdb.or.kr','','/eng/main'],['www.mosfilm.ru','/custom/','/custom/'],
+    ['www.mosfilm.ru','/','/'],['rezka.fi','','/'],['example.org','','/'],
     ['example.org','/my/home','/my/home']];
   for(const [host,path,expected] of homes){
     await init(true,false,host,path);

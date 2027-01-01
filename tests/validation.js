@@ -92,3 +92,45 @@ console.log(
     Object.keys(strings).length +
     ' bilingual strings'
 );
+
+// The packaged panel must not diverge from the table compiled into the native
+// saved-home check, even if only the catalogue is edited.
+const buildWithPresets = rows => buildPanel(n => n === 'SourcePresets.json' ? JSON.stringify(rows) : file(n));
+const fixture = {host:'example.org', name:'Example', path:'/new-home/'};
+assert.throws(() => buildWithPresets([fixture]), /stale native source homes/);
+for(const path of ['/account','/%6cogin/','/a/../b','/%2574oken','/safe%2F..%2Fcatalog','//other.org/','/bad%','/catalog?x']){
+  assert.throws(() => buildWithPresets([{...fixture, path}]), /Invalid preset home/, path);
+}
+assert.throws(() => buildWithPresets([fixture,{...fixture,path:'/'}]), /Duplicate preset host/);
+for(const host of ['127.0.0.1','example.arpa']) {
+  assert.throws(() => buildWithPresets([{...fixture,host}]), /Invalid preset host/, host);
+}
+assert.throws(() => buildPanel(n => n === 'SourceHomes.def' ? 'old generated defaults' : file(n)),
+  /stale native source homes/);
+
+// Feed the packaged catalogue through actual settings restoration and Sources.home.
+// A corrupted custom path is discarded by the panel. Native separately refuses
+// to classify that raw snapshot as the saved home (simulator-archive.m).
+const declaration = buildPanel(file).match(/^const sourcePresets=.*;$/m);
+assert(declaration,'source catalogue missing from packaged panel');
+ctx.document = {addEventListener() {}}; // No UI events in this settings test.
+const sources = vm.runInNewContext(declaration[0] + '\n' + file('sources.js') + ';Sources',ctx);
+for (const [host,path,expected] of [
+  ['www.mosfilm.ru',undefined,'/cinema/'], ['act.hdrezka.inc','','/filmy/'],
+  ['www.kmdb.or.kr','','/eng/main'], ['rezka.fi','','/'], ['kinogo.luxury',undefined,'/'],
+  ['www.mosfilm.ru','/','/'], ['www.mosfilm.ru','/custom/','/custom/'],
+  ['www.mosfilm.ru','/%6cogin/','/cinema/'], ['example.org',undefined,'/'],
+  ['example.org','/local-choice/','/local-choice/']
+]) {
+  const raw = {hosts:[host], host};
+  if (path !== undefined) raw.sources = {items:{[host]:{path}}};
+  ctx.prefs = P.read(raw);
+  sources.init(raw);
+  assert.equal(sources.home(host),'https://' + host + expected);
+}
+const mosfilm = sources.catalog.find(s => s.host === 'www.mosfilm.ru');
+ctx.language = 'ru';
+assert.equal(mosfilm.name,strings.mosfilm[0]);
+ctx.language = 'en';
+assert.equal(mosfilm.name,strings.mosfilm[1]);
+console.log('PASS source catalogue generation gate, native default parity, exact roots/overrides and legacy settings');

@@ -16,37 +16,21 @@ function Get-KadrArchive([string]$url,[string]$hash,[string]$path) {
     }
     if ((Get-FileHash -LiteralPath $path).Hash -ne $hash) { throw "Incorrect SHA256 for $path" }
 }
-$zig = '.\.build\zig-windows-x86_64-0.13.0\zig.exe'
-$lld = '.\.build\rust-lld.exe'
-if (-not (Test-Path $zig)) {
-    Get-KadrArchive 'https://ziglang.org/download/0.13.0/zig-windows-x86_64-0.13.0.zip' 'd859994725ef9402381e557c60bb57497215682e355204d754ee3df75ee3c158' '.build\zig.zip'
-    tar.exe -xf .build\zig.zip -C .build
-    Assert-KadrExit
-}
-if (-not (Test-Path $lld)) {
-    Get-KadrArchive 'https://static.rust-lang.org/dist/2024-11-28/rustc-1.83.0-x86_64-pc-windows-msvc.tar.xz' 'c4e7b30bc580e25e31b7e885fbd158fd9a20a189c54d22b415b35a2592cde063' '.build\rust.tar.xz'
-    tar.exe -xf .build\rust.tar.xz -C .build --strip-components 6 '*/rust-lld.exe'
-    Assert-KadrExit
-}
-if ((Get-FileHash -LiteralPath $zig).Hash -ne '2E44AF5BBF7A72EF8CBDAE370284687C95D65A19AFFA469D2AD0364D905B8E84') { throw 'Unexpected Zig binary' }
-if ((Get-FileHash -LiteralPath $lld).Hash -ne '8BB19AD2E4C8D8149D647793517627E00A6B1F8DFF791FAEA798977A8BFD0F58') { throw 'Unexpected rust-lld binary' }
 Get-ChildItem -Path App -Filter '*.js' -File | ForEach-Object {
     node --check $_.FullName
     if ($LASTEXITCODE -ne 0) { throw "Invalid JavaScript in $($_.Name)" }
 }
-Write-Output 'Legacy ABI and browser fixtures only. No installable IPA.'
-$darwin = Join-Path (Split-Path -Parent $zig) 'lib\libc\include\any-macos-any'
-foreach ($unit in 'main', 'KadrStore', 'KadrNetworkGuard', 'KadrPathMonitor', 'KadrRequestClient', 'KadrSiteSession', 'KadrArchiveStore', 'KadrPlayerSurface', 'KadrPlaybackSession') {
-    & $zig cc -target aarch64-ios.16.0 -isystem $darwin -fobjc-arc -fblocks -DKADR_CROSS -include tools/Bindings.h -Wall -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Oz -g0 -c "App/$unit.m" -o ".build/$unit.o"
-    Assert-KadrExit
-}
-node tools/link.js $lld
-Assert-KadrExit
-node tests/objc-layout.js .build/legacy-abi
-Assert-KadrExit
+Write-Output 'Windows resource and test diagnostics only. No installable IPA.'
 node tools/resources.js
 Assert-KadrExit
 if ($Test) {
+    $zig = '.\.build\zig-windows-x86_64-0.13.0\zig.exe'
+    if (-not (Test-Path $zig)) {
+        Get-KadrArchive 'https://ziglang.org/download/0.13.0/zig-windows-x86_64-0.13.0.zip' 'd859994725ef9402381e557c60bb57497215682e355204d754ee3df75ee3c158' '.build\zig.zip'
+        tar.exe -xf .build\zig.zip -C .build
+        Assert-KadrExit
+    }
+    if ((Get-FileHash -LiteralPath $zig).Hash -ne '2E44AF5BBF7A72EF8CBDAE370284687C95D65A19AFFA469D2AD0364D905B8E84') { throw 'Unexpected Zig binary' }
     # Use the same installed browser for all Edge tests, including on clean runners.
     if (-not $env:EDGE) {
         foreach ($root in ${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA) {

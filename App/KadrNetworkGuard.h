@@ -1,7 +1,5 @@
 #pragma once
-#ifndef KADR_CROSS
 #import <Foundation/Foundation.h>
-#endif
 
 // Main queue. No player, WebView, controller or persistent viewing history.
 // A saved policy is not a path permit. Only a user launch or an exact,

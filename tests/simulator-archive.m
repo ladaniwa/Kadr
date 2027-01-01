@@ -116,6 +116,7 @@ static NSString *storeReadFixture(void) {
             for(NSArray *entry in @[
                 @[@"example.org",@"",@"/"], @[@"www.mosfilm.ru",@"",@"/cinema/"],
                 @[@"act.hdrezka.inc",@"",@"/filmy/"], @[@"www.kmdb.or.kr",@"",@"/eng/main"],
+                @[@"www.mosfilm.ru",@"/",@"/"], @[@"rezka.fi",@"",@"/"],
                 @[@"example.org",@"/my/home",@"/my/home"], @[@"www.mosfilm.ru",@"/custom/",@"/custom/"]]){
                 NSString *host=entry[0], *home=[NSString stringWithFormat:@"https://%@%@",host,entry[2]];
                 NSString *settings=[NSString stringWithFormat:
@@ -130,6 +131,7 @@ static NSString *storeReadFixture(void) {
                     ![probe idleHome:home settings:settings pending:changed] &&
                     ![probe idleHome:home settings:changed pending:settings] &&
                     ![probe idleHome:home settings:settings pending:@"{}"] &&
+                    ![probe idleHome:home settings:@"{\"hosts\":[]}" pending:nil] &&
                     ![probe idleHome:wrong settings:settings pending:nil] &&
                     ![probe idleHome:nil settings:settings pending:nil],"only the exact saved home may close without rejection");
                 NSString *other=[home stringByAppendingString:@"other"];
@@ -139,6 +141,16 @@ static NSString *storeReadFixture(void) {
                 STORE_CHECK(![probe idleHome:home settings:settings pending:nil],"a media frame forbids home shortcut");
                 [probe end];[probe setInactive:NO];
             }
+            // Corrupt per-site settings must not silently authorize either an
+            // unsafe URL or the catalogue fallback while the panel is inactive.
+            NSString *presetHost=@"www.mosfilm.ru", *presetHome=@"https://www.mosfilm.ru/cinema/";
+            NSString *badOverride=@"{\"hosts\":[\"www.mosfilm.ru\"],\"sources\":{\"items\":{\"www.mosfilm.ru\":{\"path\":\"/%6cogin/\"}}}}";
+            [probe beginHost:presetHost page:presetHome episode:nil costly:YES];
+            [probe setInactive:YES];
+            STORE_CHECK(![probe idleHome:presetHome settings:badOverride pending:nil],"bad override cannot fall back to a preset");
+            NSString *legacy=@"{\"hosts\":[\"www.mosfilm.ru\"]}";
+            STORE_CHECK([probe idleHome:presetHome settings:legacy pending:nil],"legacy settings without source metadata");
+            [probe end];[probe setInactive:NO];
             NSString *sensitive=@"https://example.org/%6cogin/";
             NSString *privatePath=@"{\"hosts\":[\"example.org\"],\"sources\":{\"items\":{\"example.org\":{\"path\":\"/%6cogin/\"}}}}";
             [probe beginHost:@"example.org" page:sensitive episode:nil costly:YES];

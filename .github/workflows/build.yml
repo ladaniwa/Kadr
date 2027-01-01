@@ -28,7 +28,7 @@ jobs:
     needs: metadata
     # Playwright 1.56.1 supports Ubuntu 24.04; ubuntu-latest now resolves to 26.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -42,18 +42,93 @@ jobs:
           node tools/contract.js
           node tests/core.js
           node tests/android-panel.js
-      - name: Verify synthetic HLS on Linux when FFmpeg is available
+      - name: Require FFmpeg and decode the checked-in and regenerated HLS fixtures
+        shell: bash
         run: |
-          if command -v ffmpeg && command -v ffprobe; then
-            node tests/hls-fixture.js
-          else
-            echo "::warning::HLS regeneration and decode unverified. Install ffmpeg and ffprobe to run tests/hls-fixture.js."
+          set -euo pipefail
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get -q update
+            sudo apt-get -q install --no-install-recommends -y ffmpeg
           fi
+          ffmpeg -version
+          ffprobe -version
+          node tests/hls-fixture.js
       - name: Build and test offline Android host
         working-directory: android
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug
+      - name: Run Android instrumentation on a disposable API 35 device
+        working-directory: android
+        shell: bash
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          timeout 7m sdkmanager --install 'emulator' 'platform-tools' "$image" </dev/null
+          emulator -accel-check
+          export ANDROID_AVD_HOME
+          ANDROID_AVD_HOME=$(mktemp -d)
+          serial=emulator-5554
+          emu_pid=''
+          log="$ANDROID_AVD_HOME/boot.log"
+          cleanup() {
+            rc=$?
+            if [[ -n "$emu_pid" ]]; then
+              if ((rc != 0)); then
+                tail -n 100 "$log" || :
+                timeout 8s adb -s "$serial" logcat -d -t 150 || :
+              fi
+              timeout 5s adb -s "$serial" emu kill >/dev/null 2>&1 || :
+              kill "$emu_pid" 2>/dev/null || :
+            fi
+            rm -rf -- "$ANDROID_AVD_HOME"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          avdmanager create avd --name kadr_ci --package "$image" --device pixel_5 <<<no
+          emulator -avd kadr_ci -port 5554 -accel on -no-window -no-snapshot -no-boot-anim \
+            -no-audio -gpu software >"$log" 2>&1 &
+          emu_pid=$!
+          adb start-server
+          deadline=$((SECONDS + 300))
+          until [[ "$(timeout 5s adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
+            kill -0 "$emu_pid"
+            (( SECONDS < deadline )) || { echo 'Android boot timed out'; exit 1; }
+            sleep 2
+          done
+          test "$(adb devices | awk '$2 == "device" {print $1}')" = "$serial"
+          test "$(adb -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          test "$(adb -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64
+          adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
+          adb -s "$serial" shell wm dismiss-keyguard
+          adb -s "$serial" shell dumpsys webviewupdate
+          timeout --kill-after=15s 8m ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          python3 - <<'PYTEST'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = set("""deniedNavigationAndFrame rendererRestart cancelledAndInvalidDocumentSelectionsAreRecoverable
+                            nativeSafDocumentPlayback transientAudioFocusLossRequiresExplicitPlay bundledPanelToPlayer""".split())
+          passed = set()
+          for report in Path("app/build/outputs/androidTest-results/connected").rglob("TEST-*.xml"):
+              for case in ET.parse(report).iter("testcase"):
+                  name = case.get("name")
+                  if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
+                      raise SystemExit(f"Instrumentation did not pass: {name}")
+                  if case.get("classname") == "app.ladaniwa.kadr.PlaybackTest":
+                      passed.add(name)
+          if expected - passed:
+              raise SystemExit(f"Missing successful device cases: {sorted(expected - passed)}")
+          print("Verified on the API 35 device:", ", ".join(sorted(passed)))
+          PYTEST
       - name: Replay Kotlin transcript in Chromium
         run: |
           npm install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
@@ -89,6 +164,7 @@ jobs:
           node tests/preferences-file.js
           node tests/diagnostic-export.js
           node tests/core.js
+          node tests/sdk-source-only.js
           node tests/architecture.js
           node tests/privacy.js
           node tests/playback.js
@@ -103,7 +179,7 @@ jobs:
           curl -fsSL --retry 2 --max-time 90 --proto '=https' \
             https://github.com/ladaniwa/Kadr/releases/download/v2.8-build.10/Kadr-2.8-build10-unsigned.ipa -o "$KADR_B10"
           node -e "require('node:assert/strict').equal(require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(process.env.KADR_B10)).digest('hex'),'429e16e3fe88ebaf7156f185d14a50b9f0c1d3a2fff4e2f8ce3787d63a717164')"
-      - name: Legacy ABI diagnostics and Edge tests (no IPA)
+      - name: Portable C rules and Edge tests (no iOS binary or IPA)
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./build.ps1 -Test

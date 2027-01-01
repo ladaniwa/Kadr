@@ -86,13 +86,23 @@ function buildPanel(file, metadata) {
   const sources = android ? ['addresses','core','protocol','foundation'] : modules;
   const code = sources.map((name) => file(name + '.js')).join(';\n');
   const strings = android ? {} : translations(file('strings.json'), code);
+  let presetsCode = '';
+  if (!android) {
+    const {rows,native} = require('./source-presets')(file);
+    assert.equal(file('SourceHomes.def').replace(/\r\n/g,'\n'),native,'stale native source homes');
+    for (const row of rows) {
+      assert(row.nameKey ? Object.hasOwn(strings,row.nameKey) : typeof row.name === 'string' && row.name,
+        'Missing preset label: ' + row.host);
+    }
+    presetsCode = 'const sourcePresets=' + JSON.stringify(rows).replaceAll('<', '\\u003c') + ';\n';
+  }
   const script = [
     '"use strict";',
     'const bridgeSchema=' + JSON.stringify(schema).replaceAll('<', '\\u003c') + ';',
     'const bridgeCommands=' + JSON.stringify(commands) + ';',
     'const buildInfo=' + JSON.stringify(buildInfo) + ';',
     'const strings=' + JSON.stringify(strings).replaceAll('<', '\\u003c') + ';',
-    code
+    presetsCode + code
   ].join('\n');
   assert(!/<\/script[\s/>]/i.test(script), 'Unexpected closing script tag in panel source');
   new (require('node:vm').Script)(script);

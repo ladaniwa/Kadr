@@ -1,9 +1,7 @@
 #import "KadrNetworkGuard.h"
 #import "KadrStore.h"
 #import "MeteredPolicy.h"
-#ifndef KADR_CROSS
 #import <UIKit/UIKit.h>
-#endif
 #include <mach/mach_time.h>
 
 // Consent includes device sleep, unlike media presentation clocks.
@@ -22,11 +20,6 @@ static BOOL available(void){ return [UIApplication sharedApplication].protectedD
 static BOOL current(MeterPolicy p){
     return available() && meterCurrent(p,[NSDate date].timeIntervalSince1970,meterClock());
 }
-#ifdef KADR_CROSS
-@interface NSString (KadrHomeDecoding)
-- (NSString*)stringByRemovingPercentEncoding;
-@end
-#endif
 
 // Match Sources.home precedence, including an explicit "/" overriding a preset.
 // This comparison only classifies teardown. Foreground access still requires policyOpen.
@@ -48,7 +41,9 @@ static BOOL matchesSavedHome(NSString *raw,NSString *host,NSString *page){
     NSString *path=node[@"path"];
     if(path && ![path isKindOfClass:[NSString class]])return NO;
     if(!path.length){
-        NSDictionary *presets=@{@"www.mosfilm.ru":@"/cinema/",@"act.hdrezka.inc":@"/filmy/",@"www.kmdb.or.kr":@"/eng/main"};
+        NSDictionary *presets=@{
+#include "SourceHomes.def"
+        };
         path=presets[host] ?: @"/";
     }
     if(path.length>500 || ![path hasPrefix:@"/"] ||

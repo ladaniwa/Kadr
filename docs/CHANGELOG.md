@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.9.10 (private candidate, not released)
+
+Candidate changes under verification:
+
+- Remove the hand-written iOS declarations and Windows linker path. Windows remains a platform for web resources, browser tests and portable C checks; macOS with the official Apple SDK builds and validates the device executable.
+- Use one catalogue for the five existing built-in sources, so their default home paths agree between the panel and iOS.
+- Separate interface readings when the active route or set of interfaces changes. A missing interface is not a measured zero. Bridge v2 still carries unsigned 32-bit counters; fixtures exercise the existing wrap handling and cumulative totals above 4 GiB. Interface traffic includes other apps; Android still has no traffic measurement.
+- Require the Android instrumentation suite to run on an official API 35 emulator and the synthetic HLS fixtures to decode on Linux. Building a test APK alone is not a device result.
+
+The public update feed stays on 2.9.9. This candidate does not fix website sign-in after force-closing, merge the Lens and AVKit controls or finish the Cinema refactor. No battery or startup improvement is claimed. [Checks required before release](../tests/B10-CANDIDATE.md).
+
 ## 2.9.9
 
 - The panel suspends its sample and traffic timers when idle or hidden. On return, it checks whether measurements have expired before displaying them.

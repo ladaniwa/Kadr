@@ -98,7 +98,7 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 
 ## What’s new in 2.9.2
 
-- Production IPAs now use the official Apple SDK; Windows is for ABI diagnostics and web tests.
+- Starting in 2.9.2, production IPAs used the official Apple SDK. The Windows job at that time ran ABI diagnostics and web tests.
 - Dedicated modules own storage write queues, network monitoring and HTTP requests, website sessions, the archive and Lens/AVKit surface lifecycle. Both native surfaces share one AVPlayer; retired controls detach on teardown.
 - Existing interface and data formats are unchanged. [CI #38](https://github.com/ladaniwa/Kadr/actions/runs/52725939664) and [CI #39](https://github.com/ladaniwa/Kadr/actions/runs/52741388928) passed, including iOS Simulator. No issues were observed during testing on a physical iPhone 14 Pro.
 - At the time of 2.9.2, a versioned bridge protocol, shared core and Android host were still planned. Website sign-in, some network transitions and comparable physical performance measurements remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.2) · [Changelog](docs/CHANGELOG.md).
@@ -280,7 +280,7 @@ Kadr has no analytics server. Websites and media hosts receive normal network re
 
 The unsigned build ends in `-unsigned.ipa`. Sign it with your own certificate and a provisioning profile for your device. A different bundle identifier creates a separate installation. History and website sessions from 1.0 with the old identifier do not migrate automatically.
 
-Only macOS with the iPhoneOS SDK produces an unsigned IPA in [GitHub Actions](.github/workflows/build.yml). The artifact includes SHA-256 checksums and build provenance. Releases remain unpublished.
+Only macOS with the iPhoneOS SDK produces an unsigned IPA in [GitHub Actions](.github/workflows/build.yml). The artifact includes SHA-256 checksums and build provenance. The workflow does not publish releases.
 
 ### Windows x64
 
@@ -290,7 +290,7 @@ Use Node.js 22.15 or newer, PowerShell, curl and bsdtar. From the project root, 
 .\build.ps1 -Test
 ```
 
-The script downloads Zig 0.13.0 and rust-lld from Rust 1.83.0, verifies the archive hashes and extracts the tools under `.build`. Windows uses `tools/Bindings.h` only for ABI diagnostics and stages panel resources without creating an IPA. The `-Test` switch checks the library, traffic, playback, update handling, sensor replies and ad filtering, then runs both UI languages in Edge through Playwright. Set the EDGE environment variable to select a different executable.
+The Windows build stages panel resources without compiling or linking native iOS code. With `-Test`, it uses a SHA-256-verified Zig 0.13.0 compiler for portable Windows C tests and exercises the panel in Edge through Playwright. Set `EDGE` to select a different Chromium executable. Native ABI and launch checks use the Apple SDK build on macOS.
 
 On GitHub Actions, WebKit checks for input handling, persistence, the library and navigation follow the Edge tests. To run WebKit locally after the test build, use
 

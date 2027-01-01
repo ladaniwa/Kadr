@@ -1,18 +1,9 @@
 // Declarative source adapters. Never download executable code from a website.
 const Sources = (() => {
-  const catalog = [
-    { name: 'Rezka', extra: true, host: 'rezka.fi', adapter: 'episodes' },
-    { name: 'KinoGo', extra: true, host: 'kinogo.luxury' },
-    {
-      get name() {
-        return t('mosfilm');
-      },
-      host: 'www.mosfilm.ru',
-      path: '/cinema/'
-    },
-    { name: 'HDRezka', extra: true, host: 'act.hdrezka.inc', adapter: 'episodes', path: '/filmy/' },
-    { name: 'Korean Film Archive', host: 'www.kmdb.or.kr', path: '/eng/main' }
-  ];
+  // Resolve translated names when displayed, not once at startup.
+  const catalog = sourcePresets.map(s => s.nameKey
+    ? {...s, get name() { return t(s.nameKey); }}
+    : s);
   // Host-specific selectors are data, never scripts from a provider.
   function adapter(host) {
     const preset = catalog.find((s) => s.host === host);

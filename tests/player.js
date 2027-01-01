@@ -76,8 +76,6 @@ const playerControls=fs.readFileSync('App/PlayerControls.h','utf8');
 const native=['main.m','PlayerPresentation.h','SceneLifecycle.h','PanelCommands.h','KadrPlaybackSession.m','PlaybackSession.h','PlaybackTransport.h','PlaybackCheckpoint.h','KadrSiteData.h','KadrSiteSession.m','SiteBrowser.h','NetworkMonitor.h','SnapshotStore.h']
   .map(n=>fs.readFileSync('App/'+n,'utf8')).join('\n');
 const gestures=playerControls+'\n'+native;
-// Apple declares wide as a type. The cross-build must catch this name collision too.
-assert.match(fs.readFileSync('tools/Bindings.h','utf8'),/typedef struct wide wide;/);
 assert.match(native,/- \(UIStatusBarStyle\)preferredStatusBarStyle/);
 assert.match(playerControls,/skipTap\.numberOfTapsRequired\s*=\s*2/);
 for(const gesture of ['skipTap','wideTap']){
@@ -150,23 +148,22 @@ console.log('PASS static native guards for preload, lock, teardown, stale PiP, s
 // the session would compile, then crash on the first wall-clock tick.
 for(const path of ['build-mac.sh','tests/simulator.sh','build.ps1']){
   const script=fs.readFileSync(path,'utf8');
-  for(const unit of ['KadrStore','KadrNetworkGuard','KadrPathMonitor', 'KadrRequestClient', 'KadrSiteSession', 'KadrArchiveStore', 'KadrPlayerSurface', 'KadrPlaybackSession']){
-    assert(script.includes(path==='build.ps1'?"'"+unit+"'":'App/'+unit+'.m'),path+' missing '+unit);
-  }
-  assert(script.includes(path==='build.ps1'?"'main'":path==='build-mac.sh'?'App/main.m':'"$source_file"'));
   if(path==='build.ps1'){
-    assert.match(script,/-DKADR_CROSS -include tools\/Bindings\.h/);
-    assert.match(script,/node tests\/objc-layout.js \.build\/legacy-abi/);
+    assert.doesNotMatch(script,/KADR_CROSS|Bindings\.h|objc-layout|legacy-abi|tools[\\/]link\.js/);
     assert.match(script,/node tools\/resources.js/);
     assert.doesNotMatch(script.replace("-Filter '*.ipa'",''),/package\.js|\.ipa/);
     assert.match(script,/Get-ChildItem -File -Filter '\*\.ipa'/);
     assert.match(script,/Test-Path -LiteralPath '\.build\/Payload\/Kadr.app\/Kadr'/);
-  }else{
-    assert.doesNotMatch(script,/KADR_CROSS|Bindings\.h/);
-    if(path==='build-mac.sh'){
-      assert.match(script,/xcrun --sdk iphoneos clang .* -include tools\/device-build.h/);
-      assert.match(script,/node tools\/package.js "\$version" "\$device\/Kadr"/);
-    }
+    continue;
+  }
+  for(const unit of ['KadrStore','KadrNetworkGuard','KadrPathMonitor', 'KadrRequestClient', 'KadrSiteSession', 'KadrArchiveStore', 'KadrPlayerSurface', 'KadrPlaybackSession']){
+    assert(script.includes('App/'+unit+'.m'),path+' missing '+unit);
+  }
+  assert(script.includes(path==='build-mac.sh'?'App/main.m':'"$source_file"'));
+  assert.doesNotMatch(script,/KADR_CROSS|Bindings\.h/);
+  if(path==='build-mac.sh'){
+    assert.match(script,/xcrun --sdk iphoneos clang .* -include tools\/device-build.h/);
+    assert.match(script,/node tools\/package.js "\$version" "\$device\/Kadr"/);
   }
   for(const flag of ['-Wall','-Werror=implicit-function-declaration','-Werror=incompatible-pointer-types'])
     assert(script.includes(flag),path+' missing '+flag);

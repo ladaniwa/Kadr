@@ -1,5 +1,4 @@
 // Private, explicit user-driven transfer of an allowlisted subset of settings.
-#ifndef KADR_CROSS
 - (void)settingsFileStatus:(NSString*)status {
     [self emit:@"preferencesFileResult" value:@{@"status":status}];
 }
@@ -150,4 +149,3 @@
     }
     [self emit:@"preferencesFileResult" value:@{@"status":@"applied",@"token":token,@"document":document}];
 }
-#endif

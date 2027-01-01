@@ -71,8 +71,8 @@ function checkImage(data){
   }
   assert.equal(i,data.length);
 }
-// The Windows linker uses hand-written stubs. A valid symbol name with the
-// wrong two-level namespace ordinal can prevent dyld from starting the app.
+// A valid symbol name with the wrong two-level namespace ordinal can
+// prevent dyld from starting the app; verify the actual SDK-linked imports.
 function checkRuntimeImports(raw){
   const u=i=>raw.readUInt32LE(i);
   const string=i=>raw.toString('ascii',i,raw.indexOf(0,i));

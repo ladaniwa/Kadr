@@ -82,9 +82,7 @@
     if(![UIApplication sharedApplication].protectedDataAvailable){ [self emit:@"clearUnavailable" value:nil]; return; }
     clearing=YES;
     moviePicker.delegate=nil;moviePicker=nil;
-#ifndef KADR_CROSS
     [self invalidateSettingsTransfer];
-#endif
     [snapshots beginClear];
     acknowledgedCheckpoint=nil;
     [requests cancelResources];

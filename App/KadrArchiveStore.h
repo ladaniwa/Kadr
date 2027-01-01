@@ -1,7 +1,5 @@
 #pragma once
-#ifndef KADR_CROSS
 #import <AVFoundation/AVFoundation.h>
-#endif
 #import "TrackNames.h"
 @class KadrStore;
 @protocol KadrArchiveHost

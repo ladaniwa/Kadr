@@ -6,15 +6,36 @@ const cinema=main.match(/@interface Cinema[^]*?@end/)[0];
 assert.doesNotMatch(cinema,/\b(pendingWrites|activeWrites|writer|movieQueue|movies|monitor|imageSession|releaseSession|probeSession|filter|hostFilter|waitingURL|webCommands)\b/);
 for(const file of fs.readdirSync('App').filter(n=>/\.[hm]$/.test(n)))
   assert.doesNotMatch(read(file),/Bindings\.h/,file);
-for(const script of ['build.ps1','build-mac.sh','tests/simulator.sh','tools/link.js']){
-  const source=fs.readFileSync(script,'utf8');
-  // The SDK-only JSON share sheet calls CGRectGetMidX/Y for its popover anchor.
-  // Keep its CoreGraphics dependency explicit in device and simulator targets.
-  if(script==='build-mac.sh' || script==='tests/simulator.sh')
-    assert.match(source,/-framework CoreGraphics\b/,script+' must link CoreGraphics');
+for(const obsolete of ['tools/Bindings.h','tools/link.js','tests/objc-layout.js'])
+  assert(!fs.existsSync(obsolete),'retired cross tooling: '+obsolete);
+const text=file=>fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
+const legacy=/KADR_CROSS|Bindings\.h|legacy-abi|objc-layout|rust-lld|tools[\\/]link\.js|aarch64-ios/i;
+const windows=text('build.ps1');
+assert.doesNotMatch(windows,legacy);
+assert.doesNotMatch(windows,/iphoneos|objc|\.m\b|\.o\b|package\.js|xcrun|clang|\$lld\b/i);
+assert.match(windows,/^node tools\/resources\.js\nAssert-KadrExit$/m);
+assert.match(windows,/\$env:EDGE/);
+const cTests=windows.split('\n').filter(line=>/^\s*&\s*\$zig\b/i.test(line));
+for(const command of cTests)
+  assert.match(command,/^\s*& \$zig cc -target x86_64-windows-gnu [^;]* tests\/[\w-]+\.c -o \.build\/[\w-]+\.exe$/i);
+for(const suite of ['gestures','session','metered-policy','archive'])
+  assert(cTests.some(line=>line.includes('cc -target x86_64-windows-gnu ') &&
+    line.includes(' tests/'+suite+'.c ')),suite+' must run on Windows');
+const device=text('build-mac.sh');
+assert.match(device,/^xcrun --sdk iphoneos clang -isysroot "\$sdk" -arch arm64 -include tools\/device-build\.h -miphoneos-version-min=16\.0 /m);
+assert.match(device,/mktemp -d \.build\/iphoneos\./);
+assert.match(device,/ -o "\$device\/Kadr"\nnode tools\/package\.js "\$version" "\$device\/Kadr"/);
+assert.match(text('tests/simulator.sh'),/^\s*xcrun --sdk iphonesimulator clang /m);
+assert.match(text('tools/package.js'),/require\('\.\/sdk-binary'\)\(exe,process\.argv\[2\]\)/);
+assert.match(text('tools/check-release.js'),/require\('\.\/sdk-binary'\)\(raw\)/);
+assert.match(text('tools/device-build.h'),/!TARGET_OS_IOS \|\| TARGET_OS_SIMULATOR \|\| !defined\(__arm64__\)/);
+for(const script of ['build-mac.sh','tests/simulator.sh']){
+  const source=text(script);
+  assert.doesNotMatch(source,legacy);
+  assert.match(source,/-framework CoreGraphics\b/,script+' must link CoreGraphics');
   for(const file of fs.readdirSync('App').filter(n=>n.endsWith('.m'))){
     const name=file.slice(0,-2);
-    const token=script==='build.ps1'?"'"+name+"'":script==='tools/link.js'?'.build/'+name+'.o':'App/'+file;
+    const token='App/'+file;
     const imported=script==='tests/simulator.sh' && name==='main';
     assert.equal(source.split(token).length-1,imported?0:1,script+' '+token);
     if(imported)assert.equal(source.split('"$source_file"').length,2);
@@ -55,7 +76,7 @@ assert.equal(surface.match(/if\(detached\)return;/g).length>=2,true);
 assert.match(surface,/if\(!locked && !screen.player\)screen.player=player/);
 assert.match(surface,/lens.video.player=player/);
 assert(!surface.includes('[AVPlayer new]'));
-assert.deepEqual(require('../tools/version')(read('Info.plist')),{version:'2.9',build:9,display:'2.9.9'});
+assert.deepEqual(require('../tools/version')(read('Info.plist')),{version:'2.9',build:10,display:'2.9.10'});
 for(const name of ['PanelCommands.h','PlaybackSession.h'])
   assert(!read(name).includes('canStartPictureInPictureAutomaticallyFromInline'),name);
 assert.match(archive,/movieUnder\(file,movieFolder\(\).path\) && movieBytes\(file\)>0 \? movies\[key\] : nil/);

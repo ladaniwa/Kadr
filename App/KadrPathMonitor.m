@@ -1,7 +1,5 @@
 #import "KadrPathMonitor.h"
-#ifndef KADR_CROSS
 #import <Network/Network.h>
-#endif
 
 // Lifetime follows the coordinator, including PiP across scene transitions.
 @implementation KadrPathMonitor {

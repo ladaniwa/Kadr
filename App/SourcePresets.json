@@ -1,0 +1,7 @@
+[
+  {"host":"rezka.fi","name":"Rezka","extra":true,"adapter":"episodes"},
+  {"host":"kinogo.luxury","name":"KinoGo","extra":true},
+  {"host":"www.mosfilm.ru","nameKey":"mosfilm","path":"/cinema/"},
+  {"host":"act.hdrezka.inc","name":"HDRezka","extra":true,"adapter":"episodes","path":"/filmy/"},
+  {"host":"www.kmdb.or.kr","name":"Korean Film Archive","path":"/eng/main"}
+]

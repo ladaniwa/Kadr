@@ -1,7 +1,5 @@
 #pragma once
-#ifndef KADR_CROSS
 #import <WebKit/WebKit.h>
-#endif
 @class KadrNetworkGuard;
 @protocol KadrSiteHost <WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)m;

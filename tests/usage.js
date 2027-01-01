@@ -76,3 +76,13 @@ assert.equal(a.update(frame,{...c.net,limited:true},'fast',6000),0);
 u.reset();assert.equal(c.prefs.usage.buffer,0);assert(!box);
 console.log('PASS alert thresholds, duplicate protection, month boundaries, metered changes, playback scope, seeks, estimates and buffer policy');
 
+
+// AVPlayer/web estimates are distinct safe-number totals, never device-level
+// uint32 counters. A cross-route reading is observed but isn't billed to Wi-Fi.
+t.reset();u.init({});c.net={kind:'wifi',allowed:true};
+for(const n of [2**32-1,1,17])u.bytes(n,true);
+u.bytes(30,true,true);u.bytes(0,false);
+assert.equal(u.diagnosticSnapshot().nativeBytes,2**32+47);
+assert.equal(u.diagnosticSnapshot().visibleWebBytes,0);
+assert.deepEqual(Array.from(t.charge('wifi')),[2**32+17,2**32+17]);
+console.log('PASS usage estimates cross 4 GiB without wrapping or charging ambiguous bytes');

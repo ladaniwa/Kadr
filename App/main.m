@@ -1,4 +1,3 @@
-#ifndef KADR_CROSS
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <QuartzCore/QuartzCore.h>
@@ -11,11 +10,10 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <string.h>
-#endif
 
 #include <mach/mach_time.h>
 
-// Validate the ABI used by diagnostics and AVPlayer against both SDK and fallback.
+// Check the Apple SDK layouts used by diagnostics and AVPlayer.
 #define KADR_OFFSET(type, field, offset) _Static_assert(__builtin_offsetof(type, field)==offset, #field)
 KADR_OFFSET(struct ifaddrs, ifa_data, 48);
 KADR_OFFSET(struct if_data, ifi_ibytes, 40);
@@ -68,13 +66,11 @@ static double playbackClock(void) {
     KadrArchiveStore *archive;
     NSString *movieKey;
     UIDocumentPickerViewController *moviePicker;
-#ifndef KADR_CROSS
     UIDocumentPickerViewController *settingsPicker;
     NSHashTable<UIDocumentPickerViewController*> *retiredSettingsPickers;
     NSDictionary *settingsCandidate;
     NSString *settingsCandidateToken,*settingsCandidateBase,*settingsCandidatePanel;
     NSUInteger settingsCandidateFence;
-#endif
     KadrSiteSession *browser;
     KadrPanel *panel;
     UIView *panelBackdrop;
@@ -144,6 +140,7 @@ static double playbackClock(void) {
     double cellularLimit;
     NSInteger streamID, highestPlayerID;
     StreamTraffic traffic;
+    NSDictionary *counterMembers; // In-memory only, per coordinator.
     NSUInteger logTicks;
     KadrPathMonitor *paths;
     BOOL expanded, ready, online, costly, limited, slowWiFi;
@@ -387,9 +384,7 @@ static double playbackClock(void) {
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)view {
     if (view == browser.site) [self emit:@"error" value:@{@"reason":@"closed",@"code":@0L}];
     if (view == panel) {
-#ifndef KADR_CROSS
         [self invalidateSettingsTransfer];
-#endif
         ready = negotiated = NO;panelSession=nil;[browser resetIdentity];
         if(lens)panel.alertHeight=0;
         waitingForUnlock=NO;

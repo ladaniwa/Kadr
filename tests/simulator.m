@@ -6,6 +6,7 @@
 #endif
 
 #include <math.h>
+#include <net/if_dl.h>
 // Atomic, fixture-only diagnostics survive until the shell copies them. No URLs, user data or cookies.
 static void recordProbe(NSString *name, NSDictionary *fields) {
     NSData *json=[NSJSONSerialization dataWithJSONObject:fields options:0 error:NULL];
@@ -136,6 +137,41 @@ static BOOL checkPanelProtocol(WKWebView *panel){
         !bridgePacket(packet,@"op",[NSUUID UUID].UUIDString,1,0,caps) &&
         !bridgePacket(packet,@"op",session,1,0,@[@"core"]);
 }
+// Deterministic Darwin AF_LINK rows through the same collector/emitter as a poll.
+@interface CounterSampleProbe : Cinema
+@property(nonatomic,strong) NSMutableArray *readings;
+- (BOOL)check;
+@end
+@implementation CounterSampleProbe
+- (void)emit:(NSString*)event value:(id)value {
+    if([event isEqual:@"counters"])[self.readings addObject:value];
+}
+- (BOOL)check {
+    self.readings=[NSMutableArray new];link=@"cell";
+    struct sockaddr_dl a={.sdl_len=sizeof(a),.sdl_family=AF_LINK,.sdl_index=3};
+    struct sockaddr_dl b={.sdl_len=sizeof(b),.sdl_family=AF_LINK,.sdl_index=8};
+    struct if_data x={.ifi_ibytes=0xfffffffeU}, y={.ifi_ibytes=5};
+    struct ifaddrs second={.ifa_name="pdp_ip1",.ifa_addr=(struct sockaddr*)&b,.ifa_data=&y};
+    struct ifaddrs first={.ifa_name="pdp_ip0",.ifa_addr=(struct sockaddr*)&a,.ifa_data=&x,.ifa_next=&second};
+    [self publishInterfaceCounters:&first];
+    // Reordering the same devices is not a discontinuity.
+    first.ifa_next=NULL;second.ifa_next=&first;
+    [self publishInterfaceCounters:&second];
+    // Same number of links, different kernel index: baseline must be fenced.
+    b.sdl_index=9;
+    [self publishInterfaceCounters:&second];
+    [self publishInterfaceCounters:NULL];
+    [self publishInterfaceCounters:&first];
+    NSMutableArray *found=[NSMutableArray new];
+    for(NSDictionary *reading in self.readings){
+        if(!bridgeValid(@"events",@"counters",reading,bridgeCapabilities()))return NO;
+        [found addObject:reading[@"stats"][@"found"]];
+    }
+    return [found isEqual:@[@2,@2,@0,@2,@0,@1]] &&
+        [self.readings[0][@"stats"][@"rx"] isEqual:@3] &&
+        [self.readings.lastObject[@"stats"][@"rx"] isEqual:@(0xfffffffeU)];
+}
+@end
 // Capture exactly the event produced for one real, never-started bundled item.
 // No access-log fixture needs to implement AVFoundation's private initializers.
 @interface DiagnosticSampleProbe : Cinema
@@ -323,6 +359,10 @@ static BOOL checkPanelProtocol(WKWebView *panel){
                     keychainChecked=YES;
                     if(!app->panelSession || !app->negotiated || ![Cinema checkClearHandshake] || !checkPanelProtocol(app->panel)){
                         recordProbe(@"smoke-failure.json",@{@"failed":@"bridge contract"});
+                        [timer invalidate];return;
+                    }
+                    if(![[CounterSampleProbe new] check]){
+                        recordProbe(@"smoke-failure.json",@{@"failed":@"native interface counter continuity"});
                         [timer invalidate];return;
                     }
                     if(![[DiagnosticSampleProbe new] check]){

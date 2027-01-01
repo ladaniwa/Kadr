@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 
 // Check the actual device image, including the SDK and linker recorded in
-// LC_BUILD_VERSION. The legacy fixture uses LLD and a synthetic SDK version.
+// LC_BUILD_VERSION. Reject the retired LLD path and synthetic SDK versions.
 module.exports=function checkDeviceImage(exe,sdk){
   const u=i=>exe.readUInt32LE(i);
   assert.equal(u(0),0xfeedfacf);

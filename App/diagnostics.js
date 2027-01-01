@@ -1,18 +1,28 @@
 // Device interface counters are independent from AVPlayer and website estimates.
+function accumulatedInterfaceCount(previous, delta) {
+  const total = previous === null || delta === undefined ? null : previous + delta;
+  return Number.isSafeInteger(total) ? total : null;
+}
 const Diagnostics = (() => {
   let historyLog = [];
   function resetCounters() {
-    baseline = packetTotals = rate = null;
+    scope = baseline = packetTotals = rate = null;
   }
   function reset() {
     historyLog = [];
     lastPlot=null;
     resetCounters();
   }
-  let baseline, packetTotals, rate;
-  const zeroTraffic = (n) => (n ? size(n) : t('zero'));
+  let scope, baseline, packetTotals, rate;
+  const currentScope = () => net.allowed && scope && scope.kind === net.kind && scope.epoch === net.pathEpoch;
+  const freshTotals = () => currentScope() && baseline && performance.now()-baseline.now < 6500 ? packetTotals : null;
+  const zeroTraffic = (n) => n === null ? '—' : n ? size(n) : t('zero');
   function counters({ kind, stats }) {
     if (kind !== net.kind || !net.allowed) return;
+    if (!currentScope()) {
+      resetCounters();
+      scope = { kind, epoch: net.pathEpoch };
+    }
     const now = performance.now(),
       dt = now - (baseline?.now ?? now);
     rate = null;
@@ -28,12 +38,13 @@ const Diagnostics = (() => {
         if(stats[key]===undefined||baseline[key]===undefined)continue;
         diff[key] = (stats[key] - baseline[key]) >>> 0;
       }
-      // Ignore counter resets and implausible deltas. Unsigned subtraction also handles wraparound.
+      // Only plausible single-wrap intervals. A same-link reset indistinguishable
+      // from a small wrap cannot be recovered from two v2 snapshots.
       if (diff.rx < 2e9 && diff.tx < 2e9 && Math.max(diff.in, diff.out, diff.errors??0, diff.drops??0) < 1e7) {
         packetTotals ??= { rx: 0, tx: 0, in: 0, out: 0, errors: 0, drops: 0 };
         Traffic.add(kind, diff, dt);
         for (const key in packetTotals)
-          packetTotals[key]=packetTotals[key]===null || diff[key]===undefined ? null : packetTotals[key]+diff[key];
+          packetTotals[key]=accumulatedInterfaceCount(packetTotals[key], diff[key]);
         rate = (diff.rx * 8) / (dt * 1000);
         if (diff.errors || diff.drops)
           record(() => t('errorsLabel') + (diff.errors??'—') + t('dropsLabel') + (diff.drops??'—'), 'interfaceError');
@@ -228,7 +239,7 @@ const Diagnostics = (() => {
     const timings=m?.timing ? Object.fromEntries(
       'firstFrame start firstMovement recovery networkRecovery startupWait preload played wait missing stops changes'
         .split(' ').map(key=>[key,number(m.timing[key])])) : null;
-    const p=baseline && performance.now()-baseline.now<6500 ? packetTotals : null;
+    const p=freshTotals();
     const local=!!direct?.localID;
     // Same sample as the media counters, including an active native preload.
     const target=direct && !local ? m?.targetSeconds : null;
@@ -282,7 +293,7 @@ const Diagnostics = (() => {
     };
     const m = media,
       times = timing || [];
-    const p = baseline && performance.now() - baseline.now < 6500 ? packetTotals : null;
+    const p = freshTotals();
     const paths = [], timingValues = [], usageValues = [];
     const fields = values => (label, value) => {
       values.push(value);
@@ -323,7 +334,7 @@ const Diagnostics = (() => {
     <details id="sessionDetails"${direct ? "" : " open"}><summary>${t('diagDetails')}</summary>
     ${slot('timing',direct ? sessionTiming(m?.timing, fields(timingValues)) : '', timingValues)}
     ${slot('interface',`<div class="kicker">${t('interface')} · ${networkName(net.kind)}</div>
-    <div class="card list">${row(t('rx'), p && rate != null ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? p.in + ' / ' + p.out : '—')}${row(t('errors'), p ? (p.errors??'—') + ' / ' + (p.drops??'—') : '—')}</div>
+    <div class="card list">${row(t('rx'), p && rate != null ? decimal(rate, 2) + t('mbps') : '—')}${row(t('traffic'), p ? zeroTraffic(p.rx) + ' / ' + zeroTraffic(p.tx) : '—')}${row(t('packets'), p ? (p.in??'—') + ' / ' + (p.out??'—') : '—')}${row(t('errors'), p ? (p.errors??'—') + ' / ' + (p.drops??'—') : '—')}</div>
     <p class="hint">${t('deviceHint')}</p>
     ${
       direct

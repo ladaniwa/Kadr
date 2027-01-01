@@ -1,8 +1,6 @@
 #import "KadrStore.h"
-#ifndef KADR_CROSS
 #import <UIKit/UIKit.h>
 #import <Security/Security.h>
-#endif
 
 #ifdef KADR_STORE_TEST
 #define STORE_PRIVATE
@@ -333,7 +331,6 @@ NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *stat
     [self drainSnapshot:name];
     return YES;
 }
-#ifndef KADR_CROSS
 - (BOOL)replaceSettings:(NSString*)data ifCurrent:(NSString*)expected {
     if(clearing || pendingWrites[@"settings.json"] || activeWrites[@"settings.json"] ||
        ![UIApplication sharedApplication].protectedDataAvailable ||
@@ -341,7 +338,6 @@ NSString *KadrStoreLoadPreferences(NSString *pending, KadrStorePreferences *stat
        !settingsEnvelope(data,NO))return NO;
     return KadrStoreWriteSnapshot(@"settings.json",data);
 }
-#endif
 - (void)flush {
     if(clearing || ![UIApplication sharedApplication].protectedDataAvailable)return;
     NSArray *stores=@[@"settings.json",@"library.json",@"traffic.json",@"learning.json",@"updates.json",@"archive-times.json",@"archive-labels.json",@"archive-info.json",@"keychain",@"playback-position.json"];

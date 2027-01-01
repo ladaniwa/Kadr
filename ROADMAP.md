@@ -60,10 +60,11 @@ The source matters. If a video has only one quality level and the connection sta
 - **2.9.7 (published):** preferences import/export, sanitized diagnostic export, credits, native Android local video and autofill continuity.
 - **2.9.8 (published)** adds Lens resolution limits, keeps the whole frame visible on rotation and clarifies settings transfer and network consent.
 - **2.9.9 (published)** focuses on regression checks, idle panel activity, Picture in Picture restoration and Android audio focus.
+- **2.9.10 (private candidate):** SDK-only native iOS builds, built-in source consistency, interface-counter handling and stricter Android/media fixture checks. [Candidate checklist](tests/B10-CANDIDATE.md).
 
 ### 2.9 outcome and remaining validation
 
-Both IPAs were built with the official Apple SDK; private Windows/macOS, Android and metadata CI passed across initial and targeted reruns. A physical iPhone 14 Pro smoke check found no new issues; sign-in after a cold launch still fails on some sites. Further iOS 16/current iOS, VoiceOver, large text, fresh-install and Wi-Fi/cellular pause-transition tests remain. Removing the diagnostic Bindings.h, remaining Cinema implementation and consolidating the player surface are future architecture tasks.
+The published 2.9.8 and 2.9.9 IPAs were built with the official Apple SDK; private Windows/macOS, Android and metadata CI passed across initial and targeted reruns. A physical iPhone 14 Pro smoke check found no new issues; sign-in after a cold launch still fails on some sites. Further iOS 16/current iOS, VoiceOver, large text, fresh-install and Wi-Fi/cellular pause-transition tests remain. Further Cinema refactoring and a decision about the separate Lens and system AVKit control surfaces remain open.
 
 ### Toward 3.0
 

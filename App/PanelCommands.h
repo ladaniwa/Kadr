@@ -13,6 +13,16 @@
         [self emit:@"ownership" value:@{@"requestSeq":packet[@"seq"],@"owner":owner}];
     }
 }
+// A missing poll or different group (even with equal counts) is not a delta.
+- (void)publishInterfaceCounters:(const struct ifaddrs*)head {
+    NSMutableDictionary *members=[NSMutableDictionary new];
+    NSDictionary *stats=readCounters(head,[link isEqual:@"cell"],members);
+    BOOL available=[stats[@"found"] unsignedIntegerValue]!=0;
+    if(available && counterMembers && ![counterMembers isEqual:members])
+        [self emit:@"counters" value:@{@"kind":link,@"stats":noInterfaceCounters()}];
+    counterMembers=available?members:nil;
+    [self emit:@"counters" value:@{@"kind":link,@"stats":stats}];
+}
 - (void)applyPanelPacket:(NSDictionary*)packet {
     NSString *op=packet[@"op"];
     KadrCommand command=panelCommand(op,KadrIdle);
@@ -83,15 +93,11 @@
         meterLaunching=YES;[self open:msg];meterLaunching=NO;return;
     }
     if(command==KadrOp_preferencesFile){
-#ifndef KADR_CROSS
         [self preferencesFileCommand:target];
-#endif
         return;
     }
     if(command==KadrOp_diagnosticExport){
-#ifndef KADR_CROSS
         [self exportDiagnostics:target];
-#endif
         return;
     }
     if(command==KadrOp_archive){[self archiveCommand:msg];return;}
@@ -318,8 +324,11 @@
         if (transport) [self invalidatePolicy];
     } else if (command==KadrOp_counters && (browser.site || transport) && online &&
                ([link isEqualToString:@"cell"] || [link isEqualToString:@"wifi"])) {
-        NSDictionary *stats = readCounters([link isEqualToString:@"cell"]);
-        if (stats) [self emit:@"counters" value:@{@"kind":link,@"stats":stats}];
+        struct ifaddrs *head=NULL;
+        if(getifaddrs(&head)==0){
+            [self publishInterfaceCounters:head];
+            if(head)freeifaddrs(head);
+        }else [self publishInterfaceCounters:NULL];
     } else if (command==KadrOp_networkSession) {
         BOOL matches=(browser.site && allowed(browser.site.URL,browser.domain) && [browser.site.URL.absoluteString isEqual:msg[@"pageURL"]] &&
                       textValue(msg[@"episode"],48) && mediaNumber(msg[@"webSession"],browser.webSession)) ||

@@ -1,11 +1,9 @@
 #pragma once
 #import "KadrValues.h"
-#ifndef KADR_CROSS
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
-#endif
 
 static inline UIColor *ink(void) {
     return [UIColor colorWithRed:0.047 green:0.059 blue:0.082 alpha:1];

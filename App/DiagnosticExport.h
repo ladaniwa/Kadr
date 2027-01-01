@@ -1,5 +1,4 @@
 // Only explicitly typed, validated JSON documents reach the local share sheet.
-#ifndef KADR_CROSS
 - (void)shareKadrJSON:(NSDictionary*)metadata filename:(NSString*)filename result:(void (^)(NSString*))result {
     if(sceneInactive || clearing || self.presentedViewController || !self.view.window){result(@"busy");return;}
     if(!UIApplication.sharedApplication.protectedDataAvailable){result(@"failed");return;}
@@ -49,4 +48,3 @@
             [current emit:@"diagnosticExportResult" value:([status isEqual:@"exported"]||[status isEqual:@"cancelled"])?@"closed":status];
     }];
 }
-#endif

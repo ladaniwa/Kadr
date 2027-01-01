@@ -53,6 +53,10 @@ class HostTest {
         assertTrue(host.start())
         assertEquals("",host.receive(cmd("ready",out.first().obj("value")).toString()))
         assertEquals(listOf("hello","stores","init","path"),out.map{it.str("type")})
+        // Offline host has no TrafficStats producer: don't manufacture a measured zero.
+        assertEquals("off",out.last().obj("value").str("kind"))
+        assertEquals("unsupported",host.receive(cmd("counters",json()).toString()))
+        assertEquals(listOf("hello","stores","init","path"),out.map{it.str("type")})
         assertEquals("schema",host.receive(out.last().toString()))
         assertEquals("version",host.receive(stream(1).apply {addProperty("v",1)}.toString()))
         assertEquals("session",host.receive(stream(1).apply {addProperty("panel","12345678-ABCD-ABCD-ABCD-123456789ABC")}.toString()))
