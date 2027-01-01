@@ -33,6 +33,20 @@ class RemoteDocumentStateTest {
         state.start(page); state.finish(page,page)
         assertEquals(page,state.forResume(page))
     }
+    @Test fun sameDocumentHistoryMovesTicketWithoutMakingPendingDocumentReady() {
+        val state=RemoteDocumentState()
+        val next=page+"/episode-2"
+        state.start(page)
+        assertFalse(state.moveWithinDocument(next,next))
+        state.finish(page,page)
+        val old=requireNotNull(state.ticket(page))
+        assertFalse(state.moveWithinDocument(next,page))
+        state.blockResume()
+        assertTrue(state.moveWithinDocument(next,next))
+        assertFalse(state.owns(old,next))
+        assertNotNull(state.ticket(next))
+        assertNull(state.forResume(next))
+    }
     @Test fun oldFailureCannotDisableTheSelectedDocument() {
         val state=RemoteDocumentState()
         val next=page+"2"

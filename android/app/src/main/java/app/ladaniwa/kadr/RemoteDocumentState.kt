@@ -28,6 +28,13 @@ internal class RemoteDocumentState {
             loading = null
         }
     }
+    /** pushState/hashless client routing retains the document, not a pending handoff. */
+    fun moveWithinDocument(reported: String, visible: String?): Boolean {
+        if (ready==null || ready==reported || reported!=visible) return false
+        generation++
+        ready=reported
+        return true // preserve resumable=false for any already-observed protected document
+    }
     fun blockResume() { resumable=false }
     fun forResume(visible: String?) = if (resumable) ticket(visible)?.page else null
     fun ticket(visible: String?): Ticket? = ready?.takeIf { it == visible }?.let { Ticket(generation, it) }

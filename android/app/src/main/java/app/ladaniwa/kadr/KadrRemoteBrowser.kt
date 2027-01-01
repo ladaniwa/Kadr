@@ -203,7 +203,7 @@ internal class KadrRemoteBrowser(
             realm=id
             val next=try {
                 RemoteWeb.create(activity,{ raw -> realm===id && allowedRequest(raw) },
-                    ::onNavigate,::started,::finished,::failed,::rendererGone)
+                    ::onNavigate,::started,::committed,::historyChanged,::failed,::rendererGone)
             } catch (_: RuntimeException) {
                 realm=null; host=null
                 status.text=tr("Не удалось запустить браузер. Проверьте Android System WebView.",
@@ -251,7 +251,15 @@ internal class KadrRemoteBrowser(
         state.start(url)
         status.text=tr("Открываем сайт…","Opening site…")
     }
-    private fun finished(view:WebView,url:String) {
+    private fun historyChanged(view:WebView,url:String) {
+        if(web!==view || !available() || !allowedRequest(url)) return
+        if(state.moveWithinDocument(url,view.url)) {
+            interrupt()
+            choose.isEnabled=true
+            status.text=safePage(url)?.host
+        }
+    }
+    private fun committed(view:WebView,url:String) {
         if(web!==view || !available() || !allowedRequest(url)) return
         state.finish(url,view.url)
         if(state.ticket(view.url)!=null) {

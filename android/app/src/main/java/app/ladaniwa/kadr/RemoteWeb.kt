@@ -21,7 +21,7 @@ internal object RemoteWeb {
     @SuppressLint("SetJavaScriptEnabled")
     fun create(context: Context, allowed:(String)->Boolean,
                navigate:(WebView,String,Boolean,Boolean,Boolean)->Boolean,
-               started:(WebView,String)->Unit,finished:(WebView,String)->Unit,
+               started:(WebView,String)->Unit,committed:(WebView,String)->Unit,history:(WebView,String)->Unit,
                failed:(WebView,String)->Unit,gone:(WebView)->Unit):WebView {
         val web=WebView(context)
         try { return web.apply {
@@ -83,7 +83,11 @@ internal object RemoteWeb {
                     return if(public && allowed(raw)) null else denied()
                 }
                 override fun onPageStarted(view:WebView,url:String,icon:Bitmap?)=started(view,url)
-                override fun onPageFinished(view:WebView,url:String)=finished(view,url)
+                // "finished" alone does not mean the old document is no longer being drawn.
+                override fun onPageCommitVisible(view:WebView,url:String)=committed(view,url)
+                override fun doUpdateVisitedHistory(view:WebView,url:String,reload:Boolean) {
+                    if (!reload) history(view,url)
+                }
                 override fun onReceivedError(view:WebView,r:WebResourceRequest,e:WebResourceError) {
                     if(r.isForMainFrame) failed(view,r.url.toString())
                 }
