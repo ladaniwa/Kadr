@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import android.view.SurfaceView
 import androidx.lifecycle.*
@@ -32,6 +33,9 @@ internal class PlaybackViewModel(val state:PlaybackState,app:Context):ViewModel(
     val validation=DocumentValidation<Uri>({ task -> main.post(task) }) { _,_,accepted ->
         library.confirm(state,accepted) { verdict.value=it }
     }
+    // Never persisted, and carries no permission to resume automatically.
+    var retry:RemoteTarget?=null
+    var lastStats:RemotePlaybackStats?=null
     fun consumeDocumentResult() { verdict.value=null }
     fun cancelValidation() {
         library.cancelOpen()
@@ -73,6 +77,7 @@ internal class PlaybackViewModel(val state:PlaybackState,app:Context):ViewModel(
     }
     fun acknowledgeFailure() { failed.value=false }
     override fun onCleared() {
+        retry=null
         revision++
         cancelValidation()
         library.close()
@@ -103,11 +108,53 @@ internal class PlaybackController(
     private val platform:NativePlayerPlatform,
     private val library:LibraryManager,
     private val changed:()->Unit,
+    private val actualPip:()->Boolean,
+    private val remoteEnded:(RemoteTarget,RemoteEnd,RemotePlaybackStats?)->Unit,
     private val localError:()->Unit
 ):DefaultLifecycleObserver {
     private val context=video.context.applicationContext
     private val handler=Handler(Looper.getMainLooper())
     private var progress:LibraryProgress?=null
+    private var transport:KadrRemoteSession?=null
+    private var permit:RemoteLease?=null
+    private var metrics:RemotePlaybackMetrics?=null
+    private fun now()=SystemClock.elapsedRealtime()
+    fun onlineStats()=metrics?.snapshot(now(),transport?.bytesRead ?: 0L)
+
+    fun openRemote(target:RemoteTarget,lease:RemoteLease):Boolean {
+        if(closed || !inForeground || !visible || host.owner!=0L || state.active ||
+            state.restoring || player!=null) return false
+        state.beginRemote(target)
+        permit=lease
+        metrics=RemotePlaybackMetrics(now())
+        attach(autoplay=true)
+        changed()
+        return true
+    }
+
+    fun stopRemote(reason:RemoteEnd) {
+        val target=state.remote ?: return
+        permit?.close()
+        checkpoint()
+        val stats=metrics?.finish(now(),transport?.bytesRead ?: 0L)
+        state.clear()
+        releaseEngine()
+        aspect=16.0/9.0
+        remoteEnded(target,reason,stats)
+        changed()
+    }
+
+    // Explicit PiP entry and expansion have a short visible transition. A failed
+    // request must not leave a paused buffering transport behind the Activity.
+    private val checkVisible=Runnable {
+        if(!inForeground && !actualPip())
+            stopRemote(RemoteEnd.BACKGROUND)
+    }
+    fun pipChanged(inPip:Boolean) {
+        handler.removeCallbacks(checkVisible)
+        if(!inPip && !inForeground && state.remote!=null)
+            handler.postDelayed(checkVisible,PlayerWindowPolicy.ENTRY_TIMEOUT_MS)
+    }
     private companion object { val sessions=AtomicLong() }
     var sessionId=0L
         private set
@@ -127,7 +174,7 @@ internal class PlaybackController(
         private set
 
     fun effect(op:String,id:Long) {
-        if(closed) return
+        if(closed || state.remote!=null) return
         when(op) {
             "stream" -> {
                 releaseEngine()
@@ -180,16 +227,24 @@ internal class PlaybackController(
     private fun attach(autoplay:Boolean=false) {
         if(closed || !visible || player!=null || !state.canAttach(host.owner)) return
         val id=state.owner
+        val online=state.remote
         val local=state.snapshot.document?.let(Uri::parse)
         val saved=state.position
         progress=state.snapshot.libraryId?.let { LibraryProgress(saved) }
         val epoch=++playbackEpoch
         try {
-            val p=NativePlayerPlatform.configure(ExoPlayer.Builder(context)).build()
+            val builder=NativePlayerPlatform.configure(ExoPlayer.Builder(context))
+            if(online!=null) builder.setLoadControl(KadrRemoteSession.loadControl())
+            val p=builder.build()
             player=p
             val listener=object:Player.Listener {
                 private fun current()=player===p && playbackEpoch==epoch && state.owner==id && owns(sessionId)
-                override fun onRenderedFirstFrame() { if(current()) rendered=true }
+                override fun onRenderedFirstFrame() {
+                    if(current()) {
+                        rendered=true
+                        metrics?.firstFrame(now())
+                    }
+                }
                 override fun onCues(cueGroup:CueGroup) {
                     if(current()) subtitles.setCues(cueGroup.cues)
                 }
@@ -197,6 +252,7 @@ internal class PlaybackController(
                     newPosition:Player.PositionInfo,reason:Int) {
                     // Includes user seeks coming from the active MediaSession.
                     if(current() && rendered && reason==Player.DISCONTINUITY_REASON_SEEK) {
+                        metrics?.userSeeking(now())
                         progress?.seek()
                         checkpoint()
                     }
@@ -225,6 +281,8 @@ internal class PlaybackController(
                 }
                 override fun onEvents(source:Player,events:Player.Events) {
                     if(!current()) return
+                    metrics?.observe(now(),p.playWhenReady,p.isPlaying,
+                        p.playbackState==Player.STATE_BUFFERING)
                     if(events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) && !p.playWhenReady ||
                         p.playbackState==Player.STATE_ENDED) checkpoint()
                     changed()
@@ -236,7 +294,12 @@ internal class PlaybackController(
             callbacks=listener
             p.addListener(listener)
             p.setVideoSurfaceView(video)
-            if(local!=null) {
+            if(online!=null) {
+                val lease=checkNotNull(permit)
+                val session=KadrRemoteSession(context,online.page,online.media,lease::meteredAllowed)
+                transport=session
+                p.setMediaSource(session.mediaSource(),saved)
+            } else if(local!=null) {
                 // Progressive extractor plus ContentDataSource prevents
                 // local documents from turning into arbitrary URL requests.
                 val source=ProgressiveMediaSource.Factory { ContentDataSource(context) }
@@ -258,6 +321,10 @@ internal class PlaybackController(
 
     fun closePlayer(failed:Boolean=false) {
         if(closed || !state.active) return
+        if(state.remote!=null) {
+            stopRemote(if(failed) RemoteEnd.FAILED else RemoteEnd.CLOSED)
+            return
+        }
         val id=state.owner
         if(!failed) checkpoint()
         else if(!rendered) state.snapshot.libraryId?.let(library::decoderFailed)
@@ -271,6 +338,11 @@ internal class PlaybackController(
         handler.removeCallbacksAndMessages(null)
         val previous=player
         sessionId=0L
+        permit?.close()
+        permit=null
+        transport?.close()
+        transport=null
+        metrics=null
         player=null
         subtitles.setCues(emptyList())
         progress=null
@@ -298,6 +370,7 @@ internal class PlaybackController(
     }
     override fun onResume(owner:LifecycleOwner) {
         if(closed) return
+        handler.removeCallbacks(checkVisible)
         platform.onResume()
         inForeground=true
         changed()
@@ -308,6 +381,9 @@ internal class PlaybackController(
         if(!platform.onPause()) {
             state.interrupt()
             player?.pause()
+            stopRemote(RemoteEnd.BACKGROUND)
+        } else if(state.remote!=null) {
+            handler.postDelayed(checkVisible,PlayerWindowPolicy.ENTRY_TIMEOUT_MS)
         }
         checkpoint()
         changed()
@@ -319,13 +395,17 @@ internal class PlaybackController(
         player?.pause()
         checkpoint()
         platform.onStop()
-        releaseEngine()
+        if(state.remote!=null) stopRemote(RemoteEnd.BACKGROUND) else releaseEngine()
         if(state.snapshot.libraryId!=null) state.detach()
         changed()
     }
     fun checkpoint(force:Boolean=true) {
         val p=player ?: return
         val position=p.currentPosition
+        if(state.remote!=null) {
+            if(position>0L || rendered) state.checkpoint(position)
+            return
+        }
         val id=state.snapshot.libraryId
         if(id==null) {
             if(force) state.checkpoint(position)

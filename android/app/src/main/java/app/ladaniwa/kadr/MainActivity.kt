@@ -32,6 +32,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var state:PlaybackState
     private lateinit var panel:PanelHost
     private lateinit var playback:PlaybackController
+    private lateinit var site:RemoteHost
+    private var latestOnlineStats by mutableStateOf<RemotePlaybackStats?>(null)
+    private val navigation=PlayerNavigationWindow(this)
+    private var homeColor=Color.BLACK
     internal val player get()=playback.player
     internal val rendered get()=playback.rendered
     private val host:Host get()=panel.host
@@ -76,6 +80,7 @@ class MainActivity : ComponentActivity() {
             if(!attached) return
             when {
                 (this@MainActivity).state.active -> playback.closePlayer()
+                site.visible -> site.back()
                 (this@MainActivity).state.snapshot.libraryId!=null -> cancelOpen()
                 else -> navigate(HomeSection.Library)
             }
@@ -85,6 +90,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         model=ViewModelProvider(this,PlaybackViewModel.Factory(savedInstanceState,applicationContext))[PlaybackViewModel::class.java]
+        latestOnlineStats=model.lastStats
         this.state=model.state
         screen=this.state.bindScreen()
         section=HomeSection.entries.firstOrNull { it.name==savedInstanceState?.getString("section") } ?: HomeSection.Library
@@ -139,9 +145,11 @@ class MainActivity : ComponentActivity() {
             { if(!dead) showDocumentNotice(LocalNotice.DEMO) }) { op,id ->
             if(!dead) playback.effect(op,id)
         }
-        playback=PlaybackController(this.state,host,video,subtitles,platform,library,::renderPlayback) {
+        playback=PlaybackController(this.state,host,video,subtitles,platform,library,::renderPlayback,
+            { isInPictureInPictureMode },{ target,reason,stats -> site.ended(target,reason,stats) }) {
             showDocumentNotice(LocalNotice.PLAYBACK)
         }
+        site=RemoteHost(this,root,model,playback,{ !dead && section==HomeSection.Sources },{ ru },::renderPlayback)
         lifecycle.addObserver(playback)
         overlay.setContent {
             chrome?.let { view ->
@@ -162,8 +170,12 @@ class MainActivity : ComponentActivity() {
         }
         home.setContent {
             KadrHome(ui,section,::navigate,::playDemo,::pickOrCancel,
-                ::playFile,::favorite,::rename,::remove,::selectLanguage,::restartPanel) {
-                if(attached) root.setBackgroundColor(it)
+                ::playFile,::favorite,::rename,::remove,::selectLanguage,::restartPanel,::openSiteBrowser,latestOnlineStats) {
+                if(attached) {
+                    homeColor=it
+                    root.setBackgroundColor(it)
+                    if(home.visibility==View.VISIBLE) navigation.homeBarContrast(it)
+                }
             }
         }
         library.changes.observe(this) { if(attached) renderPlayback() }
@@ -212,6 +224,16 @@ class MainActivity : ComponentActivity() {
         if(!dead) library.refresh()
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        if(!dead) site.resume()
+    }
+
+    override fun onPause() {
+        site.pause()
+        super.onPause()
+    }
+
     override fun onStop() {
         if(attached && state.snapshot.libraryId!=null) model.cancelValidation()
         super.onStop()
@@ -239,14 +261,21 @@ class MainActivity : ComponentActivity() {
         if(section==HomeSection.Settings) section=HomeSection.Library
         model.cancelValidation()
         library.cancelImport()
+        site.dispose()
         playback.dispose(true)
         renderPlayback()
         labels()
     }
 
+    private fun openSiteBrowser() {
+        if(dead || section!=HomeSection.Sources || !playback.inForeground || !panel.canRequestDemo ||
+            library.current.importing || validation.pending!=null || model.documentResult.value!=null) return
+        site.open()
+    }
     private fun navigate(target:HomeSection) {
-        if(!attached || state.active) return
+        if(!attached || state.active || site.visible) return
         if(section!=target && state.snapshot.libraryId!=null) cancelOpen()
+        if(section==HomeSection.Sources && target!=section) model.retry=null
         section=target
         updatePicker()
     }
@@ -366,15 +395,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onPictureInPictureModeChanged(isInPictureInPicture:Boolean,newConfig:Configuration) {
-        super.onPictureInPictureModeChanged(isInPictureInPicture,newConfig)
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode:Boolean,newConfig:Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode,newConfig)
         if(!::playback.isInitialized || !attached) return
-        platform.onPipModeChanged(isInPictureInPicture)
+        platform.onPipModeChanged(isInPictureInPictureMode)
+        playback.pipChanged(isInPictureInPictureMode)
         renderPlayback()
     }
 
     private fun accepts(token:Long,allowLocked:Boolean=false)=!dead && playback.inForeground &&
         !isInPictureInPictureMode && token==session && playback.owns(token) && (allowLocked || !locked)
+
+    private fun toggleFullscreen() {
+        navigation.toggle()
+        chrome=chrome?.copy(fullscreen=navigation.explicitLandscape)
+    }
 
     private fun actionsFor(token:Long)=PlayerOverlayActions(
         onBack={ if(accepts(token,true)) playback.closePlayer() },
@@ -384,6 +419,7 @@ class MainActivity : ComponentActivity() {
         onSpeed={ speed -> if(accepts(token)) player?.let { PlayerSpeed.set(it,speed) } },
         onFit={ if(accepts(token)) { crop=it; fit(); chrome=chrome?.copy(crop=it) } },
         onLock={ if(accepts(token,true)) { locked=it; chrome=chrome?.copy(locked=it) } },
+        onFullscreen={ if(accepts(token)) toggleFullscreen() },
         onPip={ if(accepts(token) && platform.canEnterPip()) platform.enterPip() },
         onTrack={ choice -> if(accepts(token)) player?.let { selector?.select(it,choice) } },
         onBrightness={ if(accepts(token) && it.isFinite() && platform.setBrightness(it.coerceIn(.05f,1f)))
@@ -415,18 +451,31 @@ class MainActivity : ComponentActivity() {
             session=if(active) token else 0L
             crop=false
             locked=false
-            selector=if(active) KadrTrackSelector(token,localQuality=state.snapshot.libraryId!=null) else null
+            navigation.restore()
+            selector?.close()
+            selector=if(active) KadrTrackSelector(token,localQuality=state.snapshot.libraryId!=null,
+                onlineHls=state.remote?.let { KadrRemoteUrls.candidate(it.page,it.media)?.rawPath?.endsWith(".m3u8",true) }==true)
+                else null
+            state.snapshot.document?.takeIf { active && state.snapshot.libraryId!=null }?.let {
+                selector?.loadLocalNames(applicationContext,android.net.Uri.parse(it)) {
+                    if(!dead && playback.owns(token)) renderPlayback()
+                }
+            }
             chrome=null
         }
-        home.visibility=if(active || isInPictureInPictureMode) View.GONE else View.VISIBLE
+        latestOnlineStats=playback.onlineStats() ?: model.lastStats
+        val returning=home.visibility!=View.VISIBLE
+        home.visibility=if(active || site.visible || isInPictureInPictureMode) View.GONE else View.VISIBLE
         deck.visibility=if(active) View.VISIBLE else View.GONE
         overlay.visibility=if(show) View.VISIBLE else View.GONE
         if(active) fit()
         if(!isInPictureInPictureMode) platform.setImmersive(active)
+        if(returning && home.visibility==View.VISIBLE) navigation.homeBarContrast(homeColor)
         updatePicker()
-        if(show && p!=null) {
+        if(show) {
             val local=state.snapshot.libraryId
-            val title=if(local==null) label("За горизонт","Beyond the horizon")
+            val title=if(state.remote!=null) label("Видео с сайта","Online video")
+                else if(local==null) label("За горизонт","Beyond the horizon")
                 else library.current.rows.firstOrNull { it.id==local }?.label(ru)
                     ?: label("Локальное видео","Local video")
             chrome=PlayerOverlayState(
@@ -436,7 +485,7 @@ class MainActivity : ComponentActivity() {
                 positionMs=p.currentPosition,durationMs=p.duration,
                 seekable=p.duration>0 && p.isCurrentMediaItemSeekable,
                 buffering=p.playbackState==Player.STATE_BUFFERING,
-                speed=p.playbackParameters.speed,crop=crop,locked=locked,
+                speed=p.playbackParameters.speed,crop=crop,locked=locked,fullscreen=navigation.explicitLandscape,
                 canPip=platform.canEnterPip(),tracks=checkNotNull(selector).snapshot(p,ru),
                 feedback=chrome?.feedback,brightness=platform.brightnessFraction(),volume=mediaVolume())
         } else {
@@ -469,7 +518,7 @@ class MainActivity : ComponentActivity() {
         val p=player
         val playing=attached && p!=null && playback.owns(session) && p.isPlaying
         deck.keepScreenOn=playback.inForeground && playing
-        if(playing && p!=null) {
+        if(playing) {
             chrome=chrome?.copy(positionMs=p.currentPosition)
             playback.checkpoint(force=false)
             deck.postDelayed(tick,500)
@@ -491,6 +540,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         state.retireScreen(screen)
+        selector?.close()
+        site.dispose()
         deck.removeCallbacks(tick)
         overlay.removeCallbacks(clearFeedback)
         deck.keepScreenOn=false

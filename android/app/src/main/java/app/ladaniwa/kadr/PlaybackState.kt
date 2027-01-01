@@ -36,10 +36,22 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
         private set
     var validated=false
         private set
-    val position get()=snapshot.demoTime ?: snapshot.localTime
+    var remote:RemoteTarget?=null
+        private set
+    private var browsing=false
+    fun reserveBrowser() {
+        check(!exclusive && !active && !restoring)
+        browsing=true
+    }
+    fun beginRemote(target:RemoteTarget) {
+        check(!active && !restoring && (!exclusive || browsing))
+        browsing=false
+        remote=target
+    }
+    val position get()=remote?.position ?: snapshot.demoTime ?: snapshot.localTime
     val restoring get()=owner==0L && snapshot.demoTime!=null
-    val active get()=owner!=0L || validated
-    val exclusive get()=snapshot.pickerOpen || snapshot.document!=null || snapshot.libraryId!=null
+    val active get()=owner!=0L || validated || remote!=null
+    val exclusive get()=browsing || remote!=null || snapshot.pickerOpen || snapshot.document!=null || snapshot.libraryId!=null
 
     // Only a pause requested by this viewing can be undone by the panel.
     // A focus interruption, user action or lifecycle pause revokes that right.
@@ -55,15 +67,15 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
     fun interrupt() { usagePaused=false }
 
     fun picker(open:Boolean) {
-        check(!active && !restoring && snapshot.document==null && snapshot.libraryId==null)
+        check(!browsing && !active && !restoring && snapshot.document==null && snapshot.libraryId==null)
         snapshot=PlaybackSnapshot(pickerOpen=open)
     }
     fun requestLibrary(id:String,time:Long) {
-        check(!active && !restoring && !snapshot.pickerOpen)
+        check(!browsing && !active && !restoring && !snapshot.pickerOpen)
         snapshot=PlaybackSnapshot(localTime=time.coerceAtLeast(0),libraryId=id)
     }
     fun select(document:String,time:Long) {
-        check(!active && !restoring)
+        check(!browsing && !active && !restoring)
         snapshot=snapshot.copy(document=document,localTime=time.coerceAtLeast(0))
     }
     fun acceptDocument() {
@@ -83,6 +95,7 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
     fun canAttach(panelOwner:Long)=active && panelOwner==owner
     fun checkpoint(time:Long) {
         val at=time.coerceAtLeast(0)
+        remote?.let { it.position=at; return }
         if(validated) snapshot=snapshot.copy(localTime=at)
         else if(owner!=0L) snapshot=snapshot.copy(demoTime=at)
     }
@@ -90,6 +103,8 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
         interrupt()
         owner=0
         validated=false
+        remote=null
+        browsing=false
         if(snapshot.libraryId!=null) snapshot=snapshot.copy(document=null)
     }
     fun clear() {
