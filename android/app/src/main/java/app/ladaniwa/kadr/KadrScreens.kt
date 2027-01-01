@@ -1,6 +1,5 @@
 package app.ladaniwa.kadr
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -10,15 +9,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.ladaniwa.kadr.design.KadrFeatureCard
 import app.ladaniwa.kadr.design.KadrPrimaryAction
 import app.ladaniwa.kadr.design.KadrSectionTitle
 
@@ -84,64 +79,6 @@ private fun OpenVideoAction(ru: Boolean, canPick: Boolean, validating: Boolean, 
         onClick = onPickOrCancel,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_document")
     )
-}
-
-@Composable
-internal fun KadrLibraryScreen(
-    ru: Boolean,
-    canPlayDemo: Boolean,
-    canPick: Boolean,
-    validating: Boolean,
-    onPlayDemo: () -> Unit,
-    onPickOrCancel: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    ScreenPage(ru.copy("Медиатека", "Library"), "screen_library", modifier) {
-        val files: @Composable () -> Unit = {
-            InfoCard(ru.copy("Ваше видео", "Your video")) {
-                Detail(ru.copy("Файл откроется без копирования и не появится в истории просмотров.",
-                    "Your file opens without a copy and is not added to your viewing history."))
-                OpenVideoAction(ru, canPick, validating, onPickOrCancel)
-            }
-        }
-        val sample: @Composable () -> Unit = {
-            KadrFeatureCard(
-                eyebrow = ru.copy("В комплекте", "Included with Kadr"),
-                title = ru.copy("За горизонт", "Beyond the horizon"),
-                modifier = Modifier.fillMaxWidth(),
-                supportingText = ru.copy("24 секунды · без звука и без интернета", "24 seconds · silent · works offline"),
-                artwork = {
-                    // Gradle packages the same 768 × 432 artwork used by the offline panel.
-                    Image(
-                        painter = painterResource(R.drawable.dusk),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                        contentScale = ContentScale.Fit
-                    )
-                },
-                actions = {
-                    KadrPrimaryAction(
-                        label = ru.copy("Смотреть ролик", "Play sample"),
-                        onClick = onPlayDemo,
-                        enabled = canPlayDemo,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("play_demo")
-                    )
-                }
-            )
-        }
-        // Also collapse at large font scales: a wide but shallow landscape window may have
-        // less usable text width than a phone in portrait. No fixed-height text containers.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 640.dp && LocalDensity.current.fontScale <= 1.3f) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.weight(1f)) { files() }
-                    Box(Modifier.weight(1f)) { sample() }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { files(); sample() }
-            }
-        }
-    }
 }
 
 @Composable
