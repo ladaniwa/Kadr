@@ -23,6 +23,30 @@ internal class HorizonUi(private val rule: ComposeTestRule) {
         if (scroll) node(tag).performScrollTo()
         node(tag).assertIsDisplayed().assertIsEnabled().performClick()
     }
+    fun has(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    fun revealPlayer() {
+        await(hasTestTag("kadr_player_overlay"))
+        if (!has("kadr_player_back")) {
+            // Tap actual uncovered movie pixels, not the chrome or a test-only handler.
+            node("kadr_player_overlay").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .23f, height * .36f)) }
+        }
+        await(hasTestTag("kadr_player_back") and hasClickAction())
+    }
+    fun playerClick(name: String) {
+        revealPlayer()
+        click("kadr_player_$name")
+    }
+    fun playerSeek(ms: Long, durationMs: Long) {
+        require(durationMs > 0 && ms in 0L..durationMs)
+        revealPlayer()
+        val slider = node("kadr_player_timeline").assertIsDisplayed().assertIsEnabled()
+        val range = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].range
+        require(range.endInclusive > range.start)
+        val target = range.start + (range.endInclusive-range.start) * (ms.toDouble() / durationMs).toFloat()
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { action ->
+            assertTrue("the visible timeline accepts accessibility progress", action(target))
+        }
+    }
     fun retainedAction(tag: String): () -> Boolean =
         checkNotNull(node(tag).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
     fun expectText(tag: String, vararg literals: String) {

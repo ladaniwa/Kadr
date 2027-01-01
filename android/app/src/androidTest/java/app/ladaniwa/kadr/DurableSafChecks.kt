@@ -10,7 +10,6 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Bundle
 import android.os.Environment
 import android.os.Process
 import android.os.SystemClock
@@ -22,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.media3.common.Player
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -126,7 +126,7 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
             if (it.moveToFirst()) it.getString(0) else null
         }
     private fun grants() = resolver.persistedUriPermissions.associateBy { it.uri }
-    private fun findNewDoc(f: Fixture, before: Set<Uri>): Uri {
+    private fun findNewDoc(f: Fixture, before: Set<Uri>, expectedBytes: ByteArray): Uri {
         waitFor("one new durable read grant was taken") { (grants().keys - before).isNotEmpty() }
         val permission = grants().filterKeys { it !in before }.values.single()
         assertTrue(permission.isReadPermission)
@@ -134,7 +134,7 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
         val uri = permission.uri
         assertTrue(DocumentsContract.isDocumentUri(app, uri))
         assertEquals(f.name, titleOf(uri))
-        assertArrayEquals(bytes, checkNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        assertArrayEquals(expectedBytes, checkNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
         return uri
     }
     private fun itemId(title: String): String {
@@ -219,17 +219,17 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
         assertFalse(text.contains(f.name))
         assertFalse(text.contains("content://"))
     }
-    private fun import(s: ActivityScenario<MainActivity>, f: Fixture): Pair<String, Uri> {
+    private fun import(s: ActivityScenario<MainActivity>, f: Fixture, expected: ByteArray = bytes, duration: String = "0:16"): Pair<String, Uri> {
         // Offline by construction: check the installed target, not its source manifest.
         assertEquals(PackageManager.PERMISSION_DENIED,
             app.packageManager.checkPermission(Manifest.permission.INTERNET, app.packageName))
         val before = grants().keys
         selectInSystemPicker(f.name)
-        val doc = findNewDoc(f, before)
+        val doc = findNewDoc(f, before, expected)
         ui.notice("Video added.", "Видео добавлено.") // committed result, not just picker return
         ui.enabled("open_document")
         val id = itemId(f.name)
-        scroll(hasText("0:16") and hasAnyAncestor(hasTestTag("$rowPrefix$id")))
+        scroll(hasText(duration) and hasAnyAncestor(hasTestTag("$rowPrefix$id")))
         noPlayer(s)
         return id to doc
     }
@@ -272,33 +272,34 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
         click("library_play_$id")
         checkPaused(s, doc, 0)
         verifyPrivate(s, f)
-        s.onActivity { assertTrue(it.toggle.performClick()) }
+        ui.playerClick("play_pause")
         s.awaitStatus("SAF playback begins") { it.player?.isPlaying == true }
-        s.onActivity {
-            assertTrue(it.toggle.performClick())
-            val args = Bundle().apply {
-                putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 8000f)
-            }
-            assertTrue(it.timeline.performAccessibilityAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, args))
-        }
+        ui.playerClick("play_pause")
+        ui.playerSeek(8000, 16_000)
         checkPaused(s, doc, 8000)
         var old: MainActivity? = null
+        var engine: Player? = null
         var orient = Configuration.ORIENTATION_UNDEFINED
         s.onActivity {
             old = it
+            engine = it.player
             val toLandscape = it.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
             orient = if (toLandscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
             it.requestedOrientation = if (toLandscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
-        s.awaitStatus("Android created a rotated file-player Activity") {
-            it !== old && it.resources.configuration.orientation == orient
+        s.awaitStatus("rotated file playback keeps the same Activity, decoder and item") {
+            it === old && it.player === engine && it.resources.configuration.orientation == orient &&
+                (it.deck.width > it.deck.height) == (orient == Configuration.ORIENTATION_LANDSCAPE)
         }
+        checkPaused(s, doc, 8000)
+        s.recreate()
+        s.awaitStatus("explicit recreation restores the selected file to a new owner") { it !== old && it.player != null && it.player !== engine }
         checkPaused(s, doc, 8000)
         s.moveToState(Lifecycle.State.CREATED)
         s.onActivity { assertNull(it.player); assertFalse(it.deck.keepScreenOn) }
         s.moveToState(Lifecycle.State.RESUMED)
         checkPaused(s, doc, 8000)
-        s.onActivity { assertTrue(it.closeButton.performClick()) }
+        ui.playerClick("back")
         see("$rowPrefix$id")
         noPlayer(s)
         return Saved(f, doc, id, alias)
@@ -328,7 +329,7 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
         assertEquals(rowsBefore, allRowIds())
         click("library_play_$id")
         checkPaused(s, doc, 8000)
-        s.onActivity { assertTrue(it.closeButton.performClick()) }
+        ui.playerClick("back")
         see("library_more_$id")
         remove(id, confirm = false)
         see("$rowPrefix$id")
@@ -390,6 +391,29 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
             }
         } finally {
             if (!keep) resolver.delete(f.media, null, null)
+        }
+    }
+
+    /** Import the original multitrack fixture through Android Files; release only its row and grant. */
+    fun withTrackDocument(block: (ActivityScenario<MainActivity>, Uri) -> Unit) {
+        val payload = inst.context.assets.open("player-tracks-probe.mp4").use { it.readBytes() }
+        val f = fixture(payload)
+        var row: String? = null
+        try {
+            launch().use { s ->
+                val (id, doc) = import(s, f, payload, "0:48")
+                row = id
+                click("library_play_$id")
+                s.awaitStatus("actual 48-second two-audio document, not sample") { a ->
+                    a.rendered && a.player?.let { p -> !p.playWhenReady && p.duration in 47_900L..48_100L &&
+                        p.videoSize.width == 192 && p.videoSize.height == 108 &&
+                        p.currentMediaItem?.localConfiguration?.uri == doc } == true
+                }
+                block(s, doc)
+            }
+        } finally {
+            try { row?.let { id -> launch().use { remove(id, confirm = true) } } }
+            finally { resolver.delete(f.media, null, null) }
         }
     }
 

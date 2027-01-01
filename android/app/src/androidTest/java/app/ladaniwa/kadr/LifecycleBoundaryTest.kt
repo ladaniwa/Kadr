@@ -113,7 +113,6 @@ class LifecycleBoundaryTest {
     fun rotationRequestedBeforePanelReadyRecovers() {
         val first = AtomicReference<MainActivity>()
         val requestedBeforeReady = AtomicBoolean()
-        val replacementResumed = CountDownLatch(1)
         var target = Configuration.ORIENTATION_UNDEFINED
         val observer = object : LifecycleObserver() {
             override fun onActivityPostCreated(a: Activity, state: Bundle?) {
@@ -127,21 +126,14 @@ class LifecycleBoundaryTest {
                 a.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                     else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
-            override fun onActivityResumed(a: Activity) {
-                if (a is MainActivity && first.get() != null && a !== first.get() &&
-                    a.resources.configuration.orientation == target) replacementResumed.countDown()
-            }
         }
         app.registerActivityLifecycleCallbacks(observer)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertTrue("rotation was requested before native panel readiness", requestedBeforeReady.get())
-                assertTrue("system did not recreate into requested orientation",
-                    replacementResumed.await(20, TimeUnit.SECONDS))
-                scenario.onActivity {
-                    assertTrue(first.get().isDestroyed)
-                    assertNotSame(first.get(), it)
-                    assertEquals(target, it.resources.configuration.orientation)
+                scenario.awaitView("initial Activity handles the requested orientation without a second panel") {
+                    it === first.get() && !it.isDestroyed && it.resources.configuration.orientation == target &&
+                        it.home.isLaidOut && (it.home.width > it.home.height) == (target == Configuration.ORIENTATION_LANDSCAPE)
                 }
                 scenario.playBundled()
             }
@@ -154,30 +146,30 @@ class LifecycleBoundaryTest {
     fun retiredViewCallbacksCannotControlNewActivity() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.playBundled()
-            val retired = mutableListOf<Pair<View, View>>()
-            // Exercise rapid Activity/engine turnover without waiting for the
-            // intermediate panel handshakes. The final successor must restore paused.
+            data class Retired(val owner: MainActivity, val back: () -> Boolean, val play: () -> Boolean)
+            val retired = mutableListOf<Retired>()
+            // Capture the *actual* semantics actions, not newly looked-up nodes on the new owner.
             repeat(3) {
-                scenario.onActivity { retired += it.closeButton to it.toggle }
+                ui.revealPlayer()
+                val back = ui.retainedAction("kadr_player_back")
+                val play = ui.retainedAction("kadr_player_play_pause")
+                scenario.onActivity { retired += Retired(it, back, play) }
                 scenario.recreate()
             }
             scenario.awaitView("last recreation restored a paused decoder, not autoplay") {
                 it.rendered && it.player?.playWhenReady == false && !it.deck.keepScreenOn
             }
-            scenario.onActivity { assertTrue(it.toggle.performClick()) }
+            ui.playerClick("play_pause")
             scenario.awaitView("explicit play on the successor") { it.player?.isPlaying == true }
             val expected = AtomicReference<androidx.media3.common.Player>()
             scenario.onActivity { current ->
                 val owner = checkNotNull(current.player)
                 expected.set(owner)
-                for ((close, toggle) in retired) {
-                    assertFalse(close.isAttachedToWindow)
-                    assertFalse(toggle.isAttachedToWindow)
-                    // Deliberately deliver callbacks retained from detached views
-                    // AFTER replacement. Do not invoke a private lifecycle method.
-                    // Removing these listeners on destroy is also correct.
-                    close.performClick()
-                    toggle.performClick()
+                for ((old, back, play) in retired) {
+                    assertTrue(old.isDestroyed)
+                    assertFalse(old.deck.isAttachedToWindow)
+                    back()
+                    play()
                 }
                 assertSame("late clicks must not replace/release the successor", owner, current.player)
                 assertTrue("late clicks must not change play intent", owner.playWhenReady)
@@ -188,8 +180,8 @@ class LifecycleBoundaryTest {
             scenario.onActivity {
                 assertSame("replacement survived asynchronous UI/bridge delivery", expected.get(), it.player)
                 assertTrue(expected.get().playWhenReady)
-                assertTrue(it.closeButton.performClick())
             }
+            ui.playerClick("back")
             scenario.awaitIdlePanel() // native exit, JS stop and ownership ACK
             scenario.latePickerCannotCancelSuccessor()
         }
