@@ -111,7 +111,7 @@ internal fun KadrPlayerMenu(type: PlayerMenu, state: PlayerOverlayState, actions
                                         LevelRow(ru.playerWord("Яркость окна", "Window brightness"), it, "kadr_player_brightness", actions.onBrightness)
                                     }
                                     state.volume?.takeIf { it.isFinite() }?.let {
-                                        LevelRow(ru.playerWord("Громкость видео", "Video volume"), it, "kadr_player_volume", actions.onVolume)
+                                        LevelRow(ru.playerWord("Громкость мультимедиа", "Media volume"), it, "kadr_player_volume", actions.onVolume)
                                     }
                                 }
                             }
