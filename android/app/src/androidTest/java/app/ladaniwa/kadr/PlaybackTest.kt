@@ -48,7 +48,7 @@ class PlaybackTest {
         val ready=AtomicBoolean()
         waitFor("active trusted document") {
             scenario.onActivity { a ->
-                if(!a.restart.isShown && a.web.url=="https://appassets.androidplatform.net/assets/Panel.html")
+                if(a.web.url=="https://appassets.androidplatform.net/assets/Panel.html")
                     a.web.evaluateJavascript("typeof channel!=='undefined' && channel.state().stage==='active'",{
                         ready.set(it=="true")
                     })
@@ -64,12 +64,12 @@ class PlaybackTest {
             val done=java.util.concurrent.CountDownLatch(1)
             var result:String?=null
             scenario.onActivity { a ->
-                assertFalse(label,a.restart.isShown)
                 assertNull(label,a.player)
                 assertEquals(label,"https://appassets.androidplatform.net/assets/Panel.html",a.web.url)
                 a.web.evaluateJavascript(js) { result=it; done.countDown() }
             }
             assertTrue("$label callback",done.await(2,java.util.concurrent.TimeUnit.SECONDS))
+            ui.node("panel_failure").assertDoesNotExist()
             if(result=="true") return
             if(once || SystemClock.elapsedRealtime()>=end) fail("$label returned $result")
             SystemClock.sleep(100)
@@ -134,9 +134,9 @@ class PlaybackTest {
             var terminated=false
             scenario.onActivity { terminated=WebViewCompat.getWebViewRenderProcess(it.web)?.terminate()==true }
             assumeTrue("separate renderer unavailable",terminated)
-            scenario.expectRendererFailure()
+            ui.rendererFailure()
             scenario.onActivity { assertNull(it.player) }
-            scenario.onActivity { assertTrue(it.restart.performClick()) }
+            ui.click("restart_panel", scroll = true)
             panelReady(scenario)
         }
     }
@@ -161,13 +161,13 @@ class PlaybackTest {
                 }
             }
             chooseWithResult(Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null))
-            scenario.onActivity { assertFalse(it.documentNotice.isShown) }
+            ui.node("document_notice").assertDoesNotExist()
             chooseWithResult(Instrumentation.ActivityResult(Activity.RESULT_OK,
                 Intent().setData(Uri.parse("https://example.invalid/video.mp4"))))
-            scenario.expectNotice("Choose a readable video file.", "Выберите доступный видеофайл.")
+            ui.notice("Choose a readable video file.", "Выберите доступный видеофайл.")
             chooseWithResult(Instrumentation.ActivityResult(Activity.RESULT_OK,
                 Intent().setData(Uri.parse("content://com.android.providers.media.documents/document/video%3A0"))))
-            scenario.expectNotice("Choose a readable video file.", "Выберите доступный видеофайл.")
+            ui.notice("Choose a readable video file.", "Выберите доступный видеофайл.")
             panelReady(scenario)
         }
     }

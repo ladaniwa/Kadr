@@ -1,10 +1,11 @@
 package app.ladaniwa.kadr
 
 import android.os.SystemClock
-import android.view.View
 import androidx.test.core.app.ActivityScenario
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 
@@ -27,8 +28,13 @@ internal class HorizonUi(private val rule: ComposeTestRule) {
     fun expectText(tag: String, vararg literals: String) {
         val any = literals.map { hasText(it) }.reduce { a, b -> a or b }
         await(hasTestTag(tag) and any)
-        node(tag).performScrollTo().assertIsDisplayed()
+        node(tag).assertIsDisplayed()
     }
+    fun notice(english: String, russian: String) {
+        expectText("document_notice", english, russian)
+        node("document_notice").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+    fun rendererFailure() = expectText("panel_failure", "The panel process stopped.", "Процесс панели завершился.")
     fun select(tab: String) {
         click("nav_$tab")
         await(hasTestTag("screen_$tab"))
@@ -47,15 +53,3 @@ internal fun ActivityScenario<MainActivity>.awaitStatus(label: String, condition
         SystemClock.sleep(50)
     }
 }
-
-internal fun ActivityScenario<MainActivity>.expectNotice(english: String, russian: String) =
-    awaitStatus("Expected visible localized status: $english") {
-        it.documentNotice.isShown && it.documentNotice.text.toString() in setOf(english, russian) &&
-            it.documentNotice.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE
-    }
-
-internal fun ActivityScenario<MainActivity>.expectRendererFailure() =
-    awaitStatus("Localized renderer-specific recovery is visible") {
-        it.restart.isShown && it.restart.isEnabled && it.banner.isShown &&
-            it.banner.text.toString() in setOf("The panel process stopped.", "Процесс панели завершился.")
-    }

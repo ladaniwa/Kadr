@@ -124,6 +124,11 @@ class HorizonShellTest {
                     dark = (it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                         Configuration.UI_MODE_NIGHT_YES
                 }
+                val expectedMode = InstrumentationRegistry.getArguments().getString("expectNight")
+                if (expectedMode != null) {
+                    assertTrue("expectNight must be light or dark", expectedMode in setOf("light", "dark"))
+                    assertEquals("Activity must receive requested system mode", expectedMode == "dark", dark)
+                }
                 val expected = if (availableWidthDp >= 600f) "nav_rail" else "nav_bar"
                 ui.await(hasTestTag(expected))
                 ui.node(expected).assertIsDisplayed()

@@ -120,7 +120,7 @@ class LifecycleBoundaryTest {
                 if (a !is MainActivity || !first.compareAndSet(null, a)) return
                 // No committed document exists yet, so the bridge handshake cannot
                 // have published readiness before this rotation request.
-                requestedBeforeReady.set(!a.canPick && a.web.copyBackForwardList().currentIndex < 0 &&
+                requestedBeforeReady.set(a.web.copyBackForwardList().currentIndex < 0 &&
                     a.player == null && !a.rendered)
                 val landscape = a.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
                 target = if (landscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
@@ -226,8 +226,9 @@ class LifecycleBoundaryTest {
             assertTrue("retained document probe entered its worker", probeEntered.await(5, TimeUnit.SECONDS))
             recreate()
             ui.enabled("open_document")
+            ui.node("open_document").performScrollTo()
             ui.expectText("open_document", "Cancel check", "Отменить проверку", "Cancel", "Отмена")
-            expectNotice("Checking video…", "Проверяем видео…")
+            ui.notice("Checking video…", "Проверяем видео…")
             onActivity { current ->
                 val model = ViewModelProvider(current)[PlaybackViewModel::class.java]
                 assertSame("the real pending probe survived the owner replacement", previousModel.get(), model)
@@ -247,9 +248,9 @@ class LifecycleBoundaryTest {
                 assertNull(model.documentResult.value)
                 assertNull(current.player)
             }
-            expectNotice("Checking video…", "Проверяем видео…")
+            ui.notice("Checking video…", "Проверяем видео…")
             releaseProbe.countDown()
-            expectNotice("Choose a readable video file.", "Выберите доступный видеофайл.")
+            ui.notice("Choose a readable video file.", "Выберите доступный видеофайл.")
             ui.enabled("open_document")
             onActivity { assertNull(it.player) }
             assertTrue("controlled probe must be released by the test, not time out", releasedByTest.get())
@@ -268,11 +269,11 @@ class LifecycleBoundaryTest {
                 assertTrue("the actual WebView renderer must terminate",
                     WebViewCompat.getWebViewRenderProcess(it.web)?.terminate() == true)
             }
-            scenario.expectRendererFailure()
+            ui.rendererFailure()
             scenario.awaitView("renderer failure releases active playback and display") {
                 it.player == null && !it.deck.isShown && !it.deck.keepScreenOn
             }
-            scenario.onActivity { assertTrue(it.restart.performClick()) }
+            ui.click("restart_panel", scroll = true)
             scenario.awaitIdlePanel() // A previously playing viewing is NOT restored.
             scenario.playBundled()
         }
@@ -337,11 +338,7 @@ class LifecycleBoundaryTest {
                     if (a !is MainActivity || a === old.get()) return
                     observe(a)
                     a.deck.viewTreeObserver.addOnGlobalLayoutListener { observe(a) }
-                    a.documentNotice.addTextChangedListener(object : android.text.TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { observe(a) }
-                        override fun afterTextChanged(s: android.text.Editable?) {}
-                    })
+                    a.deck.viewTreeObserver.addOnPreDrawListener { observe(a); true }
                 }
                 override fun onActivityPostSaveInstanceState(a: Activity, state: Bundle) {
                     if (a !is MainActivity || a !== old.get()) return
@@ -365,7 +362,7 @@ class LifecycleBoundaryTest {
             try {
                 scenario.recreate()
                 assertTrue("expected a saved-state restoration, not a fresh launch", injected.get())
-                scenario.expectNotice("Choose a readable video file.", "Выберите доступный видеофайл.")
+                ui.notice("Choose a readable video file.", "Выберите доступный видеофайл.")
                 ui.enabled("open_document")
                 scenario.onActivity {
                     observe(it)
