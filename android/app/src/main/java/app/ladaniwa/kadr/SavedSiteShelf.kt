@@ -81,6 +81,32 @@ internal fun SavedSiteShelf(ru: Boolean, canBrowse: Boolean, onBrowse: (String) 
                     Text(ru.siteWord("+ Добавить","+ Add"))
                 }
         }
+        if (shelf?.writable==true && shelf!!.origins.size==SavedSiteOrigins.LIMIT) {
+            Text(ru.siteWord("Сохранено 24 из 24. Удалите сайт, чтобы добавить другой.",
+                "24 of 24 saved. Remove a site to add another."),
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (adding && shelf?.writable==true) {
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text(ru.siteWord("Добавить сайт","Add a site"),style=MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value=address,onValueChange={ if(it.length<=1024){address=it;error=null} },
+                        singleLine=true, enabled=!busy, isError=error!=null, label={Text(ru.siteWord("Домен сайта","Website hostname"))},
+                        placeholder={Text("example.org")},
+                        supportingText={Text(ru.siteWord("Сохраняется только адрес главной страницы.",
+                            "Only the root website address is saved."))},
+                        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri, imeAction=ImeAction.Done,
+                            autoCorrectEnabled=false),
+                        keyboardActions=KeyboardActions(onDone={save()}),
+                        modifier=Modifier.fillMaxWidth().testTag("saved_site_address"))
+                    error?.let { SiteError(it) }
+                    KadrSaveButton(ru.siteWord("Сохранить сайт","Save site"), !busy && address.isNotBlank(), ::save)
+                    TextButton(onClick={address="";adding=false;error=null},enabled=!busy,
+                        modifier=Modifier.heightIn(min=48.dp)) { Text(ru.siteWord("Отмена","Cancel")) }
+                }
+            }
+        }
         when {
             shelf==null -> Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -127,29 +153,14 @@ internal fun SavedSiteShelf(ru: Boolean, canBrowse: Boolean, onBrowse: (String) 
                 }
             }
         }
-        if (adding && shelf?.writable==true) {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(ru.siteWord("Добавить сайт","Add a site"),style=MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(
-                        value=address,onValueChange={ if(it.length<=1024){address=it;error=null} },
-                        singleLine=true, enabled=!busy, label={Text(ru.siteWord("Домен сайта","Website hostname"))},
-                        placeholder={Text("example.org")},
-                        supportingText={Text(ru.siteWord("Сохраняется только адрес главной страницы.",
-                            "Only the root website address is saved."))},
-                        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri, imeAction=ImeAction.Done,
-                            autoCorrectEnabled=false),
-                        keyboardActions=KeyboardActions(onDone={save()}),
-                        modifier=Modifier.fillMaxWidth().testTag("saved_site_address"))
-                    KadrSaveButton(ru.siteWord("Сохранить сайт","Save site"), !busy && address.isNotBlank(), ::save)
-                    TextButton(onClick={address="";adding=false;error=null},enabled=!busy,
-                        modifier=Modifier.heightIn(min=48.dp)) { Text(ru.siteWord("Отмена","Cancel")) }
-                }
-            }
-        }
-        error?.let { Text(it,Modifier.fillMaxWidth().testTag("saved_site_error")
-            .semantics { liveRegion=LiveRegionMode.Polite },color=MaterialTheme.colorScheme.error) }
+        if (!adding) error?.let { SiteError(it) }
     }
+}
+
+@Composable
+private fun SiteError(message:String) {
+    Text(message,Modifier.fillMaxWidth().testTag("saved_site_error")
+        .semantics { liveRegion=LiveRegionMode.Polite },color=MaterialTheme.colorScheme.error)
 }
 
 @Composable
