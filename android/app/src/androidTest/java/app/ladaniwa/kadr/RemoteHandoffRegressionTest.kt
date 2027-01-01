@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 
 private const val PANEL="https://appassets.androidplatform.net/assets/Panel.html"
 private const val FIXTURE="https://raw.githubusercontent.com/ladaniwa/Kadr/9f9e2af5350a70fc5c227c0bf64368694634ad31/tests"
-private const val PAGE="https://raw.githubusercontent.com/ladaniwa/Kadr/watch-fixture"
+private const val PAGE="https://raw.githubusercontent.com/ladaniwa/Kadr/9f9e2af5350a70fc5c227c0bf64368694634ad31/LICENSE"
 
 /** Maintainer-owned geometry/silence only; production networking is opt-in. No external websites, account or credentials. */
 @RunWith(AndroidJUnit4::class)
@@ -68,40 +68,23 @@ class RemoteHandoffRegressionTest {
         })
     }
     private fun fixtureView(s:ActivityScenario<MainActivity>,browser:KadrRemoteBrowser):WebView {
-        var view:WebView?=null
-        s.awaitStatus("production browser created a remote WebView after explicit entry") {
-            view=browser.findViewWithTag<WebView>("remote-web"); view!=null
-        }
-        return checkNotNull(view).also { v ->
-            s.onActivity { assertTrue(v.settings.blockNetworkLoads) }
-            // Do not issue stopLoading followed immediately by loadData: Chromium can commit the
-            // cancelled navigation after the new renderer starts.
-            s.awaitStatus("initial network-blocked fixture navigation retired") { v.progress==100 }
-        }
+        var live:WebView?=null
+        s.awaitStatus("separate website view after explicit entry") { live=browser.findViewWithTag<WebView>("remote-web"); live!=null }
+        return checkNotNull(live)
+    }
+    private fun confirmedButton():View {
+        lateinit var button:View
+        positive().check { v,missing -> if(missing!=null) throw missing; button=checkNotNull(v); assertTrue(button.isShown) }
+        return button
     }
     private fun checkSource(s:ActivityScenario<MainActivity>,browser:KadrRemoteBrowser) {
-        // Reaching readyState does not guarantee that Android delivered onPageCommitVisible to the native chooser yet.
         s.awaitStatus("current document committed to the native chooser") { browser.findViewWithTag<View>("remote-check")?.isEnabled==true }
         clickTag("remote-check")
     }
-    private fun doc(s:ActivityScenario<MainActivity>,remote:WebView,page:String,title:String,src:String?) {
-        val media=if(src==null) "" else "<video preload='none' width='320' height='180' controls src='$src'></video>"
-        s.onActivity { remote.loadDataWithBaseURL(page,"<!doctype html><title>$title</title><p>$title</p>$media","text/html","UTF-8",page) }
-        var lastUrl:String?=null; var lastTitle:String?=null; var lastProgress=0
-        val end=SystemClock.elapsedRealtime()+20_000
-        while(true) {
-            s.onActivity { lastUrl=remote.url; lastTitle=remote.title; lastProgress=remote.progress }
-            if(lastUrl==page && lastTitle==title && lastProgress==100) break
-            assertTrue("Expected synthetic document $title, got title=$lastTitle url=$lastUrl progress=$lastProgress",SystemClock.elapsedRealtime()<end)
-            SystemClock.sleep(75)
-        }
-        awaitValue("fixture document committed, not a previous navigation") { js(s,{remote},"document.title==='$title' && document.readyState==='complete' && location.href==='$page'")=="true" }
-    }
-
     @Test fun separateRealWebViewsAndSingleNativeConfirmationForCurrentDocumentOnly() {
         launch().use { s ->
             initialPanel(s)
-            lateinit var browser:KadrRemoteBrowser; lateinit var web:WebView
+            lateinit var browser:KadrRemoteBrowser
             val accepted=mutableListOf<Pair<String,String>>()
             s.onActivity { a ->
                 browser=KadrRemoteBrowser(a,false,{true},{page,media -> accepted.add(page to media)},{})
@@ -109,20 +92,21 @@ class RemoteHandoffRegressionTest {
                 browser.open(PAGE)
             }
             try {
-                web=fixtureView(s,browser); s.onActivity { assertNotSame(it.web,web) }
-                val m="$FIXTURE/titled-tracks.mp4"
-                doc(s,web,PAGE,"first",m)
-                assertEquals("no native panel channel on an ordinary page","true",js(s,{web},"typeof KadrHost==='undefined' && typeof channel==='undefined'"))
-                s.onActivity { assertTrue(accepted.isEmpty()); assertNull(it.player) }
-                awaitValue("current HTML5 media and native source action are ready") { js(s,{web},"document.querySelector('video').currentSrc==='$m'")=="true" }; checkSource(s,browser)
-                positive().check(androidx.test.espresso.assertion.ViewAssertions.matches(isDisplayed()))
-                // The document changes while the native confirmation is still on screen. Retiring the old choice is mandatory.
-                doc(s,web,"$PAGE-new","second",null)
-                try { positive().perform(click()) } catch(_:NoMatchingViewException) { } catch(_:NoMatchingRootException) { }
-                s.onActivity { assertTrue("retired source was not accepted",accepted.isEmpty()) }
-                doc(s,web,PAGE,"third",m); awaitValue("new document has selected its own media") { js(s,{web},"document.querySelector('video').currentSrc==='$m'")=="true" }; checkSource(s,browser)
-                s.onActivity { assertTrue("finding a source is not consent",accepted.isEmpty()) }
-                positive().perform(click()); s.onActivity { assertEquals(listOf(PAGE to m),accepted); assertNull(it.player) }
+                val site=fixtureView(s,browser)
+                s.onActivity {
+                    assertNotSame(it.web,site); assertTrue(site.settings.blockNetworkLoads)
+                    assertFalse(site.settings.allowFileAccess); assertFalse(site.settings.allowContentAccess)
+                }
+                val first="$FIXTURE/titled-tracks.mp4"; val next="$FIXTURE/hls/master.m3u8"
+                s.onActivity { browser.findViewWithTag<EditText>("remote-address").setText(first) }; clickTag("remote-go")
+                val stale=confirmedButton()
+                s.onActivity { assertTrue(accepted.isEmpty()); assertNull(it.player); browser.open(next) }
+                val fresh=confirmedButton()
+                s.onActivity { assertNotSame(fresh,stale); stale.performClick() }
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                s.onActivity { assertTrue("retired native consent must be ignored",accepted.isEmpty()); assertNull(it.player) }
+                positive().perform(click())
+                s.awaitStatus("one native consent for the current link only") { accepted==listOf(next to next) && it.player==null }
                 initialPanel(s)
             } finally { s.onActivity { (browser.parent as? ViewGroup)?.removeView(browser); browser.dispose() } }
         }
@@ -165,7 +149,7 @@ class RemoteHandoffRegressionTest {
 
     // Optional, genuinely uses the app's DNS/TLS, network gate, same-host HLS resources, Media3 decoder and Surface.
     // Unlike the hermetic tests above, a failed network/setup is a FAILURE when explicitly requested, never a fake pass.
-    private fun publishedFixture(hls:Boolean) {
+    private fun publishedFixture(hls:Boolean,fromWebsite:Boolean=false) {
         assumeTrue("public synthetic fixture gate is opt-in",InstrumentationRegistry.getArguments().getString("publicKadrFixture")=="true")
         val cm=app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         assertNotNull("test AVD has active connectivity",cm.activeNetwork)
@@ -173,19 +157,41 @@ class RemoteHandoffRegressionTest {
         launch().use { s ->
             initialPanel(s); ui.select("sources"); ui.click("open_browser",true)
             val url=if(hls) "$FIXTURE/hls/master.m3u8" else "$FIXTURE/titled-tracks.mp4"
-            if(hls) {
-                // Model our own ordinary HTML5 site's document body. Browser extraction/confirmation and all subsequent
-                // Media3 HTTPS requests are production. This is NOT a real third-party website or site login test.
+            if(fromWebsite) {
+                // Use a real immutable, authorized HTTPS document. Production correctly rejects data: in the
+                // remote view. Only synthetic DOM content is inserted here; navigation/admission and Media3 are real.
                 lateinit var browser:KadrRemoteBrowser
                 s.onActivity { a ->
                     val entry=checkNotNull(a.window.decorView.findViewWithTag<EditText>("remote-address"))
                     var v:View?=entry; while(v!=null && v !is KadrRemoteBrowser) v=v.parent as? View
-                    browser=checkNotNull(v as? KadrRemoteBrowser); denyFixtureBrowserTransport(browser); browser.open(PAGE)
+                    browser=checkNotNull(v as? KadrRemoteBrowser); entry.setText(PAGE)
                 }
+                clickTag("remote-go")
                 val live=fixtureView(s,browser)
-                doc(s,live,PAGE,"Kadr QA HLS",url)
-                awaitValue("WebView selected HLS URL") { js(s,{live},"document.querySelector('video').currentSrc==='$url'")=="true" }
-                checkSource(s,browser)
+                fun committed(page:String) {
+                    s.awaitStatus("authorized live HTTPS page committed: $page") {
+                        live.url==page && live.progress==100 && browser.findViewWithTag<View>("remote-check")?.isEnabled==true
+                    }
+                    awaitValue("no privileged panel channel on the actual HTTPS document") {
+                        js(s,{live},"location.href==='$page' && typeof KadrHost==='undefined' && typeof channel==='undefined'")=="true"
+                    }
+                }
+                fun ownVideo() {
+                    val script="(() => { const v=document.createElement('video'); v.id='kadr-qa-source'; v.preload='none'; v.controls=true; v.width=320; v.height=180; v.src='$url'; document.body.appendChild(v); return !!v.isConnected; })()"
+                    assertEquals("synthetic media attached to the real HTTPS document","true",js(s,{live},script))
+                    awaitValue("real HTML5 element selected the allowed currentSrc: $url") {
+                        js(s,{live},"document.getElementById('kadr-qa-source').currentSrc==='$url'")=="true"
+                    }
+                }
+                committed(PAGE); ownVideo(); checkSource(s,browser)
+                val stale=confirmedButton()
+                val next="$PAGE?kadr=second"
+                s.onActivity { live.loadUrl(next) }
+                committed(next)
+                s.onActivity { stale.performClick() }
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                s.onActivity { assertNull("replaced HTTPS document cannot authorize previous candidate",it.player) }
+                ownVideo(); checkSource(s,browser)
             } else {
                 s.onActivity { checkNotNull(it.window.decorView.findViewWithTag<EditText>("remote-address")).setText(url) }; clickTag("remote-go")
             }
@@ -213,6 +219,7 @@ class RemoteHandoffRegressionTest {
             compose.onNode(card and (hasText("No data") or hasText("Нет данных"))).assertDoesNotExist()
         }
     }
+    @Test fun publishedHttpsCommittedWebsiteHlsDecodesAfterNativeConfirmation()=publishedFixture(true,true)
     @Test fun publishedHttpsHlsDecodesAfterNativeConfirmation()=publishedFixture(true)
     @Test fun publishedHttpsMp4DecodesAfterNativeConfirmation()=publishedFixture(false)
 }
