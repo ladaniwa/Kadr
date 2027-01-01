@@ -377,8 +377,24 @@ class PlayerOverlayTest {
             controllers().single().transportControls.pause()
             wait("platform Pause in PiP clears play intent") { observed { !p.playWhenReady && !p.isPlaying } }
             inst.runOnMainSync { at=p.currentPosition }
-            val until=SystemClock.elapsedRealtime()+9_000
-            var expanded=false; var menuOpened=false
+            // A true ACTION_EXPAND return only means WindowManager queued the request. On a
+            // fresh guest the initial PiP transition may still be animating and swallow it.
+            // Require a stable actual pinned window before submitting a real system action.
+            var previousBounds:android.graphics.Rect?=null
+            var stableSince=0L
+            wait("actual paused PiP window has settled before expansion") {
+                val pinned=automation.windows.firstOrNull { it.isInPictureInPictureMode }
+                val bounds=android.graphics.Rect().also { pinned?.getBoundsInScreen(it) }
+                val now=SystemClock.elapsedRealtime()
+                if (pinned==null || bounds.isEmpty || bounds!=previousBounds) {
+                    previousBounds=bounds; stableSince=now
+                    false
+                } else now-stableSince>=1_000 && observed {
+                    it.isInPictureInPictureMode && it.player===p && p.currentMediaItem===item && !p.playWhenReady
+                }
+            }
+            val until=SystemClock.elapsedRealtime()+12_000
+            var requested=false; var menuOpened=false; var lastRequest=0L
             fun find(n:AccessibilityNodeInfo):AccessibilityNodeInfo? {
                 val id=n.viewIdResourceName.orEmpty().substringAfterLast('/')
                 val label=n.contentDescription?.toString()?.lowercase().orEmpty()
@@ -387,20 +403,29 @@ class PlayerOverlayTest {
                 for (i in 0 until n.childCount) find(n.getChild(i) ?: continue)?.let { return it }
                 return null
             }
-            while(!expanded && SystemClock.elapsedRealtime()<until) {
-                val windows=automation.windows
-                val pinned=windows.firstOrNull { it.isInPictureInPictureMode }?.root
-                if (pinned?.actionList?.any { it.id==AccessibilityNodeInfo.ACTION_EXPAND }==true) {
-                    expanded=pinned.performAction(AccessibilityNodeInfo.ACTION_EXPAND)
-                } else {
+            while(observed { it.isInPictureInPictureMode } && SystemClock.elapsedRealtime()<until) {
+                val now=SystemClock.elapsedRealtime()
+                if (now-lastRequest>=1_500) {
+                    // Never retry from the app or on a different owner, only from a real pinned
+                    // accessibility window. Reacquire nodes after each asynchronous transition.
+                    assertTrue(observed { it.player===p && p.currentMediaItem===item && !p.playWhenReady })
+                    val windows=automation.windows
+                    val pinned=windows.firstOrNull { it.isInPictureInPictureMode }?.root
                     val button=windows.asSequence().mapNotNull { it.root }.filter { v -> v.packageName?.toString() in setOf("com.android.systemui","com.google.android.systemui") }
                         .mapNotNull(::find).firstOrNull()
-                    if (button!=null) expanded=button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    else if(!menuOpened && pinned!=null) menuOpened=pinned.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    val accepted=when {
+                        pinned==null -> false
+                        button!=null -> button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        pinned.actionList.any { it.id==AccessibilityNodeInfo.ACTION_EXPAND } -> pinned.performAction(AccessibilityNodeInfo.ACTION_EXPAND)
+                        !menuOpened -> { menuOpened=pinned.performAction(AccessibilityNodeInfo.ACTION_CLICK); false }
+                        else -> false
+                    }
+                    if(accepted) { requested=true; lastRequest=now }
                 }
-                if(!expanded) SystemClock.sleep(150)
+                SystemClock.sleep(150)
             }
-            assertTrue("unable to use the system PiP full-screen action",expanded)
+            assertTrue("unable to submit a real system PiP full-screen action",requested)
+            assertTrue("system PiP window remained pinned after bounded expansion requests",observed { !it.isInPictureInPictureMode })
             wait("system restored original fullscreen Activity without autoplay") { observed { !it.isInPictureInPictureMode && it.player===p && p.currentMediaItem===item && !p.playWhenReady && abs(p.currentPosition-at)<500 } }
             assertEquals(token,controllers().single().sessionToken)
             ui.playerClick("back")
