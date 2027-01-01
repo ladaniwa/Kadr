@@ -1,0 +1,83 @@
+package app.ladaniwa.kadr;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import okhttp3.*;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public final class KadrRemoteBoundaryTest {
+    private final String origin="https://watch.example.org";
+    private final AtomicInteger reached=new AtomicInteger();
+    private final AtomicBoolean allowed=new AtomicBoolean(true);
+    private final AtomicReference<Request> sent=new AtomicReference<>();
+    private OkHttpClient fixture(int code,String range) {
+        return new OkHttpClient.Builder().addInterceptor(new KadrRemoteBoundary(origin,()->{
+            if(!allowed.get()) throw new KadrRemoteFailure("metered");
+        })).addInterceptor(chain->{
+            reached.incrementAndGet(); sent.set(chain.request());
+            Response.Builder b=new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(code).message("fixture").body(ResponseBody.create(null,new byte[]{1,2,3}));
+            if(range!=null)b.header("Content-Range",range);
+            if(code==302)b.header("Location","https://bad.example.org/secret");
+            return b.build();
+        }).build(); // The terminal in-memory response never resolves a host or opens a socket.
+    }
+    @Test public void stripsAllCallerHeadersExceptValidatedRange() throws Exception {
+        Request r=new Request.Builder().url(origin+"/x").header("Range","bytes=8-10")
+            .header("Authorization","dummy").header("Referer","https://else.example.org/")
+            .header("Cookie","private").header("X-Custom","never").build();
+        try(Response response=fixture(206,"bytes 8-10/20").newCall(r).execute()) {
+            assertEquals(206,response.code()); assertEquals("bytes=8-10",sent.get().header("Range"));
+            assertEquals("identity",sent.get().header("Accept-Encoding")); assertNull(sent.get().header("Cookie"));
+            assertNull(sent.get().header("X-Custom")); assertNull(sent.get().header("Authorization")); assertNull(sent.get().header("Referer"));
+        }
+    }
+    @Test public void consentMethodAndScopeMustPassBeforeAnyRequest() {
+        Request base=new Request.Builder().url(origin+"/v").build();
+        denied(fixture(200,null), base.newBuilder().url("https://other.example.org/p?secret=aaa").build());
+        denied(fixture(200,null), base.newBuilder().method("POST",RequestBody.create(null,new byte[0])).build());
+        denied(fixture(200,null), base.newBuilder().header("Range","bytes=10-,12-20").build());
+        allowed.set(false); denied(fixture(200,null),base); assertEquals(0,reached.get());
+    }
+    @Test public void redirectsAndNonzeroIgnoredRangeDoNotReadOrRetry() {
+        Request r=new Request.Builder().url(origin+"/v?secret=aaa").build();
+        assertEquals("redirect",denied(fixture(302,null),r).getMessage());
+        assertEquals(1,reached.get());
+        assertEquals("range",denied(fixture(200,null),r.newBuilder().header("Range","bytes=999999-").build()).getMessage());
+        assertEquals(2,reached.get());
+    }
+    @Test public void rangeEndAndMedia3SeekExactlyToEofAreRespected() throws Exception {
+        Request r=new Request.Builder().url(origin+"/v").header("Range","bytes=8-10").build();
+        assertEquals("range",denied(fixture(206,"bytes 8-20/30"),r).getMessage());
+        try(Response eof=fixture(416,"bytes */8").newCall(r).execute()){assertEquals(416,eof.code());}
+        assertEquals("http_416",denied(fixture(416,"bytes */7"),r).getMessage());
+    }
+    @Test public void clearHlsAllowedButNeitherKeyNorDrmPlaylistIsHandedToParser() throws Exception {
+        KadrRemoteBoundary.clearPlaylist("#EXTM3U\n#EXT-X-KEY:METHOD=NONE\nclip.ts".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        for(String tag:new String[]{"#EXT-X-KEY:METHOD=AES-128,URI=hidden","#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI=hidden"}) {
+            try {KadrRemoteBoundary.clearPlaylist(("#EXTM3U\r\n"+tag+"\r\nclip.ts").getBytes(java.nio.charset.StandardCharsets.UTF_8));fail();}
+            catch(KadrRemoteFailure e){assertEquals("protected_media",e.getMessage());}
+        }
+    }
+    @Test public void transientErrorsAreBoundedButDenialIsTerminal() {
+        assertTrue(KadrRemoteFailure.mayRetry(new IOException("transport"),1));
+        assertTrue(KadrRemoteFailure.mayRetry(new IOException("transport"),2));
+        assertFalse(KadrRemoteFailure.mayRetry(new IOException("transport"),3));
+        assertFalse(KadrRemoteFailure.mayRetry(new IOException("wrapper",new KadrRemoteFailure("metered")),1));
+    }
+    @Test public void bodyCapAppliesWithUnknownLengthAndConsentDuringRead() throws Exception {
+        assertArrayEquals(new byte[]{1,2},KadrRemoteBoundary.readBounded(new ByteArrayInputStream(new byte[]{1,2}),2,()->{}));
+        try {KadrRemoteBoundary.readBounded(new ByteArrayInputStream(new byte[30]),10,()->{});fail();}
+        catch(KadrRemoteFailure e){assertEquals("too_large",e.getMessage());}
+        try {KadrRemoteBoundary.readBounded(new ByteArrayInputStream(new byte[30]),30,()->{throw new KadrRemoteFailure("closed");});fail();}
+        catch(KadrRemoteFailure e){assertEquals("closed",e.getMessage());}
+    }
+    private IOException denied(OkHttpClient c,Request q) {
+        try(Response unused=c.newCall(q).execute()){throw new AssertionError("request unexpectedly allowed");}
+        catch(IOException ex){assertFalse(ex.toString().contains("secret"));return ex;}
+    }
+}
