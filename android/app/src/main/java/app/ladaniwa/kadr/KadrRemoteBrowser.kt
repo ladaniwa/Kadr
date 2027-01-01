@@ -118,7 +118,7 @@ internal class KadrRemoteBrowser(
             button.setImageResource(icon); button.setColorFilter(Color.WHITE)
             button.setBackgroundColor(Color.TRANSPARENT); button.isEnabled=false
             button.setOnClickListener { action() }
-            navigation.addView(button,dp(48),dp(44))
+            navigation.addView(button,dp(48),dp(48))
         }
         configure(backButton,"remote-back",tr("Назад","Back"),android.R.drawable.ic_media_previous) { handleBack() }
         configure(forwardButton,"remote-forward",tr("Вперёд","Forward"),android.R.drawable.ic_media_next) { stepHistory(false) }

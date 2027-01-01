@@ -480,6 +480,7 @@ class MainActivity : ComponentActivity() {
         overlay.visibility=if(show) View.VISIBLE else View.GONE
         if(active) fit()
         if(!isInPictureInPictureMode) platform.setImmersive(active)
+        if(!active && site.visible && !isInPictureInPictureMode) navigation.homeBarContrast(Color.rgb(16,18,29))
         if(returning && home.visibility==View.VISIBLE) {
             ViewCompat.requestApplyInsets(home)
             homeColor?.let(navigation::homeBarContrast)
