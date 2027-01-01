@@ -6,8 +6,11 @@ internal data class PlaybackSnapshot(
     val document:String?=null,
     val localTime:Long=0,
     val demoTime:Long?=null,
-    val pickerOpen:Boolean=false
-)
+    val pickerOpen:Boolean=false,
+    val libraryId:String?=null
+) {
+    override fun toString()="PlaybackSnapshot(<private>)"
+}
 
 internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
     // Opaque identity only. No Activity, View or callback is retained.
@@ -26,7 +29,7 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
         return true
     }
 
-    var snapshot=if(listOf(saved.document!=null,saved.demoTime!=null,saved.pickerOpen).count { it }>1 ||
+    var snapshot=if(listOf(saved.document!=null || saved.libraryId!=null,saved.demoTime!=null,saved.pickerOpen).count { it }>1 ||
         saved.localTime<0 || (saved.demoTime ?: 0)<0) PlaybackSnapshot() else saved
         private set
     var owner=0L
@@ -36,7 +39,7 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
     val position get()=snapshot.demoTime ?: snapshot.localTime
     val restoring get()=owner==0L && snapshot.demoTime!=null
     val active get()=owner!=0L || validated
-    val exclusive get()=snapshot.pickerOpen || snapshot.document!=null
+    val exclusive get()=snapshot.pickerOpen || snapshot.document!=null || snapshot.libraryId!=null
 
     // Only a pause requested by this viewing can be undone by the panel.
     // A focus interruption, user action or lifecycle pause revokes that right.
@@ -52,12 +55,16 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
     fun interrupt() { usagePaused=false }
 
     fun picker(open:Boolean) {
-        check(!active && !restoring && snapshot.document==null)
+        check(!active && !restoring && snapshot.document==null && snapshot.libraryId==null)
         snapshot=PlaybackSnapshot(pickerOpen=open)
+    }
+    fun requestLibrary(id:String,time:Long) {
+        check(!active && !restoring && !snapshot.pickerOpen)
+        snapshot=PlaybackSnapshot(localTime=time.coerceAtLeast(0),libraryId=id)
     }
     fun select(document:String,time:Long) {
         check(!active && !restoring)
-        snapshot=PlaybackSnapshot(document,time.coerceAtLeast(0))
+        snapshot=snapshot.copy(document=document,localTime=time.coerceAtLeast(0))
     }
     fun acceptDocument() {
         check(snapshot.document!=null && owner==0L)
@@ -83,9 +90,41 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
         interrupt()
         owner=0
         validated=false
+        if(snapshot.libraryId!=null) snapshot=snapshot.copy(document=null)
     }
     fun clear() {
         detach()
         snapshot=PlaybackSnapshot()
+    }
+}
+
+// Cancellation and the first durable write are mutually exclusive. Once the
+// commit owns this request a late Cancel must not pretend the write was undone.
+internal class LibraryOperation {
+    private val pending=java.util.concurrent.atomic.AtomicBoolean(true)
+    fun cancel()=pending.compareAndSet(true,false)
+    fun beginCommit()=pending.compareAndSet(true,false)
+    val waiting get()=pending.get()
+}
+
+// One decoder lifetime. Never report a startup placeholder, a failed open, or
+// a merely displayed paused poster as viewing history.
+internal class LibraryProgress(private val initial:Long) {
+    private var lastPosition=-1L
+    private var lastWrite=0L
+    private var forced=false
+    private var explicitSeek=false
+    private var played=false
+
+    fun seek() { explicitSeek=true }
+    fun record(position:Long,duration:Long,rendered:Boolean,playing:Boolean,force:Boolean,now:Long):Boolean {
+        if(!rendered || duration<=0 || position<0 || (position==0L && initial>0 && !explicitSeek)) return false
+        if(playing) played=true
+        if(!played && !explicitSeek) return false
+        if((position==lastPosition && (forced || !force)) || (!force && (!playing || lastPosition>=0 && now-lastWrite<15_000))) return false
+        forced=force
+        lastPosition=position
+        lastWrite=now
+        return true
     }
 }

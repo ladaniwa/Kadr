@@ -39,13 +39,16 @@ internal data class HomeUi(
     val canPick:Boolean=false,
     val validating:Boolean=false,
     val notice:String?=null,
-    val failure:String?=null
+    val failure:String?=null,
+    val catalog:Catalog=Catalog()
 )
 
 @Composable
 internal fun KadrHome(
     ui:HomeUi, section:HomeSection, navigate:(HomeSection)->Unit,
-    play:()->Unit, pick:()->Unit, language:(LanguagePreference)->Unit, restart:()->Unit, background:(Int)->Unit
+    play:()->Unit, pick:()->Unit,
+    playFile:(String)->Unit, favorite:(String,Boolean)->Unit, rename:(String,String)->Unit,
+    remove:(String)->Unit, language:(LanguagePreference)->Unit, restart:()->Unit, background:(Int)->Unit
 ) {
     KadrTheme {
         val scheme=MaterialTheme.colorScheme
@@ -83,13 +86,16 @@ internal fun KadrHome(
                                             .semantics { liveRegion=LiveRegionMode.Polite }
                                             .padding(horizontal=20.dp,vertical=8.dp),
                                             style=MaterialTheme.typography.bodyMedium,
-                                            color=if(ui.validating) MaterialTheme.colorScheme.primary
+                                            color=if(ui.validating || ui.catalog.duplicate!=null) MaterialTheme.colorScheme.primary
                                                 else MaterialTheme.colorScheme.error)
                                     }
                                     pages.SaveableStateProvider(section.name) {
                                         when(section) {
                                             HomeSection.Library -> KadrLibraryScreen(ui.ru,ui.canPlayDemo,
-                                                ui.canPick,ui.validating,play,pick)
+                                                ui.canPick,ui.validating,play,pick,
+                                                rows=ui.catalog.rows,onPlayFile=playFile,onFavorite=favorite,
+                                                onRename=rename,onRemove=remove,catalogDamaged=ui.catalog.damaged,
+                                                catalogLoading=ui.catalog.loading,canPlayFiles=ui.canPick && !ui.validating)
                                             HomeSection.Sources -> KadrSourcesScreen(ui.ru,ui.canPick,ui.validating,pick)
                                             HomeSection.Traffic -> KadrTrafficScreen(ui.ru)
                                             HomeSection.Settings -> KadrSettingsScreen(ui.ru,ui.language,language)

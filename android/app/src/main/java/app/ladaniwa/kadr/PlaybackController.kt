@@ -14,7 +14,8 @@ import androidx.media3.datasource.ContentDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 
-internal class PlaybackViewModel(val state:PlaybackState):ViewModel() {
+internal class PlaybackViewModel(val state:PlaybackState,app:Context):ViewModel() {
+    val library=LibraryManager(app.applicationContext)
     // Serialized across Activity and model lifetimes. Worker jobs use the
     // application context and an immutable preference name only.
     private companion object {
@@ -26,10 +27,11 @@ internal class PlaybackViewModel(val state:PlaybackState):ViewModel() {
     private val verdict=MutableLiveData<Boolean?>()
     val documentResult:LiveData<Boolean?> get()=verdict
     val validation=DocumentValidation<Uri>({ task -> main.post(task) }) { _,_,accepted ->
-        verdict.value=accepted
+        library.confirm(state,accepted) { verdict.value=it }
     }
     fun consumeDocumentResult() { verdict.value=null }
     fun cancelValidation() {
+        library.cancelOpen()
         validation.cancel()
         consumeDocumentResult()
     }
@@ -70,18 +72,20 @@ internal class PlaybackViewModel(val state:PlaybackState):ViewModel() {
     override fun onCleared() {
         revision++
         cancelValidation()
+        library.close()
         state.clear()
     }
 
-    class Factory(saved:Bundle?):ViewModelProvider.Factory {
+    class Factory(saved:Bundle?,private val app:Context):ViewModelProvider.Factory {
         private val snapshot=PlaybackSnapshot(
-            saved?.getString("localDocument"),saved?.getLong("localTime") ?: 0L,
+            null,saved?.getLong("localTime") ?: 0L,
             saved?.getLong("time")?.takeIf { saved.containsKey("time") },
-            saved?.getBoolean("pickerOpen") ?: false
+            saved?.getBoolean("pickerOpen") ?: false,
+            saved?.getString("libraryId")?.takeIf { it.length==36 }
         )
         override fun <T:ViewModel> create(modelClass:Class<T>):T {
             require(modelClass==PlaybackViewModel::class.java)
-            return modelClass.cast(PlaybackViewModel(PlaybackState(snapshot)))!!
+            return modelClass.cast(PlaybackViewModel(PlaybackState(snapshot),app))!!
         }
     }
 }
@@ -91,11 +95,13 @@ internal class PlaybackController(
     private val state:PlaybackState,
     private val host:Host,
     private val video:SurfaceView,
+    private val library:LibraryManager,
     private val changed:()->Unit,
     private val localError:()->Unit
 ):DefaultLifecycleObserver {
     private val context=video.context.applicationContext
     private val handler=Handler(Looper.getMainLooper())
+    private var progress:LibraryProgress?=null
     private var playbackEpoch=0L
     private var callbacks:Player.Listener?=null
     private var visible=false
@@ -148,18 +154,25 @@ internal class PlaybackController(
 
     fun seek(delta:Long) {
         player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
-            it.seekTo(seekPosition(it.currentPosition,delta,it.duration)) }
+            seekTo(it,seekPosition(it.currentPosition,delta,it.duration)) }
     }
     fun seekProgress(progress:Int) {
         player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
-            it.seekTo(positionForProgress(progress,it.duration)) }
+            seekTo(it,positionForProgress(progress,it.duration)) }
     }
+    private fun seekTo(player:Player,position:Long) {
+        progress?.seek()
+        player.seekTo(position)
+        checkpoint()
+    }
+
     @androidx.annotation.OptIn(markerClass=[UnstableApi::class])
     private fun attach(autoplay:Boolean=false) {
         if(closed || !visible || player!=null || !state.canAttach(host.owner)) return
         val id=state.owner
         val local=state.snapshot.document?.let(Uri::parse)
         val saved=state.position
+        progress=state.snapshot.libraryId?.let { LibraryProgress(saved) }
         val epoch=++playbackEpoch
         try {
             val p=ExoPlayer.Builder(context).build()
@@ -189,7 +202,12 @@ internal class PlaybackController(
                     if(player===p && reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)
                         state.interrupt()
                 }
-                override fun onEvents(source:Player,events:Player.Events) { if(player===p) changed() }
+                override fun onEvents(source:Player,events:Player.Events) {
+                    if(player!==p) return
+                    if(events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) && !p.playWhenReady ||
+                        p.playbackState==Player.STATE_ENDED) checkpoint()
+                    changed()
+                }
                 override fun onPlayerError(error:PlaybackException) {
                     handler.post { if(player===p && state.owner==id) closePlayer(true) }
                 }
@@ -218,6 +236,8 @@ internal class PlaybackController(
     fun closePlayer(failed:Boolean=false) {
         if(closed || !state.active) return
         val id=state.owner
+        if(!failed) checkpoint()
+        else if(!rendered) state.snapshot.libraryId?.let(library::decoderFailed)
         reset()
         if(id!=0L) host.exit(id,failed)
         else if(failed) localError()
@@ -228,6 +248,7 @@ internal class PlaybackController(
         handler.removeCallbacksAndMessages(null)
         val previous=player
         player=null
+        progress=null
         rendered=false
         if(previous!=null) {
             callbacks?.let { previous.removeListener(it) }
@@ -257,6 +278,7 @@ internal class PlaybackController(
         if(closed) return
         state.interrupt()
         player?.pause()
+        checkpoint()
         changed()
     }
     override fun onStop(owner:LifecycleOwner) {
@@ -264,10 +286,23 @@ internal class PlaybackController(
         if(closed) return
         checkpoint()
         releaseEngine()
+        if(state.snapshot.libraryId!=null) state.detach()
         changed()
     }
-    fun checkpoint() {
-        player?.let { state.checkpoint(it.currentPosition) }
+    fun checkpoint(force:Boolean=true) {
+        val p=player ?: return
+        val position=p.currentPosition
+        val id=state.snapshot.libraryId
+        if(id==null) {
+            if(force) state.checkpoint(position)
+            return
+        }
+        val uri=state.snapshot.document ?: return
+        if(!state.validated || p.playerError!=null || p.playbackState==Player.STATE_IDLE) return
+        if(progress?.record(position,p.duration,rendered,p.isPlaying,force,
+                android.os.SystemClock.elapsedRealtime())!=true) return
+        state.checkpoint(position)
+        library.checkpoint(id,uri,position,p.duration,force)
     }
     fun dispose(discard:Boolean) {
         if(closed) return

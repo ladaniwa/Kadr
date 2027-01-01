@@ -1,13 +1,8 @@
 package app.ladaniwa.kadr
 
 import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
-import android.os.Process
-import android.provider.DocumentsContract
 import android.view.*
 import android.widget.*
 import android.webkit.*
@@ -58,24 +53,25 @@ class MainActivity : ComponentActivity() {
         set(value) { state.picker(value) }
     private lateinit var model:PlaybackViewModel
     private val validation get()=model.validation
-    private enum class LocalNotice { UNAVAILABLE, INVALID, PLAYBACK, DEMO, BUSY }
+    private val library get()=model.library
+    private enum class LocalNotice { UNAVAILABLE, INVALID, PLAYBACK, DEMO }
     private var localNotice:LocalNotice?=null
     private val documentPicker=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if(!dead && pickerOpen) {
             pickerOpen=false
-            val uri=result.data?.data
-            if(result.resultCode==RESULT_OK) {
-                if(uri==null) showDocumentNotice(LocalNotice.INVALID)
-                else validateDocument(uri,null)
-            }
+            localNotice=null
+            library.importPicked(result.resultCode,result.data)
             updatePicker()
         }
     }
     private val back=object:OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             if(!attached) return
-            if((this@MainActivity).state.active) playback.closePlayer()
-            else navigate(HomeSection.Library)
+            when {
+                this@MainActivity.state.active -> playback.closePlayer()
+                this@MainActivity.state.snapshot.libraryId!=null -> cancelOpen()
+                else -> navigate(HomeSection.Library)
+            }
         }
     }
     private fun label(r:String,e:String)=if(ru) r else e
@@ -90,17 +86,17 @@ class MainActivity : ComponentActivity() {
     private fun line()=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
     private fun weight(n:Float)=LinearLayout.LayoutParams(0,-2,n)
 
-    override fun onCreate(state:Bundle?) {
-        super.onCreate(state)
-        model=ViewModelProvider(this,PlaybackViewModel.Factory(state))[PlaybackViewModel::class.java]
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
+        model=ViewModelProvider(this,PlaybackViewModel.Factory(savedInstanceState,applicationContext))[PlaybackViewModel::class.java]
         this.state=model.state
         screen=this.state.bindScreen()
-        section=HomeSection.entries.firstOrNull { it.name==state?.getString("section") } ?: HomeSection.Library
+        section=HomeSection.entries.firstOrNull { it.name==savedInstanceState?.getString("section") } ?: HomeSection.Library
         val systemRu=resources.configuration.locales[0].language=="ru"
         ru=model.language.value?.isRussian(systemRu) ?: systemRu
         model.loadLanguage(applicationContext,localClassName)
         // A stale saved selection cannot overwrite a live retained decision.
-        if(state?.containsKey("localDocument")==true && this.state.snapshot.document==null)
+        if(savedInstanceState?.containsKey("localDocument")==true && this.state.snapshot.document==null)
             localNotice=LocalNotice.INVALID
         enableEdgeToEdge()
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -167,29 +163,28 @@ class MainActivity : ComponentActivity() {
             { if(!dead) showDocumentNotice(LocalNotice.DEMO) }) { op,id ->
             if(!dead) playback.effect(op,id)
         }
-        playback=PlaybackController(this.state,host,video,::renderPlayback) {
+        playback=PlaybackController(this.state,host,video,library,::renderPlayback) {
             showDocumentNotice(LocalNotice.PLAYBACK)
         }
         lifecycle.addObserver(playback)
         home.setContent {
-            KadrHome(ui,section,::navigate,::playDemo,::pickOrCancel,::selectLanguage,::restartPanel) {
+            KadrHome(ui,section,::navigate,::playDemo,::pickOrCancel,
+                ::playFile,::favorite,::rename,::remove,::selectLanguage,::restartPanel) {
                 if(attached) root.setBackgroundColor(it)
             }
         }
+        library.changes.observe(this) { if(attached) updatePicker() }
         model.documentResult.observe(this) { accepted ->
             if(accepted!=null && !dead) {
                 model.consumeDocumentResult()
-                // A completed probe can wait across rotation. Check the live
-                // grant again before allowing the replacement screen to open it.
-                val uri=this.state.snapshot.document?.let(Uri::parse)
-                val readable=accepted && uri!=null && try {
-                    applicationContext.checkUriPermission(uri,Process.myPid(),Process.myUid(),
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED
-                } catch(_:RuntimeException) { false }
-                if(readable && !this.state.active && host.owner==0L) {
+                if(accepted && this.state.snapshot.libraryId!=null && !this.state.active && host.owner==0L) {
                     localNotice=null
                     playback.openLocal()
-                } else rejectDocument(LocalNotice.INVALID)
+                } else {
+                    this.state.clear()
+                    if(library.current.issue==null) showDocumentNotice(LocalNotice.INVALID)
+                    else updatePicker()
+                }
             }
         }
         model.language.observe(this) {
@@ -207,9 +202,26 @@ class MainActivity : ComponentActivity() {
         }
         labels()
         panel.loadPanel()
-        val saved=this.state.snapshot
-        if(!dead && validation.pending==null && model.documentResult.value==null)
-            saved.document?.let { validateDocument(Uri.parse(it),saved.localTime) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if(dead) return
+        val saved=state.snapshot
+        if(!state.active && saved.libraryId!=null) {
+            library.resolve(saved.libraryId,saved.localTime,state,validation)
+            updatePicker()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if(!dead) library.refresh()
+    }
+
+    override fun onStop() {
+        if(attached && state.snapshot.libraryId!=null) model.cancelValidation()
+        super.onStop()
     }
 
     private fun labels() {
@@ -239,6 +251,7 @@ class MainActivity : ComponentActivity() {
         failure=reason
         if(section==HomeSection.Settings) section=HomeSection.Library
         model.cancelValidation()
+        library.cancelImport()
         playback.dispose(true)
         renderPlayback()
         labels()
@@ -246,6 +259,7 @@ class MainActivity : ComponentActivity() {
 
     private fun navigate(target:HomeSection) {
         if(!attached || state.active) return
+        if(section!=target && state.snapshot.libraryId!=null) cancelOpen()
         section=target
         updatePicker()
     }
@@ -262,34 +276,86 @@ class MainActivity : ComponentActivity() {
         if(dead || section!=HomeSection.Library || !ui.canPlayDemo || !panel.canRequestDemo ||
             state.active || state.restoring || state.exclusive) return
         localNotice=null
+        library.clearNotice()
         panel.requestDemo()
     }
     private fun pickOrCancel() {
         if(dead || state.active || !ui.canPick ||
             (section!=HomeSection.Library && section!=HomeSection.Sources)) return
-        if(validation.pending!=null) cancelDocumentValidation() else chooseDocument()
+        when {
+            library.current.importing -> library.cancelImport()
+            validation.pending!=null || state.snapshot.libraryId!=null -> cancelOpen()
+            else -> chooseDocument()
+        }
+    }
+
+    private fun cancelOpen() {
+        model.cancelValidation()
+        state.clear()
+        showDocumentNotice(null)
+    }
+
+    private fun canEdit(id:String):Boolean {
+        if(dead || section!=HomeSection.Library || state.active || state.exclusive || state.restoring) return false
+        val catalog=library.current
+        return !catalog.damaged && !catalog.loading && !catalog.importing && catalog.rows.any { it.id==id }
+    }
+    private fun favorite(id:String,value:Boolean) {
+        if(canEdit(id)) library.favorite(id,value)
+    }
+    private fun rename(id:String,title:String) {
+        if(canEdit(id)) library.rename(id,title)
+    }
+    private fun remove(id:String) {
+        if(canEdit(id)) library.remove(id)
+    }
+    private fun playFile(id:String) {
+        if(!canEdit(id) || !panel.canRequestDemo ||
+            library.current.rows.none { it.id==id && it.availability==LibraryAvailability.AVAILABLE }) return
+        localNotice=null
+        library.resolve(id,null,state,validation)
+        updatePicker()
     }
 
     private fun updatePicker() {
         if(!attached) return
-        back.isEnabled=state.active || section!=HomeSection.Library
-        if(!dead) host.localExclusive=state.exclusive
-        val validating=validation.pending!=null
+        back.isEnabled=state.active || state.snapshot.libraryId!=null || section!=HomeSection.Library
+        val catalog=library.current
+        if(!dead) host.localExclusive=state.exclusive || catalog.importing
+        val validating=catalog.importing || validation.pending!=null ||
+            (!state.active && state.snapshot.libraryId!=null)
         val available=!dead && !state.active && !state.restoring && !state.exclusive &&
             !validating && model.documentResult.value==null && panel.canRequestDemo
-        ui=HomeUi(ru,model.language.value ?: LanguagePreference.SYSTEM,available,
-            available || (!dead && validating),validating,noticeText(),failureText())
+        val pick=(!dead && validating) || (available && !catalog.damaged && !catalog.loading)
+        ui=HomeUi(ru,model.language.value ?: LanguagePreference.SYSTEM,available,pick,
+            validating,noticeText(catalog,validating),failureText(),catalog)
     }
 
-    private fun noticeText()=if(validation.pending!=null)
-        label("Проверяем видео…","Checking video…") else when(localNotice) {
+    private fun noticeText(catalog:Catalog,validating:Boolean):String? {
+        if(validating) return label("Проверяем видео…","Checking video…")
+        when(catalog.issue) {
+            ImportIssue.ACCESS -> return label("Выберите доступный видеофайл.","Choose a readable video file.")
+            ImportIssue.NOT_DURABLE -> return label("Источник не разрешает постоянный доступ. Выберите файл в другом месте.",
+                "This provider does not allow lasting access. Choose a file from another location.")
+            ImportIssue.MISSING -> return label("Файл не найден.","File not found.")
+            ImportIssue.CORRUPT -> return label("Видео повреждено или не читается.","The video is damaged or unreadable.")
+            ImportIssue.UNSUPPORTED -> return label("Формат видео не поддерживается.","Video format is not supported.")
+            ImportIssue.NO_SPACE -> return label("Недостаточно места на устройстве.","Not enough storage space.")
+            ImportIssue.IO -> return label("Не удалось выполнить операцию с медиатекой.","Library operation failed.")
+            ImportIssue.CANCELLED,null -> Unit
+        }
+        return when(localNotice) {
             LocalNotice.DEMO -> label("Ошибка воспроизведения","Playback failed")
-            LocalNotice.BUSY -> label("Проверка файлов занята. Попробуйте позже.","File checks are busy. Try again shortly.")
             LocalNotice.UNAVAILABLE -> label("Приложение «Файлы» недоступно.","The system file picker is unavailable.")
             LocalNotice.INVALID -> label("Выберите доступный видеофайл.","Choose a readable video file.")
             LocalNotice.PLAYBACK -> label("Не удалось открыть видео. Проверьте формат и доступ.","Could not open video. Check the format and access.")
-            null -> null
+            null -> when(catalog.duplicate) {
+                true -> label("Видео уже в медиатеке.","Video is already in your library.")
+                false -> label("Видео добавлено.","Video added.")
+                null -> null
+            }
         }
+    }
 
     private fun showDocumentNotice(notice:LocalNotice?) {
         localNotice=notice
@@ -298,17 +364,11 @@ class MainActivity : ComponentActivity() {
 
     private fun chooseDocument() {
         if(dead || !panel.canRequestDemo || state.active || state.restoring || state.exclusive) return
-        showDocumentNotice(null)
+        library.clearNotice()
+        localNotice=null
         pickerOpen=true
         updatePicker()
-        val request=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type="video/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE,false)
-            putExtra(Intent.EXTRA_LOCAL_ONLY,true)
-        }
-        try { documentPicker.launch(request) }
+        try { documentPicker.launch(LibraryDocumentImporter.pickerIntent()) }
         catch(_:ActivityNotFoundException) {
             pickerOpen=false
             showDocumentNotice(LocalNotice.UNAVAILABLE)
@@ -316,37 +376,6 @@ class MainActivity : ComponentActivity() {
             pickerOpen=false
             showDocumentNotice(LocalNotice.UNAVAILABLE)
         }
-    }
-
-    private fun cancelDocumentValidation() {
-        if(dead || !state.cancelSelection(screen)) return
-        model.cancelValidation()
-        showDocumentNotice(null)
-    }
-
-    private fun validateDocument(uri:Uri,saved:Long?) {
-        if(dead || validation.pending!=null || (started && host.owner!=0L) || state.active || state.restoring) return
-        state.select(uri.toString(),saved ?: 0L)
-        // Reject other URI kinds before consulting a provider. URI and MIME
-        // are evaluated only within native code, on a background thread.
-        if(uri.scheme!="content" || uri.authority.isNullOrBlank()) {
-            rejectDocument(LocalNotice.INVALID)
-            return
-        }
-        val context=applicationContext
-        val admitted=validation.start(uri,saved) { documentUri ->
-            val readable=context.checkUriPermission(documentUri, Process.myPid(), Process.myUid(),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED
-            val document=readable && DocumentsContract.isDocumentUri(context,documentUri)
-            document && acceptsVideoDocument(documentUri.scheme,documentUri.authority,
-                document,context.contentResolver.getType(documentUri),readable)
-        }
-        if(admitted) updatePicker() else rejectDocument(LocalNotice.BUSY)
-    }
-
-    private fun rejectDocument(notice:LocalNotice) {
-        state.clear()
-        showDocumentNotice(notice)
     }
 
     private fun renderPlayback() {
@@ -400,20 +429,23 @@ class MainActivity : ComponentActivity() {
         timeline.removeCallbacks(tick)
         refresh()
         deck.keepScreenOn=playback.inForeground && player?.isPlaying==true
-        if(deck.keepScreenOn) timeline.postDelayed(tick,500)
+        if(deck.keepScreenOn) {
+            playback.checkpoint(force=false)
+            timeline.postDelayed(tick,500)
+        }
     }
-    override fun onSaveInstanceState(out:Bundle) {
-        super.onSaveInstanceState(out)
+    override fun onSaveInstanceState(outState:Bundle) {
+        super.onSaveInstanceState(outState)
         if(!attached) return
-        out.putString("section",section.name)
+        outState.putString("section",section.name)
         playback.checkpoint()
         val saved=state.snapshot
-        out.putBoolean("pickerOpen",saved.pickerOpen)
-        saved.document?.let {
-            out.putString("localDocument",it)
-            out.putLong("localTime",saved.localTime)
+        outState.putBoolean("pickerOpen",saved.pickerOpen)
+        saved.libraryId?.let {
+            outState.putString("libraryId",it)
+            outState.putLong("localTime",saved.localTime)
         }
-        saved.demoTime?.let { out.putLong("time",it) }
+        saved.demoTime?.let { outState.putLong("time",it) }
     }
 
     override fun onDestroy() {
