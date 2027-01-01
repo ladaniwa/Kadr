@@ -111,7 +111,7 @@ is not part of Gradle and encoder versions may affect bytes.
 
 Run `transientAudioFocusLossRequiresExplicitPlay` with the Activity in the foreground.
 Verify that playback stays paused after focus returns and resumes on explicit Play.
-For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires seven PlaybackTest cases, four LifecycleBoundaryTest cases, three HorizonShellTest cases and four PlayerOverlayTest cases, to pass on its disposable API 35 emulator in light mode. The adaptive theme test also runs in dark mode. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
+For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires seven PlaybackTest cases, four LifecycleBoundaryTest cases, three HorizonShellTest cases and four PlayerOverlayTest cases, to pass on its disposable API 35 emulator in light mode. The adaptive theme test also runs in dark mode. Before instrumentation on a fresh disposable emulator, acknowledge the first-use Android full-screen system hint (the CI setup records the same confirmed state only on its own emulator). This hint otherwise consumes system Back before the app sees it. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
 
 For a fresh launch, verify that the selected language survives closing the Activity
 and matches playback errors. Test accessible navigation, large text, TalkBack slider actions,
