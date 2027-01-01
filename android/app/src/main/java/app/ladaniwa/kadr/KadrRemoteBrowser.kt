@@ -17,6 +17,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
+import android.webkit.CookieManager
 import android.widget.*
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -34,11 +35,20 @@ internal class KadrRemoteBrowser(
     private val russian: Boolean,
     private val allowNetwork: () -> Boolean,
     private val onCandidate: (pageUrl: String, mediaUrl: String) -> Unit,
-    private val onClose: () -> Unit
+    private val onClose: () -> Unit,
+    initialAddress: String? = null
 ) : FrameLayout(activity) {
     private fun tr(ru: String, en: String) = if (russian) ru else en
     private fun dp(v: Int) = (resources.displayMetrics.density * v + .5f).toInt()
     private val state = RemoteDocumentState()
+    private val policy=RemoteBrowsingPolicy()
+    private var pendingInitial=initialAddress?.let(RemoteBrowsingPolicy::input)
+    private val backButton=ImageButton(context)
+    private val forwardButton=ImageButton(context)
+    private val reloadButton=ImageButton(context)
+    private data class SavedPage(val url:String,val x:Int,val y:Int)
+    private var savedScroll:SavedPage?=null
+    private var restoreScroll:SavedPage?=null
     private val body = FrameLayout(context)
     private val idle = TextView(context)
     private val resume = MaterialButton(context)
@@ -58,7 +68,6 @@ internal class KadrRemoteBrowser(
         override fun onCapabilitiesChanged(network:Network,capabilities:NetworkCapabilities) = checkGrant()
     }
     @Volatile private var watching=false
-    @Volatile private var host: String? = null
     @Volatile private var realm: Any? = null
     @Volatile private var active = true
     @Volatile private var disposed = false
@@ -104,6 +113,19 @@ internal class KadrRemoteBrowser(
             setImageResource(android.R.drawable.ic_media_play); setColorFilter(Color.WHITE)
             setBackgroundColor(Color.TRANSPARENT); setOnClickListener { open(address.text.toString()) }
         },dp(48),dp(48))
+        val navigation=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
+        fun configure(button:ImageButton,tagName:String,caption:String,icon:Int,action:()->Unit) {
+            button.tag=tagName; button.contentDescription=caption; button.tooltipText=caption
+            button.setImageResource(icon); button.setColorFilter(Color.WHITE)
+            button.setBackgroundColor(Color.TRANSPARENT); button.isEnabled=false
+            button.setOnClickListener { action() }
+            navigation.addView(button,dp(48),dp(44))
+        }
+        configure(backButton,"remote-back",tr("Назад","Back"),android.R.drawable.ic_media_previous) { handleBack() }
+        configure(forwardButton,"remote-forward",tr("Вперёд","Forward"),android.R.drawable.ic_media_next) { stepHistory(false) }
+        configure(reloadButton,"remote-reload",tr("Обновить страницу","Reload"),android.R.drawable.ic_popup_sync) { reload() }
+        column.addView(navigation,-1,-2)
+        pendingInitial?.let(address::setText)
         body.setBackgroundColor(Color.rgb(24,26,36))
         idle.apply {
             text=tr("Просмотр сайта", "Site browser")
@@ -115,7 +137,11 @@ internal class KadrRemoteBrowser(
             text=tr("Вернуться на страницу","Resume page")
             setOnClickListener {
                 val target=savedPage ?: return@setOnClickListener
-                if(!available()) { forgetPage(); blocked() } else open(target)
+                if(!available()) { forgetPage(); blocked() } else {
+                    val position=savedScroll
+                    open(target)
+                    restoreScroll=position
+                }
             }
         }
         body.addView(resume,LayoutParams(-2,-2,Gravity.CENTER))
@@ -124,8 +150,8 @@ internal class KadrRemoteBrowser(
             tag="remote-status"; gravity=Gravity.CENTER_VERTICAL
             setPadding(dp(14),dp(3),dp(14),dp(3)); setTextColor(Color.WHITE)
             setTextSize(14f); accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
-            text=tr("Откройте сайт с разрешённым видео или прямую ссылку MP4/HLS.",
-                "Open a site with a video you may play, or enter a direct MP4/HLS link.")
+            text=tr("Откройте сайт, запустите видео и выберите «Открыть видео в Kadr». Можно смотреть и на сайте.",
+                "Open a site, start a video and choose Open video in Kadr. You can also watch on the site.")
         }
         column.addView(status,-1,-2)
         choose.apply {
@@ -148,8 +174,19 @@ internal class KadrRemoteBrowser(
         if (!watching) blocked()
     }
 
-    private fun safePage(raw:String?): URI? = raw?.let { KadrRemoteUrls.page(it) }
-        ?.takeUnless { it.host.equals("appassets.androidplatform.net",ignoreCase=true) }
+    private fun safePage(raw:String?): URI? = raw?.let(RemoteBrowsingPolicy::page)?.let { URI(it) }
+    private fun refreshNavigation() {
+        val live=web
+        val enabled=available() && live!=null
+        backButton.isEnabled=enabled && live?.canGoBack()==true
+        forwardButton.isEnabled=enabled && live?.canGoForward()==true
+        reloadButton.isEnabled=enabled
+        listOf(backButton,forwardButton,reloadButton).forEach { it.alpha=if(it.isEnabled) 1f else .4f }
+    }
+    private fun flushCookies() {
+        // Only the OS cookie store writes its persistent entries. No cookie content is exposed.
+        runCatching { CookieManager.getInstance().flush() }
+    }
     private fun available() = !disposed && active && watching && allowNetwork()
     private fun checkGrant() {
         // A suspended browser owns no network and deliberately has no lease during native
@@ -158,7 +195,7 @@ internal class KadrRemoteBrowser(
             revokeBrowser()
     }
     private fun forgetPage() {
-        savedPage=null; resume.visibility=View.GONE
+        savedPage=null; savedScroll=null; restoreScroll=null; resume.visibility=View.GONE
         if(web==null) idle.visibility=View.VISIBLE
     }
     private fun interrupt() {
@@ -172,41 +209,41 @@ internal class KadrRemoteBrowser(
         choose.isEnabled=false
     }
     private fun unsupported() {
-        status.text=tr("MP4/HLS не найден. Запустите видео на странице и попробуйте снова. Защищённое или стороннее видео остаётся на сайте.",
-            "No MP4/HLS found. Start the video on the page and try again. Protected or externally embedded video stays on the site.")
+        status.text=tr("Совместимое MP4/HLS-видео не найдено. Продолжите просмотр на сайте или запустите видео и попробуйте снова.",
+            "No compatible MP4/HLS video was found. Keep watching on the website, or start the video and try again.")
     }
     fun open(url:String) {
         if(disposed || url.isBlank()) return
         if(!available()) { forgetPage(); blocked(); return }
+        pendingInitial=null
         forgetPage()
-        val uri=safePage(url.trim())
-        if(uri==null) {
+        val raw=RemoteBrowsingPolicy.input(url)
+        if(raw==null) {
             status.text=tr("Нужен публичный HTTPS-адрес без логина и пароля в ссылке.",
                 "Enter a public HTTPS URL without embedded credentials.")
             return
         }
         interrupt()
-        val raw=uri.toASCIIString()
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(address.windowToken,0)
         address.clearFocus()
-        address.setText("https://"+uri.host) // Do not leave a signed URL on screen or in the editor.
-        if(KadrRemoteUrls.candidate(raw,raw)!=null) {
-            dropWeb()
+        address.setText(RemoteBrowsingPolicy.origin(raw))
+        if(KadrRemoteUrls.mediaCandidate(raw)!=null) {
             pendingDirect=raw
             offer(raw,listOf(raw),null)
             return
         }
-        // A typed change of site starts a fresh browser instance, not a new privileged origin.
-        if(host!=uri.host || web==null) {
-            dropWeb()
-            host=uri.host
+        visit(raw)
+    }
+    private fun visit(raw:String) {
+        if(!available() || !policy.approve(raw)) return
+        if(web==null) {
             val id=Any()
             realm=id
             val next=try {
-                RemoteWeb.create(activity,{ raw -> realm===id && allowedRequest(raw) },
+                RemoteWeb.create(activity,{ requested,method,main -> realm===id && allowedRequest(requested,method,main) },
                     ::onNavigate,::started,::committed,::historyChanged,::failed,::rendererGone)
             } catch (_: RuntimeException) {
-                realm=null; host=null
+                realm=null; policy.clear()
                 status.text=tr("Не удалось запустить браузер. Проверьте Android System WebView.",
                     "Couldn’t start the browser. Check Android System WebView.")
                 return
@@ -218,42 +255,61 @@ internal class KadrRemoteBrowser(
         state.start(raw); choose.isEnabled=false
         status.text=tr("Открываем сайт…","Opening site…")
         live.loadUrl(raw)
+        refreshNavigation()
     }
-    private fun allowedRequest(raw:String):Boolean {
+    private fun allowedRequest(raw:String,method:String="GET",main:Boolean=true):Boolean {
         if (!available()) {
             if(active && !disposed) mainHandler.post(::checkGrant)
             return false
         }
-        return safePage(raw)?.host?.equals(host,ignoreCase=true)==true
+        return policy.allows(raw,method,main)
     }
 
-    /** True consumes the navigation. Only an actual same-document user click offers a direct link. */
+    /** Cross-site top-level GET transitions are explicit; subresources get only ordinary browser
+     * access. A user link is normal web navigation, including direct video in WebView. */
     private fun onNavigate(view: WebView, raw:String, main:Boolean, gesture:Boolean, redirect:Boolean):Boolean {
-        if(web!==view || !allowedRequest(raw)) {
-            if(main && web===view) status.text=tr("Переход недоступен. Другой сайт можно открыть по его HTTPS-адресу.",
-                "Navigation unavailable. Enter the HTTPS address to open a different site.")
+        if(web!==view || !available() || safePage(raw)==null) return true
+        if(!main) return !allowedRequest(raw,main=false)
+        if(!policy.isApproved(raw)) {
+            if(gesture || redirect) requestSiteTransition(view,raw)
+            else status.text=tr("Автоматический переход на другой сайт не выполнен.","Automatic navigation to a different site was blocked.")
             return true
         }
-        if(!main) return true // An iframe is not a source document.
-        val ticket=state.ticket(view.url)
-        if(KadrRemoteUrls.candidate(raw,raw)!=null) {
-            if(gesture && !redirect && ticket!=null && KadrRemoteUrls.candidate(ticket.page,raw)!=null) {
-                interrupt(); offer(ticket.page,listOf(raw),ticket)
-            } else unsupported()
-            return true
-        }
-        interrupt(); state.start(raw); choose.isEnabled=false
+        interrupt(); restoreScroll=null; state.start(raw); choose.isEnabled=false
+        refreshNavigation()
         return false
+    }
+    private fun requestSiteTransition(view:WebView,raw:String) {
+        val origin=RemoteBrowsingPolicy.origin(raw) ?: return
+        interrupt()
+        val id=operation
+        val previous=view.url
+        val builder=AlertDialog.Builder(activity)
+            .setTitle(tr("Перейти на другой сайт?","Open a different site?"))
+            .setMessage(origin+"\n"+tr("Это обычный переход в браузере; Kadr не передаёт данные входа другому сайту.",
+                "This is normal browser navigation; Kadr does not share sign-in data with the destination."))
+            .setPositiveButton(tr("Открыть сайт","Open site")) { _,_ ->
+                if(id==operation && web===view && available() && view.url==previous) {
+                    interrupt(); restoreScroll=null; visit(raw)
+                }
+            }.setNegativeButton(tr("Отмена","Cancel"),null)
+        if(!activity.isFinishing && !activity.isDestroyed) dialog=builder.show()
     }
     private fun started(view:WebView,url:String) {
         if (web!==view || disposed) return
         interrupt(); choose.isEnabled=false
-        if(!allowedRequest(url)) { state.clear(); view.stopLoading(); blocked(); return }
+        if(!allowedRequest(url)) {
+            state.clear(); view.stopLoading()
+            status.text=tr("Переход остановлен. Откройте новый HTTPS-адрес явно.",
+                "Navigation stopped. Explicitly open the new HTTPS address.")
+            refreshNavigation(); return
+        }
         state.start(url)
         status.text=tr("Открываем сайт…","Opening site…")
     }
     private fun historyChanged(view:WebView,url:String) {
         if(web!==view || !available() || !allowedRequest(url)) return
+        refreshNavigation()
         if(state.moveWithinDocument(url,view.url)) {
             interrupt()
             choose.isEnabled=true
@@ -266,14 +322,21 @@ internal class KadrRemoteBrowser(
         if(state.ticket(view.url)!=null) {
             // Show the actual site's identity, not a possibly signed path or page-controlled title.
             val display=safePage(url)?.host ?: return
-            if(!address.hasFocus()) address.setText("https://"+display)
+            if(!address.hasFocus()) address.setText(RemoteBrowsingPolicy.origin(url))
             status.text=display
             choose.isEnabled=true
+            // A site may set persistent cookies as part of a normal login/redirect.
+            flushCookies()
+            val scroll=restoreScroll
+            restoreScroll=null
+            if(scroll?.url==url) view.post { if(web===view && state.ticket(view.url)?.page==url) view.scrollTo(scroll.x,scroll.y) }
+            refreshNavigation()
         }
     }
     private fun failed(view:WebView,url:String) {
         if(web!==view || disposed || !state.fail(url)) return
         interrupt(); choose.isEnabled=false
+        refreshNavigation()
         status.text=tr("Не удалось открыть страницу. Проверьте сеть и адрес и повторите.",
             "Couldn’t load this page. Check the network and address, then retry.")
     }
@@ -295,11 +358,14 @@ internal class KadrRemoteBrowser(
                 if(result==null || result.length>65536) return@runCatching emptyList<String>()
                 val objectValue=JSONObject(result)
                 if(objectValue.getString("page")!=ticket.page) return@runCatching emptyList<String>()
-                if(objectValue.optBoolean("protected",false)) state.blockResume()
+                if(objectValue.optBoolean("protected",false)) {
+                    state.blockResume()
+                    return@runCatching emptyList<String>()
+                }
                 val choices=objectValue.getJSONArray("urls")
                 if(choices.length()>8) return@runCatching emptyList<String>()
                 (0 until choices.length()).mapNotNull {
-                    KadrRemoteUrls.candidate(ticket.page,choices.optString(it))?.toASCIIString()
+                    KadrRemoteUrls.mediaCandidate(choices.optString(it))?.toASCIIString()
                 }.distinct()
             }.getOrDefault(emptyList())
             if(urls.isEmpty()) unsupported() else offer(ticket.page,urls,ticket)
@@ -310,41 +376,66 @@ internal class KadrRemoteBrowser(
         val id=operation
         fun current() = operation==id && available() &&
             (if(ticket!=null) state.owns(ticket,web?.url) else pendingDirect==page)
-        fun handoff(index:Int) {
+        val cleanPage=page.substringBefore('#')
+        val site=RemoteBrowsingPolicy.origin(page) ?: return
+        fun confirm(index:Int) {
             if(!current() || index !in urls.indices) return
-            val media=KadrRemoteUrls.candidate(page,urls[index])?.toASCIIString() ?: return
-            interrupt()
-            onCandidate(page,media)
+            val media=KadrRemoteUrls.mediaCandidate(urls[index])?.toASCIIString() ?: return
+            val origin=KadrRemoteUrls.origin(media) ?: return
+            val detail=tr("Сайт: ","Site: ")+site+"\n"+tr("Видео: ","Video: ")+origin+" · "+kind(media)
+            val explanation=if(site==origin) "" else "\n"+tr(
+                "Плеер обратится к этому хосту без данных входа из браузера.",
+                "The player will contact this host without your browser sign-in.")
+            dialog=AlertDialog.Builder(activity)
+                .setTitle(tr("Открыть видео в Kadr?","Open this video in Kadr?"))
+                .setMessage(detail+explanation)
+                .setPositiveButton(tr("Открыть в плеере","Open in player")) { _,_ ->
+                    if(current()) {
+                        interrupt()
+                        onCandidate(cleanPage,media)
+                    }
+                }.setNegativeButton(tr("Остаться на сайте","Stay on site"),null)
+                .show()
         }
-        val site=safePage(page)?.host ?: return
-        val builder=AlertDialog.Builder(activity).setNegativeButton(tr("Отмена","Cancel"),null)
-        if(urls.size==1) {
-            builder.setTitle(tr("Открыть видео в Kadr?","Open this video in Kadr?"))
-                .setMessage(site+" · "+kind(urls[0]))
-                .setPositiveButton(tr("Открыть в плеере","Open in player")) { _,_ -> handoff(0) }
-        } else {
-            builder.setTitle(tr("Выберите видео","Choose video"))
-                .setItems(urls.mapIndexed { i,s -> tr("Видео ","Video ")+(i+1)+" · "+kind(s)+" · "+site }.toTypedArray()) { _,i -> handoff(i) }
-        }
-        if(current() && !activity.isFinishing && !activity.isDestroyed) dialog=builder.show()
+        if(activity.isFinishing || activity.isDestroyed) return
+        if(urls.size==1) confirm(0)
+        else dialog=AlertDialog.Builder(activity).setTitle(tr("Выберите видео","Choose video"))
+            .setItems(urls.mapIndexed { i,s -> tr("Видео ","Video ")+(i+1)+" · "+kind(s)+" · "+(KadrRemoteUrls.origin(s) ?: "") }.toTypedArray()) { _,i -> confirm(i) }
+            .setNegativeButton(tr("Отмена","Cancel"),null).show()
     }
     private fun kind(url:String) = if(URI(url).path.endsWith(".m3u8",true)) "HLS" else "MP4"
 
     /** Returns false at the top level; host then closes this screen. */
-    fun handleBack():Boolean {
+    fun handleBack():Boolean = stepHistory(true)
+    private fun stepHistory(back:Boolean):Boolean {
         val live=web ?: return false
-        if(!available() || !live.canGoBack()) return false
-        interrupt(); state.clear(); choose.isEnabled=false
-        live.goBack(); return true
+        if(!available() || !(if(back) live.canGoBack() else live.canGoForward())) return false
+        // Built-in WebView history. A revoked origin can't be reached through history.
+        val entries=live.copyBackForwardList()
+        val destination=entries.getItemAtIndex(entries.currentIndex+(if(back) -1 else 1))?.url ?: return false
+        if(!policy.isApproved(destination)) return false
+        interrupt(); restoreScroll=null; state.start(destination); choose.isEnabled=false
+        if(back) live.goBack() else live.goForward()
+        refreshNavigation(); return true
+    }
+    private fun reload() {
+        val live=web ?: return
+        val current=live.url ?: return
+        if(!available() || !policy.isApproved(current)) return
+        // Normal WebView reload; any form-resubmission request is denied by RemoteWeb.
+        interrupt(); restoreScroll=null; state.start(current); choose.isEnabled=false
+        live.reload()
+        refreshNavigation()
     }
     fun pauseBrowser() {
         if(disposed || !active) return
         val last=if(available()) state.forResume(web?.url) else null
-        active=false; interrupt()
+        val position=last?.let { SavedPage(it,web?.scrollX ?: 0, web?.scrollY ?: 0) }
+        active=false; interrupt(); flushCookies()
         // stopLoading()/onPause() alone do not stop all JS, media and outstanding page traffic.
         // Keep only a committed non-protected URL, never the contents/credentials or a grant.
         if (web!=null) {
-            dropWeb(); savedPage=last
+            dropWeb(); savedPage=last; savedScroll=position
             idle.visibility=if(last==null) View.VISIBLE else View.GONE
             resume.visibility=if(last==null) View.GONE else View.VISIBLE
             status.text=tr("Просмотр сайта приостановлен. Автоматической загрузки не будет.",
@@ -355,17 +446,21 @@ internal class KadrRemoteBrowser(
      * viewer. No live page, pending decision or resume URL survives this operation. */
     fun revokeBrowser() {
         if (disposed) return
-        active=false; interrupt(); forgetPage(); dropWeb(); blocked()
+        active=false; pendingInitial=null; interrupt(); forgetPage(); dropWeb(); blocked()
     }
     fun resumeBrowser() {
         if(disposed) return
         active=true
         if(!available()) { forgetPage(); blocked(); return }
         web?.let { it.onResume(); choose.isEnabled=state.ticket(it.url)!=null }
+        val initial=pendingInitial
+        pendingInitial=null
+        if(initial!=null) open(initial)
+        refreshNavigation()
     }
     private fun dropWeb(crashed:Boolean=false) {
         val old=web
-        web=null; realm=null; host=null; state.clear(); choose.isEnabled=false
+        web=null; realm=null; policy.clear(); state.clear(); choose.isEnabled=false
         idle.visibility=View.VISIBLE
         if(old!=null) {
             body.removeView(old)
@@ -375,11 +470,13 @@ internal class KadrRemoteBrowser(
                 old.onPause()
             }
             old.destroy()
+            flushCookies()
         }
+        refreshNavigation()
     }
     fun dispose() {
         if(disposed) return
-        disposed=true; active=false; interrupt(); forgetPage(); dropWeb()
+        disposed=true; active=false; pendingInitial=null; interrupt(); forgetPage(); dropWeb()
         if (watching) runCatching { connectivity.unregisterNetworkCallback(changes) }
         watching=false
         mainHandler.removeCallbacksAndMessages(null)

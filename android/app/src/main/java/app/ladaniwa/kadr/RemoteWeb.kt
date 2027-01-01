@@ -19,7 +19,7 @@ internal object RemoteWeb {
         mapOf("Cache-Control" to "no-store"),ByteArrayInputStream(byteArrayOf()))
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, allowed:(String)->Boolean,
+    fun create(context: Context, allowed:(String,String,Boolean)->Boolean,
                navigate:(WebView,String,Boolean,Boolean,Boolean)->Boolean,
                started:(WebView,String)->Unit,committed:(WebView,String)->Unit,history:(WebView,String)->Unit,
                failed:(WebView,String)->Unit,gone:(WebView)->Unit):WebView {
@@ -37,13 +37,14 @@ internal object RemoteWeb {
                 @Suppress("DEPRECATION") setAllowUniversalAccessFromFileURLs(false)
                 mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 safeBrowsingEnabled=true
-                setGeolocationEnabled(false); domStorageEnabled=false
+                setGeolocationEnabled(false); domStorageEnabled=true
                 cacheMode=WebSettings.LOAD_NO_CACHE
                 mediaPlaybackRequiresUserGesture=true
                 builtInZoomControls=true; displayZoomControls=false
             }
-            // PanelHost already forbids cookies app-wide. Never turn that global setting on or
-            // clear global site/panel history. No headers or browser session enter native playback.
+            // Normal first-party WebView sessions, including server-set persistent cookies.
+            // No app code reads, serializes, modifies or sends them to the native player.
+            CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this,false)
             // WebView service workers can outlive the View. The other app WebView is an
             // intentionally offline panel; neither origin should make background worker requests.
@@ -60,27 +61,25 @@ internal object RemoteWeb {
                     callback.onReceiveValue(null); return true
                 }
                 override fun onCreateWindow(view:WebView,isDialog:Boolean,isUserGesture:Boolean,result:android.os.Message)=false
-                override fun onJsAlert(view:WebView,url:String,message:String,result:JsResult):Boolean { result.cancel();return true }
-                override fun onJsConfirm(view:WebView,url:String,message:String,result:JsResult):Boolean { result.cancel();return true }
-                override fun onJsPrompt(view:WebView,url:String,message:String,defaultValue:String,result:JsPromptResult):Boolean {
-                    result.cancel();return true
-                }
+                // Ordinary page dialogs use WebView's origin-labelled default implementation.
+                // No conversion into native source approvals.
             }
             webViewClient=object:WebViewClient() {
                 override fun shouldOverrideUrlLoading(view:WebView,r:WebResourceRequest):Boolean {
-                    if(r.method!="GET") return true
+                    // Android does not deliver form POST to shouldOverrideUrlLoading. The
+                    // admission gate below still checks its actual destination; never replay it.
+                    if(r.method!="GET") return !allowed(r.url.toString(),r.method,r.isForMainFrame)
                     return navigate(view,r.url.toString(),r.isForMainFrame,r.hasGesture(),r.isRedirect)
                 }
                 override fun shouldInterceptRequest(view:WebView,r:WebResourceRequest):WebResourceResponse? {
                     // Runs on the WebView IO thread: the host grant must be safe to query here.
-                    if(r.method!="GET" && r.method!="HEAD") return denied()
                     val raw=r.url.toString()
-                    if(!allowed(raw)) return denied()
-                    val host=KadrRemoteUrls.page(raw)?.host ?: return denied()
+                    if(!allowed(raw,r.method,r.isForMainFrame)) return denied()
+                    val host=KadrRemoteUrls.page(raw.substringBefore('#'))?.host ?: return denied()
                     // Admission check on the WebView IO thread. Platform DNS provides its cache;
                     // WebView makes the actual TLS connection. This is NOT socket-level pinning.
                     val public=runCatching { KadrRemoteUrls.publicAnswers(InetAddress.getAllByName(host).toList()) }.getOrDefault(false)
-                    return if(public && allowed(raw)) null else denied()
+                    return if(public && allowed(raw,r.method,r.isForMainFrame)) null else denied()
                 }
                 override fun onPageStarted(view:WebView,url:String,icon:Bitmap?)=started(view,url)
                 // "finished" alone does not mean the old document is no longer being drawn.
@@ -93,6 +92,9 @@ internal object RemoteWeb {
                 }
                 override fun onReceivedHttpError(view:WebView,r:WebResourceRequest,res:WebResourceResponse) {
                     if(r.isForMainFrame) failed(view,r.url.toString())
+                }
+                override fun onFormResubmission(view:WebView,dontResend:android.os.Message,resend:android.os.Message) {
+                    dontResend.sendToTarget() // no implicit repeat of a credential-bearing POST
                 }
                 override fun onReceivedHttpAuthRequest(view:WebView,handler:HttpAuthHandler,host:String,realm:String)=handler.cancel()
                 override fun onReceivedClientCertRequest(view:WebView,request:ClientCertRequest)=request.cancel()

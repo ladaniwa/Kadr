@@ -113,7 +113,10 @@ internal class PanelHost(
             mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
             javaScriptEnabled=true
         }
-        CookieManager.getInstance().setAcceptCookie(false)
+        // CookieManager.setAcceptCookie is process-wide. This panel is independently offline
+        // (all non-exact packaged HTML requests are denied); do not disable the remote site's
+        // normal first-party sessions or permit third-party cookies here.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
         web.webViewClient=object:WebViewClient() {
             override fun shouldOverrideUrlLoading(view:WebView,r:WebResourceRequest)=true
             override fun shouldInterceptRequest(view:WebView,r:WebResourceRequest):WebResourceResponse {
