@@ -15,6 +15,26 @@
       "tintColor": "76EFC4",
       "versions": [
         {
+          "version": "2.9.9",
+          "buildVersion": "9",
+          "date": "2027-01-01T09:42:28Z",
+          "minOSVersion": "16.0",
+          "size": 438616,
+          "sha256": "6b10a4e4be05750bb3c4e6ff35c47d8706bf267182db2043ef432a9daf1d89f4",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.9-build.9/Kadr-2.9-build9-unsigned.ipa",
+          "localizedDescription": "Stabilization: idle panel timers, Picture in Picture restoration, import preview and Android audio focus."
+        },
+        {
+          "version": "2.9.8",
+          "buildVersion": "8",
+          "date": "2027-01-01T09:42:28Z",
+          "minOSVersion": "16.0",
+          "size": 438007,
+          "sha256": "41f3a13d56d4d6fd03cb54dfa43d4de290c70920871b2e99efc062ea61ebec40",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.9-build.8/Kadr-2.9-build8-unsigned.ipa",
+          "localizedDescription": "Lens quality controls, full-frame rotation, settings transfer and network permission refinements."
+        },
+        {
           "version": "2.8.10",
           "buildVersion": "10",
           "date": "2026-12-30T06:51:00Z",
@@ -135,11 +155,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "versionDate": "2026-12-30T06:51:00Z",
-      "version": "2.8.10",
-      "size": 376485,
-      "sha256": "429e16e3fe88ebaf7156f185d14a50b9f0c1d3a2fff4e2f8ce3787d63a717164",
-      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.8-build.10/Kadr-2.8-build10-unsigned.ipa"
+      "versionDate": "2027-01-01T09:42:28Z",
+      "version": "2.9.9",
+      "size": 438616,
+      "sha256": "6b10a4e4be05750bb3c4e6ff35c47d8706bf267182db2043ef432a9daf1d89f4",
+      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.9-build.9/Kadr-2.9-build9-unsigned.ipa"
     }
   ],
   "news": []

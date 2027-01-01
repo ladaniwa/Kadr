@@ -1,8 +1,8 @@
 # Kadr roadmap
 
-[Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7)
+[Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9)
 
-**2.9.7** is the latest published iOS IPA; Android remains a source-only foundation. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.9.9** is the latest published iOS IPA; Android remains a source-only foundation. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -33,6 +33,8 @@
 | [2.9.5](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) | Native Android foundation, source only. |
 | [2.9.6](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6) | Network recovery, diagnostic updates, Android instrumentation and paired iPhone checks. |
 | [2.9.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7) | Preferences and diagnostic export, credits, native Android local media and autofill continuity. |
+| [2.9.8](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.8) | Lens quality limits, settings transfer, rotation and network consent. |
+| [2.9.9](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9) | Regression checks, panel timers, PiP and Android audio focus. |
 
 ## 2.4 results
 
@@ -56,12 +58,12 @@ The source matters. If a video has only one quality level and the connection sta
 - **2.9.5 (source published):** native Android foundation with Kotlin, Material 3 and Media3; private APK, verified launch and playback. At the time of 2.9.5, full official emulator checks were pending.
 - **2.9.6 (published):** network recovery and diagnostic updates; 3/3 Android instrumentation checks; paired iPhone measurements did not establish a general speedup.
 - **2.9.7 (published):** preferences import/export, sanitized diagnostic export, credits, native Android local video and autofill continuity.
-- **2.9.8 (candidate)** adds Lens resolution limits, keeps the whole frame visible on rotation and clarifies settings transfer and network consent.
-- **2.9.9 (candidate)** focuses on regression checks, idle panel activity, Picture in Picture restoration and Android audio focus.
+- **2.9.8 (published)** adds Lens resolution limits, keeps the whole frame visible on rotation and clarifies settings transfer and network consent.
+- **2.9.9 (published)** focuses on regression checks, idle panel activity, Picture in Picture restoration and Android audio focus.
 
-### Before release
+### 2.9 outcome and remaining validation
 
-Build each iOS candidate with the official Apple SDK. Verify the signed installation on iPhone, both fresh and over existing data. Check iOS 16 and a current runtime, VoiceOver, large text, safe areas, rotation, picture quality, PiP and playback position. Repeat Wi-Fi to cellular transitions after pausing with permission granted, expired and revoked. Website sign-in after a cold launch remains unresolved.
+Both IPAs were built with the official Apple SDK; private Windows/macOS, Android and metadata CI passed across initial and targeted reruns. A physical iPhone 14 Pro smoke check found no new issues; sign-in after a cold launch still fails on some sites. Further iOS 16/current iOS, VoiceOver, large text, fresh-install and Wi-Fi/cellular pause-transition tests remain. Removing the diagnostic Bindings.h, remaining Cinema implementation and consolidating the player surface are future architecture tasks.
 
 ### Toward 3.0
 

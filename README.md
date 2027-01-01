@@ -4,7 +4,7 @@
 
 **A video player for imperfect connections**
 
-**Kadr 2.9.7** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
+**Kadr 2.9.9** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
 ![Kadr demonstration on iPhone](preview/iphone-demo.webp)
 
@@ -14,7 +14,7 @@
 
 Kadr 2.6.7 control panel screenshots with sample data.
 
-[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7)
+[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9)
 
 On the release page, open **Assets** and download the file ending in **`-unsigned.ipa`**. Sign it with your own certificate before installing.
 
@@ -39,6 +39,22 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 ## Credits
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
+
+## What’s new in 2.9.9
+
+- Suspends redundant idle and hidden panel timers; refines PiP restoration and the preferences import preview.
+- Android pauses on transient audio focus loss; no public APK.
+- Official Apple SDK, Windows, Android, metadata and native simulator checks passed in private CI, including a separate rerun with a corrected test. Tested on iPhone 14 Pro; website sign-in may still be lost after force-closing. General speed and battery improvements have not been established.
+
+[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9)
+
+## What’s new in 2.9.8
+
+- Lens resolution limits when multiple variants are available, and explicit file source switching with position recovery when seeking is supported.
+- Full-frame rotation, opaque expanded settings backdrop, dedicated settings transfer and refined mobile-data permissions.
+- Apple SDK/macOS, Android, metadata and a separate Windows CI rerun passed.
+
+[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.8)
 
 ## What’s new in 2.9.7
 
@@ -92,7 +108,7 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 - Three independent modules now manage local storage, mobile network permission and the playback session. The cross-built IPA startup crash was fixed in 2.8.9; launch was confirmed on an iPhone 14 Pro.
 - Lens has a compact dark audio/subtitle menu with a white checkmark. It uses verified track metadata, with language/number fallback. Appearance includes seasonal theme previews and black OLED, graphite or theme-colored video margins.
 - Statistics update in place. Storage safeguards and paused playback recovery were improved. A repeat LTE prompt and website reload after returning to the app may still occur. Some websites may require sign-in again.
-- Historical builds 2.8.1–2.8.8 are preserved for reference, not recommended for installation. The update feed remains on stable 2.8.10 during the 2.9 development series; published 2.9 builds can be installed manually. Physical battery, startup and buffering comparisons remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) · [Changelog](docs/CHANGELOG.md).
+- Historical builds 2.8.1–2.8.8 are preserved for reference, not recommended for installation. The update feed stayed on 2.8.10 during development; 2.9.9 is now available. Physical battery, startup and buffering comparisons remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) · [Changelog](docs/CHANGELOG.md).
 
 ## What’s new in 2.7.3
 
