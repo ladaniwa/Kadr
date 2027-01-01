@@ -14,7 +14,7 @@
 
 Kadr 2.6.7 control panel screenshots with sample data.
 
-[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9)
+[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.10)
 
 On the release page, open **Assets** and download the file ending in **`-unsigned.ipa`**. Sign it with your own certificate before installing.
 
@@ -40,91 +40,23 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
-## What’s new in 2.9.10
+## What’s new in 2.9
 
-- Final 2.x stabilization: native iOS builds now use only the official Apple SDK; Windows retains web and portable tests.
-- One catalogue for built-in sources and route-aware interface counters that distinguish missing measurements from zero.
-- Android instrumentation on API 35 passed all six cases, and HLS fixtures were decoded. Android remains source-only.
-- [CI #65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) passed Windows, Android, metadata, Apple SDK, native simulator and migration tests. Tested on iPhone 14 Pro. Detailed local audio track titles and website sign-in after a cold launch remain open.
+**2.9.10** is the final stabilization release of the 2.x series.
 
-[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.10)
+- **Playback:** improved Lens quality selection and audio/subtitle controls, rotation and PiP recovery. Import MP4/MOV videos from Files for offline playback, with thumbnails and saved positions; deleting the private copy leaves the original intact.
+- **Settings and diagnostics:** a dedicated settings import/export screen, clearer mobile-data permissions (one hour, 24 hours or until revoked) and sanitized diagnostic report export.
+- **Architecture:** shared platform-neutral logic, a versioned JSON bridge and independent iOS services. Production IPAs now use only the official Apple SDK; Windows runs portable and web tests.
+- **Android:** the native Kotlin/Media3 host supports local video selection and playback. Source code is public; APK distribution remains private. [Android build guide](android/README.md).
+- **Validation:** [CI #65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) passed all jobs, including iOS Simulator, Android API 35 instrumentation (6/6) and HLS fixture decoding. Tested on iPhone 14 Pro.
 
-## What’s new in 2.9.9
+**Known limitations:** local audio track titles depend on available, verified metadata. Website sign-in may be lost after force-closing; some LTE transitions still require validation. General startup and battery improvements have not been established. Historical builds 2.8.1–2.8.8 are not recommended for installation.
 
-- Suspends redundant idle and hidden panel timers; refines PiP restoration and the preferences import preview.
-- Android pauses on transient audio focus loss; no public APK.
-- Official Apple SDK, Windows, Android, metadata and native simulator checks passed in private CI, including a separate rerun with a corrected test. Tested on iPhone 14 Pro; website sign-in may still be lost after force-closing. General speed and battery improvements have not been established.
+[Latest release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.10) · [Full changelog](docs/CHANGELOG.md) · [All releases](https://github.com/ladaniwa/Kadr/releases)
 
-[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9)
+## Appearance
 
-## What’s new in 2.9.8
-
-- Lens resolution limits when multiple variants are available, and explicit file source switching with position recovery when seeking is supported.
-- Full-frame rotation, opaque expanded settings backdrop, dedicated settings transfer and refined mobile-data permissions.
-- Apple SDK/macOS, Android, metadata and a separate Windows CI rerun passed.
-
-[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.8)
-
-## What’s new in 2.9.7
-
-- Sanitized diagnostic report export as JSON.
-- Settings import/export with preview and confirmation, excluding history, sign-in data and network consent.
-- Bilingual project credits.
-- Fixed page reload during system autofill on ordinary Wi-Fi, verified on a physical iPhone 14 Pro. Website sign-in persistence after force-closing remains unresolved.
-- Android: native document selection and Media3 local video playback; APK remains private for testing.
-- [CI #57](https://github.com/ladaniwa/Kadr/actions/runs/52968168170): Windows, Apple SDK/macOS, four native simulator suites, Android and metadata passed. Physical Android checks remain open.
-
-[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7)
-
-## What’s new in 2.9.6
-
-- Refined network recovery and saved mobile consent, including homepages with paths.
-- Avoided redundant diagnostic updates while hidden and unchanged chart formatting.
-- Android foundation: renderer recovery, navigation checks and 3/3 native instrumentation tests on the official emulator; no public APK.
-- [CI #53](https://github.com/ladaniwa/Kadr/actions/runs/52935716607) passed Windows, Apple SDK/macOS, Android and metadata. Paired five-minute iPhone 14 Pro playback checks did not establish a general startup or battery improvement; full physical LTE and Android coverage and persistent website sign-in remain open.
-
-[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.6)
-
-## What’s new in 2.9.5 (Android, source only)
-
-- First native Android host with Kotlin, Media3, a local panel and secured bridge.
-- Offline prototype with a bundled test clip; launch and playback verified, full Android device validation remains pending.
-- [2.9.5 source](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.5) is published without APK or IPA. At the time of this release, the current iOS build was 2.9.4. [Android build guide](android/README.md).
-
-## What’s new in 2.9.4
-
-- Shared platform-neutral logic for addresses, preferences, library, traffic, updates and adaptive playback.
-- Refined bridge capabilities, viewing ownership, stale-command rejection, cancellation, retries and network recovery. Existing iOS presentation and storage formats are retained.
-- [CI #48](https://github.com/ladaniwa/Kadr/actions/runs/52821957835) passed Windows Edge/WebKit, official Apple SDK, four native simulator suites, 843 contract vectors and panel migrations from 2.8.10/2.9.1–2.9.3. Operation verified on a physical iPhone 14 Pro.
-- At the time of 2.9.4, the native Android host was the next step. Website sign-in persistence, recurrent LTE prompts and comparable physical measurements remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.4) · [Bridge contract](docs/BRIDGE.md).
-
-## What’s new in 2.9.3
-
-- A versioned, shared JSON bridge validates 50 commands and 40 events, negotiates host capabilities and rejects malformed or outdated messages. Data formats and familiar playback interfaces are retained.
-- Signed media URLs no longer invalidate safe measurements; sensitive document identities are not resumable or saved. Manual playback and diagnostics continue where supported.
-- [CI #44](https://github.com/ladaniwa/Kadr/actions/runs/52761671257) passed Windows Edge/WebKit, Apple SDK, four native simulator suites, 777 contract vectors and panel migration from 2.8.10/2.9.1/2.9.2. No issues were observed during testing on a physical iPhone 14 Pro.
-- At the time of 2.9.3, shared logic and the native Android host were planned. [Bridge contract](docs/BRIDGE.md) · [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.3).
-
-## What’s new in 2.9.2
-
-- Starting in 2.9.2, production IPAs used the official Apple SDK. The Windows job at that time ran ABI diagnostics and web tests.
-- Dedicated modules own storage write queues, network monitoring and HTTP requests, website sessions, the archive and Lens/AVKit surface lifecycle. Both native surfaces share one AVPlayer; retired controls detach on teardown.
-- Existing interface and data formats are unchanged. [CI #38](https://github.com/ladaniwa/Kadr/actions/runs/52725939664) and [CI #39](https://github.com/ladaniwa/Kadr/actions/runs/52741388928) passed, including iOS Simulator. No issues were observed during testing on a physical iPhone 14 Pro.
-- At the time of 2.9.2, a versioned bridge protocol, shared core and Android host were still planned. Website sign-in, some network transitions and comparable physical performance measurements remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.2) · [Changelog](docs/CHANGELOG.md).
-
-## What’s new in 2.8.10
-
-- Three independent modules now manage local storage, mobile network permission and the playback session. The cross-built IPA startup crash was fixed in 2.8.9; launch was confirmed on an iPhone 14 Pro.
-- Lens has a compact dark audio/subtitle menu with a white checkmark. It uses verified track metadata, with language/number fallback. Appearance includes seasonal theme previews and black OLED, graphite or theme-colored video margins.
-- Statistics update in place. Storage safeguards and paused playback recovery were improved. A repeat LTE prompt and website reload after returning to the app may still occur. Some websites may require sign-in again.
-- Historical builds 2.8.1–2.8.8 are preserved for reference, not recommended for installation. The update feed stayed on 2.8.10 during development; 2.9.10 is now available. Physical battery, startup and buffering comparisons remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) · [Changelog](docs/CHANGELOG.md).
-
-## What’s new in 2.7.3
-
-- **On Device:** import an MP4 or MOV from Files. A private copy is kept for offline playback, with saved position, title and thumbnail. Deleting the copy does not delete the original.
-- The experimental native Lens player adds a floating audio/subtitle menu and local track diagnostics. Labels depend on available metadata and verified AVFoundation association; language/number fallback remains. The system iOS player is still available.
-- Mobile playback permission can be requested each time or granted for one hour, 24 hours, or until revoked. Local offline video does not need this permission; it does not authorize auxiliary network requests.
-- Spring, Summer, Autumn, Halloween and Retro Cinema have revised offline illustrations across the four main tabs. See the [release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.7-build.3) for physical tests and known limits.
+Choose from eight offline themes, including seasonal illustrations, and customize the video margins (black OLED, graphite or the selected theme).
 
 ![Standard, winter and festive themes](https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/demo.webp)
 
@@ -134,8 +66,6 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/themes.png" width="29%" alt="Theme selection">
   <img src="https://raw.githubusercontent.com/ladaniwa/Kadr/main/preview/en/holiday-settings.png" width="29%" alt="Festive settings">
 </p>
-
-For earlier versions, see the [changelog](docs/CHANGELOG.md).
 
 ## Navigation
 
