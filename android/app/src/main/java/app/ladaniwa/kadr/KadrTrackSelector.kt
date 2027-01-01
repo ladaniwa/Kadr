@@ -1,5 +1,7 @@
 package app.ladaniwa.kadr
 
+import android.content.Context
+import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
@@ -14,7 +16,8 @@ import androidx.media3.common.util.UnstableApi
  * The host renders actual CueGroups in its SubtitleView, below its controls.
  */
 @androidx.annotation.OptIn(markerClass=[UnstableApi::class])
-internal class KadrTrackSelector(private val owner:Long, private val localQuality:Boolean=false) {
+internal class KadrTrackSelector(private val owner:Long, private val localQuality:Boolean=false,
+    private val onlineHls:Boolean=false) {
     private sealed interface Action {
         data class Pick(val type:Int,val group:Int,val index:Int):Action
         data object TextOff:Action
@@ -25,6 +28,31 @@ internal class KadrTrackSelector(private val owner:Long, private val localQualit
     private var lastParameters:TrackSelectionParameters?=null
     private var lastSnapshot=PlayerTrackSnapshot()
 
+    private var probe:LocalTrackTitleProbe?=null
+    private var namedUri:Uri?=null
+    private var localCatalog=Mp4TrackCatalog.EMPTY
+
+    /** Main-looper call exactly once on a new local playback session; no SAF URI crosses the bridge. */
+    fun loadLocalNames(context:Context,uri:Uri,changed:()->Unit) {
+        if(!localQuality || uri.scheme!="content") return
+        close()
+        namedUri=uri
+        val job=LocalTrackTitleProbe { found ->
+            if(namedUri==uri && found!==Mp4TrackCatalog.EMPTY) {
+                localCatalog=found; lastRussian=null
+                changed()
+            }
+        }
+        probe=job; job.start(context,uri)
+    }
+    fun close() {
+        probe?.close(); probe=null; namedUri=null; localCatalog=Mp4TrackCatalog.EMPTY
+        lastRussian=null
+    }
+    private fun catalog(player:Player):Mp4TrackCatalog =
+        if(namedUri!=null && player.isCommandAvailable(Player.COMMAND_GET_CURRENT_MEDIA_ITEM) &&
+            namedUri==player.currentMediaItem?.localConfiguration?.uri) localCatalog else Mp4TrackCatalog.EMPTY
+
     private fun tracks(player:Player)=if(player.isCommandAvailable(Player.COMMAND_GET_TRACKS))
         player.currentTracks else Tracks.EMPTY
     private fun canSet(player:Player)=player.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS) &&
@@ -34,7 +62,7 @@ internal class KadrTrackSelector(private val owner:Long, private val localQualit
         val item=if(player.isCommandAvailable(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)) player.currentMediaItem else null
         val commands=(if(canSet(player)) 1 else 0) or
             (if(player.isCommandAvailable(Player.COMMAND_GET_TEXT)) 2 else 0)
-        return TrackEpoch(owner,player,item,tracks,commands)
+        return TrackEpoch(owner,player,item,tracks,commands,catalog(player))
     }
 
     fun snapshot(player:Player,russian:Boolean):PlayerTrackSnapshot {
@@ -59,6 +87,12 @@ internal class KadrTrackSelector(private val owner:Long, private val localQualit
             if(g.type==C.TRACK_TYPE_AUDIO || g.type==C.TRACK_TYPE_TEXT)
                 selectedCounts[g.type]=(selectedCounts[g.type] ?: 0)+(0 until g.length).count(g::isTrackSelected)
         }
+        val local=catalog(player)
+        // Only join by *unique* Media3 Format.id, including unsupported tracks. TrackGroup.id is not tkhd.id.
+        val occurrences=mutableMapOf<String,Int>()
+        if(local!==Mp4TrackCatalog.EMPTY) for(group in tracks.groups) for(index in 0 until group.length) {
+            group.getTrackFormat(index).id?.let { occurrences[it]=(occurrences[it] ?: 0)+1 }
+        }
         tracks.groups.forEachIndexed { g, group ->
             val isText=group.type==C.TRACK_TYPE_TEXT
             if((group.type!=C.TRACK_TYPE_AUDIO && !isText) || (isText && !canRenderText) ||
@@ -67,11 +101,14 @@ internal class KadrTrackSelector(private val owner:Long, private val localQualit
             for(index in 0 until group.length) {
                 if(!group.isTrackSupported(index)) continue
                 val format=group.getTrackFormat(index)
+                val matches=occurrences[format.id] ?: 0
+                if(isText && local.isChapter(format.id,matches)) continue
+                val name=if(isText) null else safeTrackLabel(local.audioTitle(format.id,matches))
                 val id=tickets.token(Action.Pick(group.type,g,index))
                 // Adaptive selected sets do not identify a single playing rendition.
                 val selected=group.isTrackSelected(index) && (!isText || !textDisabled) &&
                     (selectedCounts[group.type]==1 || parameters.overrides[group.mediaTrackGroup]?.trackIndices?.singleOrNull()==index)
-                dest+=TrackDescription(id,displayLabel(format,russian),format.language,roles(format,isText),
+                dest+=TrackDescription(id,name ?: displayLabel(format,russian),format.language,roles(format,isText),
                     format.channelCount,selected)
             }
         }
@@ -85,13 +122,13 @@ internal class KadrTrackSelector(private val owner:Long, private val localQualit
     }
 
     private fun quality(tracks:Tracks,parameters:TrackSelectionParameters,ru:Boolean):List<PlayerTrackChoice> {
-        if(!localQuality) return emptyList()
+        if(!localQuality && !onlineHls) return emptyList()
         val groupIndex=tracks.groups.indices.filter { tracks.groups[it].type==C.TRACK_TYPE_VIDEO }.singleOrNull()
             ?: return emptyList()
         val group=tracks.groups[groupIndex]
         val indices=(0 until group.length).filter { group.isTrackSupported(it) }
         val formats=indices.map(group::getTrackFormat)
-        if(!localLadder(true,group.isAdaptiveSupported,formats.map { it.width to it.height })) return emptyList()
+        if(!videoLadder(localQuality || onlineHls,group.isAdaptiveSupported,formats.map { it.width to it.height })) return emptyList()
         val first=formats.first()
         // Multiple camera angles, rotations, aspect ratios or auxiliary pictures are not "quality".
         if(formats.any { f -> f.roleFlags and C.ROLE_FLAG_MAIN.inv()!=0 || f.roleFlags!=first.roleFlags ||

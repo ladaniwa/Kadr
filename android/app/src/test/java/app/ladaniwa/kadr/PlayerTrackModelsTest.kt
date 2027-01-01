@@ -35,6 +35,12 @@ class PlayerTrackModelsTest {
         assertTrue(rows[3].detail.orEmpty().contains("Forced"))
     }
 
+    @Test fun generatedOrdinalsCannotCollideWithActualTitle() {
+        val rows=describeTracks(listOf(audio("a",label="Studio"),audio("b",label="Studio"),
+            audio("c",label="Studio 1")),russian=false,text=false)
+        assertEquals(listOf("Studio 2","Studio 3","Studio 1"),rows.map { it.label })
+    }
+
     @Test fun receiptCannotCrossOwnerDecoderMediaOrTracks() {
         val decoder=Any(); val item=Any(); val tracks=String(charArrayOf('x'))
         fun frame(owner:Long=7, d:Any=decoder, i:Any?=item, t:Any=tracks, commands:Int=3)=
@@ -56,15 +62,15 @@ class PlayerTrackModelsTest {
         assertNotEquals(token,tickets.token(4)); assertNull(tickets.resolve(scope,token))
     }
 
-    @Test fun qualityNeedsDistinctCompatibleRealLocalAlternatives() {
+    @Test fun qualityNeedsDistinctCompatibleRealAlternatives() {
         val ladder=listOf(640 to 360,1280 to 720)
-        assertTrue(localLadder(true,true,ladder))
-        assertFalse(localLadder(false,true,ladder))
-        assertFalse(localLadder(true,false,ladder))
-        assertFalse(localLadder(true,true,listOf(640 to 360)))
-        assertFalse(localLadder(true,true,ladder+(-1 to -1)))
-        assertFalse(localLadder(true,true,ladder+(1280 to 720)))
-        assertFalse(localLadder(true,true,listOf(640 to 360,720 to 1280)))
+        assertTrue(videoLadder(true,true,ladder))
+        assertFalse(videoLadder(false,true,ladder))
+        assertFalse(videoLadder(true,false,ladder))
+        assertFalse(videoLadder(true,true,listOf(640 to 360)))
+        assertFalse(videoLadder(true,true,ladder+(-1 to -1)))
+        assertFalse(videoLadder(true,true,ladder+(1280 to 720)))
+        assertFalse(videoLadder(true,true,listOf(640 to 360,720 to 1280)))
     }
 
     @Test fun onlyAdvertisedSpeedStepsCanBeApplied() {

@@ -92,11 +92,15 @@ internal fun describeTracks(input:List<TrackDescription>,russian:Boolean,text:Bo
     fun key(row:PlayerTrackChoice)=row.label.lowercase(locale) to row.detail?.lowercase(locale)
     val counts=rows.groupingBy(::key).eachCount()
     val seen=mutableMapOf<Pair<String,String?>,Int>()
+    val reserved=counts.keys.toMutableSet()
     return rows.map { row ->
         val k=key(row)
         if(counts[k]==1) row else {
-            val n=(seen[k] ?: 0)+1; seen[k]=n
-            row.copy(label="${row.label} $n")
+            var n=seen[k] ?: 0
+            var named:PlayerTrackChoice
+            do { n++; named=row.copy(label="${row.label} $n") } while(!reserved.add(key(named)))
+            seen[k]=n
+            named
         }
     }
 }
@@ -104,10 +108,10 @@ internal fun describeTracks(input:List<TrackDescription>,russian:Boolean,text:Bo
 /** Identity, not value equality: two successive media/groups can have identical descriptions. */
 internal class TrackEpoch(
     private val owner:Long, private val decoder:Any, private val item:Any?, private val tracks:Any,
-    private val commands:Int
+    private val commands:Int, private val metadata:Any?=null
 ) {
     fun same(other:TrackEpoch?)=other!=null && other.owner==owner && other.decoder===decoder &&
-        other.item===item && other.tracks===tracks && other.commands==commands
+        other.item===item && other.tracks===tracks && other.commands==commands && other.metadata===metadata
 }
 
 internal class TrackTickets<T:Any> {
@@ -129,9 +133,9 @@ internal class TrackTickets<T:Any> {
     private companion object { val next=AtomicLong() }
 }
 
-/** Never confuse an alternate angle, a repeated bitrate, or a network ladder with local quality. */
-internal fun localLadder(local:Boolean,adaptive:Boolean,dimensions:List<Pair<Int,Int>>):Boolean {
-    if(!local || !adaptive || dimensions.size<2 || dimensions.size!=dimensions.distinct().size ||
+/** Only advertise supported, dimensioned variants actually present in an eligible local/HLS source. */
+internal fun videoLadder(eligible:Boolean,adaptive:Boolean,dimensions:List<Pair<Int,Int>>):Boolean {
+    if(!eligible || !adaptive || dimensions.size<2 || dimensions.size!=dimensions.distinct().size ||
         dimensions.any { (w,h) -> w<=0 || h<=0 }) return false
     val (w,h)=dimensions.first()
     val aspect=w.toDouble()/h

@@ -395,8 +395,8 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
     }
 
     /** Import the original multitrack fixture through Android Files; release only its row and grant. */
-    fun withTrackDocument(block: (ActivityScenario<MainActivity>, Uri) -> Unit) {
-        val payload = inst.context.assets.open("player-tracks-probe.mp4").use { it.readBytes() }
+    fun withTrackDocument(assetName:String="player-tracks-probe.mp4",block: (ActivityScenario<MainActivity>, Uri) -> Unit) {
+        val payload = inst.context.assets.open(assetName).use { it.readBytes() }
         val f = fixture(payload)
         var row: String? = null
         try {
@@ -404,7 +404,7 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
                 val (id, doc) = import(s, f, payload, "0:48")
                 row = id
                 click("library_play_$id")
-                s.awaitStatus("actual 48-second two-audio document, not sample") { a ->
+                s.awaitStatus("actual 48-second multitrack document, not sample") { a ->
                     a.rendered && a.player?.let { p -> !p.playWhenReady && p.duration in 47_900L..48_100L &&
                         p.videoSize.width == 192 && p.videoSize.height == 108 &&
                         p.currentMediaItem?.localConfiguration?.uri == doc } == true
