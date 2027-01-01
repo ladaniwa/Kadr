@@ -15,6 +15,8 @@ internal data class LibraryRowUi(
     /** App-created bounded preview JPEG, never the source document or a provider-supplied path. */
     val thumbnailPath: String? = null
 ) {
+    override fun toString() = "LibraryRowUi(<private>)"
+
     fun label(ru: Boolean): String {
         val name = filename.trim()
         return title.trim().ifEmpty {
@@ -47,3 +49,10 @@ internal fun libraryClock(millis: Long): String {
     return if (s >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
     else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }
+
+// Mirrors the bounded display-label contract without giving Compose a repository or a URI.
+internal fun validLibraryTitle(name: String): Boolean =
+    name.isNotEmpty() && name.length <= 200 && name != "." && name != ".." &&
+        name.none { it == '/' || it == '\\' || it.isISOControl() || it == '\u2028' || it == '\u2029' ||
+            it == '\u061c' || it in '\u200e'..'\u200f' || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' } &&
+        Charsets.UTF_8.newEncoder().canEncode(name)

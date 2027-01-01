@@ -4,6 +4,8 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -351,22 +353,24 @@ private fun LibraryEditDialog(
     val removing = action == LibraryDialog.REMOVE
     var draft by remember { mutableStateOf(item.label(ru)) }
     val name = draft.trim()
-    val valid = validDisplayName(name)
+    val valid = validLibraryTitle(name)
     val base = ru.word("Убрать из медиатеки?", "Remove from library?")
     AlertDialog(onDismissRequest = dismiss, title = {
         Text(if (removing) base else ru.word("Переименовать видео", "Rename video"))
     }, text = {
-        if (removing) {
-            Text(ru.word("«${item.label(ru)}» и его история просмотра исчезнут из медиатеки. Сам файл останется на месте.",
-                "“${item.label(ru)}” and its viewing history will be removed from the library. The original file will be kept."))
-        } else {
-            OutlinedTextField(value = draft, onValueChange = { if (it.length <= 200) draft = it },
-                singleLine = true, modifier = Modifier.fillMaxWidth().testTag("library_title_input"),
-                label = { Text(ru.word("Название", "Title")) }, isError = !valid && draft.isNotEmpty(),
-                supportingText = {
-                    Text(if (!valid && draft.isNotEmpty()) ru.word("Введите название, а не путь или ссылку.", "Enter a title, not a path or link.")
-                        else ru.word("Изменится только название в Кадре.", "Only the title in Kadr will change."))
-                })
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (removing) {
+                Text(ru.word("«${item.label(ru)}» и его история просмотра исчезнут из медиатеки. Сам файл останется на месте.",
+                    "“${item.label(ru)}” and its viewing history will be removed from the library. The original file will be kept."))
+            } else {
+                OutlinedTextField(value = draft, onValueChange = { if (it.length <= 200) draft = it },
+                    singleLine = true, modifier = Modifier.fillMaxWidth().testTag("library_title_input"),
+                    label = { Text(ru.word("Название", "Title")) }, isError = !valid && draft.isNotEmpty(),
+                    supportingText = {
+                        Text(if (!valid && draft.isNotEmpty()) ru.word("Введите название, а не путь или ссылку.", "Enter a title, not a path or link.")
+                            else ru.word("Изменится только название в Кадре.", "Only the title in Kadr will change."))
+                    })
+            }
         }
     }, confirmButton = {
         TextButton(onClick = { if (removing) remove() else if (valid) rename(name) }, enabled = removing || valid,
@@ -379,11 +383,6 @@ private fun LibraryEditDialog(
         }
     })
 }
-
-private val uriLikeTitle = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")
-private fun validDisplayName(name: String): Boolean = name.isNotEmpty() && name.length <= 200 &&
-    !uriLikeTitle.matches(name) && name.none { it == '/' || it == '\\' || it.isISOControl() ||
-        it == '\u061c' || it in '\u200e'..'\u200f' || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }
 
 private enum class Mark { ADD, PLAY, STAR, MORE, FRAME }
 
