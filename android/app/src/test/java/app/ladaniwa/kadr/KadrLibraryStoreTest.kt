@@ -17,7 +17,7 @@ class KadrLibraryStoreTest {
     private fun store() = KadrLibraryStore(folder.root)
     private val target get() = File(folder.root, "kadr-library")
     private val stage get() = File(folder.root, "kadr-library.next")
-    private val doc = "content://test.documents/document/films%2Fa"
+    private val doc = "content://testdoc/document/films%2Fa"
     private fun add(uri: String = doc) = store().importDocument(uri, "фильм.mp4", "Кино", 100_000, 1234)
 
     @Test fun absentStoreDoesNotCreateOrMigrateAnythingAndRecordSurvivesColdOpen() {
@@ -56,7 +56,7 @@ class KadrLibraryStoreTest {
     }
 
     @Test fun androidNumericCrossProfilePrefixIsPartOfExactDocumentIdentity() {
-        val managed = "content://10@test.documents/document/films%2Fa"
+        val managed = "content://10@testdoc/document/films%2Fa"
         val item = add(managed)
         assertEquals(managed, store().documentUri(item.id))
         assertNotEquals(item.id, add().id)
