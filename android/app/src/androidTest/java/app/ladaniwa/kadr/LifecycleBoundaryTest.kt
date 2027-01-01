@@ -3,15 +3,21 @@ package app.ladaniwa.kadr
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation
+import android.content.ContentValues
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.Process
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Choreographer
 import android.view.View
 import androidx.test.core.app.ActivityScenario
@@ -200,8 +206,44 @@ class LifecycleBoundaryTest {
     @Test
     @SdkSuppress(minSdkVersion = 29) // inject only after the Activity's own complete save.
     fun restoringDocumentWithoutReadGrantReturnsToPicker() {
-        val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
-            "primary:Kadr-restore-fixture-${UUID.randomUUID()}.mp4")
+        val resolver = app.contentResolver
+        val filename = "Kadr-restore-fixture-${UUID.randomUUID()}.mp4"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val row = checkNotNull(resolver.insert(
+            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values))
+        try {
+            val original = app.resources.openRawResource(R.raw.dusk).use { it.readBytes() }
+            checkNotNull(resolver.openOutputStream(row)).use { it.write(original) }
+            assertEquals(1, resolver.update(row, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null))
+            // Use the published row's real volume, relative path, and actual
+            // filename, not an assumed path or a nonexistent document ID.
+            val path = checkNotNull(resolver.query(row, arrayOf(MediaStore.MediaColumns.VOLUME_NAME,
+                MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.MIME_TYPE), null, null, null)).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(MediaStore.VOLUME_EXTERNAL_PRIMARY, it.getString(0))
+                assertEquals(filename, it.getString(2))
+                assertEquals("video/mp4", it.getString(3))
+                it.getString(1).trimEnd('/') + "/" + it.getString(2)
+            }
+            assertArrayEquals("real, decodable bundled fixture exists before restore", original,
+                checkNotNull(resolver.openInputStream(row)).use { it.readBytes() })
+            // Stock API 35 ExternalStorageProvider names files as volume:path.
+            val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$path")
+            checkRestorationDenied(uri)
+        } finally {
+            resolver.delete(row, null, null) // only the synthetic fixture
+        }
+    }
+
+    private fun checkRestorationDenied(uri: Uri) {
         fun grant() = app.checkUriPermission(uri, Process.myPid(), Process.myUid(),
             Intent.FLAG_GRANT_READ_URI_PERMISSION)
         assertEquals(PackageManager.PERMISSION_DENIED, grant())
@@ -210,13 +252,33 @@ class LifecycleBoundaryTest {
             val old = AtomicReference<MainActivity>()
             scenario.onActivity { old.set(it) }
             val injected = AtomicBoolean()
+            val exposed = AtomicBoolean()
+            fun observe(a: MainActivity) {
+                if (a.player != null || a.rendered || a.deck.visibility == View.VISIBLE || a.deck.keepScreenOn)
+                    exposed.set(true)
+            }
             val observer = object : LifecycleObserver() {
+                override fun onActivityPostCreated(a: Activity, state: Bundle?) {
+                    if (a !is MainActivity || a === old.get()) return
+                    observe(a)
+                    a.deck.viewTreeObserver.addOnGlobalLayoutListener { observe(a) }
+                    a.documentNotice.addTextChangedListener(object : TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                            observe(a)
+                        }
+                        override fun afterTextChanged(s: Editable?) {}
+                    })
+                }
                 override fun onActivityPostSaveInstanceState(a: Activity, state: Bundle) {
-                    if (a !== old.get()) return
+                    if (a !is MainActivity || a !== old.get()) return
                     // Synthetic private saved-state input, not a simulated picker grant.
                     // It emulates Android retaining a previously selected URI, not the grant.
                     state.putString("localDocument", uri.toString())
                     state.putLong("localTime", 9_000L)
+                    // recreate() alone retains the ViewModel; clear the public
+                    // store to exercise Bundle reconstruction. Not an OS process kill.
+                    a.viewModelStore.clear()
                     injected.set(true)
                 }
             }
@@ -231,10 +293,13 @@ class LifecycleBoundaryTest {
                 scenario.recreate()
                 assertTrue("expected a saved-state restoration, not a fresh launch", injected.get())
                 scenario.awaitView("unreadable restored document rejected with visible feedback") {
-                    it.documentNotice.isShown && it.documentNotice.text.isNotBlank() &&
+                    observe(it)
+                    it.documentNotice.isShown && it.documentNotice.text.toString() in setOf(
+                        "Choose a readable video file.", "Выберите доступный видеофайл.") &&
                         it.openDocument.isEnabled && it.player == null && !it.rendered
                 }
                 scenario.awaitIdlePanel()
+                assertFalse("no visible deck or decoder before invalid-document feedback", exposed.get())
                 assertEquals("must not reopen system picker on its own", 0, monitor.hits)
                 assertEquals(PackageManager.PERMISSION_DENIED, grant())
                 scenario.playBundled() // ordinary explicit opening still works after rejection
