@@ -136,6 +136,7 @@ internal class PlaybackController(
         val target=state.remote ?: return
         permit?.close()
         checkpoint()
+        if(reason==RemoteEnd.CLOSED && player?.playbackState==Player.STATE_ENDED) target.position=0L
         val stats=metrics?.finish(now(),transport?.bytesRead ?: 0L)
         state.clear()
         releaseEngine()

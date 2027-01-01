@@ -49,9 +49,8 @@ internal class RemoteHost(
             val caps=manager.getNetworkCapabilities(current) ?: return null
             if(!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
                 manager.activeNetwork!=current) return null
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
-                manager.isActiveNetworkMetered
+            KadrRemoteNetworkPolicy.costly(caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),manager.isActiveNetworkMetered)
         } catch(_:RuntimeException) { null }
     }
     private fun allowed(lease:RemoteLease?):Boolean {
@@ -86,9 +85,9 @@ internal class RemoteHost(
     private fun recheck() {
         if(state.remote!=null) {
             if(!allowed(decoderLease)) playback.stopRemote(RemoteEnd.NETWORK)
-        } else if(visible && foreground && (browserLease==null || !allowed(browserLease))) {
-            pausePage()
-            authorize()
+        } else if(visible && foreground) {
+            if(browserLease!=null && !allowed(browserLease)) pausePage(revoke=true)
+            if(browserLease==null) authorize()
         }
     }
 
@@ -114,10 +113,12 @@ internal class RemoteHost(
         changed()
         authorize()
     }
-    private fun pausePage() {
+    private fun pausePage(revoke:Boolean=false) {
+        // Pause destroys the live WebView before releasing the still-valid grant,
+        // retaining only the explicit in-memory return URL. Actual revoke forgets it.
+        if(revoke) browser?.revokeBrowser() else browser?.pauseBrowser()
         browserLease?.close()
         browserLease=null
-        browser?.pauseBrowser()
     }
     private fun authorize() {
         if(!live() || !foreground || !visible || prompt!=null) return
@@ -177,6 +178,7 @@ internal class RemoteHost(
         val lease=RemoteLease(metered)
         pausePage()
         if(!allowed(lease)) {
+            pausePage(revoke=true)
             lease.close()
             val id=generation
             main.post { if(id==generation) authorize() }
@@ -200,6 +202,7 @@ internal class RemoteHost(
         model.retry=if(reason==RemoteEnd.BACKGROUND || reason==RemoteEnd.NETWORK) target else null
         lastViewing=if(reason!=RemoteEnd.FAILED) target else null
         if(browser==null) return
+        if(reason==RemoteEnd.NETWORK || reason==RemoteEnd.FAILED) browser?.revokeBrowser()
         state.reserveBrowser()
         browser?.visibility=View.VISIBLE
         if(reason==RemoteEnd.FAILED) notice("Не удалось открыть видео. Проверьте сеть и формат.",
