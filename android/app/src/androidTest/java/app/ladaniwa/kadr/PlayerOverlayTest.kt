@@ -3,6 +3,8 @@ package app.ladaniwa.kadr
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AppOpsManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -327,6 +329,23 @@ class PlayerOverlayTest {
             s.onActivity { owner=it; p=checkNotNull(it.player); item=checkNotNull(p.currentMediaItem); at=p.currentPosition }
             wait("opened viewing owns exactly one platform media session") { controllers().size==1 }
             val token=controllers().single().sessionToken
+            val notifications=checkNotNull(app.getSystemService(NotificationManager::class.java))
+            @Suppress("DEPRECATION")
+            fun noticeToken(n: Notification): android.media.session.MediaSession.Token? = n.extras.getParcelable(Notification.EXTRA_MEDIA_SESSION)
+            fun transportNotices() = notifications.activeNotifications.filter { it.packageName==app.packageName &&
+                it.notification.category==Notification.CATEGORY_TRANSPORT }
+            // Some OEMs hide the exempt notification. Do not grant POST_NOTIFICATIONS to alter the device.
+            val noticeUntil=SystemClock.elapsedRealtime()+2_000
+            while(transportNotices().isEmpty() && SystemClock.elapsedRealtime()<noticeUntil) SystemClock.sleep(60)
+            val published=transportNotices()
+            val noticePlay=if(published.isNotEmpty()) {
+                val notice=published.single().notification
+                assertEquals("actual notification owns the OS session",token,noticeToken(notice))
+                assertEquals(Notification.VISIBILITY_PRIVATE,notice.visibility)
+                val action=notice.actions.single { it.title.toString() in setOf("Play","Воспроизвести") }
+                assertEquals(app.packageName,action.actionIntent.creatorPackage)
+                action.actionIntent
+            } else null
             ui.playerClick("more"); ui.click("kadr_player_pip")
             fun observed(state:(MainActivity)->Boolean):Boolean {
                 var result=false; inst.runOnMainSync { result=state(owner) }; return result
@@ -335,7 +354,10 @@ class PlayerOverlayTest {
             assertTrue(observed { !p.playWhenReady && p.currentMediaItem===item && abs(p.currentPosition-at)<400 })
             assertEquals(token,controllers().single().sessionToken)
             // Android's own controls: don't call the activity directly or fake a PiP callback.
-            controllers().single().transportControls.play()
+            if (noticePlay!=null) noticePlay.send() else controllers().single().transportControls.play()
+            val via=if (noticePlay!=null) "posted PRIVATE MediaStyle Play action" else "system hid the notification; MediaController Play only"
+            android.util.Log.i("KadrPlayerQA", "PiP external Play path: $via")
+            inst.addResults(android.os.Bundle().apply { putString("kadrPipPlayPath", via) })
             wait("platform Play in PiP acts on this decoder") { observed { it.isInPictureInPictureMode && p.isPlaying && p.currentPosition>at+150 } }
             controllers().single().transportControls.pause()
             wait("platform Pause in PiP clears play intent") { observed { !p.playWhenReady && !p.isPlaying } }
@@ -368,7 +390,9 @@ class PlayerOverlayTest {
             assertEquals(token,controllers().single().sessionToken)
             ui.playerClick("back")
             s.awaitStatus("closing the viewing releases the decoder") { it.player==null && !it.deck.isShown }
-            wait("retired platform session is no longer active") { controllers().none { it.sessionToken==token } }
+            wait("retired platform session and its notification are gone") {
+                controllers().none { it.sessionToken==token } && transportNotices().none { noticeToken(it.notification)==token }
+            }
         } } finally { flags(flags) }
     }
 }
