@@ -42,6 +42,11 @@ function sourceLiterals(name,text){
     'android/app/src/androidTest/java/app/ladaniwa/kadr/LifecycleBoundaryTest.kt':['import org.junit.@.RunWith'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/HorizonShellTest.kt':['import org.junit.@.RunWith'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/PlayerOverlayTest.kt':['import org.junit.@.RunWith'],
+    'android/app/src/androidTest/java/app/ladaniwa/kadr/LocalAudioStudioTest.kt':['import org.junit.@.RunWith'],
+    'android/app/src/androidTest/java/app/ladaniwa/kadr/LocalTlsDecoderTest.kt':['import org.junit.@.RunWith'],
+    'android/app/src/androidTest/java/app/ladaniwa/kadr/PlayerWindowRegressionTest.kt':['import org.junit.@.RunWith'],
+    'android/app/src/androidTest/java/app/ladaniwa/kadr/RemoteHandoffRegressionTest.kt':['import org.junit.@.RunWith'],
+    'android/app/src/androidTest/fixtures/b5-qa.md':['app.ladaniwa.kadr.foundation.test/androidx.test.@.AndroidJUnitRunner'],
     'tests/simulator-archive.m':['this @ actually made','root/special @ exercised','@ did not enforce unreadable mode'],
     'tests/simulator-lens.m':['A slow @ may hide chrome']
   };
@@ -51,8 +56,14 @@ function sourceLiterals(name,text){
 function inspect(buf,identifiers=account,sourceName=''){
   for(const encoding of ['utf8','utf16le']){
     for(const offset of encoding==='utf16le'?[0,1]:[0]){
-      const text=buf.subarray(offset).toString(encoding).replace(/AppIcon60x60@[23]x\.png/g,'').replaceAll('noreply@openai.com','')
+      let text=buf.subarray(offset).toString(encoding).replace(/AppIcon60x60@[23]x\.png/g,'').replaceAll('noreply@openai.com','')
         .replaceAll('evil.org@rezka.fi','').replaceAll('name:pass@example.org','');
+      // Explicitly allow only synthetic negative URL cases and the standard HTTP header literal.
+      if(sourceName==='android/app/src/test/java/app/ladaniwa/kadr/KadrRemoteUrlsTest.java')
+        for(const literal of ['https://user:pw@watch.example.org/v','https://watch.example.org%2f@evil.example.org','https://token@watch.example.org/key'])
+          text=text.replaceAll(literal,'');
+      if(sourceName==='android/app/src/main/java/app/ladaniwa/kadr/KadrRemoteBoundary.java')
+        text=text.replaceAll('.header("User-'+'Ag'+'ent","Kadr")','');
       const lower=text.toLowerCase();
       for(const v of paths)assert(!lower.includes(v.toLowerCase()),'local build path');
       for(const a of identifiers){

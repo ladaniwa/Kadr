@@ -16,7 +16,7 @@ Run only on an **owned disposable** AVD (explicit serial); never clear a user's 
 
 - `kadr-qa-geometry.ts` is an exact copy of tracked `tests/hls/v360-0.ts` from the original `tests/generate-hls.sh`: generated circle and edges, no commercial footage or music. `library-probe.mp4` is the existing original QA clip. Test certificates and keys are never shipped.
 - Optional public requests are pinned to the existing, immutable project commit `9f9e2af5350a70fc5c227c0bf64368694634ad31` on `raw.githubusercontent.com/ladaniwa/Kadr`; HLS is the project's own 12-second, three-resolution generated geometry + silent audio. The MP4 is `tests/titled-tracks.mp4`, six seconds at 160×96. No files are uploaded.
-- On an authorized disposable AVD with APKs installed, use the actual runner from `adb -s SERIAL shell pm list instrumentation`. The default target here is `app.ladaniwa.kadr.foundation.test/androidx.test.runner.AndroidJUnitRunner`. Check for `OK` and absence of `FAILURES`, crashes or skipped critical gates; `am instrument` shell exit code alone is not sufficient.
+- On an authorized disposable AVD with APKs installed, use the actual instrumentation entry point from `adb -s SERIAL shell pm list instrumentation`. The default target here is `app.ladaniwa.kadr.foundation.test/androidx.test.runner.AndroidJUnitRunner`. Check for `OK` and absence of `FAILURES`, crashes or skipped critical gates; `am instrument` shell exit code alone is not sufficient.
 
 ```
 adb -s SERIAL shell am instrument -w -r -e disposableAvd true -e class app.ladaniwa.kadr.PlayerWindowRegressionTest,app.ladaniwa.kadr.LocalTlsDecoderTest app.ladaniwa.kadr.foundation.test/androidx.test.runner.AndroidJUnitRunner

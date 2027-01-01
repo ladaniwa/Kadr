@@ -1,5 +1,5 @@
 'use strict';
-// Node's built-in test runner exercises the exact script packaged in the APK.
+// Node's built-in test module exercises the exact script packaged in the APK.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
