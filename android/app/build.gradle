@@ -13,6 +13,14 @@ android {
         versionName '2.9.10'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
+    buildTypes {
+        release {
+            // The native host uses typed WebMessageListener callbacks and a Gson
+            // JSON tree, not JS interfaces or reflective app data classes.
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -21,6 +29,7 @@ android {
     buildFeatures { buildConfig true }
 }
 dependencies {
+    implementation 'androidx.lifecycle:lifecycle-viewmodel:2.8.7'
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.media3:media3-exoplayer:1.5.1'
     implementation 'com.google.android.material:material:1.12.0'

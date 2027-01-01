@@ -57,7 +57,30 @@ jobs:
         working-directory: android
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug :app:assembleRelease
+      - name: Verify the unsigned R8 release without publishing it
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          mapping=app/build/outputs/mapping/release/mapping.txt
+          test -s "$apk"
+          grep -Fx '# compiler: R8' "$mapping"
+          unzip -tq "$apk"
+          unzip -p "$apk" assets/Bridge.json | cmp - ../App/Bridge.json
+          unzip -p "$apk" assets/Panel.html | cmp - app/build/generated/kadrAssets/Panel.html
+          badging=$("$tools/aapt" dump badging "$apk")
+          grep -Fq "package: name='app.ladaniwa.kadr.foundation'" <<<"$badging"
+          if grep -q '^application-debuggable' <<<"$badging"; then
+            echo 'Unexpected debuggable release'; exit 1
+          fi
+          # Only the normal unsigned diagnosis is expected: tool errors must fail.
+          if result=$("$tools/apksigner" verify "$apk" 2>&1); then
+            echo 'Unexpected signed release'; exit 1
+          fi
+          grep -Eq '^ERROR: (Missing META-INF/MANIFEST.MF|No JAR signatures)' <<<"$result"
       - name: Run Android instrumentation on a disposable API 35 device
         working-directory: android
         shell: bash
@@ -115,19 +138,25 @@ jobs:
           python3 - <<'PYTEST'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          expected = set("""deniedNavigationAndFrame rendererRestart cancelledAndInvalidDocumentSelectionsAreRecoverable
-                            nativeSafDocumentPlayback transientAudioFocusLossRequiresExplicitPlay bundledPanelToPlayer""".split())
+          required = {
+              "app.ladaniwa.kadr.PlaybackTest": """deniedNavigationAndFrame rendererRestart
+                  cancelledAndInvalidDocumentSelectionsAreRecoverable nativeSafDocumentPlayback
+                  transientAudioFocusLossRequiresExplicitPlay bundledPanelToPlayer""".split(),
+              "app.ladaniwa.kadr.LifecycleBoundaryTest": """rotationRequestedBeforePanelReadyRecovers
+                  retiredViewCallbacksCannotControlNewActivity activeRendererLossDoesNotRestoreClosedPlayback
+                  restoringDocumentWithoutReadGrantReturnsToPicker""".split(),
+          }
+          expected = {(cls, name) for cls, names in required.items() for name in names}
           passed = set()
           for report in Path("app/build/outputs/androidTest-results/connected").rglob("TEST-*.xml"):
               for case in ET.parse(report).iter("testcase"):
                   name = case.get("name")
                   if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
                       raise SystemExit(f"Instrumentation did not pass: {name}")
-                  if case.get("classname") == "app.ladaniwa.kadr.PlaybackTest":
-                      passed.add(name)
+                  passed.add((case.get("classname"), name))
           if expected - passed:
               raise SystemExit(f"Missing successful device cases: {sorted(expected - passed)}")
-          print("Verified on the API 35 device:", ", ".join(sorted(passed)))
+          print("Verified on the API 35 device:", ", ".join(n for _, n in sorted(expected)))
           PYTEST
       - name: Replay Kotlin transcript in Chromium
         run: |
