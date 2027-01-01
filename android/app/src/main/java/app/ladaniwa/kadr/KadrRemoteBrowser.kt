@@ -17,7 +17,6 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
-import android.webkit.CookieManager
 import android.widget.*
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -183,10 +182,6 @@ internal class KadrRemoteBrowser(
         reloadButton.isEnabled=enabled
         listOf(backButton,forwardButton,reloadButton).forEach { it.alpha=if(it.isEnabled) 1f else .4f }
     }
-    private fun flushCookies() {
-        // Only the OS cookie store writes its persistent entries. No cookie content is exposed.
-        runCatching { CookieManager.getInstance().flush() }
-    }
     private fun available() = !disposed && active && watching && allowNetwork()
     private fun checkGrant() {
         // A suspended browser owns no network and deliberately has no lease during native
@@ -326,7 +321,7 @@ internal class KadrRemoteBrowser(
             status.text=display
             choose.isEnabled=true
             // A site may set persistent cookies as part of a normal login/redirect.
-            flushCookies()
+            RemoteCookiePersistence.schedule()
             val scroll=restoreScroll
             restoreScroll=null
             if(scroll?.url==url) view.post { if(web===view && state.ticket(view.url)?.page==url) view.scrollTo(scroll.x,scroll.y) }
@@ -384,8 +379,8 @@ internal class KadrRemoteBrowser(
             val origin=KadrRemoteUrls.origin(media) ?: return
             val detail=tr("Сайт: ","Site: ")+site+"\n"+tr("Видео: ","Video: ")+origin+" · "+kind(media)
             val explanation=if(site==origin) "" else "\n"+tr(
-                "Плеер обратится к этому хосту без данных входа из браузера.",
-                "The player will contact this host without your browser sign-in.")
+                "Плеер обратится к этому хосту без данных входа из браузера. Только для этого просмотра.",
+                "The player will contact this host without your browser sign-in. For this viewing only.")
             dialog=AlertDialog.Builder(activity)
                 .setTitle(tr("Открыть видео в Kadr?","Open this video in Kadr?"))
                 .setMessage(detail+explanation)
@@ -431,7 +426,7 @@ internal class KadrRemoteBrowser(
         if(disposed || !active) return
         val last=if(available()) state.forResume(web?.url) else null
         val position=last?.let { SavedPage(it,web?.scrollX ?: 0, web?.scrollY ?: 0) }
-        active=false; interrupt(); flushCookies()
+        active=false; interrupt()
         // stopLoading()/onPause() alone do not stop all JS, media and outstanding page traffic.
         // Keep only a committed non-protected URL, never the contents/credentials or a grant.
         if (web!=null) {
@@ -470,7 +465,7 @@ internal class KadrRemoteBrowser(
                 old.onPause()
             }
             old.destroy()
-            flushCookies()
+            RemoteCookiePersistence.schedule()
         }
         refreshNavigation()
     }
