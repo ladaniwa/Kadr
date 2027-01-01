@@ -32,6 +32,8 @@ internal class RemoteHost(
     @Volatile private var browserLease:RemoteLease?=null
     @Volatile private var generation=0L
     private var decoderLease:RemoteLease?=null
+    private var lastViewing:RemoteTarget?=null
+    private var waitingForNetwork=false
     val visible get()=browser!=null && state.remote==null
     private fun live()=!disposed && valid() && !activity.isFinishing && !activity.isDestroyed
     private fun text(ru:String,en:String)=if(russian()) ru else en
@@ -84,7 +86,7 @@ internal class RemoteHost(
     private fun recheck() {
         if(state.remote!=null) {
             if(!allowed(decoderLease)) playback.stopRemote(RemoteEnd.NETWORK)
-        } else if(visible && browserLease!=null && !allowed(browserLease)) {
+        } else if(visible && foreground && (browserLease==null || !allowed(browserLease))) {
             pausePage()
             authorize()
         }
@@ -99,7 +101,7 @@ internal class RemoteHost(
             { page,media ->
                 if(id==generation && live() && foreground && visible && allowed(browserLease) &&
                     KadrRemoteUrls.candidate(page,media)!=null) {
-                    val previous=model.retry
+                    val previous=model.retry ?: lastViewing
                     val target=if(previous!=null && previous.page==page && previous.media==media)
                         previous else RemoteTarget(page,media)
                     play(target,browserLease?.meteredAllowed()==true)
@@ -191,6 +193,7 @@ internal class RemoteHost(
         if(!live()) return
         model.lastStats=stats
         model.retry=if(reason==RemoteEnd.BACKGROUND || reason==RemoteEnd.NETWORK) target else null
+        lastViewing=if(reason!=RemoteEnd.FAILED) target else null
         if(browser==null) return
         state.reserveBrowser()
         browser?.visibility=View.VISIBLE
@@ -232,6 +235,8 @@ internal class RemoteHost(
     }
     fun dispose() {
         disposed=true
+        lastViewing=null
+        waitingForNetwork=false
         decoderLease?.close()
         disposePage()
     }

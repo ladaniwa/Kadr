@@ -15,3 +15,7 @@ internal class RemoteLease(private val metered:Boolean) {
 }
 
 internal enum class RemoteEnd { CLOSED, FAILED, NETWORK, BACKGROUND }
+
+/** Only connectivity failures offer an explicit retry; never retry denied/protected source policy. */
+internal fun remoteFailureReason(terminal:String?,connectionFailure:Boolean):RemoteEnd =
+    if(terminal in setOf("offline","metered") || terminal==null && connectionFailure) RemoteEnd.NETWORK else RemoteEnd.FAILED

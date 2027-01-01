@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.activity.enableEdgeToEdge
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.Player
@@ -79,7 +78,7 @@ class MainActivity : ComponentActivity() {
         override fun handleOnBackPressed() {
             if(!attached) return
             when {
-                (this@MainActivity).state.active -> playback.closePlayer()
+                (this@MainActivity).state.active -> playerBack()
                 site.visible -> site.back()
                 (this@MainActivity).state.snapshot.libraryId!=null -> cancelOpen()
                 else -> navigate(HomeSection.Library)
@@ -107,11 +106,6 @@ class MainActivity : ComponentActivity() {
             consumeWindowInsets=false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         }
-        ViewCompat.setOnApplyWindowInsetsListener(home) { view,insets ->
-            val p=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(p.left,p.top,p.right,p.bottom)
-            insets
-        }
         root.addView(home,-1,-1)
         // Retain the origin-restricted transport, never its former product UI.
         web=WebView(this).apply {
@@ -132,6 +126,7 @@ class MainActivity : ComponentActivity() {
         subtitles=SubtitleView(this)
         overlay=ComposeView(this).apply {
             id=View.generateViewId()
+            consumeWindowInsets=false
             visibility=View.GONE
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         }
@@ -171,10 +166,10 @@ class MainActivity : ComponentActivity() {
         home.setContent {
             KadrHome(ui,section,::navigate,::playDemo,::pickOrCancel,
                 ::playFile,::favorite,::rename,::remove,::selectLanguage,::restartPanel,::openSiteBrowser,latestOnlineStats) {
-                if(attached) {
+                if(attached && homeColor!=it) {
                     homeColor=it
                     root.setBackgroundColor(it)
-                    if(home.visibility==View.VISIBLE) navigation.homeBarContrast(it)
+                    if(home.visibility==View.VISIBLE && !isInPictureInPictureMode) navigation.homeBarContrast(it)
                 }
             }
         }
@@ -411,8 +406,18 @@ class MainActivity : ComponentActivity() {
         chrome=chrome?.copy(fullscreen=navigation.explicitLandscape)
     }
 
+    private fun playerBack() {
+        if(locked) {
+            locked=false
+            chrome=chrome?.copy(locked=false)
+        } else if(navigation.explicitLandscape) {
+            navigation.restore()
+            chrome=chrome?.copy(fullscreen=navigation.explicitLandscape)
+        } else playback.closePlayer()
+    }
+
     private fun actionsFor(token:Long)=PlayerOverlayActions(
-        onBack={ if(accepts(token,true)) playback.closePlayer() },
+        onBack={ if(accepts(token,true)) playerBack() },
         onTogglePlay={ if(accepts(token)) playback.toggle() },
         onSeekTo={ if(accepts(token)) playback.seekAbsolute(it) },
         onSkip={ if(accepts(token)) playback.seek(it) },
@@ -470,7 +475,10 @@ class MainActivity : ComponentActivity() {
         overlay.visibility=if(show) View.VISIBLE else View.GONE
         if(active) fit()
         if(!isInPictureInPictureMode) platform.setImmersive(active)
-        if(returning && home.visibility==View.VISIBLE) navigation.homeBarContrast(homeColor)
+        if(returning && home.visibility==View.VISIBLE) {
+            ViewCompat.requestApplyInsets(home)
+            navigation.homeBarContrast(homeColor)
+        }
         updatePicker()
         if(show) {
             val local=state.snapshot.libraryId
@@ -486,6 +494,7 @@ class MainActivity : ComponentActivity() {
                 seekable=p.duration>0 && p.isCurrentMediaItemSeekable,
                 buffering=p.playbackState==Player.STATE_BUFFERING,
                 speed=p.playbackParameters.speed,crop=crop,locked=locked,fullscreen=navigation.explicitLandscape,
+                canSpeed=p.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH),
                 canPip=platform.canEnterPip(),tracks=checkNotNull(selector).snapshot(p,ru),
                 feedback=chrome?.feedback,brightness=platform.brightnessFraction(),volume=mediaVolume())
         } else {
@@ -539,6 +548,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        navigation.restore()
         state.retireScreen(screen)
         selector?.close()
         site.dispose()

@@ -288,7 +288,14 @@ internal class PlaybackController(
                     changed()
                 }
                 override fun onPlayerError(error:PlaybackException) {
-                    handler.post { if(current()) closePlayer(true) }
+                    handler.post { if(current()) {
+                        if(state.remote!=null) {
+                            val terminal=KadrRemoteFailure.terminal(error)?.message
+                            val connection=error.errorCode in setOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+                            stopRemote(remoteFailureReason(terminal,connection))
+                        } else closePlayer(true)
+                    } }
                 }
             }
             callbacks=listener

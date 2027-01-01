@@ -6,6 +6,15 @@ import org.junit.Test
 class RemotePlaybackTest {
     private fun target()=RemoteTarget("https://example.org/","https://example.org/test.mp4?opaque")
 
+    @Test fun recoverableNetworkFailureRetainsPositionButPolicyAndFormatRejectionDoNotRetry() {
+        assertEquals(RemoteEnd.NETWORK,remoteFailureReason("offline",false))
+        assertEquals(RemoteEnd.NETWORK,remoteFailureReason("metered",false))
+        assertEquals(RemoteEnd.NETWORK,remoteFailureReason(null,true))
+        assertEquals(RemoteEnd.FAILED,remoteFailureReason("protected_media",true))
+        assertEquals(RemoteEnd.FAILED,remoteFailureReason("tls",true))
+        assertEquals(RemoteEnd.FAILED,remoteFailureReason(null,false))
+    }
+
     @Test fun independentOwnerAndNoSavedSecrets() {
         val state=PlaybackState()
         val first=target()
