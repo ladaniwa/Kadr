@@ -29,7 +29,12 @@ const assert=require('node:assert/strict');
   };
   await init();
   await p.evaluate(u=>{openPage(u);show('settings')},url);await send('page',url);
-  await p.locator('details:has([data-do="allow-network"]) summary').tap();
+  const summary=p.locator('details:has([data-do="allow-network"]) summary');
+  assert.equal(await summary.locator('small').textContent(),'Current viewing only · Off');
+  assert(await summary.evaluate(n=>n.getBoundingClientRect().height>=44));
+  assert.equal(await p.locator('[data-do="allow-network"]').isVisible(),false);
+  await summary.tap();
+  assert.equal((await list('networkSession')).length,0); // disclosure itself never grants access
   await tap('allow-network');
   assert.deepEqual(await last('networkSession'),{op:'networkSession',pathEpoch:1,kind:'wifi',webSession:1,pageURL:url,episode:''});
   await path('wifi',2,true,{networkSession:true});

@@ -19,6 +19,24 @@ function savedSitePolicy() {
   return m?.mode > 0 && !m.revokePending && (m.mode === 3 || m.remaining > 0) &&
     net.pathEpoch > 0 && !['off','wait'].includes(net.kind) && prefs.hosts.includes(prefs.host);
 }
+// Saved-site policy applies in the foreground. A current-viewing grant
+// has a different lifetime; displaying or expanding it must not grant access.
+function meterPolicyCaption(m) {
+  if (m.revokePending) return t('meterRetry');
+  const mode = (m.mode === 1 || m.mode === 2) && !m.remaining ? 0 : m.mode;
+  return t('meterSavedStatus',{status:t(['meterAsk','meterHourStatus','meterDayStatus','meterAlwaysStatus'][mode])});
+}
+function meterSessionCard() {
+  if (direct?.localID) return '';
+  if (net.networkSession)
+    return `<div class="card list meter-session">${item('end-network','shield',t('endNetwork'),
+      t('networkActive'),icon('close',18))}</div>`;
+  if (!opened || !net.allowed || !net.pathEpoch) return '';
+  return `<details class="card list meter-session"><summary class="row">${icon('cell')}
+    <span>${t('keepNetwork')}<small>${t('meterSessionOff')}</small></span>${icon('next',18)}</summary>
+    <div class="meter-description"><p>${t('keepNetworkHint')}</p>
+    ${button('allow-network',t('allowNetwork'),'secondary','cell',` data-path="${net.pathEpoch}"`)}</div></details>`;
+}
 let ignoredEntry = '',
   resumeRequest = null;
 const entryKey = (url, episode) => url + '|' + (episode || '');
@@ -365,6 +383,7 @@ function updateCandidate() {
   }
 }
 function refresh() {
+  PreferenceFiles.refresh();
   document.documentElement.classList.toggle('playback-active', !!opened);
   document.body.classList.toggle('loading', !!loading);
   if (media && sampleAge() > 4200) {
@@ -655,6 +674,7 @@ function render() {
     );
   else if (mode === 'sourceEdit') html = Sources.render();
   else if (mode === 'quick' && direct && opened) html = PlayerTools.quick();
+  else if (mode === 'preferencesTransfer') html = PreferenceFiles.settings();
   else if (mode === 'playerTools') html = PlayerTools.render();
   else if (mode === 'usage') html = Usage.render();
   else if (mode === 'updates') html = Updates.render();
@@ -751,9 +771,10 @@ function render() {
     const labels=['meterAsk','meterHour','meterDay','meterAlways'];
     html=`<h1>${t('meterPolicy')}</h1>
       ${policy.revokePending?`<p role="alert">${t('meterRevokeUnsaved')}</p>`:''}
-      <div class="card list">${labels.map((label,i)=>{
+      <h2>${t('meterSavedSites')}</h2><div class="card list">${labels.map((label,i)=>{
         const chosen=policy.mode===i && !(i===0 && policy.revokePending);
-        return button('meter-'+i,t(label),'row',chosen?'check':'shield',
+        return button('meter-'+i,`<span>${t(label)}</span>${chosen?icon('check',18):''}`,'row',
+          ['shield','clock','clock','cell'][i],
           ` aria-pressed="${chosen}" data-revision="${policy.revision}"${chosen?' disabled':''}`);
       }).join('')}</div>
       ${policy.remaining>0?`<p>${t('meterRemaining')} ${Math.ceil(policy.remaining/60)}${t('playerMin')}</p>`:''}
@@ -824,12 +845,9 @@ function render() {
     ${item('wifi', 'wifi', t('wifiProfile'), profiles().find((row) => row[0] === prefs.wifi)[1])}
     ${item('stats', 'other', t('stats'), networkName(net.kind))}
     ${item('limit', 'cell', t('limit'), prefs.limit ? bitrate(prefs.limit) : t('automaticPlayer'))}
-    ${net.meter ? item('lte','cell',t('meterShort'),net.meter.revokePending?t('meterRetry'):
-      t(['meterAsk','meterHour','meterDay','meterAlways'][net.meter.mode])) : item('mobile', net.kind, t('metered'), net.networkSession ? t('networkActive') : net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
+    ${net.meter ? item('lte','cell',t('meterShort'),meterPolicyCaption(net.meter)) : item('mobile', net.kind, t('metered'), net.networkSession ? t('networkActive') : net.costly && net.allowed ? t('stop') : t('ask'), net.costly && net.allowed ? icon('pause') : icon('shield'))}</div>
+    ${meterSessionCard()}
     <p class="hint">${t('disableHint')}</p>
-    ${net.networkSession ? button('end-network',t('endNetwork'),'secondary','shield') :
-      !direct?.localID && opened && net.allowed && net.pathEpoch ? `<details class="card"><summary>${t('keepNetwork')}</summary>
-        <p>${t('keepNetworkHint')}</p>${button('allow-network',t('allowNetwork'),'secondary','cell', ` data-path="${net.pathEpoch}"`)}</details>` : ''}
     ${Usage.settings()}
     ${groupHeading(3)}
     <div class="card list">
@@ -857,14 +875,12 @@ function render() {
     <div class="card list">
     ${row('Bundle ID', installation?.bundle || '—')}
     ${row(t('onStart'), settingsIssue() ? t('settingsSession') : installation ? t(installation.restored ? 'fromBackup' : installation.existing ? 'dataFound' : 'newData') : '—')}</div>
-    <div class="card list">${item('about-open','logo',t('aboutTitle'),t('aboutCreditsLabel'))}</div>
-    ${PreferenceFiles.settings()}
-    ${button('about-logo', t('brand')+' · '+buildInfo.display, 'about-logo', 'logo')}
-    <dialog id="credits" aria-labelledby="credits-brand">
-      <div><h2 id="credits-brand">${t('brand')}</h2><p>${t('creditsRole')}</p>
-      <strong>${t('creditsYou')}</strong><p>${t('creditsThanks')}</p></div>
-      ${button('credits-close',t('close'),'secondary','',' autofocus')}
-    </dialog>`;
+    ${PreferenceFiles.entry()}
+    <footer class="about-footer">
+      <small>© 2026 ladaniwa · MIT</small>
+      ${button('about-logo',safe(t('brand')+' · '+buildInfo.display),'about-logo','logo',' aria-haspopup="dialog" aria-describedby="about-logo-hint"')}
+      <span id="about-logo-hint" hidden>${safe(t('aboutLogoHint'))}</span>
+    </footer>`;
   } else html = '<h1>' + t('checking') + '</h1>';
   const focused = document.activeElement?.dataset?.do;
   if (['settings', 'library', 'sites', 'traffic'].includes(mode)) html = Updates.banner() + html;
@@ -906,7 +922,7 @@ function leave() {
     else show('sites');
     return;
   }
-  if (['limit', 'wifi', 'lte', 'language', 'themes', 'erase', 'updates', 'playerTools', 'usage'].includes(mode)) {
+  if (['limit', 'wifi', 'lte', 'language', 'themes', 'erase', 'updates', 'playerTools', 'usage', 'preferencesTransfer'].includes(mode)) {
     show('settings');
     return;
   }
@@ -968,20 +984,11 @@ function addSource() {
   }
   choose(url.hostname, url.href);
 }
-let creditTaps=0, creditDeadline=0;
 function action(a) {
   if (clearing || (PreferenceFiles.busy() && a!=='preferences-cancel') || !available(a)) return;
   if(a.startsWith('preferences-'))return PreferenceFiles.action(a);
   if(a==='diagnostic-export')return Diagnostics.exportReport();
-  if (a==='about-logo' && mode==='settings') {
-    const now=performance.now();
-    if(!creditTaps || now>creditDeadline){creditTaps=0;creditDeadline=6500+now;}
-    if(++creditTaps===5){creditTaps=0;$('credits').showModal();}
-    return;
-  }
-  creditTaps=0;
-  if(a==='about-open' && mode==='settings'){AboutCredits.open();return;}
-  if(a==='credits-close'){$('credits')?.close();return;}
+  if (a==='about-logo') {AboutCredits.tap();return;}
   if (a.startsWith('movie-')) return LocalMovies.action(a);
   if (a.startsWith('intro-')) return Intro.action(a);
   if (mode === 'intro') return;
@@ -1335,6 +1342,7 @@ render();
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   const a = button?.dataset.do;
+  if (a !== 'about-logo') AboutCredits.reset();
   if ((a === 'permit' || a === 'allow-network' || a === 'policy-use') && button.dataset.path !== String(net.pathEpoch ?? 0)) return;
   if ((a==='policy-use' || /^meter-[0-3]$/.test(a||'')) && button.dataset.revision!==String(net.meter?.revision)) return;
   if (a) action(a);
@@ -1346,6 +1354,7 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-do="about-logo"]')) e.preventDefault();
   if (e.key === 'Enter' && e.target.id === 'domain') action('add');
 });
 setInterval(() => {

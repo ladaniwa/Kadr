@@ -52,9 +52,19 @@ const PreferenceFiles=(()=>{
       comfort:Object.fromEntries(['rewind','threshold','ask','adapt','preload'].map(k=>[k,prefs.comfort[k]]))
     }};
   }
-  const allowed=()=>!opened&&!direct&&!settingsIssue();
+  const blockedBy=()=>direct?'preferencesFileCloseVideo':opened?'preferencesFileCloseSite':settingsIssue();
+  const allowed=()=>!blockedBy();
+  let displayedBlock='';
+  const heading=()=>'<h1>'+t('preferencesFileTitle')+'</h1>';
+  function entry(){
+    return supports('preferencesFile')?'<div class="card list">'+item('preferences-open','menu',t('preferencesFileTitle'))+'</div>':'';
+  }
+  function refresh(){
+    if(mode==='preferencesTransfer'&&blockedBy()!==displayedBlock)render();
+  }
   function settings(){
     if(!supports('preferencesFile'))return '';
+    displayedBlock=blockedBy();
     let preview='';
     if(candidate){
       const p=candidate.document.preferences;
@@ -79,32 +89,37 @@ const PreferenceFiles=(()=>{
           row(t('preferencesFilePreload'),p.comfort.preload+t('sec')));
       }
       preview='<h2>'+t('preferencesFilePreview')+'</h2><div class="card list">'+groups.join('')+'</div>'+
-        button('preferences-apply',t('preferencesFileApply'),'primary','check',applying?' disabled':'')+
+        button('preferences-apply',t('preferencesFileApply'),'primary','check',applying||displayedBlock?' disabled':'')+
         button('preferences-cancel',t('cancel'),'secondary','',applying?' disabled':'');
     }
-    if(requesting)return '<h2>'+t('preferencesFileTitle')+'</h2><p role="status" class="hint">'+t('preferencesFilePending')+'</p>'+
+    if(requesting)return heading()+'<p role="status" class="hint">'+t('preferencesFilePending')+'</p>'+
       (requesting==='import'&&readToken?button('preferences-cancel',t('cancel'),'secondary',''):'');
-    return '<h2>'+t('preferencesFileTitle')+'</h2><div class="card list">'+
-      item('preferences-export','check',t('preferencesFileExport'))+
-      item('preferences-import','other',t('preferencesFileImport'))+
-      '</div><p class="hint">'+t('preferencesFileHint')+'</p>'+
-      (!allowed()?'<p class="hint">'+t('preferencesFileIdle')+'</p>':'')+
-      (status?'<p role="status" class="hint">'+t(status)+'</p>':'')+preview;
+    const reason=displayedBlock?'<p id="preferences-blocked" role="status" class="warning">'+t(displayedBlock)+'</p>':'';
+    return heading()+'<p class="hint">'+t('preferencesFileHint')+'</p>'+reason+
+      (preview||button('preferences-import',t('preferencesFileImport'),'primary','plus',displayedBlock?' disabled aria-describedby="preferences-blocked"':'')+
+        button('preferences-export',t('preferencesFileExport'),'secondary','up'))+
+      (status?'<p role="status" class="hint">'+t(status)+'</p>':'');
   }
   function action(a){
-    if(mode!=='settings'||!supports('preferencesFile')||applying)return;
+    if(!supports('preferencesFile')||applying)return;
+    if(a==='preferences-open'){
+      if(mode==='settings')show('preferencesTransfer');
+      return;
+    }
+    if(mode!=='preferencesTransfer')return;
     if(requesting){
       if(a==='preferences-cancel'&&requesting==='import'){cancel(readToken);render();}
       return;
     }
     status='';
+    if(candidate && !['preferences-cancel','preferences-apply'].includes(a))return;
     if(a==='preferences-export'){
       requesting=true;
       if(post('preferencesFile',{action:'export',document:document()})){requesting=false;status='preferencesFileFailed';}
     }else if(a==='preferences-import'){
-      candidate=null;
-      if(!allowed())status='preferencesFileIdle';
-      else {readToken='';requesting='import';if(post('preferencesFile',{action:'import'})){requesting=false;status='preferencesFileFailed';}}
+      if(!allowed())return;
+      readToken='';requesting='import';
+      if(post('preferencesFile',{action:'import'})){requesting=false;status='preferencesFileFailed';}
     }else if(a==='preferences-apply'&&candidate&&allowed()){
       applying=true;
       if(post('preferencesFile',{action:'apply',token:candidate.token})){
@@ -119,11 +134,11 @@ const PreferenceFiles=(()=>{
     if(v.status==='preview'){
       if(requesting!=='import'||v.token!==readToken)return;
       requesting=false;
-      if(mode!=='settings'||!allowed()){
+      if(mode!=='preferencesTransfer'||!allowed()){
         cancel(v.token);return;
       }
       candidate=v;status='';applying=false;render();
-      // The preview is after the file actions; move it into view.
+      // Bring the newly displayed confirmation into view.
       $('content').querySelector('[data-do="preferences-apply"]')?.scrollIntoView({block:'nearest'});
       return;
     }
@@ -146,7 +161,7 @@ const PreferenceFiles=(()=>{
       renderChrome();
     }else status=({failed:'preferencesFileFailed',busy:'preferencesFileBusy',cancelled:'preferencesFileCancelled',exported:'preferencesFileExported'})[v.status]||'preferencesFileFailed';
     requesting=false;readToken='';candidate=null;applying=false;
-    if(mode==='settings')render();
+    if(mode==='preferencesTransfer')render();
   }
   function leave(){
     if(requesting==='import')cancel(readToken);
@@ -155,5 +170,5 @@ const PreferenceFiles=(()=>{
     }
   }
   const reset=()=>{readToken='';candidate=null;applying=false;requesting=false;status='';};
-  return {settings,action,receive,leave,reset,sent,busy:()=>applying||!!requesting};
+  return {entry,settings,action,receive,leave,reset,sent,refresh,busy:()=>applying||!!requesting};
 })();

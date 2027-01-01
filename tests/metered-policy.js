@@ -24,13 +24,19 @@ const assert=require('node:assert/strict');
    await init(lang,true);
    await path('cell',1,false,3,1); // restored durable policy is not a path permit/auto-launch
    assert.equal((await all('policyOpen')).length,0);assert.equal((await all('open')).length,0);
-   await p.evaluate(()=>show('settings'));await tap('lte');
+   await p.evaluate(()=>show('settings'));
+   assert.equal(await p.locator('[data-do="lte"] small').textContent(),
+     lang==='en'?'Saved sites · Until revoked':'Сохранённые сайты · До отзыва');
+   await tap('lte');
    assert.equal(await p.locator('[data-do="meter-3"]').getAttribute('aria-pressed'),'true');
    assert(await p.evaluate(()=>mode==='lte' && document.querySelector('#sheet').scrollWidth<=innerWidth));
    assert.equal(await p.locator('[data-do="meter-3"]').evaluate(n=>getComputedStyle(n).opacity),'1');
    await tap('meter-1');assert.deepEqual((await all('meterPolicy')).at(-1),{op:'meterPolicy',revision:1,mode:1});
    assert.equal(await p.locator('[data-do="meter-3"]').getAttribute('aria-pressed'),'true'); // no optimistic authority
    await path('cell',2,false,1,2);
+   await p.evaluate(()=>show('settings'));
+   assert.equal(await p.locator('[data-do="lte"] small').textContent(),
+     lang==='en'?'Saved sites · 1 hour':'Сохранённые сайты · 1 час');
    await p.evaluate(()=>show('sites'));await tap('site-0');
    const first=(await all('policyOpen')).at(-1);
    assert.equal(first.host,'example.org');assert.equal(first.pathEpoch,2);assert.equal(first.revision,2);
@@ -47,6 +53,9 @@ const assert=require('node:assert/strict');
    await p.evaluate(()=>show('settings'));await tap('lte');await tap('meter-0');
    assert.equal((await all('meterPolicy')).at(-1).mode,0);
    await path('cell',7,false,0,3);
+   await p.evaluate(()=>show('settings'));
+   assert.equal(await p.locator('[data-do="lte"] small').textContent(),
+     lang==='en'?'Saved sites · Ask each time':'Сохранённые сайты · Спрашивать каждый раз');
    await p.evaluate(()=>show('sites'));await tap('site-0');
    assert.equal((await all('policyOpen')).length,2); // revoke blocks new launches
    // Native revoke failed to persist and delete: warning must survive UI redraw;

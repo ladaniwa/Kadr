@@ -21,7 +21,7 @@ const prefs={language:'en',theme:'classicTheme',lensMatte:'oled',host:'example.o
  player:{step:10,rate:1,height:0},gestures:Object.fromEntries(['brightness','volume','scrub','boost','pinch','autoHide','feedback'].map(k=>[k,false])),
  comfort:{rewind:0,threshold:95,ask:false,adapt:true,preload:0},backup:true};
 const sent=[],context=vm.createContext({
- prefs,language:'en',mode:'settings',opened:false,direct:null,
+ prefs,language:'en',mode:'preferencesTransfer',opened:false,direct:null,
  Shared:{preferences:{themes:[],selectTheme:(p,t)=>{p.theme=t;p.winter=t==='winter';p.newYear=t==='holidayTheme'}}},
  post:(op,v)=>{const clean=JSON.parse(JSON.stringify(v));assert(codec.valid('commands',op,clean),JSON.stringify(clean));sent.push(clean);return ''},
  performance:{now:()=>2000},

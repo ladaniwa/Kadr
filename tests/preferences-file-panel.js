@@ -13,9 +13,31 @@ const html=require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8').replac
     receive({type:'stores',value:{}});
     receive({type:'init',value:JSON.stringify({language:'en',hosts:['example.org'],host:'example.org',auto:false,theme:'classicTheme',backup:true})});
     receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
-    show('settings');
+    show('library');
   });
-  await page.locator('[data-do="preferences-export"]').click();
+  await page.locator('#tabs [data-do="settings"]').click();
+  const fileMenu=page.locator('[data-do="preferences-open"]');
+  const imp=page.locator('[data-do="preferences-import"]');
+  const exp=page.locator('[data-do="preferences-export"]');
+  assert.equal(await imp.count(),0,'file actions belong to the transfer page, not the settings list');
+  await fileMenu.click();
+  assert(await page.getByRole('heading',{level:1,name:'Import and export preferences'}).isVisible());
+  await page.locator('#close').click();
+  assert(await fileMenu.evaluate(b=>b===document.activeElement),'back restores focus to the entry row');
+  await fileMenu.click();
+  for(const [site,video,phrase] of [[true,false,'Close the website to import preferences.'],[false,true,'Close the video to import preferences.']]){
+    // Simulate host ownership after the actual transfer page is already open.
+    await page.evaluate(([site,video])=>{opened=site;direct=video?{id:1}:null;refresh()},[site,video]);
+    assert(await imp.isVisible() && await imp.isDisabled(),'blocked import must stay visible');
+    assert.equal(await imp.getAttribute('aria-describedby'),'preferences-blocked');
+    assert(await page.getByText(phrase,{exact:true}).isVisible());
+    assert(await exp.isEnabled(),'export remains available while watching');
+    await page.evaluate(()=>action('preferences-import'));
+    assert.equal(await page.evaluate(()=>packets.filter(p=>p.op==='preferencesFile').length),0);
+  }
+  await page.evaluate(()=>{opened=false;direct=null;refresh()});
+  assert(await imp.isEnabled());
+  await exp.click();
   const exported=await page.evaluate(()=>packets.filter(p=>p.op==='preferencesFile').at(-1).value);
   assert.equal(exported.action,'export');
   assert(!JSON.stringify(exported).includes('example.org'));assert(!JSON.stringify(exported).includes('backup'));
@@ -46,7 +68,15 @@ const html=require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8').replac
   await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),late);
   assert(await page.evaluate(()=>PreferenceFiles.busy()),'late preview must not release B');
   assert.equal(await page.locator('[data-do="preferences-apply"]').count(),0);
-  const preview={status:'preview',token,document};
+  const abandoned={status:'preview',token,document};
+  await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),abandoned);
+  await page.locator('#close').click();
+  assert.deepEqual(await page.evaluate(()=>packets.filter(p=>p.op==='preferencesFile').at(-1).value),{action:'cancel',token},
+    'return to settings cancels the previous preview');
+  await page.evaluate(()=>receive({type:'preferencesFileResult',value:{status:'cancelled'}}));
+  await fileMenu.click();
+  await imp.click();
+  const preview={status:'preview',token:await requestToken(),document};
   await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),preview);
   await page.locator('[data-do="preferences-apply"]').click();
   assert(await cancel.isDisabled());
@@ -64,6 +94,20 @@ const html=require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8').replac
   const result=await page.evaluate(()=>({language:prefs.language,theme:prefs.theme,host:prefs.host,backup:prefs.backup,rate:prefs.player.rate,height:prefs.player.height}));
   assert.deepEqual(result,{language:'ru',theme:'winter',host:'example.org',backup:true,rate:1.25,height:720});
   assert(await page.getByText('Настройки применены.',{exact:true}).isVisible());
+  await page.evaluate(()=>{opened=true;direct={id:2};refresh()});
+  assert(await imp.isDisabled());
+  assert(await page.getByText('Закройте видео, чтобы импортировать настройки.',{exact:true}).isVisible());
+  // Hosts which cannot transfer private settings must not offer a dead end.
+  const limited=await browser.newPage();await limited.evaluate(()=>{window.log=[]});
+  await limited.setContent(html);
+  await limited.evaluate(require('./mock-host'),{caps:['core','playback'],android:true});
+  await limited.evaluate(()=>{
+    receive({type:'stores',value:{}});
+    receive({type:'init',value:JSON.stringify({language:'en',hosts:[],auto:false})});
+    show('settings');
+  });
+  assert.equal(await limited.locator('[data-do="preferences-open"]').count(),0);
+  await limited.close();
   await page.close();
   console.log('PASS actual panel preference export/import, preview, failure rollback and committed ack');
  }finally{await browser.close()}

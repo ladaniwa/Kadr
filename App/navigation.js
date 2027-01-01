@@ -1,7 +1,7 @@
 // Keep tab state in memory only. Never retain an input URL after opening playback.
 const kadrNavigation = (() => {
   const sections = ['library', 'sites', 'traffic', 'settings'];
-  const settingsPages = ['language', 'themes', 'wifi', 'lte', 'limit', 'erase', 'updates', 'playerTools', 'usage'];
+  const settingsPages = ['language', 'themes', 'wifi', 'lte', 'limit', 'erase', 'updates', 'playerTools', 'usage', 'preferencesTransfer'];
   const positions = new Map();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ease = 'cubic-bezier(.22,.74,.2,1)';
@@ -78,7 +78,7 @@ const kadrNavigation = (() => {
   }
   function show(where) {
     const old = mode;
-    if(old==='settings' && where!==old)PreferenceFiles.leave();
+    if(old==='preferencesTransfer' && where!==old)PreferenceFiles.leave();
     if (old !== where) {
       if (settingsPages.includes(where) && !settingsPages.includes(old)) {
         returnPage = old === 'traffic' ? 'traffic' :
@@ -153,7 +153,7 @@ const kadrNavigation = (() => {
     scrollAnchor = sheet.scrollTop;
     // Restore the invoking control after returning from an auxiliary page.
     if (where === 'settings' && (settingsPages.includes(old) || old === 'intro')) {
-      const action = ({intro:'intro-open',playerTools:'pt-open',usage:'usage-open',updates:'update-open'})[old] || old;
+      const action = ({intro:'intro-open',playerTools:'pt-open',usage:'usage-open',updates:'update-open',preferencesTransfer:'preferences-open'})[old] || old;
       $('content').querySelector('[data-do="' + action + '"]')?.focus({preventScroll:true});
     } else if ((settingsPages.includes(where) || where === 'tracks') && old !== where) {
       close.focus({preventScroll:true});

@@ -19,9 +19,27 @@ const assert=require('node:assert/strict');
     receive({type:'init',value:JSON.stringify({language:lang,auto:false})});
     show('settings');
    },language);
-   const open=page.locator('[data-do="about-open"]'), dialog=page.locator('#about-credits');
+   const open=page.locator('#content button[data-do="about-logo"]'), dialog=page.locator('#about-credits');
+   assert.equal(await page.locator('[data-do="about-open"]').count(),0);
+   assert((await page.locator('#content').innerText()).includes('MIT'));
+   assert.match(await open.getAttribute('aria-describedby')||'',/./);
+   const hint=await open.evaluate(b=>document.getElementById(b.getAttribute('aria-describedby'))?.textContent);
+   assert(hint?.includes(language==='ru'?'три':'three'));
    assert.equal(await open.count(),1);
-   await open.tap();
+   const partial=async()=>{await open.tap();await open.tap();assert.equal(await dialog.count(),0)};
+   await partial();
+   await page.evaluate(()=>{show('library');show('settings')});
+   await partial();
+   // A click elsewhere, backgrounding and expiry cannot be carried to a later attempt.
+   await page.locator('#content h1').first().evaluate(n=>n.click());
+   await partial();
+   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+   if(language==='ru'){
+    await partial();
+    await page.waitForTimeout(6600);
+   }
+   await partial();await open.tap();
+   assert.equal(await page.locator('dialog[open]').count(),1);
    assert(await dialog.isVisible());
    const copy=await dialog.textContent();
    for(const name of ['ladaniwa','Codex','С.Р.Е.Д.А.','MIT','AVFoundation','WebKit','AdAway'])assert(copy.includes(name),name);
@@ -63,7 +81,12 @@ const assert=require('node:assert/strict');
    assert.equal(await dialog.count(),0);
    // Returning focus and reopening reset the roll; a native-driven mode change closes it.
    assert(await open.evaluate(e=>e===document.activeElement));
-   await open.tap(); assert(await dialog.isVisible());
+   await open.press('Enter');await open.press('Space');assert.equal(await dialog.count(),0);
+   await open.press('Enter');assert(await dialog.isVisible());
+   await page.keyboard.press('Escape');
+   assert.equal(await dialog.count(),0);
+   assert(await open.evaluate(e=>e===document.activeElement));
+   await partial();await open.tap();assert(await dialog.isVisible());
    await page.evaluate(()=>{render();});
    assert(await dialog.isVisible());
    await page.evaluate(()=>show('library'));

@@ -363,7 +363,7 @@ const handlePanelEvent = (() => {
         reset();
       }
       if (
-        !['sites', 'sourceEdit', 'library', 'traffic', 'updates','lte'].includes(mode) &&
+        !['sites', 'sourceEdit', 'library', 'traffic', 'updates','lte','preferencesTransfer'].includes(mode) &&
         !(mode === 'settings' && !v.loaded && !old.allowed)
       )
         show('gate');
@@ -374,7 +374,7 @@ const handlePanelEvent = (() => {
         opened = loading = false;
         reset();
       }
-      if (!opened && !['sites', 'sourceEdit', 'settings', 'library', 'traffic', 'updates','lte'].includes(mode)) show('gate');
+      if (!opened && !['sites', 'sourceEdit', 'settings', 'library', 'traffic', 'updates','lte','preferencesTransfer'].includes(mode)) show('gate');
       else refresh();
     } else if (opened && v.loaded && ['stay','gate'].includes(mode)) {
       show('watch');

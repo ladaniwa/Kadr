@@ -1,7 +1,16 @@
 // The About roll is local presentation only. No bridge messages or stored state.
 const AboutCredits = (() => {
-  let active = null;
+  let active = null, taps = 0, deadline = 0;
+  function reset() { taps = 0; }
+  function tap() {
+    if (active || document.hidden || mode !== 'settings' || clearing) return;
+    const now = performance.now();
+    if (!taps || now > deadline) { taps = 0; deadline = now + 6500; }
+    if (++taps === 3) { reset(); open(); }
+  }
+  document.addEventListener('visibilitychange',reset);
   function close(restoreFocus = true) {
+    reset();
     if (!active) return;
     const roll = active;
     active = null;
@@ -10,7 +19,7 @@ const AboutCredits = (() => {
     roll.dialog.close();
     roll.dialog.remove();
     if (restoreFocus && mode === 'settings' && !clearing)
-      document.querySelector('#content [data-do="about-open"]')?.focus({preventScroll:true});
+      document.querySelector('#content [data-do="about-logo"]')?.focus({preventScroll:true});
   }
   function open() {
     if (active || mode !== 'settings' || clearing) return;
@@ -34,6 +43,8 @@ const AboutCredits = (() => {
             <p>Apple SDK · UIKit · AVFoundation · WebKit</p><p>${safe(t('aboutAndroid'))}: Kotlin · Media3</p></section>
           <section><h3>${safe(t('aboutAcknowledgments'))}</h3><strong>AdAway</strong>
             <p>${safe(t('aboutAdAway'))}</p></section>
+          <section><h3>${safe(t('creditsRole'))}</h3><strong>${safe(t('creditsYou'))}</strong>
+            <p>${safe(t('creditsThanks'))}</p></section>
           <section class="about-ending"><h3>${safe(t('aboutThanks'))}</h3>
             <p>Copyright © 2026 ladaniwa</p><p>MIT License</p>
             <p>${safe(t('aboutVersion',{version:buildInfo.display}))}</p></section>
@@ -113,5 +124,5 @@ const AboutCredits = (() => {
     dialog.showModal();
     run();
   }
-  return {open,close};
+  return {tap,reset,close};
 })();
