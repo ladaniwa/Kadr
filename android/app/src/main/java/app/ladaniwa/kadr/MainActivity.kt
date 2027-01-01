@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
     private var crop=false
     private var locked=false
     internal lateinit var home:ComposeView
-    private var section by mutableStateOf(HomeSection.Library)
+    private var section by mutableStateOf(HomeSection.Sources)
     private var ui by mutableStateOf(HomeUi())
     private var restarting=false
     private var ru=false
@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
                 (this@MainActivity).state.active -> playerBack()
                 site.visible -> site.back()
                 (this@MainActivity).state.snapshot.libraryId!=null -> cancelOpen()
-                else -> navigate(HomeSection.Library)
+                else -> navigate(HomeSection.Sources)
             }
         }
     }
@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
         latestOnlineStats=model.lastStats
         this.state=model.state
         screen=this.state.bindScreen()
-        section=HomeSection.entries.firstOrNull { it.name==savedInstanceState?.getString("section") } ?: HomeSection.Library
+        section=HomeSection.entries.firstOrNull { it.name==savedInstanceState?.getString("section") } ?: HomeSection.Sources
         val systemRu=resources.configuration.locales[0].language=="ru"
         ru=model.language.value?.isRussian(systemRu) ?: systemRu
         model.loadLanguage(applicationContext,localClassName)
@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
     private fun unavailable(reason:Failure) {
         if(!attached) return
         failure=reason
-        if(section==HomeSection.Settings) section=HomeSection.Library
+        if(section==HomeSection.Settings) section=HomeSection.Sources
         model.cancelValidation()
         library.cancelImport()
         site.dispose()
@@ -262,10 +262,10 @@ class MainActivity : ComponentActivity() {
         labels()
     }
 
-    private fun openSiteBrowser() {
+    private fun openSiteBrowser(initialAddress:String?) {
         if(dead || section!=HomeSection.Sources || !playback.inForeground || !panel.canRequestDemo ||
             library.current.importing || validation.pending!=null || model.documentResult.value!=null) return
-        site.open()
+        site.open(initialAddress)
     }
     private fun navigate(target:HomeSection) {
         if(!attached || state.active || site.visible) return
@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
 
     private fun updatePicker() {
         if(!attached) return
-        back.isEnabled=state.active || state.snapshot.libraryId!=null || section!=HomeSection.Library
+        back.isEnabled=site.visible || state.active || state.snapshot.libraryId!=null || section!=HomeSection.Sources
         val catalog=library.current
         if(!dead) host.localExclusive=state.exclusive || catalog.importing
         val validating=catalog.importing || validation.pending!=null ||
@@ -459,7 +459,7 @@ class MainActivity : ComponentActivity() {
             navigation.restore()
             selector?.close()
             selector=if(active) KadrTrackSelector(token,localQuality=state.snapshot.libraryId!=null,
-                onlineHls=state.remote?.let { KadrRemoteUrls.candidate(it.page,it.media)?.rawPath?.endsWith(".m3u8",true) }==true)
+                onlineHls=state.remote?.let { KadrRemoteUrls.mediaCandidate(it.media)?.rawPath?.endsWith(".m3u8",true) }==true)
                 else null
             state.snapshot.document?.takeIf { active && state.snapshot.libraryId!=null }?.let {
                 selector?.loadLocalNames(applicationContext,android.net.Uri.parse(it)) {

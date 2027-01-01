@@ -123,7 +123,7 @@ internal class PlaybackController(
 
     fun openRemote(target:RemoteTarget,lease:RemoteLease):Boolean {
         if(closed || !inForeground || !visible || host.owner!=0L || state.active ||
-            state.restoring || player!=null) return false
+            state.restoring || player!=null || !state.browserReserved || !lease.claim(target)) return false
         state.beginRemote(target)
         permit=lease
         metrics=RemotePlaybackMetrics(now())
@@ -304,7 +304,9 @@ internal class PlaybackController(
             p.setVideoSurfaceView(video)
             if(online!=null) {
                 val lease=checkNotNull(permit)
-                val session=KadrRemoteSession(context,online.page,online.media,lease::meteredAllowed)
+                val origins=checkNotNull(lease.approvedOrigins(online))
+                val session=KadrRemoteSession(context,online.page,online.media,origins,
+                    { lease.allows(true,false) },lease::meteredAllowed)
                 transport=session
                 p.setMediaSource(session.mediaSource(),saved)
             } else if(local!=null) {

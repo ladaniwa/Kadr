@@ -39,6 +39,7 @@ internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
     var remote:RemoteTarget?=null
         private set
     private var browsing=false
+    val browserReserved get()=browsing && !active
     fun reserveBrowser() {
         check(!exclusive && !active && !restoring)
         browsing=true

@@ -27,11 +27,14 @@ internal class RemoteHost(
     private var observer:ConnectivityManager.NetworkCallback?=null
     private var browser:KadrRemoteBrowser?=null
     private var prompt:AlertDialog?=null
+    private var pendingOffer:RemoteLease.Offer?=null
+    private var promptCost:Boolean?=null
     private var foreground=false
     private var disposed=false
     @Volatile private var browserLease:RemoteLease?=null
     @Volatile private var generation=0L
     private var decoderLease:RemoteLease?=null
+    private var viewingMetered=false
     private var lastViewing:RemoteTarget?=null
     private var waitingForNetwork=false
     val visible get()=browser!=null && state.remote==null
@@ -86,27 +89,43 @@ internal class RemoteHost(
         if(state.remote!=null) {
             if(!allowed(decoderLease)) playback.stopRemote(RemoteEnd.NETWORK)
         } else if(visible && foreground) {
+            if(prompt!=null && promptCost!=costly()) {
+                cancelPrompt()
+                pausePage(revoke=true)
+            }
             if(browserLease!=null && !allowed(browserLease)) pausePage(revoke=true)
             if(browserLease==null) authorize()
         }
     }
 
-    fun open() {
+    fun open(initialAddress:String?=null) {
         if(!live() || !foreground || browser!=null || state.active || state.exclusive || state.restoring) return
+        val address=initialAddress?.let {
+            // A bookmark can only open an origin, never a raw history or media URL.
+            val origin=KadrRemoteUrls.origin(it) ?: return
+            if(it!=origin && it!="$origin/") return
+            model.retry=null
+            "$origin/"
+        }
         state.reserveBrowser()
         val id=++generation
         val view=KadrRemoteBrowser(activity,russian(),
             { generation==id && allowed(browserLease) },
             { page,media ->
-                if(id==generation && live() && foreground && visible && allowed(browserLease) &&
-                    KadrRemoteUrls.candidate(page,media)!=null) {
-                    val previous=model.retry ?: lastViewing
-                    val target=if(previous!=null && previous.page==page && previous.media==media)
-                        previous else RemoteTarget(page,media)
-                    play(target,browserLease?.meteredAllowed()==true)
+                if(id==generation && live() && foreground && visible && prompt==null && allowed(browserLease)) {
+                    // Only the native confirmation button emits this exact page/media pair.
+                    // Its document ticket was checked immediately before this synchronous call.
+                    val target=RemoteTarget(page,media)
+                    val previous=lastViewing
+                    if(previous!=null && previous.page==page && previous.media==media)
+                        target.position=previous.position
+                    val offer=RemoteLease.Offer.create(target)
+                    val confirmed=KadrRemoteUrls.origin(media)
+                    if(offer==null || confirmed==null) fallback()
+                    else startViewing(offer,browserLease?.meteredAllowed()==true,confirmed)
                 }
             },
-            { if(id==generation && live() && foreground && visible) closePage() })
+            { if(id==generation && live() && foreground && visible) closePage() },address)
         browser=view
         root.addView(view,-1,-1)
         view.requestApplyInsets()
@@ -114,8 +133,8 @@ internal class RemoteHost(
         authorize()
     }
     private fun pausePage(revoke:Boolean=false) {
-        // Pause destroys the live WebView before releasing the still-valid grant,
-        // retaining only the explicit in-memory return URL. Actual revoke forgets it.
+        // Let the browser suspend a committed page while the viewing lease is still valid.
+        // Revocation is stronger and must not be used for a decoder format error.
         if(revoke) browser?.revokeBrowser() else browser?.pauseBrowser()
         browserLease?.close()
         browserLease=null
@@ -137,27 +156,52 @@ internal class RemoteHost(
         }
         waitingForNetwork=false
         val retry=model.retry
-        if(!cost && retry==null) { resumePage(false); return }
+        val offer=retry?.let { RemoteLease.Offer.create(it) }
+        if(retry!=null && offer==null) {
+            model.retry=null
+            fallback()
+        }
+        if(!cost && offer==null) { resumePage(false); return }
         val id=generation
+        val message=buildString {
+            if(cost) append(text("Разрешить трафик для сайта и одного просмотра? Возможна плата за передачу данных.",
+                "Allow data for this site and one viewing? Data charges may apply."))
+            if(offer!=null) {
+                if(cost) append("\n\n")
+                append(text("Продолжить с сохранённой позиции?","Continue from your previous position?"))
+                append(text("\nСтраница\n","\nPage\n")).append(offer.pageOrigin)
+                if(offer.crossOrigin) {
+                    append(text("\nВидео\n","\nVideo\n")).append(offer.mediaOrigin)
+                    append(text("\nТолько для этого просмотра, без передачи данных входа.",
+                        "\nFor this viewing only, without browser sign-in data."))
+                }
+            }
+        }
+        fun current(dlg:android.content.DialogInterface)=prompt===dlg && generation==id && live() &&
+            foreground && visible && state.browserReserved && pendingOffer===offer
+        fun decline(dlg:android.content.DialogInterface) {
+            if(!current(dlg)) return
+            cancelPrompt()
+            model.retry=null
+            if(cost) closePage() else resumePage(false)
+        }
         val dialog=AlertDialog.Builder(activity)
             .setTitle(if(cost) text("Мобильная или платная сеть","Mobile or metered network")
                 else text("Продолжить просмотр?","Continue watching?"))
-            .setMessage(if(cost) text("Разрешить трафик для сайта и одного просмотра? Возможна плата за передачу данных.",
-                "Allow data for this site and one viewing? Data charges may apply.")
-                else text("Позиция сохранена до закрытия сайта.","Your position is available until you close the site."))
-            .setPositiveButton(if(retry!=null) text("Продолжить","Continue") else text("Разрешить","Allow")) { dlg,_ ->
-                if(prompt===dlg && generation==id && live() && foreground && visible) {
+            .setMessage(message)
+            .setPositiveButton(if(offer!=null) text("Продолжить","Continue") else text("Разрешить","Allow")) { dlg,_ ->
+                if(current(dlg)) {
                     prompt=null
-                    if(retry!=null) play(retry,cost) else resumePage(cost)
+                    promptCost=null
+                    pendingOffer=null
+                    if(offer!=null) startViewing(offer,cost,offer.mediaOrigin) else resumePage(cost)
                 }
             }
-            .setNegativeButton(text("Отмена","Cancel")) { dlg,_ ->
-                if(prompt===dlg && generation==id && live()) {
-                    prompt=null
-                    if(cost) closePage() else { model.retry=null; resumePage(false) }
-                }
-            }.setOnCancelListener { if(prompt===it && generation==id && live()) closePage() }
+            .setNegativeButton(text("Отмена","Cancel")) { dlg,_ -> decline(dlg) }
+            .setOnCancelListener { decline(it) }
             .create()
+        pendingOffer=offer
+        promptCost=cost
         prompt=dialog
         dialog.show()
     }
@@ -173,9 +217,14 @@ internal class RemoteHost(
         browser?.visibility=View.VISIBLE
         browser?.resumeBrowser()
     }
-    private fun play(target:RemoteTarget,metered:Boolean) {
-        if(!foreground || !live() || !visible || state.active || !playback.inForeground) return
-        val lease=RemoteLease(metered)
+    private fun startViewing(offer:RemoteLease.Offer,metered:Boolean,confirmedOrigin:String) {
+        if(!foreground || !live() || !visible || !state.browserReserved || !playback.inForeground) {
+            offer.cancel()
+            return
+        }
+        val target=offer.target
+        val lease=offer.grant(metered,confirmedOrigin) ?: return
+        // Never interrupt the page until an exact, single-use grant has been issued.
         pausePage()
         if(!allowed(lease)) {
             pausePage(revoke=true)
@@ -186,12 +235,20 @@ internal class RemoteHost(
         }
         browser?.visibility=View.GONE
         model.retry=null
+        viewingMetered=metered
         decoderLease=lease
         if(!playback.openRemote(target,lease)) {
             lease.close()
             decoderLease=null
-            closePage()
+            viewingMetered=false
+            fallback()
+            if(visible && live() && foreground) resumePage(metered)
         }
+    }
+
+    private fun fallback() {
+        notice("Плеер не смог открыть видео. Продолжите на сайте или откройте страницу снова.",
+            "The player couldn't open this video. Continue on the site or reopen the page.")
     }
 
     fun ended(target:RemoteTarget,reason:RemoteEnd,stats:RemotePlaybackStats?) {
@@ -199,14 +256,17 @@ internal class RemoteHost(
         decoderLease=null
         if(!live()) return
         model.lastStats=stats
-        model.retry=if(reason==RemoteEnd.BACKGROUND || reason==RemoteEnd.NETWORK) target else null
-        lastViewing=if(reason!=RemoteEnd.FAILED) target else null
+        model.retry=if(reason.retry) target else null
+        lastViewing=if(reason.retry || reason==RemoteEnd.CLOSED) target else null
         if(browser==null) return
-        if(reason==RemoteEnd.NETWORK || reason==RemoteEnd.FAILED) browser?.revokeBrowser()
+        if(!reason.keepPage(costly(),viewingMetered)) browser?.revokeBrowser()
+        viewingMetered=false
         state.reserveBrowser()
         browser?.visibility=View.VISIBLE
-        if(reason==RemoteEnd.FAILED) notice("Не удалось открыть видео. Проверьте сеть и формат.",
-            "Could not play the video. Check the connection and format.")
+        if(reason==RemoteEnd.FAILED) fallback()
+        if(reason==RemoteEnd.ORIGIN_REQUIRED) notice(
+            "Видео запрашивает данные с другого сайта. Плеер остановил загрузку. Продолжите просмотр на исходной странице.",
+            "This video needs another site that was not approved. Continue on the original page.")
         if(reason==RemoteEnd.NETWORK) notice("Сеть изменилась. Передача остановлена.",
             "Network changed. Transfer stopped.")
         if(reason!=RemoteEnd.BACKGROUND && foreground) authorize()
@@ -218,10 +278,17 @@ internal class RemoteHost(
         foreground=true
         if(live() && visible && browserLease==null) authorize()
     }
+    private fun cancelPrompt() {
+        pendingOffer?.cancel()
+        pendingOffer=null
+        val old=prompt
+        prompt=null
+        promptCost=null
+        old?.dismiss()
+    }
     fun pause() {
         foreground=false
-        prompt?.dismiss()
-        prompt=null
+        cancelPrompt()
         pausePage()
         if(state.remote==null) unwatch()
     }
@@ -236,8 +303,7 @@ internal class RemoteHost(
     }
     private fun disposePage() {
         generation++
-        prompt?.dismiss()
-        prompt=null
+        cancelPrompt()
         pausePage()
         unwatch()
         browser?.let { root.removeView(it); it.dispose() }
