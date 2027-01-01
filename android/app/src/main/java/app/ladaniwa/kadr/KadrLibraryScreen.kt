@@ -76,6 +76,8 @@ internal fun KadrLibraryScreen(
             item(key = "library_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     KadrSectionTitle(ru.word("Медиатека", "Library"))
+                    Text(ru.word("Видео на устройстве","Videos on your device"),
+                        style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     if (catalogDamaged) {
                         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
                             Text(ru.word("Не удалось прочитать медиатеку. Ваши видеофайлы не изменены.",

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.util.Locale
 import app.ladaniwa.kadr.design.KadrPrimaryAction
+import app.ladaniwa.kadr.design.KadrFeatureCard
 import app.ladaniwa.kadr.design.KadrSectionTitle
 
 // The shell owns playback, picker/validation, preference persistence and live status.
@@ -85,27 +86,33 @@ private fun OpenVideoAction(ru: Boolean, canPick: Boolean, validating: Boolean, 
 
 @Composable
 internal fun KadrSourcesScreen(
-    ru: Boolean,
-    canPick: Boolean,
-    validating: Boolean,
-    onPickOrCancel: () -> Unit,
-    onOpenBrowser: () -> Unit,
-    modifier: Modifier = Modifier
+    ru:Boolean,
+    canPick:Boolean,
+    validating:Boolean,
+    canBrowse:Boolean,
+    onPickOrCancel:()->Unit,
+    onOpenBrowser:(String?)->Unit,
+    modifier:Modifier=Modifier
 ) {
     ScreenPage(ru.copy("Источники", "Sources"), "screen_sources", modifier) {
-        InfoCard(ru.copy("Видео с сайта", "Video from a website")) {
-            Detail(ru.copy("Откройте сайт по ссылке. Доступное видео можно передать в плеер Кадра.",
-                "Open a website by its address, then choose an available video to play in Kadr."))
-            KadrPrimaryAction(
-                label = ru.copy("Открыть сайт", "Open website"),
-                enabled = !validating, onClick = onOpenBrowser,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_browser")
-            )
-        }
+        KadrFeatureCard(
+            eyebrow=ru.copy("КАДР · В СЕТИ","KADR · ONLINE"),
+            title=ru.copy("Смотреть онлайн","Watch online"),
+            supportingText=ru.copy("Откройте сайт или HTTPS-ссылку. Совместимые видео MP4 и HLS можно смотреть в нативном плеере.",
+                "Open a website or HTTPS link. Watch compatible MP4 and HLS video in the native player."),
+            actions={
+                KadrPrimaryAction(
+                    label=ru.copy("Открыть сайт","Open website"),
+                    enabled=canBrowse && !validating,onClick={onOpenBrowser(null)},
+                    modifier=Modifier.fillMaxWidth().testTag("open_browser")
+                )
+            }
+        )
+        SavedSiteShelf(ru,canBrowse && !validating) { onOpenBrowser(it) }
         InfoCard(ru.copy("Видео с устройства", "Video on this device")) {
-            Detail(ru.copy("Кадр получает доступ только к выбранному файлу, а не ко всей галерее.",
-                "Kadr gets access to the file you choose, not your entire gallery."))
-            OpenVideoAction(ru, canPick, validating, onPickOrCancel)
+            Detail(ru.copy("Добавьте выбранный видеофайл в медиатеку. Доступные на устройстве файлы можно смотреть без интернета.",
+                "Add a selected video file to your library. Files available on this device can be watched offline."))
+            OpenVideoAction(ru,canPick,validating,onPickOrCancel)
         }
     }
 }

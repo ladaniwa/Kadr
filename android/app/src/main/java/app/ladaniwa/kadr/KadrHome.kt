@@ -25,8 +25,8 @@ import androidx.compose.ui.unit.dp
 import app.ladaniwa.kadr.design.KadrTheme
 
 internal enum class HomeSection(val tag:String, val russian:String, val english:String) {
-    Library("nav_library","Медиатека","Library"),
     Sources("nav_sources","Источники","Sources"),
+    Library("nav_library","Медиатека","Library"),
     Traffic("nav_traffic","Трафик","Data usage"),
     Settings("nav_settings","Настройки","Settings")
 }
@@ -49,7 +49,7 @@ internal fun KadrHome(
     play:()->Unit, pick:()->Unit,
     playFile:(String)->Unit, favorite:(String,Boolean)->Unit, rename:(String,String)->Unit,
     remove:(String)->Unit, language:(LanguagePreference)->Unit, restart:()->Unit,
-    onOpenBrowser:()->Unit, onlineStats:RemotePlaybackStats?=null, background:(Int)->Unit
+    onOpenBrowser:(String?)->Unit, onlineStats:RemotePlaybackStats?=null, background:(Int)->Unit
 ) {
     KadrTheme {
         val scheme=MaterialTheme.colorScheme
@@ -99,7 +99,7 @@ internal fun KadrHome(
                                                 rows=ui.catalog.rows,onPlayFile=playFile,onFavorite=favorite,
                                                 onRename=rename,onRemove=remove,catalogDamaged=ui.catalog.damaged,
                                                 catalogLoading=ui.catalog.loading,canPlayFiles=ui.canPick && !ui.validating)
-                                            HomeSection.Sources -> KadrSourcesScreen(ui.ru,ui.canPick,ui.validating,pick,onOpenBrowser)
+                                            HomeSection.Sources -> KadrSourcesScreen(ui.ru,ui.canPick,ui.validating,ui.canPlayDemo,pick,onOpenBrowser)
                                             HomeSection.Traffic -> KadrTrafficScreen(ui.ru,onlineStats)
                                             HomeSection.Settings -> KadrSettingsScreen(ui.ru,ui.language,language)
                                         }
