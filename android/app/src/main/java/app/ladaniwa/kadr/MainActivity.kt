@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
     private val back=object:OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             if(!attached) return
-            if(this@MainActivity.state.active) playback.closePlayer()
+            if((this@MainActivity).state.active) playback.closePlayer()
             else navigate(HomeSection.Library)
         }
     }
