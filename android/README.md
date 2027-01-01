@@ -2,8 +2,10 @@
 
 Private Android test build. Package `app.ladaniwa.kadr.foundation`, version code 30006.
 This project uses the Android SDK, Kotlin, Jetpack Compose, Material 3, AndroidX WebKit and Media3.
-The native home includes Library, Sources, Data usage and Settings destinations,
-with system light/dark and dynamic colors on supported devices. The shared offline
+The native home includes Sources, Library, Data usage and Settings destinations,
+with Sources as the initial destination, Material 3 light/dark and dynamic colors
+on supported devices. Saved public website origins are editable and private;
+opening one is an explicit action, not background prefetch. The shared offline
 bridge and native Media3 player remain in place.
 API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
 Android System WebView supporting the origin-restricted AndroidX message listener and
@@ -60,7 +62,8 @@ The native fullscreen player overlays controls on the aspect-preserving video
 surface. Single tap reveals the controls; double-tap the left/right video area
 to seek. Use the timeline, fit/crop, playback speed, audio and subtitle selectors
 for supported local or remote tracks. An explicit fullscreen control requests landscape and restores the previous orientation request when leaving fullscreen or closing playback. Subtitles are rendered from the selected Media3
-cues. Track choices describe only the media metadata and supported tracks; a
+cues within the fitted video and away from player controls, honoring caption
+style and accessible text scaling. Track choices describe only the media metadata and supported tracks; a
 single-rendition file has no fictitious quality selector. The lock prevents
 accidental gestures but does not trap the user; unlock and Back remain available.
 Window-local brightness is restored on exit, and normal media volume is bounded
@@ -70,22 +73,33 @@ not in the foreground. The session belongs to the current decoder and has no
 background playback service. Normal backgrounding and audio interruptions
 preserve the existing paused-resume behavior.
 
-The Sources screen adds an explicit website/URL action. The remote browser is a
-separate ordinary WebView, never the privileged offline panel. It requests user
-interaction and allows compatible first-party HTTPS browsing only. The user may
-choose a supported direct MP4/HLS URL, or explicitly hand over a supported top-level
-HTML video source from the selected host. The remote decoder accepts public HTTPS
-on port 443 only; it checks all Media3 requests against the approved host and
-current network, binds DNS and sockets to the same network, rejects non-public
-answers, redirects, cleartext, protected playlists and credential export. No DRM,
-paywall, authentication or signed-URL restrictions are circumvented. The browser
-uses platform WebView DNS/TLS; its restrictions are not a substitute for the
-native decoder's transport policy. Arbitrary external embeds, cross-host CDNs,
-encrypted HLS, extensionless media, redirects, custom cookies, authenticated
-and unsupported dynamic sites are not guaranteed in this preview. The app does
-not keep a browsing page or decoder fetching silently in the background. A
-metered/cellular viewing requires explicit permission and network changes are
-checked. Local videos remain offline-capable.
+The Sources screen has a website shelf and an explicit browser action. Saved
+website entries contain only a canonical HTTPS origin, never a page path, query,
+authentication data, media URL or network authorization. The browser is a
+separate ordinary WebView, not the privileged offline panel. It supports normal
+navigation, first-party WebView cookies and DOM storage, back/forward/reload,
+and explicit cross-site top-level navigation. Browser login data is managed only
+by Android System WebView; Kadr does not read, export, synthesize or forward
+credentials or cookies to Media3. The browser does not persist signed page
+addresses in Kadr records. Platform WebView cookie lifetimes and server-side
+session policies decide whether a login survives app restart.
+
+The user can enter a direct MP4/HLS URL or explicitly choose the compatible
+current source of a top-level HTML video from a normally loaded website. The
+native player shows the selected site and media origin before opening. A
+different public HTTPS media origin requires explicit consent for that viewing;
+unknown additional HLS resource origins fail closed rather than gaining automatic
+permission. Every decoder request checks the bounded approved origin set,
+lease/route, public DNS answers and TLS. No redirects, cleartext, encrypted HLS,
+DRM handling, browser session transfer or access-control bypass. A source that
+cannot be played natively remains a normal browser use case; third-party embeds,
+blob/DRM, extensionless media, signed/expiring URLs and authentication-dependent
+streams may not work in the native decoder. WebView uses platform DNS/TLS;
+admission checks are not socket-level pinning. The app stops native/browser
+traffic when permission is lost or when browsing goes into the background;
+resuming a page or playback is user-controlled. Browser and native traffic
+consume data normally. Cellular or metered viewing requires explicit permission,
+and the current route is checked. Local videos remain offline-capable.
 
 Native Media3 HLS adapts between available supported renditions; track controls
 and current resolution reflect actual Media3 information rather than the quality
