@@ -593,6 +593,10 @@ const handlePanelEvent = (() => {
       case 'lensTracks':
         if (direct?.lens && v === streamID && opened && mode === 'watch') show('tracks');
         return;
+      case 'controlsQuality':
+        if (direct?.lens && v === streamID && opened && mode === 'watch' && direct.choices?.length > 1)
+          action('quality');
+        return;
       case 'lensSettings':
       case 'lensExit':
         if (direct?.lens && v === streamID && opened && mode === 'watch')

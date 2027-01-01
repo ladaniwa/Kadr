@@ -119,6 +119,7 @@
     "sleepEnded": {"cap": "playback", "value": {"id": "positive"}},
     "pipSupport": {"cap": "pip", "value": "bool"},
     "controlsUsage": {"cap": "playback", "value": {"id": "positive", "ticket": "positive", "ask": "bool"}},
+    "controlsQuality": {"cap": "quality", "value": "positive"},
     "controlsSettings": {"cap": "playback", "value": "positive"},
     "controlsExit": {"cap": "playback", "value": "positive"},
     "restore": {"cap": "playback", "value": "positive"},
@@ -146,7 +147,7 @@
   "bindings": {
     "media": ["mediaTracks", "streamSample", "variants", "sleepEnded", "controlsUsage"],
     "site": ["page", "finish", "start", "http", "blocked", "error", "sample", "filter", "popup"],
-    "stream": ["controlsExit", "controlsSettings", "restore"],
+    "stream": ["controlsExit", "controlsSettings", "controlsQuality", "restore"],
     "transitions": ["open", "policyOpen", "stream", "playLocal", "stop"],
     "owned": ["stop", "pauseUsage"],
     "document": ["command", "back", "reloadPage"]

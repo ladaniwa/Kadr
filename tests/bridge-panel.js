@@ -6,6 +6,39 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
 (async()=>{
  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
+  // Separate site URLs require an explicit new request. A stale button cannot switch items.
+  {
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    await page.evaluate(require('./mock-host'),{android:false});
+    const observed=await page.evaluate(()=>{
+      receive({type:'stores',value:{}});
+      receive({type:'init',value:JSON.stringify({language:'en',hosts:['example.org'],host:'example.org',lens:true,auto:false})});
+      receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
+      const pageURL='https://example.org/watch';
+      openPage(pageURL);
+      const ack=owner=>receive({type:'ownership',value:{requestSeq:packets.filter(m=>['open','stream'].includes(m.op)).at(-1).seq,owner}});
+      ack({webSession:1,documentID:0});
+      for(const type of ['start','page','finish'])receive({type,value:type==='start'?'':pageURL});
+      media={pos:13,choices:[{height:360,url:'https://example.org/a.mp4'},{height:720,url:'https://example.org/b.mp4'}]};
+      NativeStream.open(media.choices[0].url,true);
+      const id=streamID;
+      ack({id});
+      const stale=receive({type:'controlsQuality',value:id+1});
+      const before=mode;
+      receive({type:'controlsQuality',value:id});
+      return [stale,before,mode,document.body.innerText.includes(t('sourceHint')),packets.filter(m=>m.op==='stream').length];
+    });
+    assert.deepEqual(observed,['stale','watch','quality',true,1]);
+    await page.locator('[data-do="source-1"]').click({timeout:3000});
+    const streams=await page.evaluate(()=>packets.filter(m=>m.op==='stream').map(m=>m.value));
+    assert.equal(streams.length,2);assert.equal(streams[1].time,13);
+    assert.equal(streams[1].id,streams[0].id+1);
+    assert.equal(streams[1].url,'https://example.org/b.mp4');
+    await page.close();
+    console.log('PASS Lens opens site sources only for owner and switches explicitly with saved time');
+  }
   // Use Lens's exact step-65 readiness probe with the strict bundled panel.
   // A URL/open ACK or provisional start alone must never authorize a stale-doc test.
   {

@@ -2,13 +2,15 @@
 
 [Русский](BRIDGE.ru.md)
 
-[Bridge.json](../App/Bridge.json) defines 52 commands and 43 events. Run `node tools/contract.js --write` after edits and commit both generated files. The bundler verifies the native schema and dispatch list before embedding the same schema in the panel.
+[Bridge.json](../App/Bridge.json) defines 52 commands and 44 events. Run `node tools/contract.js --write` after edits and commit both generated files. The bundler verifies the native schema and dispatch list before embedding the same schema in the panel.
 
 ## Messages
 
 Each JSON object contains `v` (2), `panel` (uppercase UUID), `seq` (positive safe integer increasing independently in each direction), `fence` (clear counter starting at zero), `value` and exactly one of `op` for commands or `type` for events. Events in `bindings.site` also require the active `webSession` and `documentID`. The dictionary and JSON string transports carry the same object.
 
 The optional `variants.selectedHeight` reports a limit already applied by the host for this player. Zero means Auto. Require multiple distinct available heights and validate any nonzero selection against them. Save the preference without echoing a command. Only `streamSample.height` describes the observed picture.
+
+The stream-bound `controlsQuality` event opens the existing file picker for distinct validated alternatives from the same site. Only an explicit selection requests a new stream at the last known position. No URL is carried by this event.
 
 Records are closed. A leading `?` marks an optional key. Null requires an explicit null rule. Strings use UTF-16 lengths. Numeric and list bounds are inclusive. Integers must be safe, numbers finite and booleans distinct. `match` covers the entire string. `enum` lists literal values and `one` lists alternatives.
 

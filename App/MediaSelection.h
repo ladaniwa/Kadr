@@ -251,8 +251,18 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
 }
 // Limits refer only to variants of this asset. Switching a page source
 // would replace the player and belongs to the full source picker.
+- (BOOL)hasLensSources {
+    if(![streamRequest[@"fromPage"] boolValue])return NO;
+    NSArray *choices=streamRequest[@"choices"];
+    BOOL current=NO,other=NO;
+    for(NSUInteger i=0;i<choices.count;i++){
+        if([choices[i][@"url"] isEqual:streamRequest[@"url"]])current=YES;
+        else other=YES;
+    }
+    return current && other;
+}
 - (BOOL)canLensQuality {
-    return lens.qualityHeights.count>1 && sourceKind==RemoteHTTPS &&
+    return (lens.qualityHeights.count>1 || [self hasLensSources]) && sourceKind==RemoteHTTPS &&
         [self ownsMediaItem:lens.qualityItem epoch:lens.qualityEpoch] && [self canLensTracks];
 }
 - (void)prepareLensQuality {
@@ -273,13 +283,17 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
     for(NSUInteger i=0;i<count;i++)[heights addObject:@(sorted[i])];
     lens.qualityHeights=heights;
     lens.qualityItem=mediaItem;lens.qualityEpoch=generation;
-    lens.qualityButton.hidden=count<2 || sourceKind!=RemoteHTTPS;
+    lens.qualityButton.hidden=(count<2 && ![self hasLensSources]) || sourceKind!=RemoteHTTPS;
     lens.qualityButton.enabled=[self canLensQuality];
     [self.view setNeedsLayout];
 }
 - (void)openLensQuality {
     if(![self canLensQuality] || lens.trackOverlay)return;
     [self endInteraction];
+    if(lens.qualityHeights.count<2){
+        [self emit:@"controlsQuality" value:@(streamID)];
+        return;
+    }
     [lens openTrackPopup:self local:NO];
     lens.qualityOpen=YES;
     BOOL ru=lens.russian;
