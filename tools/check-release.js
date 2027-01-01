@@ -37,7 +37,7 @@ function sourceLiterals(name,text){
   const fixed={
     '.github/workflows/build.yml':["if: @.os == 'Windows'","if: @.os == 'macOS'",
       'app.ladaniwa.kadr.foundation.test/androidx.test.@.AndroidJUnitRunner'],
-    'android/app/build.gradle':['androidx.test.@.AndroidJUnitRunner','androidx.test:@:1.6.2'],
+    'android/app/build.gradle':['androidx.test.@.AndroidJUnitRunner','androidx.test:@:1.7.0'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/PlaybackTest.kt':['import org.junit.@.RunWith'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/LifecycleBoundaryTest.kt':['import org.junit.@.RunWith'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/HorizonShellTest.kt':['import org.junit.@.RunWith'],
