@@ -31,6 +31,11 @@ internal data class LibraryItem(
     override fun toString() = "LibraryItem(<private>)"
 }
 
+/** SAF controller input only. Never give this record to Compose, SavedState, diagnostics or the bridge. */
+internal class NativeLibraryEntry(val item: LibraryItem, val documentUri: String) {
+    override fun toString() = "NativeLibraryEntry(<private>)"
+}
+
 /**
  * App-private native metadata in Context.noBackupFilesDir. Call on an ordered I/O worker.
  * Every operation reads the committed generation under the same process-wide lock as writers;
@@ -41,16 +46,18 @@ internal data class LibraryItem(
 internal class KadrLibraryStore(directory: File) {
     private val target = directory.toPath().resolve("kadr-library")
     private val stage = directory.toPath().resolve("kadr-library.next")
-    private class Row(val item: LibraryItem, val uri: String)
+
+    /** Fresh native-only rows from one committed generation; one disk read for the whole refresh. */
+    fun nativeSnapshot(): List<NativeLibraryEntry> = locked { read() }
 
     fun list(): List<LibraryItem> = locked { read().map { it.item } }
     fun get(id: String): LibraryItem? = locked { read().find { it.item.id == id }?.item }
 
     // Use only in native SAF code; never hand either the URI or the database to the panel.
-    fun documentUri(id: String): String? = locked { read().find { it.item.id == id }?.uri }
+    fun documentUri(id: String): String? = locked { read().find { it.item.id == id }?.documentUri }
     fun idForUri(uri: String): String? = locked {
         val key = requireNotNull(documentKey(uri)) { "Invalid document reference" }
-        read().find { it.uri == key }?.item?.id
+        read().find { it.documentUri == key }?.item?.id
     }
 
     fun importDocument(uri: String, displayName: String?, metadataTitle: String? = null,
@@ -58,12 +65,12 @@ internal class KadrLibraryStore(directory: File) {
         val key = requireNotNull(documentKey(uri)) { "Invalid document reference" }
         require(durationMs >= 0 && (sizeBytes == null || sizeBytes >= 0)) { "Invalid media metadata" }
         val rows = read()
-        rows.find { it.uri == key }?.let { return@locked it.item }
+        rows.find { it.documentUri == key }?.let { return@locked it.item }
         if (rows.size >= MAX_ITEMS) throw IOException("Library capacity reached")
         val fileName = label(displayName).orEmpty()
         val item = LibraryItem(UUID.randomUUID().toString(), label(metadataTitle) ?: fileName,
             fileName, durationMs, 0, 0, false, sizeBytes)
-        replace(rows + Row(item, key))
+        replace(rows + NativeLibraryEntry(item, key))
         item
     }
 
@@ -98,7 +105,7 @@ internal class KadrLibraryStore(directory: File) {
         val old = rows[index]
         val item = transform(old.item)
         if (item == old.item) return@locked false
-        rows[index] = Row(item, old.uri)
+        rows[index] = NativeLibraryEntry(item, old.documentUri)
         replace(rows)
         true
     }
@@ -117,7 +124,7 @@ internal class KadrLibraryStore(directory: File) {
         catch (_: UnsupportedOperationException) { throw IOException("Library operation unavailable") }
     }
 
-    private fun read(): MutableList<Row> {
+    private fun read(): MutableList<NativeLibraryEntry> {
         val attrs = try { Files.readAttributes(target, BasicFileAttributes::class.java, NOFOLLOW_LINKS) }
         catch (e: NoSuchFileException) {
             if (Files.isDirectory(target.parent, NOFOLLOW_LINKS)) return mutableListOf()
@@ -138,7 +145,7 @@ internal class KadrLibraryStore(directory: File) {
         if (input.readInt() != VERSION) throw IOException("Unsupported library version")
         val count = input.readInt()
         if (count !in 0..MAX_ITEMS) damaged()
-        val rows = ArrayList<Row>(count)
+        val rows = ArrayList<NativeLibraryEntry>(count)
         val ids = HashSet<String>()
         val uris = HashSet<String>()
         repeat(count) {
@@ -155,7 +162,7 @@ internal class KadrLibraryStore(directory: File) {
                 (title.isNotEmpty() && label(title) != title) || (fileName.isNotEmpty() && label(fileName) != fileName) ||
                 duration < 0 || position < 0 || (duration > 0 && position > duration) ||
                 played < 0 || (played == 0L && position != 0L) || favorite !in 0..1 || size < -1L) damaged()
-            rows += Row(LibraryItem(id, title, fileName, duration, position, played, favorite == 1,
+            rows += NativeLibraryEntry(LibraryItem(id, title, fileName, duration, position, played, favorite == 1,
                 size.takeIf { it >= 0L }), uri)
         }
         if (input.available() != 0) damaged()
@@ -173,13 +180,13 @@ internal class KadrLibraryStore(directory: File) {
         catch (_: CharacterCodingException) { damaged() }
     }
 
-    private fun replace(rows: List<Row>) {
+    private fun replace(rows: List<NativeLibraryEntry>) {
         val bytes = ByteArrayOutputStream()
         val out = DataOutputStream(bytes)
         out.writeInt(MAGIC); out.writeInt(VERSION); out.writeInt(rows.size)
         for (row in rows) {
             val item = row.item
-            out.string(item.id); out.string(row.uri); out.string(item.title); out.string(item.fileName)
+            out.string(item.id); out.string(row.documentUri); out.string(item.title); out.string(item.fileName)
             out.writeLong(item.durationMs); out.writeLong(item.positionMs); out.writeLong(item.lastPlayedMs)
             out.writeByte(if (item.favorite) 1 else 0); out.writeLong(item.sizeBytes ?: -1L)
         }

@@ -37,6 +37,20 @@ class KadrLibraryStoreTest {
         assertEquals("unrelated", File(folder.root, "kadr-preferences").readText())
     }
 
+    @Test fun nativeSnapshotBatchesExactCommittedRecordsWithoutLeakingLocationInToString() {
+        val a = add()
+        val b = add(doc + "2")
+        assertTrue(store().rename(b.id, "Избранное"))
+        val snapshot = store().nativeSnapshot()
+        assertTrue(store().remove(a.id))
+        assertEquals(listOf(a.id, b.id), snapshot.map { it.item.id })
+        assertEquals(listOf("Кино", "Избранное"), snapshot.map { it.item.title })
+        assertEquals(listOf(doc, doc + "2"), snapshot.map { it.documentUri })
+        assertFalse(snapshot.toString().contains(doc))
+        assertFalse(snapshot.toString().contains("Избранное"))
+        assertEquals(listOf(b.id), store().nativeSnapshot().map { it.item.id })
+    }
+
     @Test fun repeatedSelectionKeepsIdentityUserEditsAndDoesNotCollapseDistinctProviderIds() {
         val first = add()
         assertTrue(store().rename(first.id, "  Мой фильм  "))
