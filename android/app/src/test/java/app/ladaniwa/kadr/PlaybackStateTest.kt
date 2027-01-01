@@ -103,4 +103,45 @@ class PlaybackStateTest {
         assertTrue(state.cancelSelection(current))
         assertNull(state.snapshot.document)
     }
+    @Test fun durableImportCancellationAndCommitAreExclusive() {
+        val canceled=LibraryOperation()
+        assertTrue(canceled.waiting)
+        assertTrue(canceled.cancel())
+        assertFalse(canceled.waiting)
+        assertFalse(canceled.beginCommit())
+        assertFalse(canceled.cancel())
+
+        val committed=LibraryOperation()
+        assertTrue(committed.beginCommit())
+        assertFalse(committed.waiting)
+        assertFalse(committed.cancel())
+        assertFalse(committed.beginCommit())
+    }
+
+    @Test fun libraryProgressNeverOverwritesResumeFromStartupOrPausedPoster() {
+        val p=LibraryProgress(10_000L)
+        assertFalse(p.record(0,16_000,false,false,true,100))
+        assertFalse(p.record(0,16_000,true,false,true,200))
+        assertFalse(p.record(10_000,16_000,true,false,true,300))
+        assertTrue(p.record(10_200,16_000,true,true,false,400))
+        assertFalse(p.record(10_400,16_000,true,true,false,500))
+        assertTrue(p.record(10_400,16_000,true,false,true,600))
+        assertFalse(p.record(10_400,16_000,true,false,true,700))
+        p.seek()
+        assertTrue(p.record(0,16_000,true,false,true,800))
+    }
+
+    @Test fun detachedLibrarySnapshotKeepsOpaqueIdNotTransientUri() {
+        val state=PlaybackState()
+        val id="26976b20-513b-4491-9436-89e5b5d786b7"
+        state.requestLibrary(id,6_000)
+        state.select("content://testdoc/document/video",6_000)
+        state.acceptDocument()
+        state.checkpoint(8_000)
+        state.detach()
+        assertNull(state.snapshot.document)
+        assertEquals(id,state.snapshot.libraryId)
+        assertEquals(8_000L,state.position)
+        assertFalse(state.canAttach(0))
+    }
 }
