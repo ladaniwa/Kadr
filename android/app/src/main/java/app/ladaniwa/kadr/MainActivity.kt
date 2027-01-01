@@ -68,8 +68,8 @@ class MainActivity : ComponentActivity() {
         override fun handleOnBackPressed() {
             if(!attached) return
             when {
-                this@MainActivity.state.active -> playback.closePlayer()
-                this@MainActivity.state.snapshot.libraryId!=null -> cancelOpen()
+                (this@MainActivity).state.active -> playback.closePlayer()
+                (this@MainActivity).state.snapshot.libraryId!=null -> cancelOpen()
                 else -> navigate(HomeSection.Library)
             }
         }
