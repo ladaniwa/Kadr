@@ -1,6 +1,7 @@
 plugins {
     id 'com.android.application' version '8.9.2'
     id 'org.jetbrains.kotlin.android' version '2.1.20'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.20'
 }
 android {
     namespace 'app.ladaniwa.kadr'
@@ -9,8 +10,8 @@ android {
         applicationId 'app.ladaniwa.kadr.foundation'
         minSdk 26
         targetSdk 35
-        versionCode 30001
-        versionName '3.0.1'
+        versionCode 30002
+        versionName '3.0.2'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {
@@ -26,9 +27,19 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = '17' }
-    buildFeatures { buildConfig true }
+    buildFeatures {
+        buildConfig true
+        compose true
+    }
 }
 dependencies {
+    // Stable Material 3 1.4.0 / Compose UI 1.9.4, compatible with compileSdk 35.
+    def composeBom = platform('androidx.compose:compose-bom:2025.10.01')
+    implementation composeBom
+    androidTestImplementation composeBom
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.compose.material3:material3'
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
     implementation 'androidx.lifecycle:lifecycle-viewmodel:2.8.7'
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.media3:media3-exoplayer:1.5.1'
@@ -42,6 +53,13 @@ dependencies {
 
 def assetsDir = layout.buildDirectory.dir('generated/kadrAssets')
 android.sourceSets.main.assets.srcDir(assetsDir)
+// Package the existing offline film still for Compose, without committing a second copy.
+def posterRes = layout.buildDirectory.dir('generated/kadrPosterRes')
+android.sourceSets.main.res.srcDir(posterRes)
+def nativePoster = tasks.register('nativePoster', Sync) {
+    from('../panel/dusk.webp')
+    into(posterRes.map { it.dir('drawable-nodpi') })
+}
 def config = android.defaultConfig
 tasks.register('panel', Exec) {
     inputs.files(fileTree('../panel'),fileTree('../../App') { include 'Bridge.json','core.js','protocol.js','addresses.js' },file('../../tools/shared.js'))
@@ -49,7 +67,7 @@ tasks.register('panel', Exec) {
     outputs.dir(assetsDir)
     commandLine 'node','../panel/build.js',assetsDir.get().asFile,config.applicationId,config.versionName,config.versionCode
 }
-tasks.named('preBuild') { dependsOn 'panel' }
+tasks.named('preBuild') { dependsOn 'panel', nativePoster }
 tasks.register('vectors', Exec) {
     workingDir '../..'
     commandLine 'node','tests/contract.js',file('build/vectors.json').absolutePath
