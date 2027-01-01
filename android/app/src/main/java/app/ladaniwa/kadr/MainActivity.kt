@@ -42,7 +42,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var rewind:MaterialButton
     private var ru=false
     private val started get()=panel.started
-    private val dead get()=panel.dead
+    private lateinit var screen:PlaybackState.Screen
+    private val attached get()=!isDestroyed && state.ownsScreen(screen)
+    private val dead get()=!attached || panel.dead
     private var failure:Failure?=null
     internal lateinit var restart:MaterialButton
     private var pickerOpen:Boolean
@@ -55,7 +57,7 @@ class MainActivity : ComponentActivity() {
     internal lateinit var openDocument:MaterialButton
     internal lateinit var documentNotice:TextView
     private val documentPicker=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if(pickerOpen && !dead) {
+        if(!dead && pickerOpen) {
             pickerOpen=false
             val uri=result.data?.data
             if(result.resultCode==RESULT_OK) {
@@ -66,7 +68,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val back=object:OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = playback.closePlayer()
+        override fun handleOnBackPressed() { if(!dead) playback.closePlayer() }
     }
     private fun label(r:String,e:String)=if(ru) r else e
     private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(state)
         model=ViewModelProvider(this,PlaybackViewModel.Factory(state))[PlaybackViewModel::class.java]
         this.state=model.state
+        screen=this.state.bindScreen()
         val systemRu=Locale.getDefault().language=="ru"
         ru=model.language.value?.isRussian(systemRu) ?: systemRu
         model.loadLanguage(applicationContext,localClassName)
@@ -107,14 +110,17 @@ class MainActivity : ComponentActivity() {
         },weight(1f))
         language=button().apply {
             setOnClickListener {
-                if(!dead) model.selectLanguage(applicationContext,!ru)
+                if(attached) model.selectLanguage(applicationContext,!ru)
             }
         }
         header.addView(language,dp(60),-2)
         root.addView(header,-1,-2)
         openDocument=button().apply {
             isEnabled=false
-            setOnClickListener { if(validation.pending!=null) cancelDocumentValidation() else chooseDocument() }
+            setOnClickListener {
+                if(dead) return@setOnClickListener
+                if(validation.pending!=null) cancelDocumentValidation() else chooseDocument()
+            }
         }
         root.addView(openDocument,-1,-2)
         documentNotice=TextView(this).apply {
@@ -129,7 +135,7 @@ class MainActivity : ComponentActivity() {
         root.addView(banner,-1,-2)
         restart=button().apply {
             visibility=View.GONE
-            setOnClickListener { isEnabled=false; recreate() }
+            setOnClickListener { if(attached && panel.dead && isEnabled) { isEnabled=false; recreate() } }
         }
         root.addView(restart,-1,-2)
         web=WebView(this).apply { setBackgroundColor(Color.rgb(16,18,29)) }
@@ -144,7 +150,7 @@ class MainActivity : ComponentActivity() {
         val viewport=FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(video,FrameLayout.LayoutParams(1,1,Gravity.CENTER))
-            addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> fit() }
+            addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> if(attached) fit() }
         }
         deck.addView(viewport,LinearLayout.LayoutParams(-1,0,1f))
         val progress=line()
@@ -153,9 +159,9 @@ class MainActivity : ComponentActivity() {
             isEnabled=false
             setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar:SeekBar) {}
-                override fun onStopTrackingTouch(bar:SeekBar) { playback.seekProgress(bar.progress) }
+                override fun onStopTrackingTouch(bar:SeekBar) { if(!dead) playback.seekProgress(bar.progress) }
                 override fun onProgressChanged(bar:SeekBar,n:Int,user:Boolean) {
-                    if(user && !bar.isPressed) playback.seekProgress(n)
+                    if(user && !dead && !bar.isPressed) playback.seekProgress(n)
                 }
             })
         }
@@ -163,10 +169,10 @@ class MainActivity : ComponentActivity() {
         progress.addView(timeline,LinearLayout.LayoutParams(0,dp(48),1f))
         progress.addView(clock)
         deck.addView(progress)
-        rewind=button().apply { setOnClickListener { playback.seek(-10000) } }
-        forward=button().apply { setOnClickListener { playback.seek(10000) } }
-        toggle=button().apply { setOnClickListener { playback.toggle() } }
-        closeButton=button().apply { setOnClickListener { playback.closePlayer() } }
+        rewind=button().apply { setOnClickListener { if(!dead) playback.seek(-10000) } }
+        forward=button().apply { setOnClickListener { if(!dead) playback.seek(10000) } }
+        toggle=button().apply { setOnClickListener { if(!dead) playback.toggle() } }
+        closeButton=button().apply { setOnClickListener { if(!dead) playback.closePlayer() } }
         val actions=line()
         for(b in listOf(rewind,toggle,forward,closeButton)) {
             actions.addView(b,weight(if(b===toggle) 1.7f else 1f).apply { setMargins(dp(2),0,dp(2),0) })
@@ -175,8 +181,8 @@ class MainActivity : ComponentActivity() {
         root.addView(deck,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         onBackPressedDispatcher.addCallback(this,back)
-        panel=PanelHost(web,{ this.state.restoring },::labels,::updatePicker,::unavailable) { op,id ->
-            playback.effect(op,id)
+        panel=PanelHost(web,{ attached && this.state.restoring },::labels,::updatePicker,::unavailable) { op,id ->
+            if(!dead) playback.effect(op,id)
         }
         playback=PlaybackController(this.state,host,video,::renderPlayback) {
             showDocumentNotice(LocalNotice.PLAYBACK)
@@ -185,18 +191,27 @@ class MainActivity : ComponentActivity() {
         model.documentResult.observe(this) { accepted ->
             if(accepted!=null && !dead) {
                 model.consumeDocumentResult()
-                if(accepted && !this.state.active && host.owner==0L) {
+                // A completed probe can wait across rotation. Check the live
+                // grant again before allowing the replacement screen to open it.
+                val uri=this.state.snapshot.document?.let(Uri::parse)
+                val readable=accepted && uri!=null && try {
+                    applicationContext.checkUriPermission(uri,Process.myPid(),Process.myUid(),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED
+                } catch(_:RuntimeException) { false }
+                if(readable && !this.state.active && host.owner==0L) {
                     localNotice=null
                     playback.openLocal()
                 } else rejectDocument(LocalNotice.INVALID)
             }
         }
         model.language.observe(this) {
-            ru=it.isRussian(systemRu)
-            if(!dead) labels()
+            if(attached) {
+                ru=it.isRussian(systemRu)
+                labels()
+            }
         }
         model.saveFailed.observe(this) {
-            if(it && !dead) {
+            if(it && attached) {
                 Toast.makeText(applicationContext,label("Язык не сохранён.","Language was not saved."),
                     Toast.LENGTH_SHORT).show()
                 model.acknowledgeFailure()
@@ -210,6 +225,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun labels() {
+        if(!attached) return
         language.text=if(ru) "EN" else "RU"
         language.contentDescription=label("English","Русский")
         closeButton.text=label("Назад","Back")
@@ -235,6 +251,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun unavailable(reason:Failure) {
+        if(!attached) return
         failure=reason
         model.cancelValidation()
         playback.dispose(true)
@@ -245,6 +262,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updatePicker() {
+        if(!attached) return
         val panelShown=deck.visibility!=View.VISIBLE && !dead
         val pending=pickerOpen || validation.pending!=null || model.documentResult.value!=null
         host.localExclusive=state.exclusive
@@ -278,7 +296,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun chooseDocument() {
-        if(!openDocument.isEnabled || dead || state.active || state.restoring || !host.idleForLocal) return
+        if(dead || !openDocument.isEnabled || state.active || state.restoring || !host.idleForLocal) return
         showDocumentNotice(null)
         pickerOpen=true
         updatePicker()
@@ -300,8 +318,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun cancelDocumentValidation() {
+        if(dead || !state.cancelSelection(screen)) return
         model.cancelValidation()
-        state.clear()
         showDocumentNotice(null)
     }
 
@@ -331,6 +349,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderPlayback() {
+        if(!attached) return
         back.isEnabled=state.active
         deck.visibility=if(state.active) View.VISIBLE else View.GONE
         if(state.active) fit()
@@ -376,6 +395,7 @@ class MainActivity : ComponentActivity() {
     }
     private val tick=Runnable { syncPlayback() }
     private fun syncPlayback() {
+        if(!attached) return
         timeline.removeCallbacks(tick)
         refresh()
         deck.keepScreenOn=playback.inForeground && player?.isPlaying==true
@@ -383,6 +403,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onSaveInstanceState(out:Bundle) {
         super.onSaveInstanceState(out)
+        if(!attached) return
         playback.checkpoint()
         val saved=state.snapshot
         out.putBoolean("pickerOpen",saved.pickerOpen)
@@ -394,6 +415,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        state.retireScreen(screen)
         timeline.removeCallbacks(tick)
         deck.keepScreenOn=false
         playback.dispose(!isChangingConfigurations)

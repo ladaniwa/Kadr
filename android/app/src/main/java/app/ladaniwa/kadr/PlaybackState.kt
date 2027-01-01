@@ -10,6 +10,22 @@ internal data class PlaybackSnapshot(
 )
 
 internal class PlaybackState(saved:PlaybackSnapshot=PlaybackSnapshot()) {
+    // Opaque identity only. No Activity, View or callback is retained.
+    class Screen
+    private var screen:Screen?=null
+    fun bindScreen()=Screen().also { screen=it }
+    fun ownsScreen(token:Screen)=screen===token
+    fun retireScreen(token:Screen):Boolean {
+        if(!ownsScreen(token)) return false
+        screen=null
+        return true
+    }
+    fun cancelSelection(token:Screen):Boolean {
+        if(!ownsScreen(token) || active || snapshot.document==null) return false
+        clear()
+        return true
+    }
+
     var snapshot=if(listOf(saved.document!=null,saved.demoTime!=null,saved.pickerOpen).count { it }>1 ||
         saved.localTime<0 || (saved.demoTime ?: 0)<0) PlaybackSnapshot() else saved
         private set

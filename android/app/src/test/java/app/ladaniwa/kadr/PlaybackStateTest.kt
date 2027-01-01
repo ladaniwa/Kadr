@@ -88,4 +88,19 @@ class PlaybackStateTest {
         state.stream(1)
         assertFalse(state.resumeUsage(1))
     }
+
+    @Test fun retiredPickerCannotCancelSuccessorValidation() {
+        val state=PlaybackState()
+        val old=state.bindScreen()
+        assertTrue(state.retireScreen(old))
+        val current=state.bindScreen()
+        state.select("content://local/document/2",1500)
+        assertFalse(state.ownsScreen(old))
+        assertFalse(state.retireScreen(old))
+        assertFalse(state.cancelSelection(old))
+        assertTrue(state.ownsScreen(current))
+        assertEquals("content://local/document/2",state.snapshot.document)
+        assertTrue(state.cancelSelection(current))
+        assertNull(state.snapshot.document)
+    }
 }
