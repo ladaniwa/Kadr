@@ -1,6 +1,13 @@
 #include "../App/GestureMath.h"
 #define CHECK(condition) do { if(!(condition))return __LINE__; } while(0)
 int main(void) {
+    CHECK(kadrPinchIntent(1)==0 && kadrPinchIntent(1.079)==0 && kadrPinchIntent(.921)==0);
+    CHECK(kadrPinchIntent(1.08)==1 && kadrPinchIntent(.92)==-1);
+    CHECK(!kadrPinchIntent(0) && !kadrPinchIntent(-1));
+    CHECK(!kadrPinchIntent(__builtin_nan("")) && !kadrPinchIntent(__builtin_inf()));
+    CHECK(kadrViewportTurn(393,852,852,393) && kadrViewportTurn(852,393,393,852));
+    CHECK(!kadrViewportTurn(852,393,852,372) && !kadrViewportTurn(393,852,393,793));
+    CHECK(!kadrViewportTurn(0,0,852,393));
     CHECK(dragAxis(160,0,0,320)==DragNone);
     CHECK(dragAxis(190,40,80,320)==DragBrightness);
     CHECK(dragAxis(140,-40,-80,320)==DragVolume);

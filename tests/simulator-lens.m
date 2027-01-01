@@ -25,6 +25,15 @@ static BOOL lensProbeRectNear(CGRect a,CGRect b) {
     return fabs(a.origin.x-b.origin.x)<0.5 && fabs(a.origin.y-b.origin.y)<0.5 &&
         fabs(a.size.width-b.size.width)<0.5 && fabs(a.size.height-b.size.height)<0.5;
 }
+// Inspect the real output rectangle, not just the containing view frame.
+// The 320x180 circle and edge guide must fit without cropping or distortion.
+static BOOL lensProbeOriginalFrame(AVPlayerLayer *video) {
+    CGRect b=video.bounds, actual=video.videoRect;
+    double scale=fmin(b.size.width/320.,b.size.height/180.);
+    return video.readyForDisplay && scale>0 && [video.videoGravity isEqual:AVLayerVideoGravityResizeAspect] &&
+        fabs(CGRectGetMidX(actual)-CGRectGetMidX(b))<=1 && fabs(CGRectGetMidY(actual)-CGRectGetMidY(b))<=1 &&
+        fabs(actual.size.width-scale*320)<=1 && fabs(actual.size.height-scale*180)<=1;
+}
 static BOOL lensProbeTransformNear(CATransform3D a,CATransform3D b) {
     const CGFloat x[]={a.m11,a.m12,a.m13,a.m14,a.m21,a.m22,a.m23,a.m24,
         a.m31,a.m32,a.m33,a.m34,a.m41,a.m42,a.m43,a.m44};
@@ -161,6 +170,7 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(!surface.videoSurface.userInteractionEnabled && surface.videoSurface.accessibilityElementsHidden);
                 CHECK(surface.topBar.superview==surface && surface.deck.superview==surface);
                 CHECK(CGRectEqualToRect(surface.bounds,surface.videoSurface.frame));
+                CHECK(lensProbeOriginalFrame(surface.video));
                 CHECK(!app->lensPiP || app->lensPiP.playerLayer==surface.video);
                 CHECK(original && !app->screen && surface.video.player==original && app->playback.observingTime && app->playback.timerActive);
                 CHECK(![app->panel pointInside:CGPointMake(16,app->panel.bounds.size.height-12) withEvent:nil]);
@@ -313,6 +323,7 @@ static NSString *lensProbeView(UIView *view) {
                 previousSurface=app->surface;
                 previousPlayback=app->playback;
                 CHECK([previousSurface current:app->generation] && previousSurface.lens==surface);
+                surface.video.videoGravity=AVLayerVideoGravityResizeAspectFill;
                 oldLens=surface;oldTap=surface.tap;
                 CHECK(oldTap && oldTap.delegate==app && oldTap.view==surface);
                 // Retain controls independently of their popup, including a replaced row.
@@ -324,7 +335,7 @@ static NSString *lensProbeView(UIView *view) {
                 [surface renderTrackRows:choices target:app];
                 CHECK(![firstRow.allTargets containsObject:app]);
                 oldControls=@[surface.exitButton,surface.lockButton,surface.rotateButton,surface.pipButton,
-                    surface.playButton,surface.settingsButton,surface.tracksButton,surface.backButton,
+                    surface.playButton,surface.settingsButton,surface.tracksButton,surface.qualityButton,surface.backButton,
                     surface.aheadButton,surface.timeline,surface.trackDismiss,surface.trackClose,
                     surface.trackInfo,surface.trackRows.firstObject];
                 for(UIControl *control in oldControls){ CHECK([control.allTargets containsObject:app]); }
@@ -347,6 +358,7 @@ static NSString *lensProbeView(UIView *view) {
                 if(CMTimeGetSeconds(app->transport.currentTime)<0.5)return;
                 CHECK(oldLens && surface!=oldLens && !oldLens.tap && !oldTap.view && !oldTap.delegate);
                 CHECK(surface.tap.delegate==app && surface.tap.view==surface);
+                CHECK([surface.video.videoGravity isEqual:AVLayerVideoGravityResizeAspect]);
                 [surface openTrackPopup:app local:NO];
                 UIView *popup=surface.trackOverlay;
                 AVPlayer *active=app->transport;
@@ -390,6 +402,7 @@ static NSString *lensProbeView(UIView *view) {
                 step=40;
             }else if(step==40 && app->screen.readyForDisplay && app->transport.rate>0){
                 original=app->transport;token=app->generation;
+                CHECK([app->screen.videoGravity isEqual:AVLayerVideoGravityResizeAspect]);
                 if(![app->playback containsPoint:2 item:original.currentItem duration:CMTimeGetSeconds(original.currentItem.duration)])return;
                 [original pause];original.defaultRate=1.25;
                 [app updatePath:@"off" online:NO costly:NO limited:NO];
@@ -621,6 +634,8 @@ static NSString *lensProbeView(UIView *view) {
                 [app updatePath:@"wifi" online:YES costly:NO limited:NO];
                 CHECK(app->generation==token && original==app->transport && original.currentItem==originalItem && original.rate>0);
                 videoLayer=surface.video;
+                // Model an explicit fill before the orientation change.
+                surface.video.videoGravity=AVLayerVideoGravityResizeAspectFill;
                 rotationPrevious=nil;rotationStable=0;rotationBaseSettled=NO;rotationRevealed=NO;rotationDeadline=playbackClock()+8;
                 [surface.rotateButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=64;
@@ -720,6 +735,38 @@ static NSString *lensProbeView(UIView *view) {
                         return;
                     }
                 }
+                CHECK(lensProbeOriginalFrame(videoLayer));
+                if(original.rate>0)[surface.playButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+                CHECK(!original.rate);
+                position=CMTimeGetSeconds(original.currentTime);
+                [surface.settingsButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+                rotationDeadline=playbackClock()+6;step=640;
+            }else if(step==640){
+                if(playbackClock()>=rotationDeadline){finish(@"FAIL Lens landscape settings open");return;}
+                if(!app->expanded)return;
+                [app.view layoutIfNeeded];
+                UIView *backdrop=app->panelBackdrop;
+                CHECK(backdrop && !backdrop.hidden && backdrop.opaque && backdrop.alpha==1 &&
+                      CGColorGetAlpha(backdrop.backgroundColor.CGColor)==1);
+                CHECK(app.view.bounds.size.width>app.view.bounds.size.height);
+                CHECK(lensProbeRectNear(backdrop.frame,app.view.bounds));
+                CHECK(lensProbeRectNear(app->panel.frame,UIEdgeInsetsInsetRect(app.view.bounds,app.view.safeAreaInsets)));
+                NSArray *stack=app.view.subviews;
+                CHECK([stack indexOfObject:surface]<[stack indexOfObject:backdrop] &&
+                      [stack indexOfObject:backdrop]<[stack indexOfObject:app->panel]);
+                CGPoint edge=CGPointMake(1,CGRectGetMidY(app.view.bounds));
+                if(app.view.safeAreaInsets.left>1)CHECK([app.view hitTest:edge withEvent:nil]==backdrop);
+                [app->panel evaluateJavaScript:@"document.getElementById('close').click()" completionHandler:nil];
+                rotationDeadline=playbackClock()+6;step=641;
+            }else if(step==641){
+                if(playbackClock()>=rotationDeadline){finish(@"FAIL Lens landscape settings return");return;}
+                if(app->expanded)return;
+                [app.view layoutIfNeeded];
+                CHECK(app->panelBackdrop.hidden && app->panel.toolbarOnly && !surface.accessibilityElementsHidden);
+                CHECK(app->generation==token && app->transport==original && original.currentItem==originalItem &&
+                      surface.video==videoLayer && videoLayer.player==original && !original.rate);
+                CHECK(fabs(CMTimeGetSeconds(original.currentTime)-position)<0.2);
+                CHECK(app->lensOrigin==origin && app.view.bounds.size.width>app.view.bounds.size.height);
                 [surface.exitButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 returnDeadline=playbackClock()+25;returnProbe=nil;step=65;
             }else if(step==65){

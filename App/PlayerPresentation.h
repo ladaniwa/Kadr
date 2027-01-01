@@ -43,6 +43,7 @@
     [wideLock removeFromSuperview];wideLock=nil;
     [self endInteraction];[self clearUndo];
     wideActive=NO;
+    [self.view insertSubview:stage belowSubview:panelBackdrop];
     [exitWide removeTarget:self action:NULL forControlEvents:UIControlEventTouchUpInside];
     [exitWide removeFromSuperview];
     exitWide=nil;

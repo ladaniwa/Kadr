@@ -19,6 +19,16 @@ static double seekInRange(double target, double from, double start, double end, 
     return -1;
 }
 
+// A deliberate outward pinch is the only request to crop the original frame.
+static int kadrPinchIntent(double scale) {
+    if(!__builtin_isfinite(scale) || scale<=0)return 0;
+    return scale>=1.08?1:(scale<=0.92?-1:0);
+}
+static int kadrViewportTurn(double oldWidth,double oldHeight,double width,double height) {
+    return oldWidth>0 && oldHeight>0 && width>0 && height>0 &&
+        ((oldWidth>oldHeight)!=(width>height));
+}
+
 // Stage coordinates. A clockwise quarter-turn puts the device top at stage left.
 typedef struct { double left,top,width,height; } KadrStageArea;
 static KadrStageArea kadrStageArea(double w,double h,int full,int turn,

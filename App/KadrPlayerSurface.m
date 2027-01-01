@@ -77,6 +77,7 @@
     stage=[[UIView alloc] initWithFrame:owner.view.bounds];
     if(!stage || !screen)return NO;
     host=owner;token=generation;player=transport;
+    screen.videoGravity=AVLayerVideoGravityResizeAspect;
     screen.delegate=owner;
     [self updateLocked:locked automatic:NO alarm:NO];
     [owner addChildViewController:screen];

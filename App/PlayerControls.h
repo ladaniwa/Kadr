@@ -253,9 +253,11 @@
     }else if(heldRate && gesture.state!=UIGestureRecognizerStateChanged)[self endInteraction];
 }
 - (void)zoomVideo:(UIPinchGestureRecognizer*)gesture {
-    if(gesture.state!=UIGestureRecognizerStateEnded || lockShield || expanded)return;
-    if(gesture.scale<1.08 && gesture.scale>0.92)return;
-    BOOL fill=gesture.scale>1;
+    if(gesture!=pinch || !gesture.enabled || gesture.state!=UIGestureRecognizerStateEnded ||
+       lockShield || expanded || sceneInactive || lens.trackOverlay || !transport.currentItem)return;
+    int intent=kadrPinchIntent(gesture.scale);
+    if(!intent)return;
+    BOOL fill=intent>0;
     if(lens)lens.video.videoGravity=fill?AVLayerVideoGravityResizeAspectFill:AVLayerVideoGravityResizeAspect;
     else screen.videoGravity=fill?AVLayerVideoGravityResizeAspectFill:AVLayerVideoGravityResizeAspect;
     [self indicator:fill?(playerRU?@"Заполнение":@"Fill"):(playerRU?@"По размеру":@"Fit")

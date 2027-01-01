@@ -135,11 +135,11 @@
     playerRU=numberValue(msg[@"ru"]) && [msg[@"ru"] boolValue];
     BOOL useLens=numberValue(msg[@"lens"]) && [msg[@"lens"] boolValue];
     surface=KadrMakeSurface(useLens);
-    if(![surface mount:self below:panel player:transport generation:generation russian:playerRU
+    if(![surface mount:self below:panelBackdrop player:transport generation:generation russian:playerRU
                  audio:playback.audioActive locked:[self startupLocked]]){
         [surface detachStartingPiP:NO];
         surface=useLens?KadrMakeSurface(NO):nil;
-        if(![surface mount:self below:panel player:transport generation:generation russian:playerRU
+        if(![surface mount:self below:panelBackdrop player:transport generation:generation russian:playerRU
                      audio:playback.audioActive locked:[self startupLocked]]){
             [self stopPlayback];
             [self emit:@"streamError" value:msg[@"id"]];

@@ -77,6 +77,7 @@ static double playbackClock(void) {
 #endif
     KadrSiteSession *browser;
     KadrPanel *panel;
+    UIView *panelBackdrop;
     KadrRequestClient *requests;
     KadrPlaybackSession *playback;
     __weak AVPlayer *transport; // Non-owning rendering and telemetry alias.
@@ -301,6 +302,14 @@ static double playbackClock(void) {
     panel.scrollView.pinchGestureRecognizer.enabled=NO;
     panel.opaque = NO;
     panel.navigationDelegate = self;
+    // The web viewport stays safe-area sized. Cover the full player behind
+    // an expanded sheet, including the notch and home-indicator margins.
+    panelBackdrop=[[UIView alloc] initWithFrame:self.view.bounds];
+    panelBackdrop.backgroundColor=ink();
+    panelBackdrop.opaque=YES;
+    panelBackdrop.hidden=YES;
+    panelBackdrop.accessibilityElementsHidden=YES;
+    [self.view addSubview:panelBackdrop];
     [self.view addSubview:panel];
     [panel loadHTMLString:resource(@"Panel",@"html") baseURL:nil];
 
@@ -312,12 +321,15 @@ static double playbackClock(void) {
     [super viewDidLayoutSubviews];
     UIEdgeInsets s = self.view.safeAreaInsets;
     CGSize b = self.view.bounds.size;
+    panelBackdrop.frame=self.view.bounds;
     double w = b.width-s.left-s.right, h = b.height-s.top-s.bottom;
     if (h < 60 || w < 1) return;
     browser.site.frame = (CGRect){{s.left,s.top},{w,h-56}};
     if (lens) {
         if(stage.bounds.size.width!=b.width || stage.bounds.size.height!=b.height){
             [self endInteraction];[self clearUndo];
+            if(kadrViewportTurn(stage.bounds.size.width,stage.bounds.size.height,b.width,b.height))
+                lens.video.videoGravity=AVLayerVideoGravityResizeAspect;
             [lens.timeline cancelTrackingWithEvent:nil];
             if(lockShield)[self revealUnlock];else [self restoreLensChrome];
         }
@@ -336,6 +348,8 @@ static double playbackClock(void) {
         CGSize size=wideActive?(turn?(CGSize){b.height,b.width}:b):(CGSize){w,h-56};
         if(stage.bounds.size.width!=size.width || stage.bounds.size.height!=size.height){
             [self endInteraction];[self clearUndo];
+            if(kadrViewportTurn(stage.bounds.size.width,stage.bounds.size.height,size.width,size.height))
+                screen.videoGravity=AVLayerVideoGravityResizeAspect;
             if(lockShield)[self revealUnlock];
             else if(wideActive)[self setExitVisible:YES];
         }
@@ -360,6 +374,7 @@ static double playbackClock(void) {
     [self normalizePanel];
 }
 - (void)normalizePanel {
+    panelBackdrop.hidden=!expanded || !stage || wideActive;
     panel.scrollView.pinchGestureRecognizer.enabled=NO;
     if(panel.pageZoom!=1)panel.pageZoom=1;
     if(panel.scrollView.zoomScale!=1)[panel.scrollView setZoomScale:1 animated:NO];

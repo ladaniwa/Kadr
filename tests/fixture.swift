@@ -26,6 +26,26 @@ func generateFixture(_ output: URL, lens: Bool) throws {
     guard writer.startWriting() else { throw failure("start writing") }
     writer.startSession(atSourceTime: .zero)
     let frames = lens ? 600 : 100
+    // A 16:9 reference with inset edges and a circular centre mark. Build
+    // scanlines once so the encoder loop only copies spans into the buffer.
+    var guides: [(row: Int, x: Int, length: Int)] = []
+    if lens {
+        for y in 4..<176 {
+            if y < 7 || y >= 173 {
+                guides.append((y,4,312))
+            } else {
+                guides.append((y,4,3))
+                guides.append((y,313,3))
+            }
+            let dy = y - 90
+            if abs(dy) <= 40 {
+                let outer = Int(Double(1600 - dy * dy).squareRoot())
+                let inner = Int(Double(max(0,1369 - dy * dy)).squareRoot())
+                guides.append((y,160 - outer,outer - inner + 1))
+                guides.append((y,160 + inner,outer - inner + 1))
+            }
+        }
+    }
     let generationDeadline = DispatchTime.now() + 90
     for index in 0..<frames {
         // No indefinite wait and no skipped frame; an encoder failure is not a
@@ -57,6 +77,10 @@ func generateFixture(_ output: URL, lens: Bool) throws {
             // Dim moving grayscale keeps white toolbar glyphs distinct in screen captures.
             let gray = lens ? 40 + index % 48 : 40 + index
             memset(bytes, Int32(gray), CVPixelBufferGetBytesPerRow(buffer) * 180)
+            let stride = CVPixelBufferGetBytesPerRow(buffer)
+            for guide in guides {
+                memset(bytes.advanced(by: guide.row * stride + guide.x * 4), 204, guide.length * 4)
+            }
             // Unlock before handing the buffer to the encoder.
             let unlocked = CVPixelBufferUnlockBaseAddress(buffer, [])
             guard unlocked == kCVReturnSuccess else { throw failure("unlock pixel buffer", "frame=\(index) CVReturn=\(unlocked)") }
