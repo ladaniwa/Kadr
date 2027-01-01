@@ -35,10 +35,12 @@ function publicLiterals(text){
 const hostedUser='run'+'ner';
 function sourceLiterals(name,text){
   const fixed={
-    '.github/workflows/build.yml':["if: @.os == 'Windows'","if: @.os == 'macOS'"],
+    '.github/workflows/build.yml':["if: @.os == 'Windows'","if: @.os == 'macOS'",
+      'app.ladaniwa.kadr.foundation.test/androidx.test.@.AndroidJUnitRunner'],
     'android/app/build.gradle':['androidx.test.@.AndroidJUnitRunner','androidx.test:@:1.6.2'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/PlaybackTest.kt':['import org.junit.@.RunWith'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/LifecycleBoundaryTest.kt':['import org.junit.@.RunWith'],
+    'android/app/src/androidTest/java/app/ladaniwa/kadr/HorizonShellTest.kt':['import org.junit.@.RunWith'],
     'tests/simulator-archive.m':['this @ actually made','root/special @ exercised','@ did not enforce unreadable mode'],
     'tests/simulator-lens.m':['A slow @ may hide chrome']
   };
@@ -100,9 +102,10 @@ const androidSource = new Set([
   'make-demo.py','panel/build.js','panel/panel.html','panel/foundation.js','panel/foundation.css','panel/dusk.webp',
   'app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/res/drawable/icon.xml',
   'app/src/main/res/raw/dusk.mp4','app/src/main/res/values/theme.xml',
-  ...['Codec','Session','MainActivity','LocalVideo','DocumentValidation','PanelHost','PlaybackController','PlaybackState','SafePreferencesStore'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
+  ...['Codec','Session','MainActivity','LocalVideo','DocumentValidation','PanelHost','PlaybackController','PlaybackState','SafePreferencesStore','KadrScreens',
+      'design/KadrTheme','design/KadrComponents'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
   ...['HostTest','ContractTest','LocalVideoTest','DocumentValidationTest','PlaybackStateTest','SafePreferencesStoreTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
-  ...['PlaybackTest','LifecycleBoundaryTest'].map(k=>'app/src/androidTest/java/app/ladaniwa/kadr/'+k+'.kt')
+  ...['PlaybackTest','LifecycleBoundaryTest','HorizonUi','HorizonShellTest'].map(k=>'app/src/androidTest/java/app/ladaniwa/kadr/'+k+'.kt')
 ].map(k=>'android/'+k));
 function check(file,tracked=false){
   const ipa=file.endsWith('.ipa');

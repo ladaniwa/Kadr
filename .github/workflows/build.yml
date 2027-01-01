@@ -73,6 +73,10 @@ jobs:
           unzip -p "$apk" assets/Panel.html | cmp - app/build/generated/kadrAssets/Panel.html
           badging=$("$tools/aapt" dump badging "$apk")
           grep -Fq "package: name='app.ladaniwa.kadr.foundation'" <<<"$badging"
+          if grep -Fq "name='android.permission.INTERNET'" <<<"$badging"; then
+            echo 'Offline Android host must not request network access'; exit 1
+          fi
+          cmp panel/dusk.webp app/build/generated/kadrPosterRes/drawable-nodpi/dusk.webp
           if grep -q '^application-debuggable' <<<"$badging"; then
             echo 'Unexpected debuggable release'; exit 1
           fi
@@ -134,7 +138,9 @@ jobs:
           adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
           adb -s "$serial" shell wm dismiss-keyguard
           adb -s "$serial" shell dumpsys webviewupdate
-          timeout --kill-after=15s 8m ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          adb -s "$serial" shell cmd uimode night no
+          timeout --kill-after=15s 8m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.expectNight=light
           python3 - <<'PYTEST'
           from pathlib import Path
           import xml.etree.ElementTree as ET
@@ -145,6 +151,9 @@ jobs:
               "app.ladaniwa.kadr.LifecycleBoundaryTest": """rotationRequestedBeforePanelReadyRecovers
                   retiredViewCallbacksCannotControlNewActivity activeRendererLossDoesNotRestoreClosedPlayback
                   restoringDocumentWithoutReadGrantReturnsToPicker""".split(),
+              "app.ladaniwa.kadr.HorizonShellTest": """nativeDestinationsAndBack
+                  languageSelectionSurvivesRelaunchAndRestoresSystem
+                  adaptiveRotationRetainsSelectedSectionAndTheme""".split(),
           }
           expected = {(cls, name) for cls, names in required.items() for name in names}
           passed = set()
@@ -158,6 +167,18 @@ jobs:
               raise SystemExit(f"Missing successful device cases: {sorted(expected - passed)}")
           print("Verified on the API 35 device:", ", ".join(n for _, n in sorted(expected)))
           PYTEST
+          # connectedDebugAndroidTest may clean up its installs. Reuse the exact built pair
+          # for a targeted second pass on the disposable device rather than rebuilding it.
+          adb -s "$serial" install -t -r app/build/outputs/apk/debug/app-debug.apk
+          adb -s "$serial" install -t -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb -s "$serial" shell cmd uimode night yes
+          out="$ANDROID_AVD_HOME/night-test.txt"
+          timeout 90s adb -s "$serial" shell am instrument -w -r -e expectNight dark \
+            -e class 'app.ladaniwa.kadr.HorizonShellTest#adaptiveRotationRetainsSelectedSectionAndTheme' \
+            app.ladaniwa.kadr.foundation.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out"
+          grep -Fx 'INSTRUMENTATION_STATUS: test=adaptiveRotationRetainsSelectedSectionAndTheme' "$out"
+          grep -Fx 'INSTRUMENTATION_STATUS_CODE: 0' "$out"
+          grep -Fx 'INSTRUMENTATION_CODE: -1' "$out"
       - name: Replay Kotlin transcript in Chromium
         run: |
           npm install --prefix .build --no-audit --no-fund --ignore-scripts --save-exact playwright-core@1.56.1
