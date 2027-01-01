@@ -10,8 +10,8 @@ android {
         applicationId 'app.ladaniwa.kadr.foundation'
         minSdk 26
         targetSdk 35
-        versionCode 30003
-        versionName '3.0.3'
+        versionCode 30004
+        versionName '3.0.4'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {
@@ -42,7 +42,11 @@ dependencies {
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
     implementation 'androidx.lifecycle:lifecycle-viewmodel:2.8.7'
     implementation 'androidx.webkit:webkit:1.12.1'
-    implementation 'androidx.media3:media3-exoplayer:1.5.1'
+    // Keep controller, decoder and native subtitle rendering on the same release.
+    def media3 = '1.5.1'
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-session:$media3"
+    implementation "androidx.media3:media3-ui:$media3"
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'com.google.code.gson:gson:2.11.0'
     testImplementation 'junit:junit:4.13.2'
