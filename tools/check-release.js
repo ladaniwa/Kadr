@@ -46,6 +46,7 @@ function sourceLiterals(name,text){
     'android/app/src/androidTest/java/app/ladaniwa/kadr/LocalTlsDecoderTest.kt':['import org.junit.@.RunWith'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/PlayerWindowRegressionTest.kt':['import org.junit.@.RunWith'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/RemoteHandoffRegressionTest.kt':['import org.junit.@.RunWith'],
+    'android/app/src/androidTest/java/app/ladaniwa/kadr/SubtitleGeometryRegressionTest.kt':['import org.junit.@.RunWith'],
     'android/app/src/androidTest/fixtures/b5-qa.md':['app.ladaniwa.kadr.foundation.test/androidx.test.@.AndroidJUnitRunner'],
     'tests/simulator-archive.m':['this @ actually made','root/special @ exercised','@ did not enforce unreadable mode'],
     'tests/simulator-lens.m':['A slow @ may hide chrome']
