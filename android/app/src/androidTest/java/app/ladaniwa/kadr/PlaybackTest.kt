@@ -142,6 +142,7 @@ class PlaybackTest {
             panelReady(scenario)
             // Run in the CI/disposable test catalog. Neither a cancellation, a web URL nor
             // a content URI lacking a picker-granted read may produce a catalog entry.
+            ui.select("library")
             ui.node("library_empty").assertExists()
             fun chooseWithResult(result:Instrumentation.ActivityResult) {
                 val filter=IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -185,6 +186,7 @@ class PlaybackTest {
         // backgrounding the Activity. Lifecycle pausing must not mask this case.
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             panelReady(scenario)
+            ui.select("library")
             ui.click("play_demo", scroll = true)
             fun await(message:String,condition:(MainActivity)->Boolean) {
                 waitFor(message) {
@@ -259,6 +261,7 @@ class PlaybackTest {
                 }
             }
             fun play() {
+                ui.select("library")
                 ui.click("play_demo", scroll = true)
                 await("Media3 first frame") { it.rendered && it.player?.isPlaying==true }
             }

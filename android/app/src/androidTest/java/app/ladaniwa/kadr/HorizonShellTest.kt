@@ -30,14 +30,14 @@ class HorizonShellTest {
         val intent = checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName))
         assertEquals(MainActivity::class.java.name, intent.component?.className)
         return ActivityScenario.launch<MainActivity>(intent).also {
-            ui.await(hasTestTag("screen_library"))
+            ui.await(hasTestTag("screen_sources"))
         }
     }
     private fun back() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
 
     @Test fun nativeDestinationsAndBack() {
         launch().use { s ->
-            ui.node("screen_library").assertIsDisplayed()
+            ui.node("screen_sources").assertIsDisplayed()
             s.onActivity {
                 assertTrue(it.web.isAttachedToWindow)
                 assertFalse(it.web.isShown)
@@ -45,14 +45,17 @@ class HorizonShellTest {
                 assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, it.web.importantForAccessibility)
             }
             ui.select("sources")
-            val local = hasAnyAncestor(hasTestTag("screen_sources"))
-            // Two explicit source entries; entering Sources starts neither a site nor playback.
-            compose.onAllNodes(local and hasClickAction()).assertCountEquals(2)
+            // Saved sites may vary; each source entry still requires deliberate user action.
             ui.node("open_document").assertHasClickAction()
             ui.node("open_browser").performScrollTo().assertIsDisplayed().assertHasClickAction()
-            s.onActivity { assertNull(it.player); assertFalse(it.web.isShown) }
+            ui.node("saved_site_new").performScrollTo().assertIsDisplayed()
+            s.onActivity {
+                assertNull(it.player); assertFalse(it.web.isShown)
+                assertNull(it.window.decorView.findViewWithTag<View>("remote-web"))
+            }
+            ui.select("library")
             back()
-            ui.await(hasTestTag("screen_library"))
+            ui.await(hasTestTag("screen_sources"))
 
             ui.select("traffic")
             val noData = hasText("No data") or hasText("Нет данных")
@@ -61,7 +64,7 @@ class HorizonShellTest {
             ui.select("settings")
             ui.node("lang_system").performScrollTo().assertIsDisplayed()
             back()
-            ui.await(hasTestTag("screen_library"))
+            ui.await(hasTestTag("screen_sources"))
             s.onActivity { assertNull(it.player) }
             back()
             // Root Back may finish the Activity OR background its task on Android 12+.

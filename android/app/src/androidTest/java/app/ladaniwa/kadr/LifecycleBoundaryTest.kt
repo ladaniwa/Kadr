@@ -102,6 +102,7 @@ class LifecycleBoundaryTest {
 
     private fun ActivityScenario<MainActivity>.playBundled() {
         awaitIdlePanel()
+        ui.select("library")
         ui.click("play_demo", scroll = true)
         awaitView("real first frame, foreground playback and display ownership") {
             it.rendered && it.deck.keepScreenOn && it.player?.isPlaying == true

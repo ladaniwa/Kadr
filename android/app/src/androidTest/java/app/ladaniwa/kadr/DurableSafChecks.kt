@@ -52,7 +52,7 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
         }
     }
     private fun launch() = ActivityScenario.launch<MainActivity>(
-        checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)))
+        checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName))).also { ui.select("library") }
     private fun fixture(payload: ByteArray = bytes): Fixture {
         val name = "Kadr-QA-${UUID.randomUUID().toString().take(12)}.mp4"
         val values = ContentValues().apply {

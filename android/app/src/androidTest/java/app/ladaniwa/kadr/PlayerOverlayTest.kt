@@ -54,7 +54,7 @@ class PlayerOverlayTest {
             SystemClock.sleep(65)
         }
     }
-    private fun launch() = ActivityScenario.launch<MainActivity>(checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)))
+    private fun launch() = ActivityScenario.launch<MainActivity>(checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName))).also { ui.select("library") }
     private fun startDemo(s: ActivityScenario<MainActivity>) {
         ui.click("play_demo", scroll = true)
         s.awaitStatus("actual first frame, prepared movie, playing under foreground ownership") {

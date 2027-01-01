@@ -31,7 +31,7 @@ class PlayerWindowRegressionTest {
     private val ui=HorizonUi(compose)
     private val inst get()=InstrumentationRegistry.getInstrumentation()
     private val app get()=inst.targetContext
-    private fun launch()=ActivityScenario.launch<MainActivity>(checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)))
+    private fun launch()=ActivityScenario.launch<MainActivity>(checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName))).also { ui.select("library") }
 
     private data class WindowSpace(val safe:RectF,val originX:Int,val originY:Int)
     private fun safe(s:ActivityScenario<MainActivity>,home:Boolean):WindowSpace {
