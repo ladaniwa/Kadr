@@ -2,7 +2,7 @@
 
 [Русский](BRIDGE.ru.md)
 
-[Bridge.json](../App/Bridge.json) defines 52 commands and 44 events. Run `node tools/contract.js --write` after edits and commit both generated files. The bundler verifies the native schema and dispatch list before embedding the same schema in the panel.
+[Bridge.json](../App/Bridge.json) defines 52 commands and 45 events. Run `node tools/contract.js --write` after edits and commit both generated files. The bundler verifies the native schema and dispatch list before embedding the same schema in the panel.
 
 ## Messages
 
@@ -15,6 +15,14 @@ The stream-bound `controlsQuality` event opens the existing file picker for dist
 Records are closed. A leading `?` marks an optional key. Null requires an explicit null rule. Strings use UTF-16 lengths. Numeric and list bounds are inclusive. Integers must be safe, numbers finite and booleans distinct. `match` covers the entire string. `enum` lists literal values and `one` lists alternatives.
 
 The host sends `hello` at sequence 1 with a fresh UUID and unique supported capabilities including `core`. The panel echoes them once in `ready` at sequence 1. It waits for `stores`, optional `streamRecovered` and archive data, then `init`. Installation and path reports follow. Opaque snapshot strings retain the empty string sentinel. Settings and backup allow 64000 units each, library 1000000, traffic 512000 and updates 48000. A malformed handshake cannot initialize storage.
+
+## Optional app traffic (v1)
+
+The capability registry is not a host offer. iOS advertises only `offers.ios`; Android currently advertises only `core` and `playback`. Neither offers `appTrafficV1` or measures app traffic in this build. The `counters` event is unchanged: its raw interface counters are modulo 2³² and may include other apps.
+
+A future host that negotiates `appTrafficV1` can send the separate `appTraffic` event after initialization. `{"status":"available","epoch":1,"rxBytes":{"hi":0,"lo":0},"txBytes":{"hi":1,"lo":0}}` reports zero received and 4 GiB sent. These are cumulative byte totals for the app UID across all interfaces, not a route, playback delta or device total. Each word is an unsigned 32-bit JSON integer: value = hi × 2³² + lo. Use exact integer arithmetic, not a JavaScript Number for the combined value.
+
+`{"status":"unsupported"}` means the host cannot supply this measurement. `{"status":"unavailable"}` means no valid sample is available now. Neither carries totals or an epoch; neither means zero. Compare adjacent available samples only within the same panel, clear fence and positive producer epoch. Start a new baseline after a gap, reset, regression or changed epoch; do not apply the legacy wrap rule. A host must advance its epoch when it knows the counter source or continuity has changed.
 
 ## Authority and replies
 

@@ -31,8 +31,9 @@ const stream={id:3,url,host,wifi:'fast',limit:0,time:0,pathEpoch:7};
 const rows=[{key:panel,ext:'mp4',size:4294967296,pos:1,title:'Film',duration:60,filename:'Film.mp4',metadata:''}];
 const archive={rows,busy:false,writable:true,status:'',reason:''};
 const frame={id:'a',frame:'f',bytes:0,hiddenSizes:0,resources:0,ads:0,adAttempts:0,timing:null};
+const iosCaps=require('./lifecycle.json')[0].packet.value.capabilities;
 const samples=[
- ['commands','ready',{capabilities:schema.capabilities},true],
+ ['commands','ready',{capabilities:iosCaps},true],
  ['commands','clear',{},true],['commands','clear',{id:1},false],
  ['commands','speed',{id:1,rate:1.25},true],['commands','speed',{id:true,rate:1},false],
  ['commands','speed',{id:1.25,rate:1},false],['commands','speed',{id:1,rate:'1'},false],
@@ -87,7 +88,7 @@ for(const query of ['ep=2','name=sample%20value','signatureCount=2'])
 // action variant and remove one required field at a time.
 function example(t){
   if(typeof t==='string'){
-    const known={uuid:panel,host,https:url,bool:true,null:null,caps:schema.capabilities};
+    const known={uuid:panel,host,https:url,bool:true,null:null,caps:iosCaps};
     return Object.hasOwn(known,t)?known[t]:example(schema.types[t]);
   }
   if(!Array.isArray(t))return Object.fromEntries(Object.entries(t).filter(([k])=>!k.startsWith('?')).map(([k,v])=>[k,example(v)]));
@@ -122,8 +123,8 @@ for(const d of ['commands','events'])for(const [k,rule] of Object.entries(schema
   }
 }
 samples.push(
- ['events','hello',{capabilities:schema.capabilities},false],
- ['events','hello',{capabilities:schema.capabilities,formats:['mov','mov'],releaseSuffix:'-x.bin'},false],
+ ['events','hello',{capabilities:iosCaps},false],
+ ['events','hello',{capabilities:iosCaps,formats:['mov','mov'],releaseSuffix:'-x.bin'},false],
  ['commands','archive',{action:'rename',key:panel,title:'🎬'.repeat(30)},true],
  ['commands','archive',{action:'rename',key:panel,title:'🎬'.repeat(31)},false],
  ['commands','stop',{id:Number.MAX_SAFE_INTEGER},true],
@@ -138,12 +139,49 @@ for(const [key,value,ok] of [
 ])samples.push(['events','streamSample',{...tick,[key]:value},ok]);
 for(const [selectedHeight,ok] of [[0,true],[720,true],[143,false],[4321,false],[true,false],[null,false]])
   samples.push(['events','variants',{id:1,sizes:[{height:720,width:1280}],selectedHeight},ok]);
+// UID-wide cumulative totals are never interface snapshots. Check both
+// 32-bit words on the wire instead of rounding a JSON number above 2^53.
+const u64=n=>({hi:Number(n>>32n),lo:Number(n&0xffffffffn)});
+const available=(rx,tx)=>({status:'available',epoch:1,rxBytes:u64(rx),txBytes:u64(tx)});
+const appSample=available(2n**53n+1n,2n**64n-1n);
+for(const n of [0n,2n**32n-1n,2n**32n,2n**53n-1n,2n**53n,2n**53n+1n,2n**63n,2n**64n-1n]){
+  samples.push(['events','appTraffic',available(n,n),true]);
+}
+for(const status of ['unsupported','unavailable']){
+  samples.push(['events','appTraffic',{status},true],['events','appTraffic',{status,rxBytes:u64(0n)},false],
+    ['events','appTraffic',{status,epoch:1},false],['events','appTraffic',{...appSample,status},false]);
+}
+for(const bad of [null,false,'0',0,4294967296,{hi:0},{lo:0},{hi:0,lo:1,extra:0},
+  {hi:-1,lo:0},{hi:0,lo:4294967296},{hi:0.5,lo:0},{hi:0,lo:true},{hi:'0',lo:0}]){
+  for(const key of ['txBytes','rxBytes'])samples.push(['events','appTraffic',{...appSample,[key]:bad},false]);
+}
+for(const bad of [{...appSample,epoch:0},{...appSample,kind:'wifi'},{...appSample,uid:10000},
+  {status:'unknown'}, {kind:'wifi',stats:{rx:0,tx:0,in:0,out:0,found:1}}])
+  samples.push(['events','appTraffic',bad,false]);
+samples.push(['events','counters',appSample,false],
+  ['events','counters',{kind:'wifi',stats:{rx:4294967295,tx:0,in:0,out:0,found:1}},true],
+  ['events','counters',{kind:'wifi',stats:{rx:4294967296,tx:0,in:0,out:0,found:1}},false]);
 for(const [d,k,v,expected] of samples)assert.equal(codec.valid(d,k,v),expected,d+' '+k+' '+JSON.stringify(v));
 if(process.argv[2])fs.writeFileSync(process.argv[2],JSON.stringify(samples));
 const sent=[],events=[];
 const channel=require('../App/protocol').channel(schema,m=>sent.push(m),m=>events.push(m));
 const packet=(type,value,seq,extra={})=>({v:schema.version,panel,seq,fence:0,type,value,...extra});
 const take=(...args)=>channel.receive(packet(...args));
+for(const offerCaps of [iosCaps,['core','playback'],['core','appTrafficV1']]){
+  const sent=[],dispatched=[];
+  const c=require('../App/protocol').channel(schema,m=>sent.push(m),m=>dispatched.push(m));
+  const intro={capabilities:offerCaps,...(offerCaps.includes('localMedia')?{formats:['mp4']}:{}),
+    ...(offerCaps.includes('updates')?{releaseSuffix:'-x.bin'}:{})};
+  assert.equal(c.receive(packet('hello',intro,1)),'');
+  assert.deepEqual(sent[0].value.capabilities,offerCaps);
+  assert.equal(c.receive(packet('stores',stores,2)),'');
+  assert.equal(c.receive(packet('init','',3)),'');
+  const enabled=offerCaps.includes('appTrafficV1');
+  assert.equal(c.receive(packet('appTraffic',appSample,4)),enabled?'':'unsupported');
+  assert.deepEqual(dispatched.filter(m=>m.type==='appTraffic').map(m=>m.value),enabled?[appSample]:[]);
+  assert.equal(c.receive(packet('appTraffic',{status:'unavailable'},5,{fence:1})),enabled?'stale':'unsupported');
+}
+
 const offer={capabilities:['core','playback','tracks','updates','web'],releaseSuffix:'-sample.bin'};
 assert.equal(channel.send('clear',{}),'state');
 assert.equal(take('hello',offer,1,{v:1}),'version');
@@ -235,9 +273,9 @@ const golden=require('../App/protocol').channel(schema,m=>outgoing.push(m),()=>{
 let wireSeq=0;
 const lifecycle=require('./lifecycle.json');
 // The full-host native replay compares both handshake payloads exactly to the
-// ordered schema capabilities, unlike the JS channel's partial-host negotiation.
-assert.deepEqual(lifecycle[0].packet.value.capabilities,schema.capabilities,'native lifecycle hello must offer the full host');
-assert.deepEqual(lifecycle[1].packet.value.capabilities,schema.capabilities,'native lifecycle ready must echo the full host');
+// ordered iOS offer, unlike the JS channel's partial-host negotiation.
+assert.deepEqual(lifecycle[0].packet.value.capabilities,schema.offers.ios,'native lifecycle hello must offer the full host');
+assert.deepEqual(lifecycle[1].packet.value.capabilities,schema.offers.ios,'native lifecycle ready must echo the full host');
 for(const {packet:m,intent,value,expect,wireOnly,jsSeq} of lifecycle){
   if(intent){
     assert.equal(golden.send(intent,value),expect);

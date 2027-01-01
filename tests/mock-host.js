@@ -6,7 +6,7 @@ module.exports=function connectMock({caps,android=false,strict=true,suffix='-uns
   const panel='12345678-ABCD-ABCD-ABCD-123456789ABC';
   const deliver=window.receive,wire=createProtocol(bridgeSchema);
   let seq=0,out=0,fence=0,site=0,documentID=0;
-  const capabilities=caps||bridgeSchema.capabilities;
+  const capabilities=caps||bridgeSchema.offers?.ios||bridgeSchema.capabilities;
   window.packets=[];
   const postMessage=m=>{
     const error=wire.inspect('commands',m,capabilities);

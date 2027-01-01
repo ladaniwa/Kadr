@@ -22,8 +22,7 @@ static NSDictionary *bridgeSchema(void) {
     return schema;
 }
 static NSArray *bridgeCapabilities(void) {
-    NSArray *caps=bridgeSchema()[@"capabilities"];
-    return caps;
+    return bridgeSchema()[@"offers"][@"ios"];
 }
 static BOOL bridgeBoolean(id value) {
     return numberValue(value) && CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID();

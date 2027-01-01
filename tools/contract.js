@@ -3,6 +3,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 function render(schema){
   assert.deepEqual(schema.envelope.v,['enum',schema.version]);
   assert.deepEqual(schema.types.caps,['list',1,schema.capabilities.length,['enum',...schema.capabilities]]);
+  // A capability in the registry is not necessarily implemented by a host.
+  const ios=schema.offers.ios;
+  assert.equal(new Set(ios).size,ios.length,'duplicate iOS offer');
+  assert(ios.every(c=>schema.capabilities.includes(c)) && schema.required.every(c=>ios.includes(c)),'invalid iOS offer');
   function unique(rule){
     if(!rule||typeof rule!=='object')return;
     for(const [k,v] of Object.entries(rule)){

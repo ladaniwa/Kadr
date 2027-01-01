@@ -6,6 +6,25 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
 (async()=>{
  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
+  // An optional non-UI capability must not label a full iOS panel partial;
+  // replacing a real UI capability with it still disables the missing control.
+  for(const full of [true,false]){
+    const page=await browser.newPage();
+    await page.evaluate(()=>{window.log=[]});
+    await page.setContent(html);
+    const ios=await page.evaluate(()=>bridgeSchema.offers.ios);
+    const caps=full?ios:ios.filter(cap=>cap!=='backup').concat('appTrafficV1');
+    await page.evaluate(require('./mock-host'),{caps});
+    const state=await page.evaluate(()=>{
+      receive({type:'stores',value:{}});
+      receive({type:'init',value:JSON.stringify({language:'en',hosts:[],auto:false})});
+      show('settings');
+      return {notice:!!document.querySelector('[data-unavailable]'),
+        backup:document.querySelector('button[data-do="backup"]').disabled};
+    });
+    assert.deepEqual(state,{notice:!full,backup:!full},'iOS capability-based settings');
+    await page.close();
+  }
   // Separate site URLs require an explicit new request. A stale button cannot switch items.
   {
     const page=await browser.newPage();

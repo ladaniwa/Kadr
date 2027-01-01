@@ -48,7 +48,7 @@ static BOOL checkFixtureKeychain(void) {
 }
 #import "session-fixture.h"
 static BOOL checkPanelProtocol(WKWebView *panel){
-    NSArray *caps=bridgeSchema()[@"capabilities"];
+    NSArray *caps=bridgeCapabilities();
     NSData *data=[resource(@"bridge-vectors",@"json") dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *vectors=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
     NSData *sequence=[resource(@"bridge-lifecycle",@"json") dataUsingEncoding:NSUTF8StringEncoding];
@@ -105,7 +105,10 @@ static BOOL checkPanelProtocol(WKWebView *panel){
        bridgeOwns(@{@"webSession":@1,@"documentID":@1},0,1,2,0,nil,nil))return NO;
     for(NSUInteger index=0;index<vectors.count;index++){
         NSArray *row=vectors[index];
-        BOOL valid=bridgeValid(row[0],row[1],row[2],caps);
+        BOOL extension=[row[1] isEqual:@"appTraffic"];
+        // This hypothetical offer exercises the shared extension decoder, not iOS support.
+        if(extension && bridgeValid(row[0],row[1],row[2],caps))return NO;
+        BOOL valid=bridgeValid(row[0],row[1],row[2],extension?@[@"core",@"appTrafficV1"]:caps);
         if(!!valid!=[row[3] boolValue]){
             recordProbe(@"bridge-probe.json",@{@"stage":@"vector",@"index":@(index),@"direction":row[0],@"name":row[1],@"valid":@(valid),@"expected":row[3]});
             return NO;

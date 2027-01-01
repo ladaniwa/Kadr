@@ -634,9 +634,11 @@ function available(action){
   if(action.startsWith('lib-open-'))return supports(Library.kind(+action.slice(9))==='video'?'playback':'web');
   return requirements.every(([cap,match])=>!match.test(action)||supports(cap));
 }
+// Registry-only extensions do not make a full panel partial or replace a missing UI capability.
+const fullPanel=caps=>bridgeSchema.offers.ios.every(cap=>caps.includes(cap));
 function markUnavailable(){
   const caps=hostState().capabilities;
-  if(!caps.length || caps.length===bridgeSchema.capabilities.length)return;
+  if(!caps.length || fullPanel(caps))return;
   for(const control of document.querySelectorAll('button[data-do]')){
     if(available(control.dataset.do))continue;
     control.disabled=true;
@@ -887,7 +889,7 @@ function render() {
   if (['settings', 'library', 'sites', 'traffic'].includes(mode)) html = Updates.banner() + html;
   if (libraryNotice && mode === 'settings')
     html = '<p class="warning" role="status">' + t(libraryNotice) + '</p>' + html;
-  if(mode==='settings'&&hostState().capabilities.length<bridgeSchema.capabilities.length)
+  if(mode==='settings'&&!fullPanel(hostState().capabilities))
     html+='<p role="status" data-unavailable>'+t('featureUnavailable')+'</p>';
   $('content').innerHTML = html;
   if (['settings','tracks'].includes(mode) && direct && opened) Tracks.render();

@@ -1,6 +1,7 @@
 {
   "version": 2,
-  "capabilities": ["core", "localMedia", "web", "playback", "tracks", "pip", "quality", "rate", "backup", "updates", "artwork", "probe", "haptics", "diagnosticExport", "preferencesFile"],
+  "capabilities": ["core", "localMedia", "web", "playback", "tracks", "pip", "quality", "rate", "backup", "updates", "artwork", "probe", "haptics", "diagnosticExport", "preferencesFile", "appTrafficV1"],
+  "offers": {"ios": ["core", "localMedia", "web", "playback", "tracks", "pip", "quality", "rate", "backup", "updates", "artwork", "probe", "haptics", "diagnosticExport", "preferencesFile"]},
   "required": ["core"],
   "errors": ["version", "session", "sequence", "schema", "unsupported", "stale", "state"],
   "envelope": {
@@ -12,6 +13,8 @@
     "?documentID": "uint"
   },
   "types": {
+    "uint32": ["int", 0, 4294967295],
+    "uint64Words": {"hi": "uint32", "lo": "uint32"},
     "uint": ["int", 0, 9007199254740991],
     "positive": ["int", 1, 9007199254740991],
     "metric": ["num", 0, 9007199254740991],
@@ -30,7 +33,7 @@
     "track": ["one", {"loading": ["enum", true]}, {"error": "bool", "roles": ["list", 0, 64, ["int", 0, 3]], "names": ["list", 0, 64, ["str", 0, 48]], "off": "bool", "selected": ["int", -3, 63]}],
     "frame": {"id": ["str", 1, 48], "frame": ["str", 1, 48], "bytes": "metric", "hiddenSizes": "metric", "resources": "metric", "ads": "metric", "adAttempts": "metric", "?poster": ["match", 512, "https://(?!.*[?&](?:[Tt][Oo][Kk][Ee][Nn]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Tt][Oo][Kk][Ee][Nn]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Aa][Pp][Ii]_[Kk][Ee][Yy]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Aa][Uu][Tt][Hh]_[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Ss][Ii][Gg]|[^?&#=]*[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]|[^?&#=]*%[^?&#=]*)(?:=|[&#]|$))(?!(?:[^/?#]*\\.)?(?:local|internal|localhost|lan|home|home\\.arpa|onion)(?:[/:?#]|$))(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(?::443)?(?:[/?#][^\\s\\\\\\x00-\\x1f\\x7f]*)?"], "?kind": ["enum", "movie", "series"], "?episode": ["str", 0, 48], "?timing": ["one", "null", ["list", 4, 4, "metric"]], "?title": ["str", 0, 120], "?video": "bool", "?single": "bool", "?direct": ["one", ["enum", ""], "https"], "?unavailable": ["str", 0, 16], "?choices": ["list", 0, 12, "choice"], "?buffer": "metric", "?stalls": "metric", "?wait": "metric", "?stalled": "bool", "?paused": "bool", "?playbackRate": ["num", 0.5, 2], "?pos": "metric", "?duration": "metric", "?height": "metric", "?mediaError": "uint", "?note": ["str", 0, 48], "?target": "metric"},
     "row": {"key": "uuid", "ext": ["enum", "mp4", "mov"], "size": ["int", 1, 4294967296], "pos": "uint", "title": "title", "duration": "metric", "filename": "label", "metadata": "label"},
-    "caps": ["list", 1, 15, ["enum", "core", "localMedia", "web", "playback", "tracks", "pip", "quality", "rate", "backup", "updates", "artwork", "probe", "haptics", "diagnosticExport", "preferencesFile"]],
+    "caps": ["list", 1, 16, ["enum", "core", "localMedia", "web", "playback", "tracks", "pip", "quality", "rate", "backup", "updates", "artwork", "probe", "haptics", "diagnosticExport", "preferencesFile", "appTrafficV1"]],
     "label": ["match", 160, "[^/\\\\:\\x00-\\x1f\\x7f-\\x9f\\u2028-\\u202e\\u2066-\\u2069]*"],
     "preferenceDocument": {"v": ["enum", 1], "preferences": {"language": "language", "theme": ["enum", "classicTheme", "winter", "holidayTheme", "springTheme", "summerTheme", "autumnTheme", "halloweenTheme", "retroTheme"], "playerBackground": ["enum", "oled", "graphite", "theme"], "player": {"step": ["enum", 0, 5, 10, 15, 30], "rate": ["enum", 0.75, 1, 1.25, 1.5, 2], "height": ["one", ["enum", 0], ["int", 144, 4320]]}, "?gestures": {"brightness": "bool", "volume": "bool", "scrub": "bool", "boost": "bool", "pinch": "bool", "autoHide": "bool", "feedback": "bool"}, "?comfort": {"rewind": ["enum", 0, 3, 5], "threshold": ["enum", 0, 90, 95, 98], "ask": "bool", "adapt": "bool", "preload": ["enum", 0, 15, 30, 60, 90]}}},
     "language": ["enum", "en", "ru"],
@@ -108,6 +111,7 @@
     "streamRecovered": {"cap": "playback", "ifPresent": {"localID": "localMedia"}, "value": ["one", {"request": "stream", "bytes": "metric", "quality": "metric"}, {"id": "positive", "localID": "uuid", "time": "metric", "customControls": "bool", "lang": "language", "bytes": "metric", "quality": "metric"}]},
     "archive": {"cap": "localMedia", "value": ["one", {"rows": ["list", 0, 64, "row"], "reason": ["str", 0, 8], "status": ["str", 0, 32], "busy": "bool", "writable": "bool"}, {"thumb": "uuid", "jpeg": ["match", 32768, "[a-zA-Z0-9+/]*={0,2}"], "metadata": "label"}]},
     "path": {"cap": "core", "value": {"kind": "route", "limited": "bool", "costly": "bool", "meter": "meter", "networkSession": "bool", "pathEpoch": "uint", "allowed": "bool", "loaded": "bool", "?holding": "bool", "?foregroundSession": "uint", "?returnToken": "uint", "?returnSession": "uint", "?returnFrame": ["str", 0, 48], "?resumeID": "uint", "?resumeToken": "uint"}},
+    "appTraffic": {"cap": "appTrafficV1", "value": ["one", {"status": ["enum", "available"], "epoch": "positive", "rxBytes": "uint64Words", "txBytes": "uint64Words"}, {"status": ["enum", "unsupported", "unavailable"]}]},
     "counters": {"cap": "core", "value": {"kind": "route", "stats": {"rx": ["int", 0, 4294967295], "tx": ["int", 0, 4294967295], "in": ["int", 0, 4294967295], "out": ["int", 0, 4294967295], "found": ["int", 0, 4294967295], "?drops": ["int", 0, 4294967295], "?errors": ["int", 0, 4294967295]}}},
     "sessionPresence": {"cap": "web", "value": {"id": "positive", "webSession": ["int", -1, 9007199254740991], "temporary": "bool", "cookies": ["int", -1, 1], "storage": ["int", -1, 1], "?lifetime": ["int", 0, 15]}},
     "posterResult": {"cap": "artwork", "value": ["one", {"id": "positive", "pathEpoch": "uint", "?cancelled": "bool", "data": ["str", 0, 349528]}, {"id": "positive", "pathEpoch": "uint", "?cancelled": "bool", "status": "uint", "?host": "host"}]},
