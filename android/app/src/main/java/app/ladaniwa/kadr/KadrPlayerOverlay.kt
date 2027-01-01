@@ -102,7 +102,7 @@ internal val PlayerAmber = Color(0xFFFFCA9C)
 internal val PlayerMuted = Color(0xFFBEBCC2)
 internal val PlayerGlass = Color(0xB8202026)
 internal val LocalChromeInteractive = staticCompositionLocalOf { true }
-internal fun Boolean.word(ru: String, en: String) = if (this) ru else en
+internal fun Boolean.playerWord(ru: String, en: String) = if (this) ru else en
 internal fun speedLabel(value: Float, ru: Boolean): String {
     val text = value.toString().removeSuffix(".0")
     return (if (ru) text.replace('.', ',') else text) + "×"
@@ -198,7 +198,7 @@ internal fun KadrPlayerOverlay(
                 val previewMs = preview?.let { PlayerTimeline.target(it, state.durationMs) }
                 Column(Modifier.fillMaxSize().padding(horizontal = inset)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PlayerIconButton(PlayerIcon.BACK, ru.word("Назад", "Back"), "kadr_player_back", back)
+                        PlayerIconButton(PlayerIcon.BACK, ru.playerWord("Назад", "Back"), "kadr_player_back", back)
                         if (!tight) {
                             Text(state.title, Modifier.weight(1f).padding(horizontal = 8.dp),
                                 color = PlayerInk, style = MaterialTheme.typography.titleMedium,
@@ -208,9 +208,9 @@ internal fun KadrPlayerOverlay(
                             Transport(state, actions, seekable, true, show)
                             Spacer(Modifier.weight(1f))
                         }
-                        PlayerTextChip(speedLabel(state.speed, ru), ru.word("Скорость воспроизведения", "Playback speed") +
+                        PlayerTextChip(speedLabel(state.speed, ru), ru.playerWord("Скорость воспроизведения", "Playback speed") +
                             ": " + speedLabel(state.speed, ru), "kadr_player_speed", { open(PlayerMenu.SPEED) })
-                        PlayerIconButton(PlayerIcon.MORE, ru.word("Ещё", "More options"), "kadr_player_more", { open(PlayerMenu.MORE) })
+                        PlayerIconButton(PlayerIcon.MORE, ru.playerWord("Ещё", "More options"), "kadr_player_more", { open(PlayerMenu.MORE) })
                     }
                     if (!tight) {
                         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -223,13 +223,13 @@ internal fun KadrPlayerOverlay(
                                 Modifier.weight(1f).padding(start = 6.dp).testTag("kadr_player_time"),
                                 color = PlayerInk, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                                 maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
-                            val trackLabel = ru.word("Звук и субтитры", "Audio and subtitles")
+                            val trackLabel = ru.playerWord("Звук и субтитры", "Audio and subtitles")
                             if (compact) PlayerIconButton(PlayerIcon.TRACKS, trackLabel,
                                 "kadr_player_tracks", { open(PlayerMenu.TRACKS) })
-                            else PlayerTextChip(ru.word("Дорожки", "Tracks"), trackLabel,
+                            else PlayerTextChip(ru.playerWord("Дорожки", "Tracks"), trackLabel,
                                 "kadr_player_tracks", { open(PlayerMenu.TRACKS) }, PlayerIcon.TRACKS)
                         }
-                        val description = ru.word("Позиция воспроизведения", "Playback position")
+                        val description = ru.playerWord("Позиция воспроизведения", "Playback position")
                         Slider(
                             value = preview ?: PlayerTimeline.fraction(state.positionMs, state.durationMs),
                             onValueChange = { if (seekable && it.isFinite()) { preview = it.coerceIn(0f, 1f); show() } },
@@ -260,12 +260,12 @@ internal fun KadrPlayerOverlay(
         }
         if (state.locked) {
             Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
-                PlayerTextChip(ru.word("Разблокировать", "Unlock"), ru.word("Разблокировать экран", "Unlock screen"),
+                PlayerTextChip(ru.playerWord("Разблокировать", "Unlock"), ru.playerWord("Разблокировать экран", "Unlock screen"),
                     "kadr_player_unlock", { actions.onLock(false); show() }, PlayerIcon.UNLOCK)
             }
         } else if (menu == null) {
             val message = state.feedback?.takeIf { it.isNotBlank() }
-                ?: if (state.buffering) ru.word("Загрузка…", "Buffering…") else null
+                ?: if (state.buffering) ru.playerWord("Загрузка…", "Buffering…") else null
             if (message != null) {
                 // Drawn after chrome, but never a pointer target or a reason to steal TalkBack focus.
                 Box(Modifier.align(Alignment.Center).safeDrawingPadding().offset(y = (-58).dp)
@@ -284,13 +284,13 @@ internal fun KadrPlayerOverlay(
 private fun Transport(state: PlayerOverlayState, actions: PlayerOverlayActions, canSeek: Boolean, compact: Boolean, interact: () -> Unit) {
     val ru = state.russian
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp)) {
-        PlayerIconButton(PlayerIcon.REWIND, ru.word("Назад на 10 секунд", "Back 10 seconds"),
+        PlayerIconButton(PlayerIcon.REWIND, ru.playerWord("Назад на 10 секунд", "Back 10 seconds"),
             "kadr_player_rewind", { interact(); actions.onSkip(-10_000L) }, enabled = canSeek, glass = true)
         PlayerIconButton(if (state.playWhenReady) PlayerIcon.PAUSE else PlayerIcon.PLAY,
-            if (state.playWhenReady) ru.word("Пауза", "Pause") else ru.word("Воспроизвести", "Play"),
+            if (state.playWhenReady) ru.playerWord("Пауза", "Pause") else ru.playerWord("Воспроизвести", "Play"),
             "kadr_player_play_pause", { interact(); actions.onTogglePlay() }, enabled = state.canPlay,
             glass = true, primary = true, compact = compact)
-        PlayerIconButton(PlayerIcon.FORWARD, ru.word("Вперёд на 10 секунд", "Forward 10 seconds"),
+        PlayerIconButton(PlayerIcon.FORWARD, ru.playerWord("Вперёд на 10 секунд", "Forward 10 seconds"),
             "kadr_player_forward", { interact(); actions.onSkip(10_000L) }, enabled = canSeek, glass = true)
     }
 }

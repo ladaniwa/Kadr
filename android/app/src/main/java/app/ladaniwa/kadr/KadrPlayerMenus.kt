@@ -42,9 +42,9 @@ internal fun KadrPlayerMenu(type: PlayerMenu, state: PlayerOverlayState, actions
     val currentDismiss by rememberUpdatedState(dismiss)
     val ru = state.russian
     val title = when (type) {
-        PlayerMenu.SPEED -> ru.word("Скорость", "Playback speed")
-        PlayerMenu.TRACKS -> ru.word("Звук и субтитры", "Audio and subtitles")
-        PlayerMenu.MORE -> ru.word("Параметры видео", "Playback options")
+        PlayerMenu.SPEED -> ru.playerWord("Скорость", "Playback speed")
+        PlayerMenu.TRACKS -> ru.playerWord("Звук и субтитры", "Audio and subtitles")
+        PlayerMenu.MORE -> ru.playerWord("Параметры видео", "Playback options")
     }
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BoxWithConstraints(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
@@ -65,7 +65,7 @@ internal fun KadrPlayerMenu(type: PlayerMenu, state: PlayerOverlayState, actions
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(title, Modifier.weight(1f).semantics { heading() }, color = PlayerInk,
                                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                            PlayerIconButton(PlayerIcon.CLOSE, ru.word("Закрыть меню", "Close menu"), "kadr_player_menu_close", dismiss)
+                            PlayerIconButton(PlayerIcon.CLOSE, ru.playerWord("Закрыть меню", "Close menu"), "kadr_player_menu_close", dismiss)
                         }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(PlayerInk.copy(alpha = .13f)))
                         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -73,45 +73,45 @@ internal fun KadrPlayerMenu(type: PlayerMenu, state: PlayerOverlayState, actions
                             when (type) {
                                 PlayerMenu.SPEED -> Column(Modifier.fillMaxWidth().selectableGroup()) {
                                     PlayerSpeed.choices.forEach { value ->
-                                        val style = if (value == 1f) ru.word("Обычная", "Normal") else null
+                                        val style = if (value == 1f) ru.playerWord("Обычная", "Normal") else null
                                         PlayerOption(speedLabel(value, ru), style, value == state.speed, true,
                                             "kadr_player_speed_${(value * 100).roundToInt()}") { actions.onSpeed(value); dismiss() }
                                     }
                                 }
                                 PlayerMenu.TRACKS -> {
-                                    TrackSection(ru.word("Звуковые дорожки", "Audio tracks"), "audio", state.tracks.audio, actions.onTrack)
-                                    TrackSection(ru.word("Субтитры", "Subtitles"), "subtitles", state.tracks.subtitles, actions.onTrack)
+                                    TrackSection(ru.playerWord("Звуковые дорожки", "Audio tracks"), "audio", state.tracks.audio, actions.onTrack)
+                                    TrackSection(ru.playerWord("Субтитры", "Subtitles"), "subtitles", state.tracks.subtitles, actions.onTrack)
                                     // A single-rendition local file is never labelled as having a quality selector.
-                                    TrackSection(ru.word("Качество", "Quality"), "quality", state.tracks.quality, actions.onTrack)
+                                    TrackSection(ru.playerWord("Качество", "Quality"), "quality", state.tracks.quality, actions.onTrack)
                                     if (state.tracks.audio.isEmpty() && state.tracks.subtitles.isEmpty() && state.tracks.quality.isEmpty()) {
-                                        Text(ru.word("Для этого видео нет доступных вариантов.", "No track choices are available for this video."),
+                                        Text(ru.playerWord("Для этого видео нет доступных вариантов.", "No track choices are available for this video."),
                                             Modifier.padding(horizontal = 8.dp, vertical = 16.dp), color = PlayerMuted,
                                             style = MaterialTheme.typography.bodyMedium)
                                     } else if (state.tracks.subtitles.isEmpty()) {
-                                        Text(ru.word("Нет доступных субтитров", "No subtitles available"),
+                                        Text(ru.playerWord("Нет доступных субтитров", "No subtitles available"),
                                             Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                                             color = PlayerMuted, style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
                                 PlayerMenu.MORE -> {
                                     ActionRow(if (state.crop) PlayerIcon.FIT else PlayerIcon.CROP,
-                                        if (state.crop) ru.word("Вписать видео", "Fit video") else ru.word("Заполнить экран", "Fill screen"),
-                                        if (state.crop) ru.word("Показать кадр целиком", "Show the entire frame")
-                                        else ru.word("Обрезать края без растяжения", "Crop the edges without stretching"),
+                                        if (state.crop) ru.playerWord("Вписать видео", "Fit video") else ru.playerWord("Заполнить экран", "Fill screen"),
+                                        if (state.crop) ru.playerWord("Показать кадр целиком", "Show the entire frame")
+                                        else ru.playerWord("Обрезать края без растяжения", "Crop the edges without stretching"),
                                         "kadr_player_fit") { actions.onFit(!state.crop); dismiss() }
-                                    ActionRow(PlayerIcon.LOCK, ru.word("Блокировка экрана", "Lock screen"),
-                                        ru.word("Отключить случайные касания", "Prevent accidental touches"), "kadr_player_lock") {
+                                    ActionRow(PlayerIcon.LOCK, ru.playerWord("Блокировка экрана", "Lock screen"),
+                                        ru.playerWord("Отключить случайные касания", "Prevent accidental touches"), "kadr_player_lock") {
                                         actions.onLock(true); dismiss()
                                     }
-                                    if (state.canPip) ActionRow(PlayerIcon.PIP, ru.word("Картинка в картинке", "Picture-in-picture"),
-                                        ru.word("Смотреть в отдельном окне", "Continue in a floating window"), "kadr_player_pip") {
+                                    if (state.canPip) ActionRow(PlayerIcon.PIP, ru.playerWord("Картинка в картинке", "Picture-in-picture"),
+                                        ru.playerWord("Смотреть в отдельном окне", "Continue in a floating window"), "kadr_player_pip") {
                                         dismiss(); actions.onPip()
                                     }
                                     state.brightness?.takeIf { it.isFinite() }?.let {
-                                        LevelRow(ru.word("Яркость окна", "Window brightness"), it, "kadr_player_brightness", actions.onBrightness)
+                                        LevelRow(ru.playerWord("Яркость окна", "Window brightness"), it, "kadr_player_brightness", actions.onBrightness)
                                     }
                                     state.volume?.takeIf { it.isFinite() }?.let {
-                                        LevelRow(ru.word("Громкость видео", "Video volume"), it, "kadr_player_volume", actions.onVolume)
+                                        LevelRow(ru.playerWord("Громкость видео", "Video volume"), it, "kadr_player_volume", actions.onVolume)
                                     }
                                 }
                             }
