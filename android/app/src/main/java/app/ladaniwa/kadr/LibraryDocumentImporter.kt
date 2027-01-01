@@ -29,6 +29,10 @@ internal class LibraryDocument(
     val uri: Uri, val displayName: String?, val metadataTitle: String?,
     val durationMs: Long, val sizeBytes: Long?, val thumbnailJpeg: ByteArray?
 )
+internal sealed class DocumentPreparation {
+    class Prepared(val document: LibraryDocument, val persistOffered: Boolean) : DocumentPreparation()
+    class Failed(val reason: ImportIssue) : DocumentPreparation()
+}
 internal sealed class DocumentImportResult<out T> {
     class Added<T>(val value: T, val thumbnailJpeg: ByteArray?) : DocumentImportResult<T>()
     class Failed(val reason: ImportIssue) : DocumentImportResult<Nothing>()
@@ -64,15 +68,13 @@ internal class LibraryDocumentImporter(context: Context) {
     }
 
     /**
-     * Run on the host's bounded IO lane, never on the UI thread. commit is the index transaction:
-     * if a cancelled/superseded request must not create a row, throw DocumentImportException(CANCELLED)
-     * from commit before updating the store. Do not throw after a successful index write.
+     * Potentially blocking provider inspection; never run on the durable catalogue lane.
+     * No grant, index or thumbnail cache mutation is allowed in this phase.
      */
-    fun <T> importPicked(resultCode: Int, data: Intent?, isReferenced: (Uri) -> Boolean,
-                         commit: (LibraryDocument) -> T): DocumentImportResult<T> {
+    fun preparePicked(resultCode: Int, data: Intent?): DocumentPreparation {
         workerOnly()
-        if (resultCode == Activity.RESULT_CANCELED) return DocumentImportResult.Failed(ImportIssue.CANCELLED)
-        if (resultCode != Activity.RESULT_OK || data == null) return DocumentImportResult.Failed(ImportIssue.UNSUPPORTED)
+        if (resultCode == Activity.RESULT_CANCELED) return DocumentPreparation.Failed(ImportIssue.CANCELLED)
+        if (resultCode != Activity.RESULT_OK || data == null) return DocumentPreparation.Failed(ImportIssue.UNSUPPORTED)
         return try {
             val uri = data.data ?: throw DocumentImportException(ImportIssue.UNSUPPORTED)
             val clip = data.clipData
@@ -84,9 +86,25 @@ internal class LibraryDocumentImporter(context: Context) {
             checkDocument(uri)
             val offered = data.flags and PERSIST != 0
             if (!offered && !held(uri)) throw DocumentImportException(ImportIssue.NOT_DURABLE)
-            val doc = inspect(uri, true)
+            DocumentPreparation.Prepared(inspect(uri, true), offered)
+        } catch (e: Exception) { DocumentPreparation.Failed(issue(e)) }
+    }
+
+    /**
+     * Ordered I/O phase. Check document identity/permission again (system permission service,
+     * not a call into the document provider). Media inspection is deliberately not repeated here:
+     * the file can still disappear later, so explicit playback always probes bytes again.
+     * commit must acquire its operation token before the index write, or throw CANCELLED.
+     */
+    fun <T> commitPrepared(prepared: DocumentPreparation.Prepared, isReferenced: (Uri) -> Boolean,
+                           commit: (LibraryDocument) -> T): DocumentImportResult<T> {
+        workerOnly()
+        return try {
+            val doc = prepared.document
+            val uri = doc.uri
             val entry = synchronized(grantLock) {
-                withDocumentGrant(offered, { held(uri) }, { resolver.takePersistableUriPermission(uri, READ) },
+                checkDocument(uri)
+                withDocumentGrant(prepared.persistOffered, { held(uri) }, { resolver.takePersistableUriPermission(uri, READ) },
                     { resolver.releasePersistableUriPermission(uri, READ) }, { isReferenced(uri) }) { commit(doc) }
             }
             DocumentImportResult.Added(entry, doc.thumbnailJpeg)

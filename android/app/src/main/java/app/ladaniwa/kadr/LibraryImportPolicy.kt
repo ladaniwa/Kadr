@@ -4,8 +4,13 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
-internal enum class ImportIssue { CANCELLED, UNSUPPORTED, ACCESS, NOT_DURABLE, MISSING, CORRUPT, NO_SPACE, IO }
+internal enum class ImportIssue { CANCELLED, UNSUPPORTED, ACCESS, NOT_DURABLE, MISSING, CORRUPT, NO_SPACE, IO, BUSY }
 internal class DocumentImportException(val issue: ImportIssue) : IOException(issue.name)
 
 internal object LibraryImportPolicy {
@@ -17,6 +22,27 @@ internal object LibraryImportPolicy {
     // Never use the unscaled API on 26. Skip oversized/unknown sources instead.
     fun mayDecodeFrame(sdk: Int, w: Int, h: Int) = sdk >= 27 && w in 1..4096 && h in 1..4096 &&
         w.toLong() * h <= 1920L * 1080L
+}
+
+/** No provider job may occupy the ordered catalogue lane; no queued retries or Activity-owned pool. */
+internal fun newImportProbeExecutor() = ThreadPoolExecutor(
+    0, 2, 30L, TimeUnit.SECONDS, SynchronousQueue<Runnable>(), { job ->
+        Thread(job, "Kadr import probe").apply { isDaemon = true }
+    }
+)
+
+/** Cancellation does not assume a provider supports interruption. Suppress the late result instead. */
+internal fun <T> Executor.executeImport(ticket: LibraryOperation, inspect: () -> T, complete: (T) -> Unit): Boolean {
+    if (!ticket.waiting) return false
+    return try {
+        execute {
+            if (ticket.waiting) {
+                val result = inspect()
+                if (ticket.waiting) complete(result)
+            }
+        }
+        true
+    } catch (_: RejectedExecutionException) { false }
 }
 
 /**

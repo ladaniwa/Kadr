@@ -1,5 +1,6 @@
 package app.ladaniwa.kadr
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -7,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
 internal data class Catalog(
@@ -20,10 +22,11 @@ internal data class Catalog(
 
 // One ordered lane across old and new models. Store reads, grants, commits and
 // cleanup share this order, including final samples from a finishing Activity.
-// Only the read-only player probe uses DocumentValidation's bounded workers.
+// Potentially hung provider calls stay on bounded probe workers, never here.
 internal class LibraryManager(private val app:Context) {
     private companion object {
         val io=Executors.newSingleThreadExecutor()
+        val importProbes=newImportProbeExecutor()
         val removals=java.util.concurrent.atomic.AtomicLong()
     }
     private val main=Handler(Looper.getMainLooper())
@@ -92,16 +95,43 @@ internal class LibraryManager(private val app:Context) {
 
     fun importPicked(code:Int,data:Intent?) {
         if(closed || importing!=null || current.damaged) return
+        if(code==Activity.RESULT_CANCELED) {
+            clearNotice()
+            return
+        }
         // Activity results may be redelivered before onResume after process death.
         if(current.loading) refresh()
         val ticket=LibraryOperation()
         importing=ticket
         updates.value=current.copy(importing=true,issue=null,duplicate=null)
+        // A cancelled, unresponsive provider must not retain a ViewModel/Activity or
+        // prevent a retry. This executor is process-wide and admits at most two probes.
+        val probe=importer
+        val owner=WeakReference(this)
+        val admitted=importProbes.executeImport(ticket, { probe.preparePicked(code,data) }) { prepared ->
+            owner.get()?.prepared(ticket,prepared)
+        }
+        if(!admitted) {
+            ticket.cancel()
+            importing=null
+            updates.value=current.copy(importing=false,issue=ImportIssue.BUSY)
+        }
+    }
+
+    // The callback may run after Cancel, Activity/VM disposal or another picker.
+    // Only an active ticket may enter the ordered lane; it must still win beginCommit().
+    private fun prepared(ticket:LibraryOperation,prepared:DocumentPreparation) {
+        if(!ticket.waiting) return
+        if(prepared is DocumentPreparation.Failed) {
+            finishImportFailure(ticket,prepared.reason)
+            return
+        }
+        check(prepared is DocumentPreparation.Prepared)
         io.execute {
             if(!ticket.waiting) return@execute
             var duplicate=false
             val result=try {
-                importer.importPicked(code,data,::referenced) { file ->
+                importer.commitPrepared(prepared,::referenced) { file ->
                     duplicate=referenced(file.uri)
                     if(!ticket.beginCommit()) throw DocumentImportException(ImportIssue.CANCELLED)
                     store.importDocument(file.uri.toString(),file.displayName,file.metadataTitle,
@@ -120,15 +150,17 @@ internal class LibraryManager(private val app:Context) {
                             importing=false,duplicate=duplicate,issue=null)
                     }
                 }
-                is DocumentImportResult.Failed -> publish {
-                    if(importing!==ticket) return@publish
-                    importing=null
-                    updates.value=current.copy(importing=false,
-                        issue=result.reason.takeUnless { it==ImportIssue.CANCELLED })
-                    refresh()
-                }
+                is DocumentImportResult.Failed -> finishImportFailure(ticket,result.reason)
             }
         }
+    }
+
+    private fun finishImportFailure(ticket:LibraryOperation,issue:ImportIssue)=publish {
+        if(importing!==ticket) return@publish
+        ticket.cancel()
+        importing=null
+        updates.value=current.copy(importing=false,issue=issue.takeUnless { it==ImportIssue.CANCELLED })
+        refresh()
     }
 
     fun cancelImport() {
