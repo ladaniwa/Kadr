@@ -14,7 +14,12 @@ import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.view.WindowCompat
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.ViewModelProvider
@@ -32,13 +37,15 @@ class MainActivity : ComponentActivity() {
     internal lateinit var toggle:MaterialButton
     internal lateinit var closeButton:MaterialButton
     internal lateinit var forward:MaterialButton
-    private val host get()=panel.host
+    private val host:Host get()=panel.host
     internal lateinit var deck:LinearLayout
     private lateinit var video:SurfaceView
     internal lateinit var timeline:SeekBar
     private lateinit var clock:TextView
-    internal lateinit var language:MaterialButton
-    internal lateinit var banner:TextView
+    internal lateinit var home:ComposeView
+    private var section by mutableStateOf(HomeSection.Library)
+    private var ui by mutableStateOf(HomeUi())
+    private var restarting=false
     private lateinit var rewind:MaterialButton
     private var ru=false
     private val started get()=panel.started
@@ -46,16 +53,13 @@ class MainActivity : ComponentActivity() {
     private val attached get()=!isDestroyed && state.ownsScreen(screen)
     private val dead get()=!attached || panel.dead
     private var failure:Failure?=null
-    internal lateinit var restart:MaterialButton
     private var pickerOpen:Boolean
         get()=state.snapshot.pickerOpen
         set(value) { state.picker(value) }
     private lateinit var model:PlaybackViewModel
     private val validation get()=model.validation
-    private enum class LocalNotice { UNAVAILABLE, INVALID, PLAYBACK, BUSY }
+    private enum class LocalNotice { UNAVAILABLE, INVALID, PLAYBACK, DEMO, BUSY }
     private var localNotice:LocalNotice?=null
-    internal lateinit var openDocument:MaterialButton
-    internal lateinit var documentNotice:TextView
     private val documentPicker=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if(!dead && pickerOpen) {
             pickerOpen=false
@@ -68,7 +72,11 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val back=object:OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() { if(!dead) playback.closePlayer() }
+        override fun handleOnBackPressed() {
+            if(!attached) return
+            if(this@MainActivity.state.active) playback.closePlayer()
+            else navigate(HomeSection.Library)
+        }
     }
     private fun label(r:String,e:String)=if(ru) r else e
     private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()
@@ -87,61 +95,35 @@ class MainActivity : ComponentActivity() {
         model=ViewModelProvider(this,PlaybackViewModel.Factory(state))[PlaybackViewModel::class.java]
         this.state=model.state
         screen=this.state.bindScreen()
-        val systemRu=Locale.getDefault().language=="ru"
+        section=HomeSection.entries.firstOrNull { it.name==state?.getString("section") } ?: HomeSection.Library
+        val systemRu=resources.configuration.locales[0].language=="ru"
         ru=model.language.value?.isRussian(systemRu) ?: systemRu
         model.loadLanguage(applicationContext,localClassName)
         // A stale saved selection cannot overwrite a live retained decision.
         if(state?.containsKey("localDocument")==true && this.state.snapshot.document==null)
             localNotice=LocalNotice.INVALID
-        WindowCompat.setDecorFitsSystemWindows(window,false)
+        enableEdgeToEdge()
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view,insets ->
             val p=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(p.left,p.top,p.right,p.bottom)
             insets
         }
-        val header=line().apply { setPadding(dp(16),dp(4),dp(16),0) }
-        header.addView(ImageView(this).apply { setImageResource(R.drawable.icon) },dp(34),dp(34))
-        header.addView(TextView(this).apply {
-            text=getString(R.string.app_name)
-            textSize=25f
-            setPadding(dp(10),0,0,0)
-            setTextColor(Color.WHITE)
-        },weight(1f))
-        language=button().apply {
-            setOnClickListener {
-                if(attached) model.selectLanguage(applicationContext,!ru)
-            }
+        home=ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         }
-        header.addView(language,dp(60),-2)
-        root.addView(header,-1,-2)
-        openDocument=button().apply {
-            isEnabled=false
-            setOnClickListener {
-                if(dead) return@setOnClickListener
-                if(validation.pending!=null) cancelDocumentValidation() else chooseDocument()
-            }
+        root.addView(home,LinearLayout.LayoutParams(-1,0,1f))
+        // Retain the origin-restricted transport, never its former product UI.
+        web=WebView(this).apply {
+            visibility=View.INVISIBLE
+            isFocusable=false
+            isFocusableInTouchMode=false
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
-        root.addView(openDocument,-1,-2)
-        documentNotice=TextView(this).apply {
-            gravity=Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(dp(16),dp(4),dp(16),dp(4))
-            accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
-            visibility=View.GONE
-        }
-        root.addView(documentNotice,-1,-2)
-        banner=TextView(this).apply { gravity=Gravity.CENTER; visibility=View.GONE; textSize=18f }
-        root.addView(banner,-1,-2)
-        restart=button().apply {
-            visibility=View.GONE
-            setOnClickListener { if(attached && panel.dead && isEnabled) { isEnabled=false; recreate() } }
-        }
-        root.addView(restart,-1,-2)
-        web=WebView(this).apply { setBackgroundColor(Color.rgb(16,18,29)) }
-        root.addView(web,-1,0)
-        (web.layoutParams as LinearLayout.LayoutParams).weight=1f
+        root.addView(web,0,0)
         deck=LinearLayout(this).apply {
+            setBackgroundColor(Color.rgb(16,18,29))
             orientation=LinearLayout.VERTICAL
             visibility=View.GONE
             setPadding(dp(8),0,dp(8),dp(4))
@@ -181,13 +163,19 @@ class MainActivity : ComponentActivity() {
         root.addView(deck,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         onBackPressedDispatcher.addCallback(this,back)
-        panel=PanelHost(web,{ attached && this.state.restoring },::labels,::updatePicker,::unavailable) { op,id ->
+        panel=PanelHost(web,{ attached && this.state.restoring },::labels,::updatePicker,::unavailable,
+            { if(!dead) showDocumentNotice(LocalNotice.DEMO) }) { op,id ->
             if(!dead) playback.effect(op,id)
         }
         playback=PlaybackController(this.state,host,video,::renderPlayback) {
             showDocumentNotice(LocalNotice.PLAYBACK)
         }
         lifecycle.addObserver(playback)
+        home.setContent {
+            KadrHome(ui,section,::navigate,::playDemo,::pickOrCancel,::selectLanguage,::restartPanel) {
+                if(attached) root.setBackgroundColor(it)
+            }
+        }
         model.documentResult.observe(this) { accepted ->
             if(accepted!=null && !dead) {
                 model.consumeDocumentResult()
@@ -226,77 +214,90 @@ class MainActivity : ComponentActivity() {
 
     private fun labels() {
         if(!attached) return
-        language.text=if(ru) "EN" else "RU"
-        language.contentDescription=label("English","Русский")
         closeButton.text=label("Назад","Back")
         rewind.text="−10"
         forward.text="+10"
         rewind.contentDescription=label("Назад на 10 секунд","Back 10 seconds")
         forward.contentDescription=label("Вперёд на 10 секунд","Forward 10 seconds")
         timeline.contentDescription=label("Позиция","Position")
-        openDocument.text=label("Открыть видео","Open video")
-        labelDocumentNotice()
         refresh()
         updatePicker()
         if(started && !dead) web.evaluateJavascript("language('"+(if(ru) "ru" else "en")+"')",null)
-        restart.text=label("Перезапустить","Restart")
-        banner.text=when(failure) {
-            Failure.FEATURE -> label("Обновите Android System WebView и перезапустите Kadr.",
-                "Update Android System WebView and restart Kadr.")
-            Failure.LOAD -> label("Не удалось загрузить панель.","Could not load the panel.")
-            Failure.RENDERER -> label("Процесс панели завершился.","The panel process stopped.")
-            Failure.BRIDGE -> label("Ошибка связи с панелью.","Panel communication failed.")
-            null -> ""
-        }
+    }
+
+    private fun failureText()=when(failure) {
+        Failure.FEATURE -> label("Обновите Android System WebView и перезапустите Kadr.",
+            "Update Android System WebView and restart Kadr.")
+        Failure.LOAD -> label("Не удалось загрузить панель.","Could not load the panel.")
+        Failure.RENDERER -> label("Процесс панели завершился.","The panel process stopped.")
+        Failure.BRIDGE -> label("Ошибка связи с панелью.","Panel communication failed.")
+        null -> null
     }
 
     private fun unavailable(reason:Failure) {
         if(!attached) return
         failure=reason
+        if(section==HomeSection.Settings) section=HomeSection.Library
         model.cancelValidation()
         playback.dispose(true)
         renderPlayback()
-        banner.visibility=View.VISIBLE
-        restart.visibility=View.VISIBLE
         labels()
+    }
+
+    private fun navigate(target:HomeSection) {
+        if(!attached || state.active) return
+        section=target
+        updatePicker()
+    }
+    private fun selectLanguage(language:LanguagePreference) {
+        if(attached && section==HomeSection.Settings && !state.active)
+            model.selectLanguage(applicationContext,language)
+    }
+    private fun restartPanel() {
+        if(!attached || !panel.dead || restarting) return
+        restarting=true
+        recreate()
+    }
+    private fun playDemo() {
+        if(dead || section!=HomeSection.Library || !ui.canPlayDemo || !panel.canRequestDemo ||
+            state.active || state.restoring || state.exclusive) return
+        localNotice=null
+        panel.requestDemo()
+    }
+    private fun pickOrCancel() {
+        if(dead || state.active || !ui.canPick ||
+            (section!=HomeSection.Library && section!=HomeSection.Sources)) return
+        if(validation.pending!=null) cancelDocumentValidation() else chooseDocument()
     }
 
     private fun updatePicker() {
         if(!attached) return
-        val panelShown=deck.visibility!=View.VISIBLE && !dead
-        val pending=pickerOpen || validation.pending!=null || model.documentResult.value!=null
-        host.localExclusive=state.exclusive
-        web.visibility=when {
-            !panelShown -> View.GONE
-            pending -> View.INVISIBLE
-            else -> View.VISIBLE
-        }
-        openDocument.visibility=if(panelShown) View.VISIBLE else View.GONE
-        openDocument.text=if(validation.pending!=null) label("Отмена","Cancel") else label("Открыть видео","Open video")
-        openDocument.isEnabled=panelShown && if(validation.pending!=null) true else
-            started && host.idleForLocal && !pending && !state.restoring
-        labelDocumentNotice()
-        documentNotice.visibility=if(panelShown && (localNotice!=null || validation.pending!=null)) View.VISIBLE else View.GONE
+        back.isEnabled=state.active || section!=HomeSection.Library
+        if(!dead) host.localExclusive=state.exclusive
+        val validating=validation.pending!=null
+        val available=!dead && !state.active && !state.restoring && !state.exclusive &&
+            !validating && model.documentResult.value==null && panel.canRequestDemo
+        ui=HomeUi(ru,model.language.value ?: LanguagePreference.SYSTEM,available,
+            available || (!dead && validating),validating,noticeText(),failureText())
     }
 
-    private fun labelDocumentNotice() {
-        documentNotice.text=if(validation.pending!=null) label("Проверяем видео…","Checking video…") else when(localNotice) {
+    private fun noticeText()=if(validation.pending!=null)
+        label("Проверяем видео…","Checking video…") else when(localNotice) {
+            LocalNotice.DEMO -> label("Ошибка воспроизведения","Playback failed")
             LocalNotice.BUSY -> label("Проверка файлов занята. Попробуйте позже.","File checks are busy. Try again shortly.")
             LocalNotice.UNAVAILABLE -> label("Приложение «Файлы» недоступно.","The system file picker is unavailable.")
             LocalNotice.INVALID -> label("Выберите доступный видеофайл.","Choose a readable video file.")
             LocalNotice.PLAYBACK -> label("Не удалось открыть видео. Проверьте формат и доступ.","Could not open video. Check the format and access.")
-            null -> ""
+            null -> null
         }
-    }
 
     private fun showDocumentNotice(notice:LocalNotice?) {
         localNotice=notice
-        labelDocumentNotice()
         updatePicker()
     }
 
     private fun chooseDocument() {
-        if(dead || !openDocument.isEnabled || state.active || state.restoring || !host.idleForLocal) return
+        if(dead || !panel.canRequestDemo || state.active || state.restoring || state.exclusive) return
         showDocumentNotice(null)
         pickerOpen=true
         updatePicker()
@@ -350,7 +351,7 @@ class MainActivity : ComponentActivity() {
 
     private fun renderPlayback() {
         if(!attached) return
-        back.isEnabled=state.active
+        home.visibility=if(state.active) View.GONE else View.VISIBLE
         deck.visibility=if(state.active) View.VISIBLE else View.GONE
         if(state.active) fit()
         updatePicker()
@@ -404,6 +405,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(out:Bundle) {
         super.onSaveInstanceState(out)
         if(!attached) return
+        out.putString("section",section.name)
         playback.checkpoint()
         val saved=state.snapshot
         out.putBoolean("pickerOpen",saved.pickerOpen)

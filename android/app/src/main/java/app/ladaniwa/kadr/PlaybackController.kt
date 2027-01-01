@@ -55,9 +55,8 @@ internal class PlaybackViewModel(val state:PlaybackState):ViewModel() {
         }
     }
 
-    fun selectLanguage(app:Context,ru:Boolean) {
+    fun selectLanguage(app:Context,preference:LanguagePreference) {
         val version=++revision
-        val preference=if(ru) LanguagePreference.RU else LanguagePreference.EN
         selected.value=preference
         failed.value=false
         io.execute {

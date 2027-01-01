@@ -21,6 +21,7 @@ internal class PanelHost(
     private val labels:()->Unit,
     private val updatePicker:()->Unit,
     private val failure:(Failure)->Unit,
+    private val demoError:()->Unit,
     effect:(String,Long)->Unit
 ) {
     var started=false
@@ -30,13 +31,55 @@ internal class PanelHost(
     private var destroyed=false
     val host:Host
 
+    // A page load is not a handshake. Keep both CTAs locked until the
+    // trusted page has applied path and any outstanding ownership ACKs.
+    private var pathReady=false
+    private var pendingDemo=false
+    private var pendingAcks=0
+    val canRequestDemo get()=!dead && pathReady && !pendingDemo && pendingAcks==0 &&
+        host.idleForLocal && !host.localExclusive
+
     init {
         host=Host(Codec(web.context.assets.open("Bridge.json").bufferedReader().use { it.readText() }),
-            { if(!dead) web.evaluateJavascript("receive($it)") { result ->
-                if(!dead && result!="\"\"") unavailable()
-                else if(!dead && restoring() && it.contains("\"type\":\"path\""))
-                    web.evaluateJavascript("document.getElementById('play').click()",null)
-            } },effect)
+            ::dispatch,effect)
+    }
+
+    private fun dispatch(packet:String) {
+        if(dead) return
+        val type=parse(packet).asJsonObject.str("type")
+        if(type=="ownership") pendingAcks++
+        web.evaluateJavascript("receive($packet)") { result ->
+            if(dead) return@evaluateJavascript
+            if(result!="\"\"") return@evaluateJavascript unavailable()
+            when(type) {
+                "path" -> {
+                    pathReady=true
+                    if(restoring()) requestDemo()
+                }
+                "streamError" -> demoError()
+                "ownership" -> {
+                    pendingAcks--
+                    pendingDemo=false
+                }
+            }
+            updatePicker()
+        }
+    }
+
+    fun requestDemo() {
+        if(!canRequestDemo || web.url!=PAGE) return
+        pendingDemo=true
+        updatePicker()
+        // Reuse the packaged page's existing channel, sequence numbers and
+        // ownership handshake. No document data or caller input enters JS.
+        web.evaluateJavascript("""(()=>{
+            const button=document.getElementById('play');
+            if(!button || button.disabled || channel.state().stage!=='active') return false;
+            button.click();
+            return button.disabled;
+        })()""") { result ->
+            if(!dead && pendingDemo && result!="true") unavailable()
+        }
     }
 
     private fun unavailable(reason:Failure=Failure.BRIDGE) {
