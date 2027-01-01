@@ -21,6 +21,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.Player
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.media3.ui.SubtitleView
 import app.ladaniwa.kadr.design.KadrTheme
@@ -148,11 +149,13 @@ class MainActivity : ComponentActivity() {
                 val actions=remember(token) { actionsFor(token) }
                 KadrTheme(darkTheme=true) {
                     KadrPlayerOverlay(view,actions) { plane,tap,enabled ->
-                        KadrPlayerGestures(plane,enabled,tap,actions.onSkip,actions.onFit,
-                            { if(accepts(token)) platform.brightnessFraction() else -1f },
-                            { if(accepts(token)) player?.volume ?: -1f else -1f },
-                            actions.onBrightness,actions.onVolume,
-                            { if(accepts(token)) feedback(it) },view.russian)
+                        key(view.sessionId) {
+                            KadrPlayerGestures(plane,enabled,tap,actions.onSkip,actions.onFit,
+                                { if(accepts(token)) platform.brightnessFraction() else -1f },
+                                { if(accepts(token)) mediaVolume() ?: -1f else -1f },
+                                actions.onBrightness,actions.onVolume,
+                                { if(accepts(token)) feedback(it) },view.russian)
+                        }
                     }
                 }
             }
@@ -383,18 +386,31 @@ class MainActivity : ComponentActivity() {
         onLock={ if(accepts(token,true)) { locked=it; chrome=chrome?.copy(locked=it) } },
         onPip={ if(accepts(token) && platform.canEnterPip()) platform.enterPip() },
         onTrack={ choice -> if(accepts(token)) player?.let { selector?.select(it,choice) } },
-        onBrightness={ if(accepts(token) && it.isFinite()) {
-            platform.setBrightness(it.coerceIn(.05f,1f))
+        onBrightness={ if(accepts(token) && it.isFinite() && platform.setBrightness(it.coerceIn(.05f,1f)))
             chrome=chrome?.copy(brightness=platform.brightnessFraction())
-        } },
-        onVolume={ if(accepts(token) && it.isFinite()) {
-            // Gesture gain belongs to this decoder. Hardware keys still control STREAM_MUSIC.
-            player?.volume=it.coerceIn(0f,1f)
-            chrome=chrome?.copy(volume=player?.volume)
+        },
+        onVolume={ if(accepts(token) && it.isFinite() && platform.canSetVolume) {
+            platform.setVolume(it.coerceIn(0f,1f))
+            chrome=chrome?.copy(volume=mediaVolume())
         } }
     )
 
-    private val clearFeedback=Runnable { chrome=chrome?.copy(feedback=null,brightness=null,volume=null) }
+    private fun mediaVolume()=if(platform.canSetVolume) platform.volumeFraction() else null
+
+    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+        val token=session
+        val handled=super.dispatchKeyEvent(event)
+        // Leave all key handling to Android. Read back the quantized level after key-up.
+        if(token!=0L && event.action==KeyEvent.ACTION_UP && (event.keyCode==KeyEvent.KEYCODE_VOLUME_UP ||
+            event.keyCode==KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode==KeyEvent.KEYCODE_VOLUME_MUTE)) {
+            overlay.postDelayed({
+                if(accepts(token,true)) chrome=chrome?.copy(volume=mediaVolume())
+            },100)
+        }
+        return handled
+    }
+
+    private val clearFeedback=Runnable { chrome=chrome?.copy(feedback=null) }
     private fun feedback(value:String) {
         chrome=chrome?.copy(feedback=value)
         overlay.removeCallbacks(clearFeedback)
@@ -435,7 +451,7 @@ class MainActivity : ComponentActivity() {
                 buffering=p.playbackState==Player.STATE_BUFFERING,
                 speed=p.playbackParameters.speed,crop=crop,locked=locked,
                 canPip=platform.canEnterPip(),tracks=checkNotNull(selector).snapshot(p,ru),
-                feedback=chrome?.feedback,brightness=chrome?.brightness,volume=chrome?.volume)
+                feedback=chrome?.feedback,brightness=platform.brightnessFraction(),volume=mediaVolume())
         } else {
             overlay.removeCallbacks(clearFeedback)
             chrome=null
