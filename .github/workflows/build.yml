@@ -146,7 +146,7 @@ jobs:
           import xml.etree.ElementTree as ET
           required = {
               "app.ladaniwa.kadr.PlaybackTest": """deniedNavigationAndFrame rendererRestart
-                  cancelledAndInvalidDocumentSelectionsAreRecoverable nativeSafDocumentPlayback
+                  cancelledAndInvalidDocumentSelectionsAreRecoverable nativeSafDocumentPlayback revokedLibraryGrantNeverOpensDemo
                   transientAudioFocusLossRequiresExplicitPlay bundledPanelToPlayer""".split(),
               "app.ladaniwa.kadr.LifecycleBoundaryTest": """rotationRequestedBeforePanelReadyRecovers
                   retiredViewCallbacksCannotControlNewActivity activeRendererLossDoesNotRestoreClosedPlayback
