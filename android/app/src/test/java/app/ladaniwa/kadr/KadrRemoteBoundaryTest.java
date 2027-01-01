@@ -63,6 +63,14 @@ public final class KadrRemoteBoundaryTest {
             catch(KadrRemoteFailure e){assertEquals("protected_media",e.getMessage());}
         }
     }
+    @Test public void parserExceptionsCannotCarrySourceTextEvenForMalformedNumericFields() throws Exception {
+        byte[] bytes="#EXTM3U".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String signed="https://watch.example.org/secret?signature=hidden";
+        for(boolean checked:new boolean[]{true,false}){
+            try {KadrRemoteBoundary.decoded(bytes,b->{if(checked)throw new IOException(signed);throw new NumberFormatException(signed);});fail();}
+            catch(KadrRemoteFailure e){assertEquals("manifest",e.getMessage());assertNull(e.getCause());assertEquals(0,e.getSuppressed().length);}
+        }
+    }
     @Test public void transientErrorsAreBoundedButDenialIsTerminal() {
         assertTrue(KadrRemoteFailure.mayRetry(new IOException("transport"),1));
         assertTrue(KadrRemoteFailure.mayRetry(new IOException("transport"),2));

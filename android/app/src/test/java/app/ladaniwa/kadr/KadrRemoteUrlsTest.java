@@ -47,6 +47,14 @@ public final class KadrRemoteUrlsTest {
             "2001:0::1","2002:7f00:1::1","3fff::1"};
         for(String ip:denied) assertFalse(ip,KadrRemoteUrls.publicAnswers(Arrays.asList(public4,InetAddress.getByName(ip))));
     }
+    @Test public void standardNat64OnlyTranslatesPublicIpv4() throws Exception {
+        for(String ip:new String[]{"64:ff9b::808:808","64:ff9b::101:101"})
+            assertTrue(ip,KadrRemoteUrls.publicAnswers(Collections.singletonList(InetAddress.getByName(ip))));
+        for(String ip:new String[]{"64:ff9b::a00:1","64:ff9b::7f00:1","64:ff9b::6440:1","64:ff9b::a9fe:a9fe","64:ff9b::c0a8:101",
+            "64:ff9b::c000:201","64:ff9b::ffff:ffff","64:ff9b:1::808:808","64:ff9b:0:0:0:1:808:808"})
+            assertFalse(ip,KadrRemoteUrls.publicAnswers(Collections.singletonList(InetAddress.getByName(ip))));
+        assertFalse(KadrRemoteUrls.publicAnswers(Arrays.asList(InetAddress.getByName("64:ff9b::808:808"),InetAddress.getByName("64:ff9b::7f00:1"))));
+    }
     @Test public void onlyValidatedRangesWithoutChargingForDiscardedBytes() {
         assertTrue(KadrRemoteUrls.validResponse(0,200,null)); assertTrue(KadrRemoteUrls.validResponse(20,206,"bytes 20-49/50"));
         assertTrue(KadrRemoteUrls.validResponse(0,206,"bytes 0-9/*"));

@@ -66,6 +66,14 @@ final class KadrRemoteBoundary implements Interceptor {
         }
     }
 
+    interface Decoder<T> { T parse(byte[] bytes)throws IOException; }
+    static <T> T decoded(byte[] data,Decoder<T> parser)throws IOException {
+        clearPlaylist(data);
+        // Media3 parse errors can include the original line, a signed URI or a malformed number.
+        try{return parser.parse(data);}
+        catch(IOException | RuntimeException invalid){throw new KadrRemoteFailure("manifest");}
+    }
+
     /** Reject protected playlists before any optional key/decryption/DRM path can be contacted. */
     static void clearPlaylist(byte[] data)throws IOException {
         String manifest=new String(data,StandardCharsets.UTF_8);

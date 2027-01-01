@@ -120,9 +120,7 @@ final class KadrRemoteSession implements Closeable {
         private static ParsingLoadable.Parser<HlsPlaylist> guarded(ParsingLoadable.Parser<HlsPlaylist> parser){
             return (uri,in)->{
                 byte[] data=KadrRemoteBoundary.readBounded(in,512*1024,()->{});
-                KadrRemoteBoundary.clearPlaylist(data);
-                try{return parser.parse(uri,new ByteArrayInputStream(data));}
-                catch(IOException invalid){throw new KadrRemoteFailure("manifest");}
+                return KadrRemoteBoundary.decoded(data,bytes->parser.parse(uri,new ByteArrayInputStream(bytes)));
             };
         }
         @Override public ParsingLoadable.Parser<HlsPlaylist> createPlaylistParser(){return guarded(standard.createPlaylistParser());}

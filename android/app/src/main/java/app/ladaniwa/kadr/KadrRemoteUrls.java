@@ -55,10 +55,10 @@ final class KadrRemoteUrls {
             byte[] b=address.getAddress();
             int a=b[0]&255,c=b[1]&255,d=b[2]&255;
             if(b.length==4) {
-                if(a==0||a==10||a==127||a>=224||(a==100 && c>=64 && c<=127)
-                    ||(a==169 && c==254)||(a==172 && c>=16 && c<=31)
-                    ||(a==192 && ((c==0 && (d==0||d==2))||(c==88 && d==99)||c==168))
-                    ||(a==198 && (c==18||c==19||(c==51 && d==100)))||(a==203&&c==0&&d==113))return false;
+                if(!publicV4(b,0))return false;
+            } else if(standardNat64(b)) {
+                // DNS64 on IPv6-only mobile networks. Apply the very same IPv4 policy to the tail.
+                if(!publicV4(b,12))return false;
             } else if(b.length==16) {
                 // Global unicast only. Exclude 6to4, benchmarking, docs and all special-use 2001::/23.
                 if((a&0xe0)!=0x20 || (a==0x20 && c==1 && (d<2 || (d==0x0d && (b[3]&255)==0xb8)))
@@ -66,6 +66,20 @@ final class KadrRemoteUrls {
             } else return false;
         }
         return true;
+    }
+
+    static boolean standardNat64(byte[] b) {
+        if(b.length!=16 || b[0]!=0 || b[1]!=0x64 || (b[2]&255)!=0xff || (b[3]&255)!=0x9b)return false;
+        for(int i=4;i<12;i++)if(b[i]!=0)return false;
+        return true;
+    }
+
+    private static boolean publicV4(byte[] b,int off) {
+        int a=b[off]&255,c=b[off+1]&255,d=b[off+2]&255;
+        return !(a==0||a==10||a==127||a>=224||(a==100 && c>=64 && c<=127)
+            ||(a==169 && c==254)||(a==172 && c>=16 && c<=31)
+            ||(a==192 && ((c==0 && (d==0||d==2))||(c==88 && d==99)||c==168))
+            ||(a==198 && (c==18||c==19||(c==51 && d==100)))||(a==203&&c==0&&d==113));
     }
 
     static boolean validResponse(long start,int code,String contentRange) {

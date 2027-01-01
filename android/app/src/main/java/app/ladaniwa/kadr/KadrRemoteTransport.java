@@ -91,7 +91,18 @@ final class KadrRemoteTransport implements Closeable {
                   if(!host.equalsIgnoreCase(name))throw new KadrRemoteFailure("source");
                   List<InetAddress> resolved=Arrays.asList(n.getAllByName(name));
                   if(!KadrRemoteUrls.publicAnswers(resolved))throw new KadrRemoteFailure("dns_policy");
+                  if(android.os.Build.VERSION.SDK_INT>=30){
+                      android.net.LinkProperties props=cm.getLinkProperties(n);
+                      if(props==null)throw new IOException("path_changed");
+                      android.net.IpPrefix translator=props.getNat64Prefix();
+                      if(translator!=null && !(translator.getPrefixLength()==96 && KadrRemoteUrls.standardNat64(translator.getRawAddress())))
+                          for(InetAddress ip:resolved)if(translator.contains(ip))throw new KadrRemoteFailure("dns_policy");
+                  }
                   return resolved;
+              }catch(SecurityException revoked){
+                  UnknownHostException masked=new UnknownHostException("dns");
+                  masked.initCause(new KadrRemoteFailure("network_permission"));
+                  throw masked;
               }catch(IOException e){
                   UnknownHostException masked=new UnknownHostException("dns");
                   KadrRemoteFailure known=KadrRemoteFailure.terminal(e);
