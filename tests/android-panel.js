@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),build=require('
 const read=n=>fs.readFileSync('App/'+n,'utf8').replace(/\r\n/g,'\n');
 const ios=build(read);
 assert(ios.includes('app.ladaniwa.kadr'));
-const info={platform:'android',identifier:'app.ladaniwa.kadr.foundation',version:'3.0.5',build:30005};
+const info={platform:'android',identifier:'app.ladaniwa.kadr.foundation',version:'3.0.6',build:30006};
 const gradle=fs.readFileSync('android/app/build.gradle','utf8');
 assert.equal(gradle.match(/^\s*applicationId '([^']+)'/m)?.[1],info.identifier);
 assert.equal(gradle.match(/^\s*versionName '([^']+)'/m)?.[1],info.version);

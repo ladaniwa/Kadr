@@ -1,6 +1,6 @@
-# Kadr 3.0.5 · Android
+# Kadr 3.0.6 · Android
 
-Private Android test build. Package `app.ladaniwa.kadr.foundation`, version code 30005.
+Private Android test build. Package `app.ladaniwa.kadr.foundation`, version code 30006.
 This project uses the Android SDK, Kotlin, Jetpack Compose, Material 3, AndroidX WebKit and Media3.
 The native home includes Library, Sources, Data usage and Settings destinations,
 with system light/dark and dynamic colors on supported devices. The shared offline
