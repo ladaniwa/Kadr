@@ -442,6 +442,14 @@ class MainActivity : ComponentActivity() {
                         fit()
                     }
                 }
+                override fun onPlaybackSuppressionReasonChanged(reason:Int) {
+                    // Media3 retains play intent while audio focus is transiently
+                    // lost and would resume on gain. Clear it for this owner only,
+                    // before a later gain callback can restart playback.
+                    // Leave focus acquisition, permanent loss and ducking to Media3.
+                    if(player===p && current==id && p.playWhenReady &&
+                        reason==Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) p.pause()
+                }
                 override fun onEvents(source:Player,events:Player.Events) { if(player===p) syncPlayback() }
                 override fun onPlayerError(error:PlaybackException) {
                     web.post { if(player===p && current==id) closePlayer(true) }

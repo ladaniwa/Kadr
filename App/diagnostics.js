@@ -353,5 +353,5 @@ const Diagnostics = (() => {
     snapshotLanguage = language;
     return html;
   }
-  return { render: stats, filterStatus, counters, record, reset, resetCounters, expire, exportReport, exportResult };
+  return { render: stats, filterStatus, counters, record, reset, resetCounters, expire, expiryPending:()=>!!baseline, exportReport, exportResult };
 })();

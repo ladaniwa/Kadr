@@ -1,6 +1,6 @@
-# Kadr 2.9.8 · Android Foundation
+# Kadr 2.9.9 · Android Foundation
 
-Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 20908.
+Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 20909.
 This project uses the Android SDK, Kotlin, AndroidX WebKit, Material Components and Media3.
 API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
 Android System WebView supporting the origin-restricted AndroidX message listener and
@@ -67,6 +67,12 @@ is not part of Gradle and encoder versions may affect bytes.
    не импортируется в постоянную медиатеку.
 6. Проверить узкий экран, крупный шрифт и TalkBack. При ошибке записать модель,
    версию Android и WebView, действие и наблюдаемый результат.
+7. Во время просмотра временно передать аудиофокус другому приложению. После
+   возврата фокуса плеер должен оставаться на паузе до нажатия кнопки воспроизведения.
+
+Run `transientAudioFocusLossRequiresExplicitPlay` with the Activity in the foreground.
+Verify that playback stays paused after focus returns and resumes on explicit Play.
+If Android denies the test focus request, record the case as skipped and test manually.
 
 For a fresh launch, verify that the selected language survives closing the Activity
 and matches playback errors. Test pinch zoom, large text, TalkBack slider actions,

@@ -315,6 +315,83 @@ class PlaybackTest {
         }
     }
 
+    @Test fun transientAudioFocusLossRequiresExplicitPlay() {
+        // Request real platform focus from a different listener without
+        // backgrounding the Activity. Lifecycle pausing must not mask this case.
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            panelReady(scenario)
+            val clicked=AtomicBoolean()
+            waitFor("open bundled playback") {
+                if(!clicked.get()) scenario.onActivity { a ->
+                    a.web.evaluateJavascript("""(()=>{const b=document.getElementById('play');
+                      if(!b||b.disabled||channel.state().stage!=='active')return false;
+                      b.click();return true})()""") { value -> if(value=="true") clicked.set(true) }
+                }
+                clicked.get()
+            }
+            fun await(message:String,condition:(MainActivity)->Boolean) {
+                waitFor(message) {
+                    var ok=false
+                    scenario.onActivity { ok=condition(it) }
+                    ok
+                }
+            }
+            await("playing before interruption") { it.rendered && it.player?.isPlaying==true }
+            val context=InstrumentationRegistry.getInstrumentation().targetContext
+            val audio=checkNotNull(context.getSystemService(android.media.AudioManager::class.java))
+            val request=android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                .setOnAudioFocusChangeListener({},android.os.Handler(android.os.Looper.getMainLooper()))
+                .build()
+            val lost=AtomicBoolean()
+            val unexpectedResume=AtomicBoolean()
+            var original:Player?=null
+            var granted=false
+            try {
+                scenario.onActivity { a ->
+                    val p=checkNotNull(a.player)
+                    original=p
+                    p.addListener(object:Player.Listener {
+                        override fun onPlaybackSuppressionReasonChanged(reason:Int) {
+                            if(reason==Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+                                lost.set(true)
+                        }
+                        override fun onIsPlayingChanged(isPlaying:Boolean) {
+                            if(lost.get() && isPlaying) unexpectedResume.set(true)
+                        }
+                    })
+                    granted=audio.requestAudioFocus(request)==android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                }
+                assumeTrue("platform denied test-only audio focus",granted)
+                await("real transient audio-focus callback") { lost.get() }
+                scenario.onActivity {
+                    assertEquals(Lifecycle.State.RESUMED,it.lifecycle.currentState)
+                    assertSame(original,it.player)
+                    assertFalse("a transient loss must clear Media3's play intent",it.player!!.playWhenReady)
+                }
+            } finally {
+                if(granted) audio.abandonAudioFocusRequest(request)
+            }
+            await("player ready and paused after focus gain") {
+                it.player?.let { p -> !p.playWhenReady && !p.isPlaying &&
+                    p.playbackSuppressionReason==Player.PLAYBACK_SUPPRESSION_REASON_NONE }==true &&
+                    !it.deck.keepScreenOn
+            }
+            // Observe beyond the gain dispatch; no intermediate auto-restart
+            // is allowed either, even if the player eventually paused again.
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            assertFalse("focus gain restarted the prior viewing",unexpectedResume.get())
+            scenario.onActivity { a ->
+                assertSame(original,a.player)
+                assertEquals(Lifecycle.State.RESUMED,a.lifecycle.currentState)
+                a.toggle.performClick()
+            }
+            await("explicit Play still works") { it.player?.isPlaying==true }
+        }
+    }
+
     @Test fun bundledPanelToPlayer() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun await(message:String,condition:(MainActivity)->Boolean) {

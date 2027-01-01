@@ -88,7 +88,11 @@
 }
 - (void)playerViewController:(AVPlayerViewController*)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void(^)(BOOL))completion {
-    if(![surface current:generation]){completion(NO);return;}
-    if (controller==screen) { [self unlockTouches];[self emit:@"restore" value:@(streamID)]; }
-    completion(controller==screen);
+    // The controller survives a scene disconnect and a panel process restart.
+    // Neither can restore controls until the current player and panel are attached.
+    BOOL current=controller && controller==screen && [surface current:generation] &&
+        ready && negotiated && panelSession && !clearing && transport && controller.player==transport &&
+        self.view.window && controller.view.window==self.view.window && panel.window==self.view.window;
+    if(current){[self unlockTouches];[self emit:@"restore" value:@(streamID)];}
+    completion(current);
 }

@@ -428,6 +428,21 @@ static NSString *lensProbeView(UIView *view) {
                     completions++;accepted=ok;
                 }];
                 CHECK(completions==1 && !accepted && [app->surface current:app->generation]);
+                // The scene owner can outlive both the panel and its window.
+                // Exercise the delegate directly without starting system PiP.
+                NSUInteger beforeRestore=app->eventSequence;
+                void (^onRestore)(BOOL)=^(BOOL ok){completions++;accepted=ok;};
+                app->ready=NO;
+                [app playerViewController:app->screen restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:onRestore];
+                app->ready=YES;
+                CHECK(completions==2 && !accepted && app->eventSequence==beforeRestore);
+                CHECK(app->stage.window && app->screen.view.window==app->panel.window);
+                [app->stage removeFromSuperview];
+                [app playerViewController:app->screen restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:onRestore];
+                [app.view insertSubview:app->stage belowSubview:app->panelBackdrop];
+                CHECK(completions==3 && !accepted && app->eventSequence==beforeRestore);
+                [app playerViewController:app->screen restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:onRestore];
+                CHECK(completions==4 && accepted && app->eventSequence==beforeRestore+1);
                 previousScreen=nil;previousSurface=nil;
                 CHECK(app->screen.player==app->transport && app->screen.showsPlaybackControls);
                 CHECK(app->transport!=original && !app->transport.rate && app->transport.defaultRate==1.25);

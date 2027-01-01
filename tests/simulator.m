@@ -193,9 +193,10 @@ static BOOL checkPanelProtocol(WKWebView *panel){
 // Exercise only Kadr-owned views; keep every individual assertion in the diagnostic.
 - (void)checkPlayerSurface:(void (^)(BOOL))done {
     NSMutableDictionary *c=[NSMutableDictionary dictionary];
+    NSMutableDictionary *diagnostics=[NSMutableDictionary dictionary];
     void (^finish)(void)=^{
         BOOL passed=![c.allValues containsObject:@NO];
-        recordProbe(@"surface.json",@{@"pass":@(passed),@"checks":c});
+        recordProbe(@"surface.json",@{@"pass":@(passed),@"checks":c,@"diagnostics":diagnostics});
         done(passed);
     };
     c[@"initialState"]=@(screen && !expanded && panel.toolbarOnly && !lockShield && !playback.preloadGoal);
@@ -238,8 +239,30 @@ static BOOL checkPanelProtocol(WKWebView *panel){
     BOOL (^hit)(UIButton *)=^BOOL(UIButton *button){return [stage hitTest:button.center withEvent:nil]==button;};
     c[@"exitHit"]=@(hit(exit));c[@"lockHit"]=@(hit(lock));
     BOOL expectHidden=!UIAccessibilityIsVoiceOverRunning() && autoHide;
+    NSDictionary *(^snapshot)(void)=^NSDictionary *{
+        AVPlayer *player=screen.player;
+        double position=player?CMTimeGetSeconds(player.currentTime):NAN;
+        CALayer *exitPresentation=exit.layer.presentationLayer,*lockPresentation=lock.layer.presentationLayer;
+        return @{@"position":isfinite(position)?@(position):NSNull.null,
+            @"timeControlStatus":@(player.timeControlStatus),@"rate":@(player.rate),
+            @"pausePending":@(playback.pausePending),@"playingWide":@(playingWide),
+            @"wideActive":@(wideActive),@"locked":@(lockShield!=nil),@"autoHide":@(autoHide),
+            @"voiceOver":@(UIAccessibilityIsVoiceOverRunning()),@"reduceMotion":@(UIAccessibilityIsReduceMotionEnabled()),
+            @"exitAlpha":@(exit.alpha),@"lockAlpha":@(lock.alpha),
+            @"exitPresentationOpacity":exitPresentation?@(exitPresentation.opacity):NSNull.null,
+            @"lockPresentationOpacity":lockPresentation?@(lockPresentation.opacity):NSNull.null,
+            @"exitHit":@(hit(exit)),@"lockHit":@(hit(lock))};
+    };
+    BOOL (^pausedSurface)(void)=^BOOL{
+        return screen.player && screen.player.timeControlStatus==AVPlayerTimeControlStatusPaused &&
+            screen.player.rate==0 && playback.pausePending && !playingWide;
+    };
+    diagnostics[@"expectHidden"]=@(expectHidden);
+    c[@"pausedAtHideRequest"]=@(pausedSurface());
+    diagnostics[@"beforeHide"]=snapshot();
     [self setExitVisible:NO];
-    recordProbe(@"surface.json",@{@"stage":@"wait-hide-completion",@"expectHidden":@(expectHidden),@"checks":c});
+    diagnostics[@"afterHideRequest"]=snapshot();
+    recordProbe(@"surface.json",@{@"stage":@"wait-hide-completion",@"expectHidden":@(expectHidden),@"checks":c,@"diagnostics":diagnostics});
     // Shipping controls deliberately keep alpha .02 and remain tappable during the fade.
     // The completion sets BOTH alphas to exactly zero. Observe that postcondition, not elapsed delay.
     double deadline=NSProcessInfo.processInfo.systemUptime+2;
@@ -250,8 +273,13 @@ static BOOL checkPanelProtocol(WKWebView *panel){
         c[@"hideSettled"]=@(settled);
         c[@"exitHitAfterHide"]=@(hit(exit)==!expectHidden);
         c[@"lockHitAfterHide"]=@(hit(lock)==!expectHidden);
+        diagnostics[@"afterHideWait"]=snapshot();
+        // A new playback-state transition during this explicit-hide check is
+        // a fixture failure, not a reason to ignore the existing fade checks.
+        c[@"pausedAtHideCompletion"]=@(pausedSurface());
         [UIView performWithoutAnimation:^{[self setExitVisible:YES];}];
         c[@"exitHitRestored"]=@(hit(exit));c[@"lockHitRestored"]=@(hit(lock));
+        diagnostics[@"afterRestore"]=snapshot();
         [self leaveWide];finish();
     }];
 }
@@ -267,6 +295,7 @@ static BOOL checkPanelProtocol(WKWebView *panel){
         __block double displayMs=0;
         __block KadrPlaybackSession *previous=nil;
         __block AVPlayer *oldPlayer=nil;
+        __block AVPlayerItem *surfaceItem=nil;
         __block NSString *jsStage=@"not-called";
         [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){
             Cinema *app=((AppDelegate *)UIApplication.sharedApplication.delegate).controller;
@@ -274,11 +303,14 @@ static BOOL checkPanelProtocol(WKWebView *panel){
             if(!app){recordProbe(@"player-stage.json",@{@"stage":@"wait-controller"});return;}
             AVPlayer *player=app->screen.player;
             double seconds=player?CMTimeGetSeconds(player.currentTime):NAN;
+            NSDictionary *nativeTiming=[app->playback timing];
             recordProbe(@"player-stage.json",@{@"stage":phase,@"js":jsStage,@"busy":@(busy),
               @"panelReady":@(app->ready),@"panelAttached":@(app->panel.window!=nil),@"online":@(app->online),
               @"costly":@(app->costly),@"screenAttached":@(app->screen.view.window!=nil),
               @"readyForDisplay":@(app->screen.readyForDisplay),@"currentTime":isfinite(seconds)?@(seconds):NSNull.null,
-              @"itemStatus":@(player.currentItem.status),@"timeControlStatus":@(player.timeControlStatus),
+              @"itemStatus":@(player.currentItem.status),@"timeControlStatus":@(player.timeControlStatus),@"rate":@(player.rate),
+              @"pausePending":@(app->playback.pausePending),
+              @"nativeFirstFrame":nativeTiming[@"firstFrame"]?:NSNull.null,@"nativeStart":nativeTiming[@"start"]?:NSNull.null,
               @"timerActive":@(app->playback.timerActive),@"observerActive":@(app->playback.observingTime),
               @"trafficReady":@(app->trafficReady),@"storageReady":@(app->storageReady),
               @"libraryReady":@(app->libraryReady),@"learningReady":@(app->learningReady),@"updatesReady":@(app->updatesReady),
@@ -339,14 +371,38 @@ static BOOL checkPanelProtocol(WKWebView *panel){
                         busy=NO;
                     }];
             }else if(step==1){
-                if(!app->screen.view.window || !app->screen.readyForDisplay)return;
-                if(!displayMs)displayMs=[app milliseconds]-app->playback.streamStarted;
-                if(!(seconds>=1))return;
-                previous=app->playback;oldPlayer=previous.player;
-                if(!previous.timerActive || !previous.observingTime || oldPlayer!=player || !oldPlayer.currentItem){
-                    recordProbe(@"smoke-failure.json",@{@"failed":@"missing live observer or item"});
+                if(!previous){
+                    if(!app->screen.view.window || !app->screen.readyForDisplay)return;
+                    if(!displayMs)displayMs=[app milliseconds]-app->playback.streamStarted;
+                    if(!(seconds>=1))return;
+                    KadrPlaybackSession *live=app->playback;
+                    if(!live.timerActive || !live.observingTime || live.player!=player || !player.currentItem){
+                        recordProbe(@"smoke-failure.json",@{@"failed":@"missing live observer or item"});
+                        [timer invalidate];return;
+                    }
+                    // Pausing before the native sampler has measured playback
+                    // could prevent the unchanged JS timing gates below from
+                    // ever succeeding. Preserve those genuine observations.
+                    if(!nativeTiming[@"firstFrame"] || !nativeTiming[@"start"] ||
+                       [nativeTiming[@"firstFrame"] doubleValue]<0 || [nativeTiming[@"start"] doubleValue]<0){
+                        jsStage=@"wait-native-timing";return;
+                    }
+                    previous=live;oldPlayer=player;surfaceItem=player.currentItem;
+                    // The short fixture can reach EOF during the fade and
+                    // sampleStream legitimately re-shows wide controls on
+                    // playing -> paused. Isolate explicit hiding from playback
+                    // transitions: pause once, then await the real player state.
+                    [previous pause];
+                    jsStage=@"wait-surface-pause";return;
+                }
+                if(app->playback!=previous || player!=oldPlayer || player.currentItem!=surfaceItem || !surfaceItem ||
+                   !previous.timerActive || !previous.observingTime){
+                    recordProbe(@"smoke-failure.json",@{@"failed":@"lost live observer or item while pausing"});
                     [timer invalidate];return;
                 }
+                if(player.timeControlStatus!=AVPlayerTimeControlStatusPaused || player.rate!=0 || !previous.pausePending)return;
+                surfaceItem=nil;
+                jsStage=@"surface-check-paused";
                 step=2;busy=YES;
                 [app checkPlayerSurface:^(BOOL ok){
                     if(!ok){

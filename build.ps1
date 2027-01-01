@@ -85,6 +85,8 @@ if ($Test) {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     node tests/diagnostic-export.js
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    node tests/panel-polling.js
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     node tests/diagnostic-export-panel.js
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     node tests/bridge-panel.js

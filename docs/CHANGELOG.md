@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.9 · Candidate
+
+- The panel suspends its sample and traffic timers when idle or hidden. On return, it checks whether measurements have expired before displaying them.
+- The settings import preview opens at its heading and scrolls on small screens. The Back label follows the selected language.
+- On iPhone, a detached system player or a panel still loading cannot report a successful return from Picture in Picture.
+- The offline Android player pauses on transient audio focus loss. Press Play to continue once focus returns.
+
+Device checks for both candidates are pending. Timer tests measure callback counts only. Battery life and playback speed have not been established.
+
 ## 2.9.8 · Candidate
 
 - Lens offers Auto and resolution limits when a stream reports multiple usable heights. The current picture can differ from the limit. Switching between separate files from a site opens a new stream and requests the previous position when seeking is available.

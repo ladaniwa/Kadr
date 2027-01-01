@@ -5,7 +5,7 @@ const html=require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8').replac
 (async()=>{
  const browser=process.argv.includes('--webkit')?await webkit.launch():await chromium.launch(require('./browser-options')());
  try{
-  const page=await browser.newPage();
+  const page=await browser.newPage({viewport:{width:320,height:568},reducedMotion:'reduce'});
   await page.evaluate(()=>{window.log=[]});
   await page.setContent(html);
   await page.evaluate(require('./mock-host'),{});
@@ -78,6 +78,10 @@ const html=require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8').replac
   await imp.click();
   const preview={status:'preview',token:await requestToken(),document};
   await page.evaluate(v=>receive({type:'preferencesFileResult',value:v}),preview);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'preferences-preview',
+    'preview receives heading focus, not a scroll directly to Apply');
+  assert.equal(await page.evaluate(()=>document.getElementById('sheet').scrollTop),0,
+    'show the beginning of the preview on small screens');
   await page.locator('[data-do="preferences-apply"]').click();
   assert(await cancel.isDisabled());
   await page.evaluate(()=>action('preferences-cancel'));
@@ -94,6 +98,8 @@ const html=require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8').replac
   const result=await page.evaluate(()=>({language:prefs.language,theme:prefs.theme,host:prefs.host,backup:prefs.backup,rate:prefs.player.rate,height:prefs.player.height}));
   assert.deepEqual(result,{language:'ru',theme:'winter',host:'example.org',backup:true,rate:1.25,height:720});
   assert(await page.getByText('Настройки применены.',{exact:true}).isVisible());
+  assert.equal(await page.locator('#close').getAttribute('aria-label'),'Назад',
+    'language import does not reset an auxiliary page back button');
   await page.evaluate(()=>{opened=true;direct={id:2};refresh()});
   assert(await imp.isDisabled());
   assert(await page.getByText('Закройте видео, чтобы импортировать настройки.',{exact:true}).isVisible());

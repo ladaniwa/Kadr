@@ -88,7 +88,7 @@ const PreferenceFiles=(()=>{
           row(t('preferencesFileAsk'),statusFlag(p.comfort.ask)),row(t('preferencesFileAdapt'),statusFlag(p.comfort.adapt)),
           row(t('preferencesFilePreload'),p.comfort.preload+t('sec')));
       }
-      preview='<h2>'+t('preferencesFilePreview')+'</h2><div class="card list">'+groups.join('')+'</div>'+
+      preview='<h2 id="preferences-preview" tabindex="-1">'+t('preferencesFilePreview')+'</h2><div class="card list">'+groups.join('')+'</div>'+
         button('preferences-apply',t('preferencesFileApply'),'primary','check',applying||displayedBlock?' disabled':'')+
         button('preferences-cancel',t('cancel'),'secondary','',applying?' disabled':'');
     }
@@ -138,8 +138,13 @@ const PreferenceFiles=(()=>{
         cancel(v.token);return;
       }
       candidate=v;status='';applying=false;render();
-      // Bring the newly displayed confirmation into view.
-      $('content').querySelector('[data-do="preferences-apply"]')?.scrollIntoView({block:'nearest'});
+      // Start at the preview, rather than scrolling straight to Apply.
+      // A small display should not skip over the settings being reviewed.
+      const heading=$('content').querySelector('#preferences-preview');
+      if(heading){
+        $('sheet').scrollTop=0;
+        heading.focus({preventScroll:true});
+      }
       return;
     }
     // No second request until the host has retired the first. A read

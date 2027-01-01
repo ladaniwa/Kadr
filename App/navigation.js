@@ -76,6 +76,21 @@ const kadrNavigation = (() => {
     exit.onfinish = exit.oncancel = finish;
     setTimeout(finish, 420);
   }
+  function syncClose() {
+    const where=mode,next=sections.indexOf(where);
+    const close = $('close'),
+      resume = opened && next >= 0;
+    const back = settingsPages.includes(where) || ['sourceEdit','extraSites'].includes(where) ||
+      (!opened && !direct && next > 0);
+    close.classList.toggle('resume', resume);
+    close.innerHTML = resume
+      ? icon('play', 17) + t('toVideo')
+      : icon(back ? 'back' : 'close', 21);
+    close.setAttribute(
+      'aria-label',
+      resume ? t('toVideo') : back ? t('back') : t('close')
+    );
+  }
   function show(where) {
     const old = mode;
     if(old==='preferencesTransfer' && where!==old)PreferenceFiles.leave();
@@ -135,19 +150,10 @@ const kadrNavigation = (() => {
       });
     }
     render();
+    PanelPolling.sync();
     if (watch) return;
-    const close = $('close'),
-      resume = opened && next >= 0;
-    const back = settingsPages.includes(where) || ['sourceEdit','extraSites'].includes(where) ||
-      (!opened && !direct && next > 0);
-    close.classList.toggle('resume', resume);
-    close.innerHTML = resume
-      ? icon('play', 17) + t('toVideo')
-      : icon(back ? 'back' : 'close', 21);
-    close.setAttribute(
-      'aria-label',
-      resume ? t('toVideo') : back ? t('back') : t('close')
-    );
+    syncClose();
+    const close=$('close');
     if (where === 'sites' && $('domain')) $('domain').value = draft;
     sheet.scrollTop = positions.get(where) || 0;
     scrollAnchor = sheet.scrollTop;
@@ -278,7 +284,7 @@ const kadrNavigation = (() => {
     if (kind === 'list') $('content').querySelector('.kicker')?.scrollIntoView({ block: 'start' });
     else $('domain').focus();
   }
-  return { chrome, show, reset, chooseSource };
+  return { chrome, show, reset, chooseSource, syncClose };
 })();
 function show(where) {
   kadrNavigation.show(where);

@@ -445,6 +445,7 @@ function refresh() {
   if (mode === 'stats' || mode === 'gate' || mode === 'error') render();
   else if (mode === 'quality' && $('actual') && $('actual').textContent !== actualQuality())
     $('actual').textContent = actualQuality();
+  PanelPolling.sync();
 }
 function actualQuality() {
   return media?.height ? Math.round(media.height) + 'p' : '—';
@@ -1312,10 +1313,9 @@ function renderChrome() {
   paintSeason();
   document.documentElement.lang = language;
   document.title = t('brand');
-  $('close').setAttribute('aria-label', t('close'));
   navChrome();
   $('brand').innerHTML = icon('logo', 25) + t('brand');
-  $('close').innerHTML = icon('close', 21);
+  kadrNavigation.syncClose();
   $('close').dataset.do = 'close';
   delete $('nav').dataset.player;
   $('nav').innerHTML = [
@@ -1337,6 +1337,36 @@ function renderChrome() {
     .join('');
   refresh();
 }
+// Keep the panel's existing sample-expiry and counter cadence while active.
+// An idle or hidden panel needs neither periodic callback. On visibility return
+// expire any retained samples immediately (including time spent suspended).
+const PanelPolling=(()=>{
+  let expiry=null,counters=null;
+  function expire(){
+    const expired=Diagnostics.expire();
+    if(media && sampleAge()>4200)refresh();
+    else if(expired && mode==='stats')render();
+  }
+  function sync(){
+    const visible=!document.hidden;
+    const needExpiry=visible&&(!!media||Diagnostics.expiryPending());
+    const needCounters=visible&&opened&&net.allowed&&!direct?.localID;
+    if(needExpiry&&expiry===null)expiry=setInterval(()=>{
+      expire();sync();
+    },1000);
+    else if(!needExpiry&&expiry!==null){clearInterval(expiry);expiry=null;}
+    if(needCounters&&counters===null)counters=setInterval(()=>{
+      if(!document.hidden&&opened&&net.allowed&&!direct?.localID)post('counters');
+      sync();
+    },2000);
+    else if(!needCounters&&counters!==null){clearInterval(counters);counters=null;}
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)expire();
+    sync();
+  });
+  return {sync};
+})();
 renderChrome();
 render();
 document.addEventListener('click', (e) => {
@@ -1357,12 +1387,8 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-do="about-logo"]')) e.preventDefault();
   if (e.key === 'Enter' && e.target.id === 'domain') action('add');
 });
-setInterval(() => {
-  const expired = Diagnostics.expire();
-  if (media && sampleAge() > 4200) refresh();
-  else if (expired && mode === 'stats') render();
-}, 1000);
-setInterval(() => {
-  if (!direct?.localID && opened && net.allowed && !document.hidden) post('counters');
-}, 2000);
-window.receive = channel.receive;
+window.receive = event => {
+  const result=channel.receive(event);
+  PanelPolling.sync();
+  return result;
+};

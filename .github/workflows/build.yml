@@ -42,6 +42,13 @@ jobs:
           node tools/contract.js
           node tests/core.js
           node tests/android-panel.js
+      - name: Verify synthetic HLS on Linux when FFmpeg is available
+        run: |
+          if command -v ffmpeg && command -v ffprobe; then
+            node tests/hls-fixture.js
+          else
+            echo "::warning::HLS regeneration and decode unverified. Install ffmpeg and ffprobe to run tests/hls-fixture.js."
+          fi
       - name: Build and test offline Android host
         working-directory: android
         run: |
@@ -106,7 +113,7 @@ jobs:
         run: |
           node .build/node_modules/playwright-core/cli.js install webkit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($suite in 'preferences-file-panel', 'diagnostic-export-panel', 'bridge-panel', 'reliability', 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'credits', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
+          foreach ($suite in 'preferences-file-panel', 'diagnostic-export-panel', 'panel-polling', 'bridge-panel', 'reliability', 'inputs', 'shared', 'library', 'collections', 'navigation', 'recovery', 'intro', 'sources', 'updates', 'appearance', 'compact', 'headings', 'shelf', 'source-launch', 'watch', 'lens', 'tracks', 'compatibility', 'query-identity', 'archive', 'credits', 'continuity', 'metered-policy', 'insights', 'cinema', 'traffic-dates', 'ui') {
             node "tests/$suite.js" --webkit
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -182,6 +189,8 @@ jobs:
           node tests/preferences-file-panel.js --webkit
           node tests/diagnostic-export-panel.js
           node tests/diagnostic-export-panel.js --webkit
+          node tests/panel-polling.js
+          node tests/panel-polling.js --webkit
           node tests/bridge-panel.js
           node tests/bridge-panel.js --webkit
           node tests/reliability.js

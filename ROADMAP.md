@@ -56,13 +56,13 @@ The source matters. If a video has only one quality level and the connection sta
 - **2.9.5 (source published):** native Android foundation with Kotlin, Material 3 and Media3; private APK, verified launch and playback. At the time of 2.9.5, full official emulator checks were pending.
 - **2.9.6 (published):** network recovery and diagnostic updates; 3/3 Android instrumentation checks; paired iPhone measurements did not establish a general speedup.
 - **2.9.7 (published):** preferences import/export, sanitized diagnostic export, credits, native Android local video and autofill continuity.
-- **2.9.8 (planned):** repository hygiene, release documentation and refinements to the settings-transfer experience.
-- **2.9.9 (planned):** final regression and release gate.
-- **3.0 (planned):** Android release and continued iOS development.
+- **2.9.8 (candidate)** adds Lens resolution limits, keeps the whole frame visible on rotation and clarifies settings transfer and network consent.
+- **2.9.9 (candidate)** focuses on regression checks, idle panel activity, Picture in Picture restoration and Android audio focus.
 
-The next iPhone checks cover VoiceOver, text size, PiP, rotation, network changes, source compatibility and in-place updates. Preserving the website sign-in session remains unresolved. There is no Android release date yet. A movie catalog and media server are outside the scope of 2.x.
+### Before release
 
-### Separate tasks for the next version
+Build each iOS candidate with the official Apple SDK. Verify the signed installation on iPhone, both fresh and over existing data. Check iOS 16 and a current runtime, VoiceOver, large text, safe areas, rotation, picture quality, PiP and playback position. Repeat Wi-Fi to cellular transitions after pausing with permission granted, expired and revoked. Website sign-in after a cold launch remains unresolved.
 
-- Add RU/EN preferences import and export at the bottom of Settings via Files and the share sheet. Use versioned JSON with an allowlist for appearance, language and player preferences. Validate the schema, preview and confirm, then save atomically with rollback. Exclude passwords, cookies, tokens, history, local files and metered network grants.
-- Add large scrolling RU/EN credits in About with Skip, Close and Reduce Motion. Creator & Lead Developer — ladaniwa. Co-development — Codex. Development coordination, design and QA — С.Р.Е.Д.А. Include technologies, thanks, version and license-accurate copyright.
+### Toward 3.0
+
+Android remains an offline foundation. Test local file access, interruptions and recovery on Android 13, a low-memory phone and a current emulator. Run instrumentation and verify release signing and R8 before distribution. Shared panel coverage, persistent storage and network permissions still need work. There is no Android release date. A movie catalog and media server are outside the scope of 2.x.
