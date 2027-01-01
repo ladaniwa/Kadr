@@ -1,6 +1,6 @@
-# Kadr 3.0.4 · Android
+# Kadr 3.0.5 · Android
 
-Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 30004.
+Private Android test build. Package `app.ladaniwa.kadr.foundation`, version code 30005.
 This project uses the Android SDK, Kotlin, Jetpack Compose, Material 3, AndroidX WebKit and Media3.
 The native home includes Library, Sources, Data usage and Settings destinations,
 with system light/dark and dynamic colors on supported devices. The shared offline
@@ -59,7 +59,7 @@ remains independent and uses the existing versioned preference record.
 The native fullscreen player overlays controls on the aspect-preserving video
 surface. Single tap reveals the controls; double-tap the left/right video area
 to seek. Use the timeline, fit/crop, playback speed, audio and subtitle selectors
-for supported local tracks. Subtitles are rendered from the selected Media3
+for supported local or remote tracks. An explicit fullscreen control requests landscape and restores the previous orientation request when leaving fullscreen or closing playback. Subtitles are rendered from the selected Media3
 cues. Track choices describe only the media metadata and supported tracks; a
 single-rendition file has no fictitious quality selector. The lock prevents
 accidental gestures but does not trap the user; unlock and Back remain available.
@@ -70,11 +70,34 @@ not in the foreground. The session belongs to the current decoder and has no
 background playback service. Normal backgrounding and audio interruptions
 preserve the existing paused-resume behavior.
 
-There is no INTERNET permission, privileged remote page, web browsing, arbitrary
-URL playback, updates or traffic measurement. The Sources and
-Data usage destinations disclose these limitations, and missing counters are
-not reported as zero. The optional appTrafficV1 bridge contract defines lossless
-totals but neither host advertises or measures it in this build.
+The Sources screen adds an explicit website/URL action. The remote browser is a
+separate ordinary WebView, never the privileged offline panel. It requests user
+interaction and allows compatible first-party HTTPS browsing only. The user may
+choose a supported direct MP4/HLS URL, or explicitly hand over a supported top-level
+HTML video source from the selected host. The remote decoder accepts public HTTPS
+on port 443 only; it checks all Media3 requests against the approved host and
+current network, binds DNS and sockets to the same network, rejects non-public
+answers, redirects, cleartext, protected playlists and credential export. No DRM,
+paywall, authentication or signed-URL restrictions are circumvented. The browser
+uses platform WebView DNS/TLS; its restrictions are not a substitute for the
+native decoder's transport policy. Arbitrary external embeds, cross-host CDNs,
+encrypted HLS, extensionless media, redirects, custom cookies, authenticated
+and unsupported dynamic sites are not guaranteed in this preview. The app does
+not keep a browsing page or decoder fetching silently in the background. A
+metered/cellular viewing requires explicit permission and network changes are
+checked. Local videos remain offline-capable.
+
+Native Media3 HLS adapts between available supported renditions; track controls
+and current resolution reflect actual Media3 information rather than the quality
+selected on the website. Local MP4 audio names may be read from bounded metadata
+only if the actual Media3 track ID can be matched; missing or ambiguous names
+retain honest language/number labels, and chapter tracks are not captions.
+The Data usage screen presents the latest native online viewing's accepted media
+and manifest payload bytes, the first rendered frame, first playing state,
+post-start playback waits and elapsed playing time when measured. This is not
+carrier billing, browser traffic, app-wide usage or proof of energy savings.
+The optional appTrafficV1 bridge contract remains separate and is not advertised
+as implemented. No public release or app-update workflow is enabled here.
 The bundled 24-second silent clip and preview are original synthetic assets. To regenerate
 them optionally use python3 make-demo.py with Pillow and ffmpeg (libx264). Regeneration
 is not part of Gradle and encoder versions may affect bytes.
@@ -108,6 +131,15 @@ is not part of Gradle and encoder versions may affect bytes.
    масштаб и убедиться, что изображение не растягивается.
 9. Проверить явный PiP на поддерживаемом устройстве, возврат и закрытие;
    обычный уход в фон не должен незаметно продолжать воспроизведение.
+10. На Android с жестовой и трёхкнопочной навигацией убедиться, что заголовки
+    и все вкладки целиком видны, включая вырез экрана. Закрепить портрет в
+    системной настройке, нажать кнопку полноэкранного режима, проверить тот же
+    кадр/позицию/паузу в landscape и возврат. При наличии поддерживаемого HLS
+    сменить дорожку/качество и убедиться, что реальный источник не подменяется.
+11. В разделе «Источники» открыть разрешённый HTTPS-адрес, явно подтвердить
+    передачу совместимого видео, проверить запуск, качество и диагностику.
+    Проверить отказ при неподдерживаемой/защищённой ссылке и при запрете мобильной
+    сети. Сценарии реальной сети отдельно от синтетических TLS/декодерных тестов.
 
 Run `transientAudioFocusLossRequiresExplicitPlay` with the Activity in the foreground.
 Verify that playback stays paused after focus returns and resumes on explicit Play.
