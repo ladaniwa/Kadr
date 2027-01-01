@@ -232,6 +232,7 @@ private fun LibraryCard(
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val compact = maxWidth < 250.dp || LocalDensity.current.fontScale > 1.5f
+                val previewWidth = if (maxWidth >= 500.dp) 148.dp else 88.dp
                 val info: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(label, style = MaterialTheme.typography.titleLarge,
@@ -264,7 +265,7 @@ private fun LibraryCard(
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LibraryPreview(item.thumbnailPath, item.id, Modifier.width(if (maxWidth >= 500.dp) 148.dp else 88.dp))
+                        LibraryPreview(item.thumbnailPath, item.id, Modifier.width(previewWidth))
                         Box(Modifier.weight(1f)) { info() }
                     }
                 }
