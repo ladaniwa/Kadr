@@ -16,8 +16,6 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Choreographer
 import android.view.View
 import androidx.lifecycle.ViewModelProvider
@@ -29,6 +27,9 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
@@ -40,6 +41,8 @@ import java.util.concurrent.atomic.AtomicReference
 /** Black-box lifecycle checks. No replacement WebView, simulated decoder or network. */
 @RunWith(AndroidJUnit4::class)
 class LifecycleBoundaryTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val ui = HorizonUi(compose)
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as Application
 
@@ -83,9 +86,12 @@ class LifecycleBoundaryTest {
     }
 
     private fun ActivityScenario<MainActivity>.awaitIdlePanel() {
-        awaitView("native picker enabled and no owner") {
-            it.openDocument.isEnabled && it.openDocument.isShown && it.web.isShown &&
-                !it.deck.isShown && !it.deck.keepScreenOn && it.player == null && !it.restart.isShown
+        ui.enabled("open_document")
+        ui.node("open_document").performScrollTo().assertIsDisplayed()
+        awaitView("hidden transport attached, not accessible; no player or display owner") {
+            it.web.isAttachedToWindow &&
+                it.web.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS &&
+                !it.deck.isShown && !it.deck.keepScreenOn && it.player == null
         }
         await("trusted document handshook, with no confirmed or requested player") {
             js("""location.href==='https://appassets.androidplatform.net/assets/Panel.html'
@@ -96,7 +102,7 @@ class LifecycleBoundaryTest {
 
     private fun ActivityScenario<MainActivity>.playBundled() {
         awaitIdlePanel()
-        assertEquals("true", js("document.getElementById('play').click(); true"))
+        ui.click("play_demo", scroll = true)
         awaitView("real first frame, foreground playback and display ownership") {
             it.rendered && it.deck.keepScreenOn && it.player?.isPlaying == true
         }
@@ -112,7 +118,10 @@ class LifecycleBoundaryTest {
         val observer = object : LifecycleObserver() {
             override fun onActivityPostCreated(a: Activity, state: Bundle?) {
                 if (a !is MainActivity || !first.compareAndSet(null, a)) return
-                requestedBeforeReady.set(!a.openDocument.isEnabled && a.player == null && !a.rendered)
+                // No committed document exists yet, so the bridge handshake cannot
+                // have published readiness before this rotation request.
+                requestedBeforeReady.set(!a.canPick && a.web.copyBackForwardList().currentIndex < 0 &&
+                    a.player == null && !a.rendered)
                 val landscape = a.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
                 target = if (landscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
                 a.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -192,12 +201,13 @@ class LifecycleBoundaryTest {
         val releaseProbe = CountDownLatch(1)
         val releasedByTest = AtomicBoolean()
         val previousModel = AtomicReference<PlaybackViewModel>()
-        val previousPicker = AtomicReference<View>()
+        val previousPicker = ui.retainedAction("open_document")
+        val previousActivity = AtomicReference<MainActivity>()
         val previousSelection = AtomicReference<DocumentValidation.Selection<Uri>>()
         val previousSnapshot = AtomicReference<PlaybackSnapshot>()
         try {
             onActivity { a ->
-                previousPicker.set(a.openDocument)
+                previousActivity.set(a)
                 val retained = ViewModelProvider(a)[PlaybackViewModel::class.java]
                 previousModel.set(retained)
                 // Controlled asynchronous provider verdict. This exercises the
@@ -215,37 +225,33 @@ class LifecycleBoundaryTest {
             }
             assertTrue("retained document probe entered its worker", probeEntered.await(5, TimeUnit.SECONDS))
             recreate()
+            ui.enabled("open_document")
+            ui.expectText("open_document", "Cancel check", "Отменить проверку", "Cancel", "Отмена")
+            expectNotice("Checking video…", "Проверяем видео…")
             onActivity { current ->
                 val model = ViewModelProvider(current)[PlaybackViewModel::class.java]
                 assertSame("the real pending probe survived the owner replacement", previousModel.get(), model)
                 assertSame(previousSelection.get(), model.validation.pending)
                 assertEquals(previousSnapshot.get(), model.state.snapshot)
-                assertTrue(current.openDocument.isEnabled && current.openDocument.isShown)
-                assertTrue(current.openDocument.text.toString() in setOf("Cancel", "Отмена"))
-                assertTrue(current.documentNotice.isShown)
                 assertNull(current.player)
-                val notice = current.documentNotice.text.toString()
-                assertFalse(previousPicker.get().isAttachedToWindow)
+                assertTrue(previousActivity.get().isDestroyed)
+                assertNotSame(previousActivity.get(), current)
 
-                // Deliver the retired owner's click after the successor is
-                // showing Cancel. The detached listener must not cancel the
-                // successor's validation, even when both share the same model.
-                // No-op because a listener was removed is also correct.
-                previousPicker.get().performClick()
+                // Deliver the real action captured from the retired Compose semantics
+                // node, not a newly looked-up node and not a private Activity method.
+                previousPicker()
                 assertSame("retired picker cancelled the live validation",
                     previousSelection.get(), model.validation.pending)
                 assertEquals("retired picker cleared the live document",
                     previousSnapshot.get(), model.state.snapshot)
-                assertEquals(notice, current.documentNotice.text.toString())
                 assertNull(model.documentResult.value)
                 assertNull(current.player)
             }
+            expectNotice("Checking video…", "Проверяем видео…")
             releaseProbe.countDown()
-            awaitView("successor gets live rejection rather than cancellation from retired UI") {
-                it.documentNotice.isShown && it.documentNotice.text.toString() in setOf(
-                    "Choose a readable video file.", "Выберите доступный видеофайл.") &&
-                    it.player == null && it.openDocument.isEnabled
-            }
+            expectNotice("Choose a readable video file.", "Выберите доступный видеофайл.")
+            ui.enabled("open_document")
+            onActivity { assertNull(it.player) }
             assertTrue("controlled probe must be released by the test, not time out", releasedByTest.get())
             awaitIdlePanel()
         } finally {
@@ -262,9 +268,9 @@ class LifecycleBoundaryTest {
                 assertTrue("the actual WebView renderer must terminate",
                     WebViewCompat.getWebViewRenderProcess(it.web)?.terminate() == true)
             }
+            scenario.expectRendererFailure()
             scenario.awaitView("renderer failure releases active playback and display") {
-                it.restart.isShown && it.restart.isEnabled && it.player == null &&
-                    !it.deck.isShown && !it.deck.keepScreenOn
+                it.player == null && !it.deck.isShown && !it.deck.keepScreenOn
             }
             scenario.onActivity { assertTrue(it.restart.performClick()) }
             scenario.awaitIdlePanel() // A previously playing viewing is NOT restored.
@@ -331,12 +337,10 @@ class LifecycleBoundaryTest {
                     if (a !is MainActivity || a === old.get()) return
                     observe(a)
                     a.deck.viewTreeObserver.addOnGlobalLayoutListener { observe(a) }
-                    a.documentNotice.addTextChangedListener(object : TextWatcher {
+                    a.documentNotice.addTextChangedListener(object : android.text.TextWatcher {
                         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                            observe(a)
-                        }
-                        override fun afterTextChanged(s: Editable?) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { observe(a) }
+                        override fun afterTextChanged(s: android.text.Editable?) {}
                     })
                 }
                 override fun onActivityPostSaveInstanceState(a: Activity, state: Bundle) {
@@ -361,11 +365,12 @@ class LifecycleBoundaryTest {
             try {
                 scenario.recreate()
                 assertTrue("expected a saved-state restoration, not a fresh launch", injected.get())
-                scenario.awaitView("unreadable restored document rejected with visible feedback") {
+                scenario.expectNotice("Choose a readable video file.", "Выберите доступный видеофайл.")
+                ui.enabled("open_document")
+                scenario.onActivity {
                     observe(it)
-                    it.documentNotice.isShown && it.documentNotice.text.toString() in setOf(
-                        "Choose a readable video file.", "Выберите доступный видеофайл.") &&
-                        it.openDocument.isEnabled && it.player == null && !it.rendered
+                    assertNull(it.player)
+                    assertFalse(it.rendered)
                 }
                 scenario.awaitIdlePanel()
                 assertFalse("no visible deck or decoder before invalid-document feedback", exposed.get())

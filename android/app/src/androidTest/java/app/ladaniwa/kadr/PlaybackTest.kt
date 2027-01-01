@@ -4,6 +4,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.lifecycle.Lifecycle
 import org.junit.Assert.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicBoolean
@@ -31,6 +34,8 @@ import android.content.res.Configuration
 
 @RunWith(AndroidJUnit4::class)
 class PlaybackTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val ui = HorizonUi(compose)
     private fun waitFor(description:String,condition:()->Boolean) {
         val end=SystemClock.elapsedRealtime()+30000
         while(!condition()) {
@@ -129,12 +134,9 @@ class PlaybackTest {
             var terminated=false
             scenario.onActivity { terminated=WebViewCompat.getWebViewRenderProcess(it.web)?.terminate()==true }
             assumeTrue("separate renderer unavailable",terminated)
-            waitFor("localized restart") {
-                var ready=false
-                scenario.onActivity { ready=it.restart.isShown && !it.banner.text.contains("WebView") && it.player==null }
-                ready
-            }
-            scenario.onActivity { it.restart.performClick() }
+            scenario.expectRendererFailure()
+            scenario.onActivity { assertNull(it.player) }
+            scenario.onActivity { assertTrue(it.restart.performClick()) }
             panelReady(scenario)
         }
     }
@@ -150,15 +152,10 @@ class PlaybackTest {
                 }
                 val monitor=instrumentation.addMonitor(filter,result,true)
                 try {
-                    scenario.onActivity {
-                        assertTrue("native picker available",it.openDocument.isEnabled)
-                        it.openDocument.performClick()
-                    }
-                    waitFor("native picker callback and no player") {
-                        var ready=false
-                        scenario.onActivity { ready=it.openDocument.isEnabled && it.web.isShown && it.player==null }
-                        monitor.hits==1 && ready
-                    }
+                    ui.click("open_document", scroll = true)
+                    waitFor("system picker launched exactly once") { monitor.hits == 1 }
+                    ui.enabled("open_document")
+                    scenario.onActivity { assertNull(it.player) }
                 } finally {
                     instrumentation.removeMonitor(monitor)
                 }
@@ -167,18 +164,10 @@ class PlaybackTest {
             scenario.onActivity { assertFalse(it.documentNotice.isShown) }
             chooseWithResult(Instrumentation.ActivityResult(Activity.RESULT_OK,
                 Intent().setData(Uri.parse("https://example.invalid/video.mp4"))))
-            scenario.onActivity {
-                assertTrue(it.documentNotice.isShown)
-                assertNull(it.player)
-                assertTrue(it.openDocument.isEnabled)
-            }
+            scenario.expectNotice("Choose a readable video file.", "Выберите доступный видеофайл.")
             chooseWithResult(Instrumentation.ActivityResult(Activity.RESULT_OK,
                 Intent().setData(Uri.parse("content://com.android.providers.media.documents/document/video%3A0"))))
-            scenario.onActivity {
-                assertTrue("ungranted document rejected",it.documentNotice.isShown)
-                assertNull(it.player)
-                assertTrue(it.openDocument.isEnabled)
-            }
+            scenario.expectNotice("Choose a readable video file.", "Выберите доступный видеофайл.")
             panelReady(scenario)
         }
     }
@@ -229,10 +218,7 @@ class PlaybackTest {
                     return null
                 }
                 fun selectFixture() {
-                    scenario.onActivity {
-                        assertTrue("picker can be reopened",it.openDocument.isEnabled)
-                        it.openDocument.performClick()
-                    }
+                    ui.click("open_document", scroll = true)
                     var openedNavigation=false
                     var selectedDownloads=false
                     waitFor("select the synthetic video from the system document picker") {
@@ -301,13 +287,15 @@ class PlaybackTest {
                     it.rendered && it.player?.let { p -> !p.playWhenReady && abs(p.currentPosition-saved[0])<=1000 }==true
                 }
                 scenario.onActivity { it.closeButton.performClick() }
-                await("document closed, picker available") { it.player==null && it.openDocument.isEnabled && it.web.isShown }
+                await("document closed and display released") { it.player==null && !it.deck.keepScreenOn }
+                ui.enabled("open_document")
                 selectFixture()
                 await("second explicit selection starts paused from zero") {
                     it.rendered && it.player?.let { p -> !p.playWhenReady && p.currentPosition<1000 }==true
                 }
                 scenario.onActivity { it.closeButton.performClick() }
-                await("repeated selection closed") { it.player==null && it.openDocument.isEnabled }
+                await("repeated selection closed") { it.player==null && !it.deck.keepScreenOn }
+                ui.enabled("open_document")
                 assertEquals("no persistent URI permission taken",grantsBefore,resolver.persistedUriPermissions.size)
                 panelReady(scenario)
             }
@@ -321,15 +309,7 @@ class PlaybackTest {
         // backgrounding the Activity. Lifecycle pausing must not mask this case.
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             panelReady(scenario)
-            val clicked=AtomicBoolean()
-            waitFor("open bundled playback") {
-                if(!clicked.get()) scenario.onActivity { a ->
-                    a.web.evaluateJavascript("""(()=>{const b=document.getElementById('play');
-                      if(!b||b.disabled||channel.state().stage!=='active')return false;
-                      b.click();return true})()""") { value -> if(value=="true") clicked.set(true) }
-                }
-                clicked.get()
-            }
+            ui.click("play_demo", scroll = true)
             fun await(message:String,condition:(MainActivity)->Boolean) {
                 waitFor(message) {
                     var ok=false
@@ -403,15 +383,7 @@ class PlaybackTest {
                 }
             }
             fun play() {
-                val clicked=AtomicBoolean()
-                waitFor("no active handshake") {
-                    if(!clicked.get()) scenario.onActivity {
-                        it.web.evaluateJavascript("""(()=>{const b=document.getElementById('play');
-                          if(!b||b.disabled||channel.state().stage!=='active')return false;
-                          b.click();return true})()""") { value -> if(value=="true") clicked.set(true) }
-                    }
-                    clicked.get()
-                }
+                ui.click("play_demo", scroll = true)
                 await("Media3 first frame") { it.rendered && it.player?.isPlaying==true }
             }
             fun positionInRange(a:MainActivity)=(a.player?.currentPosition ?: 0)>=9500
