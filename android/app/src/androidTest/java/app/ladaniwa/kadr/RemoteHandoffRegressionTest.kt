@@ -30,7 +30,8 @@ import java.util.concurrent.TimeUnit
 
 private const val PANEL="https://appassets.androidplatform.net/assets/Panel.html"
 private const val FIXTURE="https://raw.githubusercontent.com/ladaniwa/Kadr/9f9e2af5350a70fc5c227c0bf64368694634ad31/tests"
-private const val PAGE="https://raw.githubusercontent.com/ladaniwa/Kadr/9f9e2af5350a70fc5c227c0bf64368694634ad31/LICENSE"
+private const val WEB_ROOT="https://cdn.jsdelivr.net/gh/ladaniwa/Kadr@9f9e2af5350a70fc5c227c0bf64368694634ad31"
+private const val PAGE="$WEB_ROOT/LICENSE"
 
 /** Maintainer-owned geometry/silence only; production networking is opt-in. No external websites, account or credentials. */
 @RunWith(AndroidJUnit4::class)
@@ -156,7 +157,7 @@ class RemoteHandoffRegressionTest {
         assertFalse("use unmetered AVD Wi-Fi; never grant actual cellular usage silently",cm.isActiveNetworkMetered)
         launch().use { s ->
             initialPanel(s); ui.select("sources"); ui.click("open_browser",true)
-            val url=if(hls) "$FIXTURE/hls/master.m3u8" else "$FIXTURE/titled-tracks.mp4"
+            val url=if(fromWebsite) "$WEB_ROOT/tests/hls/master.m3u8" else if(hls) "$FIXTURE/hls/master.m3u8" else "$FIXTURE/titled-tracks.mp4"
             if(fromWebsite) {
                 // Use a real immutable, authorized HTTPS document. Production correctly rejects data: in the
                 // remote view. Only synthetic DOM content is inserted here; navigation/admission and Media3 are real.
