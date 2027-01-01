@@ -81,9 +81,13 @@ class HorizonShellTest {
             val field=ui.node("saved_site_address")
             field.performScrollTo().performTextInput("https://$host/path?query=fixture")
             ui.click("saved_site_add",true)
+            ui.await(hasTestTag("saved_site_error"))
+            // The production shelf itself must reveal the message once the IME animation settles.
+            // Do not scroll the error into view from the test.
+            compose.waitUntil(timeoutMillis=15_000) { ui.node("saved_site_error").isDisplayed() }
             ui.node("saved_site_error").assertIsDisplayed()
             ui.node("saved_site_open_0").assertDoesNotExist()
-            field.performTextClearance();field.performTextInput(host)
+            field.performScrollTo().performClick().performTextClearance();field.performTextInput(host)
             ui.click("saved_site_add",true)
             ui.await(hasTestTag("saved_site_open_0"))
             ui.node("saved_site_open_0").performScrollTo().assertIsDisplayed().assertTextContains(host)
