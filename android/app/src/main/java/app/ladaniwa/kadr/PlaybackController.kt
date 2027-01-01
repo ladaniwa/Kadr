@@ -9,6 +9,9 @@ import android.view.SurfaceView
 import androidx.lifecycle.*
 import java.util.concurrent.Executors
 import androidx.media3.common.*
+import androidx.media3.common.text.CueGroup
+import androidx.media3.ui.SubtitleView
+import java.util.concurrent.atomic.AtomicLong
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.ContentDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -91,10 +94,13 @@ internal class PlaybackViewModel(val state:PlaybackState,app:Context):ViewModel(
 }
 
 // Activity-scoped. The retained model has no reference back to this controller.
+@androidx.annotation.OptIn(markerClass=[UnstableApi::class])
 internal class PlaybackController(
     private val state:PlaybackState,
     private val host:Host,
     private val video:SurfaceView,
+    private val subtitles:SubtitleView,
+    private val platform:NativePlayerPlatform,
     private val library:LibraryManager,
     private val changed:()->Unit,
     private val localError:()->Unit
@@ -102,6 +108,11 @@ internal class PlaybackController(
     private val context=video.context.applicationContext
     private val handler=Handler(Looper.getMainLooper())
     private var progress:LibraryProgress?=null
+    private companion object { val sessions=AtomicLong() }
+    var sessionId=0L
+        private set
+    fun owns(session:Long)=session!=0L && session==sessionId && visible && !closed &&
+        player!=null && state.canAttach(host.owner)
     private var playbackEpoch=0L
     private var callbacks:Player.Listener?=null
     private var visible=false
@@ -153,20 +164,19 @@ internal class PlaybackController(
     }
 
     fun seek(delta:Long) {
-        player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
-            seekTo(it,seekPosition(it.currentPosition,delta,it.duration)) }
-    }
-    fun seekProgress(progress:Int) {
-        player?.let { if(it.duration>0L && it.isCurrentMediaItemSeekable)
-            seekTo(it,positionForProgress(progress,it.duration)) }
-    }
-    private fun seekTo(player:Player,position:Long) {
-        progress?.seek()
-        player.seekTo(position)
-        checkpoint()
+        val p=player ?: return
+        PlayerControlPolicy.seekTarget(p.currentPosition,p.duration,delta)?.let(::seekAbsolute)
     }
 
-    @androidx.annotation.OptIn(markerClass=[UnstableApi::class])
+    fun seekAbsolute(position:Long) {
+        val p=player ?: return
+        if(p.duration>0L && p.isCurrentMediaItemSeekable) {
+            progress?.seek()
+            p.seekTo(position.coerceIn(0L,p.duration))
+            checkpoint()
+        }
+    }
+
     private fun attach(autoplay:Boolean=false) {
         if(closed || !visible || player!=null || !state.canAttach(host.owner)) return
         val id=state.owner
@@ -175,14 +185,24 @@ internal class PlaybackController(
         progress=state.snapshot.libraryId?.let { LibraryProgress(saved) }
         val epoch=++playbackEpoch
         try {
-            val p=ExoPlayer.Builder(context).build()
+            val p=NativePlayerPlatform.configure(ExoPlayer.Builder(context)).build()
             player=p
-            p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),true)
             val listener=object:Player.Listener {
-                override fun onRenderedFirstFrame() { if(player===p && state.owner==id) rendered=true }
+                private fun current()=player===p && playbackEpoch==epoch && state.owner==id && owns(sessionId)
+                override fun onRenderedFirstFrame() { if(current()) rendered=true }
+                override fun onCues(cueGroup:CueGroup) {
+                    if(current()) subtitles.setCues(cueGroup.cues)
+                }
+                override fun onPositionDiscontinuity(oldPosition:Player.PositionInfo,
+                    newPosition:Player.PositionInfo,reason:Int) {
+                    // Includes user seeks coming from the active MediaSession.
+                    if(current() && rendered && reason==Player.DISCONTINUITY_REASON_SEEK) {
+                        progress?.seek()
+                        checkpoint()
+                    }
+                }
                 override fun onVideoSizeChanged(size:VideoSize) {
-                    if(player===p) {
+                    if(current()) {
                         aspect=videoAspect(size.width,size.height,size.pixelWidthHeightRatio)
                         changed()
                     }
@@ -192,24 +212,25 @@ internal class PlaybackController(
                     // lost and would resume on gain. Clear it for this owner only,
                     // before a later gain callback can restart playback.
                     // Leave focus acquisition, permanent loss and ducking to Media3.
-                    if(player===p && state.owner==id &&
+                    if(current() &&
                         reason==Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) {
                         state.interrupt()
                         p.pause()
                     }
                 }
                 override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int) {
-                    if(player===p && reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)
+                    if(current() && (reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                        reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY))
                         state.interrupt()
                 }
                 override fun onEvents(source:Player,events:Player.Events) {
-                    if(player!==p) return
+                    if(!current()) return
                     if(events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) && !p.playWhenReady ||
                         p.playbackState==Player.STATE_ENDED) checkpoint()
                     changed()
                 }
                 override fun onPlayerError(error:PlaybackException) {
-                    handler.post { if(player===p && state.owner==id) closePlayer(true) }
+                    handler.post { if(current()) closePlayer(true) }
                 }
             }
             callbacks=listener
@@ -224,6 +245,8 @@ internal class PlaybackController(
             } else {
                 p.setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://${context.packageName}/${R.raw.dusk}")),saved)
             }
+            sessionId=sessions.incrementAndGet()
+            platform.bind(p,video)
             p.playWhenReady=inForeground && autoplay && local==null
             p.prepare()
             changed()
@@ -247,12 +270,15 @@ internal class PlaybackController(
         playbackEpoch++
         handler.removeCallbacksAndMessages(null)
         val previous=player
+        sessionId=0L
         player=null
+        subtitles.setCues(emptyList())
         progress=null
         rendered=false
         if(previous!=null) {
             callbacks?.let { previous.removeListener(it) }
             callbacks=null
+            platform.unbind()
             previous.clearVideoSurfaceView(video)
             previous.release()
         }
@@ -265,26 +291,34 @@ internal class PlaybackController(
     }
 
     override fun onStart(owner:LifecycleOwner) {
+        if(closed) return
+        platform.onStart()
         visible=true
         attach()
     }
     override fun onResume(owner:LifecycleOwner) {
         if(closed) return
+        platform.onResume()
         inForeground=true
         changed()
     }
     override fun onPause(owner:LifecycleOwner) {
         inForeground=false
         if(closed) return
-        state.interrupt()
-        player?.pause()
+        if(!platform.onPause()) {
+            state.interrupt()
+            player?.pause()
+        }
         checkpoint()
         changed()
     }
     override fun onStop(owner:LifecycleOwner) {
         visible=false
         if(closed) return
+        state.interrupt()
+        player?.pause()
         checkpoint()
+        platform.onStop()
         releaseEngine()
         if(state.snapshot.libraryId!=null) state.detach()
         changed()

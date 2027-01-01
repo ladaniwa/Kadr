@@ -19,9 +19,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.Player
-import com.google.android.material.button.MaterialButton
-import java.util.Locale
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.runtime.remember
+import androidx.media3.ui.SubtitleView
+import app.ladaniwa.kadr.design.KadrTheme
 
+@androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
 class MainActivity : ComponentActivity() {
     internal lateinit var web:WebView
     private lateinit var state:PlaybackState
@@ -29,19 +33,21 @@ class MainActivity : ComponentActivity() {
     private lateinit var playback:PlaybackController
     internal val player get()=playback.player
     internal val rendered get()=playback.rendered
-    internal lateinit var toggle:MaterialButton
-    internal lateinit var closeButton:MaterialButton
-    internal lateinit var forward:MaterialButton
     private val host:Host get()=panel.host
-    internal lateinit var deck:LinearLayout
-    private lateinit var video:SurfaceView
-    internal lateinit var timeline:SeekBar
-    private lateinit var clock:TextView
+    internal lateinit var deck:FrameLayout
+    internal lateinit var video:SurfaceView
+    internal lateinit var subtitles:SubtitleView
+    internal lateinit var overlay:ComposeView
+    private lateinit var platform:NativePlayerPlatform
+    private var chrome by mutableStateOf<PlayerOverlayState?>(null)
+    private var selector:KadrTrackSelector?=null
+    private var session=0L
+    private var crop=false
+    private var locked=false
     internal lateinit var home:ComposeView
     private var section by mutableStateOf(HomeSection.Library)
     private var ui by mutableStateOf(HomeUi())
     private var restarting=false
-    private lateinit var rewind:MaterialButton
     private var ru=false
     private val started get()=panel.started
     private lateinit var screen:PlaybackState.Screen
@@ -75,17 +81,6 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun label(r:String,e:String)=if(ru) r else e
-    private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()
-    private fun button()=MaterialButton(this).apply {
-        isAllCaps=false
-        minimumWidth=0
-        minWidth=0
-        minHeight=dp(52)
-        setPadding(dp(8),0,dp(8),0)
-    }
-    private fun line()=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
-    private fun weight(n:Float)=LinearLayout.LayoutParams(0,-2,n)
-
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         model=ViewModelProvider(this,PlaybackViewModel.Factory(savedInstanceState,applicationContext))[PlaybackViewModel::class.java]
@@ -99,16 +94,18 @@ class MainActivity : ComponentActivity() {
         if(savedInstanceState?.containsKey("localDocument")==true && this.state.snapshot.document==null)
             localNotice=LocalNotice.INVALID
         enableEdgeToEdge()
-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view,insets ->
+        val root=FrameLayout(this)
+        home=ComposeView(this).apply {
+            // API 26–29 dispatch insets to siblings only until one consumes them.
+            consumeWindowInsets=false
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(home) { view,insets ->
             val p=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(p.left,p.top,p.right,p.bottom)
             insets
         }
-        home=ComposeView(this).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        }
-        root.addView(home,LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(home,-1,-1)
         // Retain the origin-restricted transport, never its former product UI.
         web=WebView(this).apply {
             visibility=View.INVISIBLE
@@ -118,62 +115,55 @@ class MainActivity : ComponentActivity() {
             importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
         root.addView(web,0,0)
-        deck=LinearLayout(this).apply {
-            setBackgroundColor(Color.rgb(16,18,29))
-            orientation=LinearLayout.VERTICAL
-            visibility=View.GONE
-            setPadding(dp(8),0,dp(8),dp(4))
-        }
-        video=SurfaceView(this)
-        val viewport=FrameLayout(this).apply {
+        platform=NativePlayerPlatform(this)
+        deck=FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(video,FrameLayout.LayoutParams(1,1,Gravity.CENTER))
+            visibility=View.GONE
             addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> if(attached) fit() }
         }
-        deck.addView(viewport,LinearLayout.LayoutParams(-1,0,1f))
-        val progress=line()
-        timeline=SeekBar(this).apply {
-            max=0
-            isEnabled=false
-            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
-                override fun onStartTrackingTouch(bar:SeekBar) {}
-                override fun onStopTrackingTouch(bar:SeekBar) { if(!dead) playback.seekProgress(bar.progress) }
-                override fun onProgressChanged(bar:SeekBar,n:Int,user:Boolean) {
-                    if(user && !dead && !bar.isPressed) playback.seekProgress(n)
-                }
-            })
+        video=SurfaceView(this)
+        subtitles=SubtitleView(this)
+        overlay=ComposeView(this).apply {
+            id=View.generateViewId()
+            visibility=View.GONE
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         }
-        clock=TextView(this)
-        progress.addView(timeline,LinearLayout.LayoutParams(0,dp(48),1f))
-        progress.addView(clock)
-        deck.addView(progress)
-        rewind=button().apply { setOnClickListener { if(!dead) playback.seek(-10000) } }
-        forward=button().apply { setOnClickListener { if(!dead) playback.seek(10000) } }
-        toggle=button().apply { setOnClickListener { if(!dead) playback.toggle() } }
-        closeButton=button().apply { setOnClickListener { if(!dead) playback.closePlayer() } }
-        val actions=line()
-        for(b in listOf(rewind,toggle,forward,closeButton)) {
-            actions.addView(b,weight(if(b===toggle) 1.7f else 1f).apply { setMargins(dp(2),0,dp(2),0) })
-        }
-        deck.addView(actions)
-        root.addView(deck,LinearLayout.LayoutParams(-1,0,1f))
+        deck.addView(video,FrameLayout.LayoutParams(1,1,Gravity.CENTER))
+        deck.addView(subtitles,-1,-1)
+        deck.addView(overlay,-1,-1)
+        root.addView(deck,-1,-1)
         setContentView(root)
         onBackPressedDispatcher.addCallback(this,back)
         panel=PanelHost(web,{ attached && this.state.restoring },::labels,::updatePicker,::unavailable,
             { if(!dead) showDocumentNotice(LocalNotice.DEMO) }) { op,id ->
             if(!dead) playback.effect(op,id)
         }
-        playback=PlaybackController(this.state,host,video,library,::renderPlayback) {
+        playback=PlaybackController(this.state,host,video,subtitles,platform,library,::renderPlayback) {
             showDocumentNotice(LocalNotice.PLAYBACK)
         }
         lifecycle.addObserver(playback)
+        overlay.setContent {
+            chrome?.let { view ->
+                val token=view.sessionId
+                val actions=remember(token) { actionsFor(token) }
+                KadrTheme(darkTheme=true) {
+                    KadrPlayerOverlay(view,actions) { plane,tap,enabled ->
+                        KadrPlayerGestures(plane,enabled,tap,actions.onSkip,actions.onFit,
+                            { if(accepts(token)) platform.brightnessFraction() else -1f },
+                            { if(accepts(token)) player?.volume ?: -1f else -1f },
+                            actions.onBrightness,actions.onVolume,
+                            { if(accepts(token)) feedback(it) },view.russian)
+                    }
+                }
+            }
+        }
         home.setContent {
             KadrHome(ui,section,::navigate,::playDemo,::pickOrCancel,
                 ::playFile,::favorite,::rename,::remove,::selectLanguage,::restartPanel) {
                 if(attached) root.setBackgroundColor(it)
             }
         }
-        library.changes.observe(this) { if(attached) updatePicker() }
+        library.changes.observe(this) { if(attached) renderPlayback() }
         model.documentResult.observe(this) { accepted ->
             if(accepted!=null && !dead) {
                 model.consumeDocumentResult()
@@ -226,14 +216,8 @@ class MainActivity : ComponentActivity() {
 
     private fun labels() {
         if(!attached) return
-        closeButton.text=label("Назад","Back")
-        rewind.text="−10"
-        forward.text="+10"
-        rewind.contentDescription=label("Назад на 10 секунд","Back 10 seconds")
-        forward.contentDescription=label("Вперёд на 10 секунд","Forward 10 seconds")
-        timeline.contentDescription=label("Позиция","Position")
-        refresh()
-        updatePicker()
+        platform.setLanguage(ru)
+        renderPlayback()
         if(started && !dead) web.evaluateJavascript("language('"+(if(ru) "ru" else "en")+"')",null)
     }
 
@@ -379,60 +363,113 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPictureInPictureModeChanged(isInPictureInPicture:Boolean,newConfig:Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPicture,newConfig)
+        if(!::playback.isInitialized || !attached) return
+        platform.onPipModeChanged(isInPictureInPicture)
+        renderPlayback()
+    }
+
+    private fun accepts(token:Long,allowLocked:Boolean=false)=!dead && playback.inForeground &&
+        !isInPictureInPictureMode && token==session && playback.owns(token) && (allowLocked || !locked)
+
+    private fun actionsFor(token:Long)=PlayerOverlayActions(
+        onBack={ if(accepts(token,true)) playback.closePlayer() },
+        onTogglePlay={ if(accepts(token)) playback.toggle() },
+        onSeekTo={ if(accepts(token)) playback.seekAbsolute(it) },
+        onSkip={ if(accepts(token)) playback.seek(it) },
+        onSpeed={ speed -> if(accepts(token)) player?.let { PlayerSpeed.set(it,speed) } },
+        onFit={ if(accepts(token)) { crop=it; fit(); chrome=chrome?.copy(crop=it) } },
+        onLock={ if(accepts(token,true)) { locked=it; chrome=chrome?.copy(locked=it) } },
+        onPip={ if(accepts(token) && platform.canEnterPip()) platform.enterPip() },
+        onTrack={ choice -> if(accepts(token)) player?.let { selector?.select(it,choice) } },
+        onBrightness={ if(accepts(token) && it.isFinite()) {
+            platform.setBrightness(it.coerceIn(.05f,1f))
+            chrome=chrome?.copy(brightness=platform.brightnessFraction())
+        } },
+        onVolume={ if(accepts(token) && it.isFinite()) {
+            // Gesture gain belongs to this decoder. Hardware keys still control STREAM_MUSIC.
+            player?.volume=it.coerceIn(0f,1f)
+            chrome=chrome?.copy(volume=player?.volume)
+        } }
+    )
+
+    private val clearFeedback=Runnable { chrome=chrome?.copy(feedback=null,brightness=null,volume=null) }
+    private fun feedback(value:String) {
+        chrome=chrome?.copy(feedback=value)
+        overlay.removeCallbacks(clearFeedback)
+        overlay.postDelayed(clearFeedback,1100)
+    }
+
     private fun renderPlayback() {
         if(!attached) return
-        home.visibility=if(state.active) View.GONE else View.VISIBLE
-        deck.visibility=if(state.active) View.VISIBLE else View.GONE
-        if(state.active) fit()
+        val token=playback.sessionId
+        val p=player?.takeIf { !dead && playback.owns(token) }
+        val active=p!=null
+        val show=active && !isInPictureInPictureMode
+        if(session!=token || !active) {
+            overlay.removeCallbacks(clearFeedback)
+            session=if(active) token else 0L
+            crop=false
+            locked=false
+            selector=if(active) KadrTrackSelector(token,localQuality=state.snapshot.libraryId!=null) else null
+            chrome=null
+        }
+        home.visibility=if(active || isInPictureInPictureMode) View.GONE else View.VISIBLE
+        deck.visibility=if(active) View.VISIBLE else View.GONE
+        overlay.visibility=if(show) View.VISIBLE else View.GONE
+        if(active) fit()
+        if(!isInPictureInPictureMode) platform.setImmersive(active)
         updatePicker()
+        if(show && p!=null) {
+            val local=state.snapshot.libraryId
+            val title=if(local==null) label("За горизонт","Beyond the horizon")
+                else library.current.rows.firstOrNull { it.id==local }?.label(ru)
+                    ?: label("Локальное видео","Local video")
+            chrome=PlayerOverlayState(
+                sessionId=token,title=title,russian=ru,playing=p.isPlaying,
+                playWhenReady=p.playWhenReady && p.playbackState!=Player.STATE_ENDED,
+                canPlay=p.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
+                positionMs=p.currentPosition,durationMs=p.duration,
+                seekable=p.duration>0 && p.isCurrentMediaItemSeekable,
+                buffering=p.playbackState==Player.STATE_BUFFERING,
+                speed=p.playbackParameters.speed,crop=crop,locked=locked,
+                canPip=platform.canEnterPip(),tracks=checkNotNull(selector).snapshot(p,ru),
+                feedback=chrome?.feedback,brightness=chrome?.brightness,volume=chrome?.volume)
+        } else {
+            overlay.removeCallbacks(clearFeedback)
+            chrome=null
+        }
         syncPlayback()
     }
 
     private fun fit() {
-        val v=video.parent as View
-        val (w,h)=fittedVideo(v.width,v.height,playback.aspect)
-        if(w>0 && h>0 && (video.layoutParams.width!=w || video.layoutParams.height!=h))
+        val width=deck.width
+        val height=deck.height
+        if(width<=0 || height<=0) return
+        val ratio=playback.aspect
+        val fit=fittedVideo(width,height,ratio)
+        // Bound the surface even for a malformed pixel aspect ratio.
+        val (w,h)=if(!crop) fit else {
+            val cover=if(width.toDouble()/height<ratio)
+                kotlin.math.ceil(height*ratio).toInt() to height
+            else width to kotlin.math.ceil(width/ratio).toInt()
+            cover.takeIf { maxOf(it.first,it.second)<=16384 } ?: fit
+        }
+        if(video.layoutParams.width!=w || video.layoutParams.height!=h)
             video.layoutParams=FrameLayout.LayoutParams(w,h,Gravity.CENTER)
     }
-    private fun formatTime(ms:Long):String {
-        if(ms<0L) return "--:--"
-        val seconds=ms/1000
-        return if(seconds>=3600) String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60)
-            else String.format(Locale.ROOT,"%d:%02d",seconds/60,seconds%60)
-    }
-    private fun refresh() {
-        val p=player
-        if(p==null) {
-            timeline.isEnabled=false
-            timeline.progress=0
-            timeline.max=0
-            rewind.isEnabled=false
-            forward.isEnabled=false
-            toggle.isEnabled=false
-            toggle.text=label("Пуск","Play")
-            clock.text="--:-- / --:--"
-            return
-        }
-        val duration=p.duration
-        val seekable=duration>0L && p.isCurrentMediaItemSeekable
-        timeline.max=timelineMaximum(duration)
-        timeline.isEnabled=seekable
-        rewind.isEnabled=seekable
-        forward.isEnabled=seekable
-        toggle.isEnabled=true
-        if(!timeline.isPressed) timeline.progress=progressForPosition(p.currentPosition,duration)
-        clock.text=formatTime(p.currentPosition)+" / "+formatTime(duration)
-        toggle.text=if(p.playWhenReady && p.playbackState!=Player.STATE_ENDED) label("Пауза","Pause") else label("Пуск","Play")
-    }
+
     private val tick=Runnable { syncPlayback() }
     private fun syncPlayback() {
-        if(!attached) return
-        timeline.removeCallbacks(tick)
-        refresh()
-        deck.keepScreenOn=playback.inForeground && player?.isPlaying==true
-        if(deck.keepScreenOn) {
+        deck.removeCallbacks(tick)
+        val p=player
+        val playing=attached && p!=null && playback.owns(session) && p.isPlaying
+        deck.keepScreenOn=playback.inForeground && playing
+        if(playing && p!=null) {
+            chrome=chrome?.copy(positionMs=p.currentPosition)
             playback.checkpoint(force=false)
-            timeline.postDelayed(tick,500)
+            deck.postDelayed(tick,500)
         }
     }
     override fun onSaveInstanceState(outState:Bundle) {
@@ -451,7 +488,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         state.retireScreen(screen)
-        timeline.removeCallbacks(tick)
+        deck.removeCallbacks(tick)
+        overlay.removeCallbacks(clearFeedback)
         deck.keepScreenOn=false
         playback.dispose(!isChangingConfigurations)
         panel.destroy()
