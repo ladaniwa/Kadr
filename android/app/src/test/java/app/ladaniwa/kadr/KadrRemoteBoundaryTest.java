@@ -2,6 +2,8 @@ package app.ladaniwa.kadr;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.URI;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -15,7 +17,10 @@ public final class KadrRemoteBoundaryTest {
     private final AtomicBoolean allowed=new AtomicBoolean(true);
     private final AtomicReference<Request> sent=new AtomicReference<>();
     private OkHttpClient fixture(int code,String range) {
-        return new OkHttpClient.Builder().addInterceptor(new KadrRemoteBoundary(origin,()->{
+        return fixture(code,range,KadrRemoteOrigins.single(origin));
+    }
+    private OkHttpClient fixture(int code,String range,KadrRemoteOrigins scope) {
+        return new OkHttpClient.Builder().addInterceptor(new KadrRemoteBoundary(scope,()->{
             if(!allowed.get()) throw new KadrRemoteFailure("metered");
         })).addInterceptor(chain->{
             reached.incrementAndGet(); sent.set(chain.request());
@@ -25,6 +30,26 @@ public final class KadrRemoteBoundaryTest {
             if(code==302)b.header("Location","https://bad.example.org/secret");
             return b.build();
         }).build(); // The terminal in-memory response never resolves a host or opens a socket.
+    }
+    @Test public void approvedCdnRequestsAreScopedAndNeverInheritBrowserCredentials() throws Exception {
+        String cdn="https://media.example.org/dir/master.m3u8";
+        KadrRemoteOrigins scope=KadrRemoteOrigins.approved(origin,cdn,Set.of(origin,"https://media.example.org"));
+        OkHttpClient client=fixture(200,null,scope);
+        String url=URI.create(cdn).resolve("seg.ts?q=abc%2Bdef").toString();
+        Request r=new Request.Builder().url(url)
+            .header("Referer",origin+"/private").header("Origin",origin)
+            .header("Cookie","sample").header("Authorization","sample").header("X-Sample","private").build();
+        try(Response response=client.newCall(r).execute()){
+            assertEquals(200,response.code());assertEquals(url,sent.get().url().toString());
+            assertNull(sent.get().header("Referer"));assertNull(sent.get().header("Origin"));
+            assertNull(sent.get().header("Cookie"));assertNull(sent.get().header("Authorization"));assertNull(sent.get().header("X-Sample"));
+        }
+        assertEquals("origin_consent_required",denied(client,r.newBuilder().url("https://third.example.org/seg.ts").build()).getMessage());
+        assertEquals(1,reached.get());
+        assertEquals("redirect",denied(fixture(302,null,scope),r).getMessage());
+        allowed.set(false);
+        assertEquals("metered",denied(client,r).getMessage());
+        assertEquals(2,reached.get());
     }
     @Test public void stripsAllCallerHeadersExceptValidatedRange() throws Exception {
         Request r=new Request.Builder().url(origin+"/x").header("Range","bytes=8-10")

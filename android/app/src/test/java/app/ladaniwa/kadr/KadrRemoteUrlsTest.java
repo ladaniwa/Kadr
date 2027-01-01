@@ -4,6 +4,8 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Set;
+import java.util.HashSet;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -20,6 +22,47 @@ public final class KadrRemoteUrlsTest {
             "https://169.254.169.254/v","https://127.1/v","https://0x7f.0.0.1/v","https://2130706433/v",
             "https://[::1]/v","https://watch.example.org/%0aAuth","https://watch.example.org/%5cfoo",
             "https://watch.example.org%2f@evil.example.org"}) assertNull("unexpectedly allowed: "+input,KadrRemoteUrls.page(input));
+    }
+    @Test public void explicitCdnOriginsAreCanonicalBoundedAndCopied() throws Exception {
+        String cdn="https://media.example.org/master.m3u8";
+        assertEquals("https://media.example.org",KadrRemoteUrls.origin("HTTPS://MEDIA.example.org:443/a"));
+        assertNotNull(KadrRemoteUrls.mediaCandidate(cdn));
+        assertNull(KadrRemoteUrls.candidate(SITE,cdn)); // legacy grant remains a single origin
+        assertNotNull(KadrRemoteOrigins.approved(SITE,"https://watch.example.org/same.mp4",Collections.singleton("https://watch.example.org"))
+            .requireResource("https://WATCH.example.org:443/seg.ts"));
+        assertNull(KadrRemoteUrls.mediaCandidate("https://media.example.org/watch?file=x.m3u8"));
+        Set<String> approved=new HashSet<>(Set.of("https://watch.example.org","https://media.example.org"));
+        KadrRemoteOrigins scope=KadrRemoteOrigins.approved(SITE,cdn,approved);
+        approved.add("https://other.example.org");
+        assertTrue(scope.permitsHost("MEDIA.EXAMPLE.ORG"));
+        assertFalse(scope.permitsHost("other.example.org"));
+        assertEquals(URI.create(cdn),scope.requireResource(cdn));
+        assertFalse(scope.permitsHost("media.example.org.evil.example.org"));
+        for(Set<String> invalid:Arrays.asList(
+                Set.of("https://watch.example.org"),
+                Set.of("https://media.example.org"),
+                Set.of("https://watch.example.org","https://media.example.org","https://other.example.org/path"),
+                Set.of("https://watch.example.org","https://media.example.org","https://other.example.org:443"),
+                Set.of("https://watch.example.org","https://media.example.org","https://127.0.0.1"),
+                Set.of("https://watch.example.org","https://media.example.org","https://a.example.org","https://b.example.org","https://c.example.org"))) {
+            try {KadrRemoteOrigins.approved(SITE,cdn,invalid);fail("invalid origin grant");}
+            catch(IllegalArgumentException expected){assertEquals("unsupported_source",expected.getMessage());}
+        }
+    }
+    @Test public void nestedHlsResourcesRequireExactIndependentOriginGrant() throws Exception {
+        String manifest="https://media.example.org/dir/master.m3u8";
+        KadrRemoteOrigins scope=KadrRemoteOrigins.approved(SITE,manifest,Set.of("https://media.example.org","https://watch.example.org"));
+        assertNotNull(scope.requireResource(URI.create(manifest).resolve("variant.m3u8").toString()));
+        assertNotNull(scope.requireResource(URI.create(manifest).resolve("//watch.example.org/clip.ts").toString()));
+        for(String resource:new String[]{"//segments.example.org/one.ts","https://media.example.org.evil.example.org/one.ts",
+                "https://media.example.org:444/one.ts","http://media.example.org/one.ts","https://127.0.0.1/one.ts",
+                "data:application/octet-stream;base64,QQ==","https://user@media.example.org/one.ts"}) {
+            try{scope.requireResource(URI.create(manifest).resolve(resource).toString());fail("unexpected grant");}
+            catch(KadrRemoteFailure expected){}
+        }
+        KadrRemoteOrigins explicit=KadrRemoteOrigins.approved(SITE,manifest,Set.of(
+            "https://media.example.org","https://watch.example.org","https://segments.example.org"));
+        assertNotNull(explicit.requireResource("https://segments.example.org/one.ts"));
     }
     @Test public void candidateIsDirectAndSameApprovedOrigin() {
         String signed = "https://watch.example.org/video.MP4?opaque=abc%2Bdef";

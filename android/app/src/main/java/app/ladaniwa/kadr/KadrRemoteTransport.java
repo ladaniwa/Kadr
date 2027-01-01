@@ -23,8 +23,8 @@ import okhttp3.OkHttpClient;
 
 /** Session-private connection pool. DNS and sockets stay on the exact same active Android Network. */
 final class KadrRemoteTransport implements Closeable {
-    private final String origin,host;
-    private final BooleanSupplier meteredAllowed;
+    private final KadrRemoteOrigins origins;
+    private final BooleanSupplier leaseActive,meteredAllowed;
     private final ConnectivityManager cm;
     private final AtomicLong generation=new AtomicLong();
     private final KadrRemoteCalls calls=new KadrRemoteCalls();
@@ -44,16 +44,19 @@ final class KadrRemoteTransport implements Closeable {
     private boolean observed;
     private volatile boolean closed;
 
-    KadrRemoteTransport(Context context,String origin,BooleanSupplier meteredAllowed) {
-        this.origin=origin;
-        this.host=KadrRemoteUrls.page(origin).getHost();
+    KadrRemoteTransport(Context context,KadrRemoteOrigins origins,BooleanSupplier leaseActive,BooleanSupplier meteredAllowed) {
+        this.origins=origins;
+        this.leaseActive=leaseActive;
         this.meteredAllowed=meteredAllowed;
         this.cm=context.getApplicationContext().getSystemService(ConnectivityManager.class);
         // If instrumentation/OEM cannot install a callback, read checks fall back to live queries.
         if(cm!=null)try{cm.registerDefaultNetworkCallback(callback);observed=true;}catch(RuntimeException ignored){}
     }
 
-    private void live()throws IOException {if(closed)throw new KadrRemoteFailure("closed");}
+    private void live()throws IOException {
+        if(closed)throw new KadrRemoteFailure("closed");
+        KadrRemoteNetworkPolicy.requireActive(leaseActive);
+    }
     Route route() throws IOException {
         live();
         if(cm==null)throw new KadrRemoteFailure("offline");
@@ -103,7 +106,7 @@ final class KadrRemoteTransport implements Closeable {
           .dns(name->{
               try{
                   checkRoute(n,epoch);
-                  if(!host.equalsIgnoreCase(name))throw new KadrRemoteFailure("source");
+                  if(!origins.permitsHost(name))throw new KadrRemoteFailure("origin_consent_required");
                   List<InetAddress> resolved=Arrays.asList(n.getAllByName(name));
                   if(!KadrRemoteUrls.publicAnswers(resolved))throw new KadrRemoteFailure("dns_policy");
                   if(android.os.Build.VERSION.SDK_INT>=30){
@@ -129,8 +132,12 @@ final class KadrRemoteTransport implements Closeable {
           .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
           .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
           .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
-          .addInterceptor(new KadrRemoteBoundary(origin,()->checkRoute(n,epoch)))
-          .addNetworkInterceptor(chain->{checkRoute(n,epoch);return chain.proceed(chain.request());}).build();
+          .addInterceptor(new KadrRemoteBoundary(origins,()->checkRoute(n,epoch)))
+          .addNetworkInterceptor(chain->{
+              checkRoute(n,epoch);
+              origins.requireResource(chain.request().url().toString());
+              return chain.proceed(chain.request());
+          }).build();
         } catch(RuntimeException | Error ex) {
             KadrRemoteCleanup.abandonSlot();
             throw ex;

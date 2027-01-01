@@ -26,6 +26,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import okhttp3.Call;
@@ -33,16 +34,25 @@ import okhttp3.OkHttpClient;
 
 @UnstableApi
 final class KadrRemoteSession implements Closeable {
-    private final String page;
+    private final KadrRemoteOrigins origins;
     private final URI asset;
     private final KadrRemoteTransport transport;
     private final AtomicLong bytes=new AtomicLong();
 
     KadrRemoteSession(Context context,String page,String media,BooleanSupplier meteredAllowed){
-        this.asset=KadrRemoteUrls.candidate(page,media);
-        if(asset==null)throw new IllegalArgumentException("unsupported_source");
-        this.page=page;
-        this.transport=new KadrRemoteTransport(context,page,meteredAllowed);
+        this(context,page,media,Collections.singleton(KadrRemoteUrls.origin(page)),meteredAllowed);
+    }
+
+    /** Only the native confirmation owner supplies canonical page/media origin consent. */
+    KadrRemoteSession(Context context,String page,String media,Set<String> approvedOrigins,BooleanSupplier meteredAllowed){
+        this(context,page,media,approvedOrigins,()->true,meteredAllowed);
+    }
+
+    KadrRemoteSession(Context context,String page,String media,Set<String> approvedOrigins,
+                      BooleanSupplier leaseActive,BooleanSupplier meteredAllowed){
+        this.origins=KadrRemoteOrigins.approved(page,media,approvedOrigins);
+        this.asset=KadrRemoteUrls.mediaCandidate(media);
+        this.transport=new KadrRemoteTransport(context,origins,leaseActive,meteredAllowed);
     }
 
     /** Readable media/manifest bytes passed to Media3; not radio, website, or device-wide traffic. */
@@ -90,8 +100,10 @@ final class KadrRemoteSession implements Closeable {
         }
         @Override public long open(DataSpec spec)throws IOException {
             if(type==C.DATA_TYPE_DRM)throw new KadrRemoteFailure("protected_media");
-            if(spec.httpMethod!=DataSpec.HTTP_METHOD_GET || spec.httpBody!=null
-                    || KadrRemoteUrls.resource(page,spec.uri.toString())==null)throw new KadrRemoteFailure("source");
+            // Media3 resolves all HLS child resources before the DataSource sees them.
+            // An unapproved child never reaches DNS, whether a variant, segment or rendition.
+            origins.requireResource(spec.uri.toString());
+            if(spec.httpMethod!=DataSpec.HTTP_METHOD_GET || spec.httpBody!=null)throw new KadrRemoteFailure("source");
             try{
                 route=transport.route();
                 OkHttpClient client=transport.client(route);

@@ -14,15 +14,16 @@ import okhttp3.Response;
 final class KadrRemoteBoundary implements Interceptor {
     interface Check { void run() throws IOException; }
     private static final Pattern RANGE=Pattern.compile("bytes=([0-9]{1,19})-([0-9]{0,19})");
-    private final String origin;
+    private final KadrRemoteOrigins origins;
     private final Check permitted;
-    KadrRemoteBoundary(String origin,Check permitted){this.origin=origin;this.permitted=permitted;}
+    KadrRemoteBoundary(String origin,Check permitted){this(KadrRemoteOrigins.single(origin),permitted);}
+    KadrRemoteBoundary(KadrRemoteOrigins origins,Check permitted){this.origins=origins;this.permitted=permitted;}
 
     @Override public Response intercept(Chain chain) throws IOException {
         Request input=chain.request();
         permitted.run();
-        if(KadrRemoteUrls.resource(origin,input.url().toString())==null || !"GET".equals(input.method()) || input.body()!=null)
-            throw new KadrRemoteFailure("source");
+        origins.requireResource(input.url().toString());
+        if(!"GET".equals(input.method()) || input.body()!=null)throw new KadrRemoteFailure("source");
         Request.Builder clean=new Request.Builder().url(input.url()).get().header("Accept-Encoding","identity").header("User-Agent","Kadr");
         String range=input.header("Range");
         long start=0, maxEnd=Long.MAX_VALUE;

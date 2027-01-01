@@ -34,13 +34,23 @@ final class KadrRemoteUrls {
         return u;
     }
 
+    static String origin(String raw) {
+        URI uri=page(raw);
+        return uri==null?null:"https://"+uri.getHost().toLowerCase(Locale.ROOT);
+    }
+
     static URI resource(String page, String asset) {
         URI a=page(page), b=page(asset);
         return a!=null && b!=null && a.getHost().equalsIgnoreCase(b.getHost()) ? b : null;
     }
 
     static URI candidate(String page,String media) {
-        URI u=resource(page,media);
+        return resource(page,media)==null ? null : mediaCandidate(media);
+    }
+
+    /** Eligibility only, NOT permission; a cross-origin direct source needs a separate user grant. */
+    static URI mediaCandidate(String media) {
+        URI u=page(media);
         if(u==null)return null;
         String path=u.getRawPath().toLowerCase(Locale.ROOT);
         return path.endsWith(".mp4") || path.endsWith(".m3u8") ? u : null;
