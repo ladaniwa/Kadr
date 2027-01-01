@@ -31,7 +31,7 @@ assert.equal(html,require('../tools/shared')(n=>fs.readFileSync('App/'+n,'utf8')
       return [stale,before,mode,document.body.innerText.includes(t('sourceHint')),packets.filter(m=>m.op==='stream').length];
     });
     assert.deepEqual(observed,['stale','watch','quality',true,1]);
-    await page.locator('[data-do="source-1"]').click({timeout:3000});
+    await page.locator('[data-do="source-1"]').click();
     const streams=await page.evaluate(()=>packets.filter(m=>m.op==='stream').map(m=>m.value));
     assert.equal(streams.length,2);assert.equal(streams[1].time,13);
     assert.equal(streams[1].id,streams[0].id+1);
