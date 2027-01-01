@@ -1,6 +1,6 @@
 # Installation
 
-## Installing 2.9.9
+## Installing 2.9.10
 
 The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9) targets iOS 16 or later. Before signing, compare the IPA size and SHA-256 with the release. Signing changes the file. Keep the same bundle identifier and signing team for an in-place update. Uninstalling removes local copies, so keep originals separately. Playback was checked on iPhone 14 Pro; website sign-in persistence and further physical LTE checks remain open. Historical builds 2.8.1–2.8.8 are not recommended for installation.
 
@@ -8,7 +8,7 @@ The [latest published unsigned IPA](https://github.com/ladaniwa/Kadr/releases/ta
 
 ## AltStore Classic, SideStore and Feather
 
-The public source is already available and lists published builds only. Add the URL under Sources in your installer. If a listed download is missing, the installer may not automatically fall back to an earlier build. The feed includes 2.9.9 and 2.9.8; earlier intermediate 2.9 builds are installed manually. If the source is unavailable or the checksum differs from the release, use manual installation below.
+The public source is already available and lists published builds only. Add the URL under Sources in your installer. If a listed download is missing, the installer may not automatically fall back to an earlier build. The feed includes 2.9.10, 2.9.9 and 2.9.8; earlier intermediate 2.9 builds are installed manually. If the source is unavailable or the checksum differs from the release, use manual installation below.
 
 `https://raw.githubusercontent.com/ladaniwa/Kadr/main/source.json`
 

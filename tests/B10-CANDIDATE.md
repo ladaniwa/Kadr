@@ -1,8 +1,12 @@
-# 2.9.10: проверка кандидата / candidate checklist
+# 2.9.10: результаты проверки / validation record
+
+[CI #65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) — all four jobs passed: Windows, metadata, Android (API 35, 6/6, 0 skipped), and macOS (official SDK, Standard, Archive, Lens, Media and migrations). The IPA SHA-256 is `a6956c5f7098ae98fad5f3d22d8a59739c294b1b51706d8bb2ff03cdb7cd2109`. Tested on iPhone 14 Pro. Physical Android coverage and deterministic local audio track labels remain open. The checklist below records the pre-publication plan.
+
+[CI №65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) — все четыре задания пройдены; Android API 35: 6/6 без пропусков; macOS: SDK, Standard, Archive, Lens, Media и миграции. IPA проверен на iPhone 14 Pro. Физические проверки Android и подробные названия локальных аудиодорожек остаются открытыми. Ниже сохранён план проверки перед публикацией.
 
 ## До публикации
 
-Это план проверки, а не отчёт о результатах.
+Первоначальный план проверки.
 
 1. Зафиксировать чистый коммит и сверить версии: iOS 2.9.10 (10), Android 2.9.10 (20910). Пока кандидат не опубликован, в ленте обновлений и ссылках на установку остаётся 2.9.9.
 2. Windows: проверить переносимый C-код, панель в Edge и WebKit, миграции панели. macOS: собрать IPA через `sh build-mac.sh`, выполнить `sh tests/simulator.sh all` и миграции. Отдельно записать результаты Standard, Archive, Lens и Media. Проверить исполняемый файл для iPhone, манифест приватности и SHA-256 IPA; сведения о сборке должны указывать на тот же коммит.
@@ -14,7 +18,7 @@
 
 ## Before publication
 
-This is a checklist, not a test report.
+Original pre-publication checklist.
 
 1. Record the clean commit and check the versions: iOS 2.9.10 (10), Android 2.9.10 (20910). The public feed and installation links stay on 2.9.9 while the candidate is unpublished.
 2. Windows: run portable C, Edge, WebKit and panel migration tests. macOS: build with `sh build-mac.sh`, run `sh tests/simulator.sh all` and the migration suites. Record Standard, Archive, Lens and Media separately. Verify the device binary, privacy manifest and IPA checksum; match provenance to the commit.

@@ -4,7 +4,7 @@
 
 **A video player for imperfect connections**
 
-**Kadr 2.9.9** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
+**Kadr 2.9.10** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
 ![Kadr demonstration on iPhone](preview/iphone-demo.webp)
 
@@ -39,6 +39,15 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 ## Credits
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
+
+## What’s new in 2.9.10
+
+- Final 2.x stabilization: native iOS builds now use only the official Apple SDK; Windows retains web and portable tests.
+- One catalogue for built-in sources and route-aware interface counters that distinguish missing measurements from zero.
+- Android instrumentation on API 35 passed all six cases, and HLS fixtures were decoded. Android remains source-only.
+- [CI #65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) passed Windows, Android, metadata, Apple SDK, native simulator and migration tests. Tested on iPhone 14 Pro. Detailed local audio track titles and website sign-in after a cold launch remain open.
+
+[Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.10)
 
 ## What’s new in 2.9.9
 
@@ -108,7 +117,7 @@ Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI 
 - Three independent modules now manage local storage, mobile network permission and the playback session. The cross-built IPA startup crash was fixed in 2.8.9; launch was confirmed on an iPhone 14 Pro.
 - Lens has a compact dark audio/subtitle menu with a white checkmark. It uses verified track metadata, with language/number fallback. Appearance includes seasonal theme previews and black OLED, graphite or theme-colored video margins.
 - Statistics update in place. Storage safeguards and paused playback recovery were improved. A repeat LTE prompt and website reload after returning to the app may still occur. Some websites may require sign-in again.
-- Historical builds 2.8.1–2.8.8 are preserved for reference, not recommended for installation. The update feed stayed on 2.8.10 during development; 2.9.9 is now available. Physical battery, startup and buffering comparisons remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) · [Changelog](docs/CHANGELOG.md).
+- Historical builds 2.8.1–2.8.8 are preserved for reference, not recommended for installation. The update feed stayed on 2.8.10 during development; 2.9.10 is now available. Physical battery, startup and buffering comparisons remain open. [Release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.8-build.10) · [Changelog](docs/CHANGELOG.md).
 
 ## What’s new in 2.7.3
 

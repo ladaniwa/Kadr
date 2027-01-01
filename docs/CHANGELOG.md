@@ -1,16 +1,18 @@
 # Changelog
 
-## 2.9.10 (private candidate, not released)
+## 2.9.10
 
-Candidate changes under verification:
+Final stabilization release:
 
 - Remove the hand-written iOS declarations and Windows linker path. Windows remains a platform for web resources, browser tests and portable C checks; macOS with the official Apple SDK builds and validates the device executable.
 - Use one catalogue for the five existing built-in sources, so their default home paths agree between the panel and iOS.
 - Separate interface readings when the active route or set of interfaces changes. A missing interface is not a measured zero. Bridge v2 still carries unsigned 32-bit counters; fixtures exercise the existing wrap handling and cumulative totals above 4 GiB. Interface traffic includes other apps; Android still has no traffic measurement.
 - Require the Android instrumentation suite to run on an official API 35 emulator and the synthetic HLS fixtures to decode on Linux. Building a test APK alone is not a device result.
 
-The public update feed stays on 2.9.9. This candidate does not fix website sign-in after force-closing, merge the Lens and AVKit controls or finish the Cinema refactor. No battery or startup improvement is claimed. [Checks required before release](../tests/B10-CANDIDATE.md).
-- Android rotation test now anchors restoration to the original player position at its actual pause callback rather than the request instant. On Android 17, the previous baseline reported 5/6 passing and reproduced a rotation assertion failure; the corrected candidate still requires device execution.
+- Android rotation tests compare the restored position to the actual pause callback without increasing tolerance. Android API 35 instrumentation passed 6/6, without skips.
+- Standard iOS simulator test now waits for foreground and matching network epoch and verifies actual player ownership before exercising playback.
+
+[CI #65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) passed all jobs, including SDK, native simulators, migrations and Android instrumentation. Tested on iPhone 14 Pro. Website sign-in after force-closing and detailed audio track titles remain limited on some sources; Lens/AVKit consolidation and the Cinema refactor remain open. No battery or startup improvement is claimed. [Validation record](../tests/B10-CANDIDATE.md).
 
 ## 2.9.9
 

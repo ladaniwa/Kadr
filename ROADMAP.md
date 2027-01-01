@@ -2,7 +2,7 @@
 
 [Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9)
 
-**2.9.9** is the latest published iOS IPA; Android remains a source-only foundation. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**2.9.10** is the latest published iOS IPA; Android remains a source-only foundation. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
 
 ## Available now
 
@@ -35,6 +35,7 @@
 | [2.9.7](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.7) | Preferences and diagnostic export, credits, native Android local media and autofill continuity. |
 | [2.9.8](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.8) | Lens quality limits, settings transfer, rotation and network consent. |
 | [2.9.9](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9) | Regression checks, panel timers, PiP and Android audio focus. |
+| [2.9.10](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.10) | SDK-only iOS builds, common source catalogue, counter continuity and mandatory native Android tests. |
 
 ## 2.4 results
 
@@ -48,7 +49,7 @@ We’ll repeat tests on the same iPhone with the same videos and cache condition
 
 The source matters. If a video has only one quality level and the connection stays slower than its bitrate, the buffer will eventually run out. Websites control playback in their own players. [More about networks and playback](docs/NETWORK.md).
 
-## Next steps in 2.9
+## 2.9 release history
 
 - **2.8.10 (published)** separates storage, network permission and playback sessions into modules. Statistics, track selection and appearance have changed. Paired iPhone measurements and network transitions after a pause remain open.
 - **2.9.1 (published):** official Apple SDK, ABI and provenance.
@@ -60,12 +61,12 @@ The source matters. If a video has only one quality level and the connection sta
 - **2.9.7 (published):** preferences import/export, sanitized diagnostic export, credits, native Android local video and autofill continuity.
 - **2.9.8 (published)** adds Lens resolution limits, keeps the whole frame visible on rotation and clarifies settings transfer and network consent.
 - **2.9.9 (published)** focuses on regression checks, idle panel activity, Picture in Picture restoration and Android audio focus.
-- **2.9.10 (private candidate):** SDK-only native iOS builds, built-in source consistency, interface-counter handling and stricter Android/media fixture checks. [Candidate checklist](tests/B10-CANDIDATE.md).
+- **2.9.10 (published):** SDK-only native iOS builds, built-in source consistency, interface-counter handling and stricter Android/media fixture checks. [Validation record](tests/B10-CANDIDATE.md).
 
 ### 2.9 outcome and remaining validation
 
-The published 2.9.8 and 2.9.9 IPAs were built with the official Apple SDK; private Windows/macOS, Android and metadata CI passed across initial and targeted reruns. A physical iPhone 14 Pro smoke check found no new issues; sign-in after a cold launch still fails on some sites. Further iOS 16/current iOS, VoiceOver, large text, fresh-install and Wi-Fi/cellular pause-transition tests remain. Further Cinema refactoring and a decision about the separate Lens and system AVKit control surfaces remain open.
+The published 2.9.8–2.9.10 IPAs were built with the official Apple SDK. [CI #65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) passed all jobs, including six Android API 35 instrumentation tests. Tested on iPhone 14 Pro; sign-in after a cold launch still fails on some sites and local audio titles may be limited to the language. Further iOS 16/current iOS, VoiceOver, large text, fresh-install and Wi-Fi/cellular pause-transition tests remain. Further Cinema refactoring and a decision about the separate Lens and system AVKit control surfaces remain open.
 
 ### Toward 3.0
 
-Android remains an offline foundation. Test local file access, interruptions and recovery on Android 13, a low-memory phone and a current emulator. Run instrumentation and verify release signing and R8 before distribution. Shared panel coverage, persistent storage and network permissions still need work. There is no Android release date. A movie catalog and media server are outside the scope of 2.x.
+Android remains an offline foundation. Test local file access, interruptions and recovery on Android 13, a low-memory phone and a current emulator. Extend native instrumentation to the production Android feature set and verify release signing and R8 before distribution. Improve deterministic local audio-track labels without inventing studio names. Shared panel coverage, persistent storage and network permissions still need work. There is no Android release date. A movie catalog and media server are outside the scope of 2.x.

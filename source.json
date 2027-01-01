@@ -15,6 +15,16 @@
       "tintColor": "76EFC4",
       "versions": [
         {
+          "version": "2.9.10",
+          "buildVersion": "10",
+          "date": "2027-01-01T12:02:00Z",
+          "minOSVersion": "16.0",
+          "size": 439249,
+          "sha256": "a6956c5f7098ae98fad5f3d22d8a59739c294b1b51706d8bb2ff03cdb7cd2109",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.9-build.10/Kadr-2.9-build10-unsigned.ipa",
+          "localizedDescription": "Final 2.x stabilization: official SDK-only iOS builds, source catalogue, interface counter continuity and stricter native test coverage."
+        },
+        {
           "version": "2.9.9",
           "buildVersion": "9",
           "date": "2027-01-01T09:42:28Z",
@@ -155,11 +165,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "versionDate": "2027-01-01T09:42:28Z",
-      "version": "2.9.9",
-      "size": 438616,
-      "sha256": "6b10a4e4be05750bb3c4e6ff35c47d8706bf267182db2043ef432a9daf1d89f4",
-      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.9-build.9/Kadr-2.9-build9-unsigned.ipa"
+      "versionDate": "2027-01-01T12:02:00Z",
+      "version": "2.9.10",
+      "size": 439249,
+      "sha256": "a6956c5f7098ae98fad5f3d22d8a59739c294b1b51706d8bb2ff03cdb7cd2109",
+      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.9-build.10/Kadr-2.9-build10-unsigned.ipa"
     }
   ],
   "news": []
