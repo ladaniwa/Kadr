@@ -48,6 +48,7 @@ internal fun KadrFeatureCard(
     title: String,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
+    artwork: (@Composable () -> Unit)? = null,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -57,31 +58,34 @@ internal fun KadrFeatureCard(
         color = colors.primaryContainer,
         contentColor = colors.onPrimaryContainer,
     ) {
-        BoxWithConstraints {
-            val compact = maxWidth < 280.dp
-            val showFrames = !compact && LocalDensity.current.fontScale < 1.5f
-            Column(Modifier.fillMaxWidth().padding(if (compact) 16.dp else 22.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(eyebrow, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                    if (showFrames) FrameMark()
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    title,
-                    modifier = Modifier.semantics { heading() },
-                    style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
-                )
-                if (!supportingText.isNullOrBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(supportingText, style = MaterialTheme.typography.bodyLarge)
-                }
-                if (actions != null) {
-                    Spacer(Modifier.height(16.dp))
-                    actions()
+        Column {
+            artwork?.invoke()
+            BoxWithConstraints {
+                val compact = maxWidth < 280.dp
+                val showFrames = !compact && LocalDensity.current.fontScale < 1.5f
+                Column(Modifier.fillMaxWidth().padding(if (compact) 16.dp else 22.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(eyebrow, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                        if (showFrames) FrameMark()
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        title,
+                        modifier = Modifier.semantics { heading() },
+                        style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                    )
+                    if (!supportingText.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(supportingText, style = MaterialTheme.typography.bodyLarge)
+                    }
+                    if (actions != null) {
+                        Spacer(Modifier.height(16.dp))
+                        actions()
+                    }
                 }
             }
         }
