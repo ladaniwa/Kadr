@@ -8,7 +8,7 @@ bridge and native Media3 player remain in place.
 API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
 Android System WebView supporting the origin-restricted AndroidX message listener and
 modern JS (including Object.hasOwn). The host fails closed on incompatible WebViews.
-Target and compile SDK 35. No device ABI-specific libraries are required.
+Target and compile SDK 35. Compose packages AndroidX graphics native libraries for arm64-v8a, armeabi-v7a, x86 and x86_64; the host does not require a custom native engine.
 
 ## Build from this directory
 
