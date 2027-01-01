@@ -107,7 +107,7 @@ class PlayerOverlayTest {
                 for (name in listOf("play_pause","timeline","tracks")) ui.node("kadr_player_$name").assertDoesNotExist()
                 var at=0L; lateinit var p: Player
                 s.onActivity { p=checkNotNull(it.player); at=p.currentPosition }
-                ui.node(root).performTouchInput { doubleClick(Offset(width*.84f,height*.36f)) }
+                ui.node(root).performTouchInput { doubleClick(Offset(width*.84f,height*.36f),100L) }
                 inst.waitForIdleSync()
                 s.onActivity { assertSame(p,it.player); assertFalse(p.playWhenReady); assertEquals("locked gestures ignored",at,p.currentPosition) }
                 physical("unlock"); ui.await(hasTestTag("kadr_player_back")); assertControlInside("kadr_player_back")
@@ -131,7 +131,7 @@ class PlayerOverlayTest {
                 it.player === p && !p.playWhenReady && abs(p.currentPosition-time) <= 450
             }
             at(5_000)
-            fun twice(fraction: Float) = ui.node(root).performTouchInput { doubleClick(Offset(width*fraction,height*.37f)) }
+            fun twice(fraction: Float) = ui.node(root).performTouchInput { doubleClick(Offset(width*fraction,height*.37f),100L) }
             twice(.84f); at(15_000); twice(.16f); at(5_000)
             val seeks=mutableListOf<Long>()
             val listener=object: Player.Listener {
@@ -237,22 +237,25 @@ class PlayerOverlayTest {
             }
             sameOwner()
             var initial:String?=null
-            s.awaitStatus("decoder exposes an actual tagged audio format") {
-                initial=p.audioFormat?.language
+            // Read the actually selected native group. Some decoders defer format activation until Play.
+            s.awaitStatus("one tagged native audio track selected") {
+                initial=selectedLanguage(p,C.TRACK_TYPE_AUDIO).singleOrNull()
                 isEnglish(initial) || isRussian(initial)
             }
             val wantRussian=isEnglish(initial)
+            fun desired(lang:String?) = if (wantRussian) isRussian(lang) else isEnglish(lang)
             ui.playerClick("tracks"); ui.await(hasTestTag("kadr_player_audio"))
             ui.node("kadr_player_quality").assertDoesNotExist()
             val audioRow=if (wantRussian) option("audio","Russian","Русский") else option("audio","English","Английский")
             val retiredAudio=checkNotNull(audioRow.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action)
             audioRow.performClick()
-            s.awaitStatus("native alternate audio selected and decoder format switched") {
-                fun desired(lang:String?) = if (wantRussian) isRussian(lang) else isEnglish(lang)
-                selectedLanguage(p,C.TRACK_TYPE_AUDIO).any { desired(it) } && desired(p.audioFormat?.language) &&
-                    !p.playWhenReady && abs(p.currentPosition-12_000L)<350
+            s.awaitStatus("native alternate audio selected without losing paused position") {
+                selectedLanguage(p,C.TRACK_TYPE_AUDIO).any { desired(it) } && !p.playWhenReady && abs(p.currentPosition-12_000L)<350
             }
             sameOwner()
+            // Guarantee an actual Off → On transition even if the system locale selected text by default.
+            option("subtitles","Off","Выключены").performClick()
+            s.awaitStatus("caption stream initially disabled") { selectedLanguage(p,C.TRACK_TYPE_TEXT).isEmpty() }
             option("subtitles","English","Английский").performClick()
             s.awaitStatus("embedded caption format selected on original item and position") {
                 selectedLanguage(p,C.TRACK_TYPE_TEXT).any(::isEnglish) && !p.playWhenReady && abs(p.currentPosition-12_000L)<350
@@ -260,8 +263,8 @@ class PlayerOverlayTest {
             closeSheet(); sameOwner()
             ui.playerClick("play_pause")
             val cue="Kadr test: blue rectangle."
-            s.awaitStatus("Media3 delivered the selected file's original timed cue and it is visibly rendered") {
-                p.isPlaying && p.currentCues.cues.any { c->c.text?.toString()==cue } && visibleCaption(it.deck,cue)
+            s.awaitStatus("alternate audio decoder running; Media3 delivered cue and real subtitle view painted it") {
+                p.isPlaying && desired(p.audioFormat?.language) && p.currentCues.cues.any { c->c.text?.toString()==cue } && visibleCaption(it.deck,cue)
             }
             pause(s); var paused=0L; s.onActivity { paused=p.currentPosition }; sameOwner()
             ui.playerClick("tracks"); option("subtitles","Off","Выключены").performClick()
