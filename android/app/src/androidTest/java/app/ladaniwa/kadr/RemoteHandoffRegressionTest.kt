@@ -48,7 +48,10 @@ class RemoteHandoffRegressionTest {
     private fun js(s:ActivityScenario<MainActivity>,get:(MainActivity)->WebView,expression:String):String? {
         val done=CountDownLatch(1); var out:String?=null
         s.onActivity { get(it).evaluateJavascript(expression) { v -> out=v; done.countDown() } }
-        assertTrue("WebView JS query returned",done.await(4,TimeUnit.SECONDS)); return out
+        // Android may retire an evaluateJavascript request made against the previous document while
+        // switching renderers. A missing callback is never a pass: re-query the live document inside
+        // the caller's bounded predicate and require the expected value.
+        return if(done.await(1200,TimeUnit.MILLISECONDS)) out else null
     }
     private fun initialPanel(s:ActivityScenario<MainActivity>) {
         awaitValue("real packaged panel active") { js(s,{it.web},"location.href==='$PANEL' && typeof KadrHost!=='undefined' && typeof channel!=='undefined' && channel.state().stage==='active'")=="true" }
@@ -69,7 +72,12 @@ class RemoteHandoffRegressionTest {
         s.awaitStatus("production browser created a remote WebView after explicit entry") {
             view=browser.findViewWithTag<WebView>("remote-web"); view!=null
         }
-        return checkNotNull(view).also { v -> s.onActivity { assertTrue(v.settings.blockNetworkLoads); v.stopLoading() } }
+        return checkNotNull(view).also { v ->
+            s.onActivity { assertTrue(v.settings.blockNetworkLoads) }
+            // Do not issue stopLoading followed immediately by loadData: Chromium can commit the
+            // cancelled navigation after the new renderer starts.
+            s.awaitStatus("initial network-blocked fixture navigation retired") { v.progress==100 }
+        }
     }
     private fun checkSource(s:ActivityScenario<MainActivity>,browser:KadrRemoteBrowser) {
         // Reaching readyState does not guarantee that Android delivered onPageCommitVisible to the native chooser yet.
@@ -78,7 +86,15 @@ class RemoteHandoffRegressionTest {
     }
     private fun doc(s:ActivityScenario<MainActivity>,remote:WebView,page:String,title:String,src:String?) {
         val media=if(src==null) "" else "<video preload='none' width='320' height='180' controls src='$src'></video>"
-        s.onActivity { remote.loadDataWithBaseURL(page,"<!doctype html><title>$title</title><p>$title</p>$media","text/html","UTF-8",null) }
+        s.onActivity { remote.loadDataWithBaseURL(page,"<!doctype html><title>$title</title><p>$title</p>$media","text/html","UTF-8",page) }
+        var lastUrl:String?=null; var lastTitle:String?=null; var lastProgress=0
+        val end=SystemClock.elapsedRealtime()+20_000
+        while(true) {
+            s.onActivity { lastUrl=remote.url; lastTitle=remote.title; lastProgress=remote.progress }
+            if(lastUrl==page && lastTitle==title && lastProgress==100) break
+            assertTrue("Expected synthetic document $title, got title=$lastTitle url=$lastUrl progress=$lastProgress",SystemClock.elapsedRealtime()<end)
+            SystemClock.sleep(75)
+        }
         awaitValue("fixture document committed, not a previous navigation") { js(s,{remote},"document.title==='$title' && document.readyState==='complete' && location.href==='$page'")=="true" }
     }
 
