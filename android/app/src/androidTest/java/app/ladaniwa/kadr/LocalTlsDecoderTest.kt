@@ -1,7 +1,5 @@
 package app.ladaniwa.kadr
 
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.view.SurfaceView
 import android.view.ViewGroup
 import androidx.media3.common.MediaItem
@@ -16,27 +14,21 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.Closeable
-import java.math.BigInteger
 import java.net.InetAddress
 import java.net.Socket
-import java.security.KeyPairGenerator
-import java.security.KeyStore
-import java.security.Principal
-import java.security.PrivateKey
-import java.security.cert.X509Certificate
-import java.util.Date
-import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import javax.net.ssl.*
-import javax.security.auth.x500.X500Principal
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
 
 /** Actual TLS + Media3 decoder + Surface using a *test client's* transport, NOT KadrRemoteSession's public-network gate. */
 @RunWith(AndroidJUnit4::class)
@@ -67,7 +59,9 @@ class LocalTlsDecoderTest {
                             p.setVideoSurfaceView(v); p.setMediaItem(MediaItem.fromUri(fixture.url(if(hls) "/master.m3u8" else "/probe.mp4"))); p.prepare(); p.play()
                         }
                     }
-                    assertTrue("TLS→Media3 first-frame callback; fixture observed ${fixture.reads}",first.await(20,TimeUnit.SECONDS))
+                    val arrived=first.await(20,TimeUnit.SECONDS)
+                    fixture.failure.get()?.let { throw AssertionError("private fixture TLS handshake failed",it) }
+                    assertTrue("TLS→Media3 first-frame callback; fixture observed ${fixture.reads}",arrived)
                     problem.get()?.let { throw AssertionError("real decoder or TLS failed",it) }
                     scenario.awaitStatus("local TLS fixture decoded video, with an advancing clock") {
                         val p=checkNotNull(engine); p.videoSize.width==(if(hls)640 else 160) && p.isPlaying && p.currentPosition>=100
@@ -84,48 +78,44 @@ class LocalTlsDecoderTest {
     @Test fun mp4OverPrivateTestTlsReallyRenders()=decode(false)
 }
 
-// No checked-in key/certificate, user CA, process-wide SSL defaults or change to Android/app network configuration.
-// The test key is generated inside the test app UID; only this one random alias is used and it is removed on close.
+// Fresh in-memory leaf with IP SAN; scoped trust in only this fixture client and standard hostname checks.
+// No checked-in key/certificate, user CA, process-wide SSL defaults or Android/app network configuration changes.
+// Avoid a hardware-backed AndroidKeyStore signing key: Conscrypt's test-side RSA raw signature upcall
+// requires a padding mode which that non-exportable key forbids on API 37.
 private class FixtureTls(private val files:Map<String,ByteArray>):Closeable {
     val reads=CopyOnWriteArrayList<String>()
-    private val alias="kadr-instrument-${UUID.randomUUID()}"
-    private val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val failure=AtomicReference<Exception?>()
     private val pool=Executors.newCachedThreadPool()
     private val server:SSLServerSocket
     val client:OkHttpClient
     init {
         val now=System.currentTimeMillis()
-        KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA,"AndroidKeyStore").apply {
-            initialize(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
-                .setCertificateSubject(X500Principal("CN=kadr-test-only"))
-                .setCertificateSerialNumber(BigInteger.ONE).setCertificateNotBefore(Date(now-86_400_000)).setCertificateNotAfter(Date(now+86_400_000))
-                .setKeySize(2048).setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA384,KeyProperties.DIGEST_SHA512)
-                .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1,KeyProperties.SIGNATURE_PADDING_RSA_PSS).build())
-        }.generateKeyPair()
-        val cert=ks.getCertificate(alias) as X509Certificate
-        val km=object:X509ExtendedKeyManager() {
-            override fun chooseClientAlias(types:Array<out String>?,issuers:Array<out Principal>?,socket:Socket?)=null
-            override fun getClientAliases(type:String?,issuers:Array<out Principal>?)=null
-            override fun chooseServerAlias(type:String?,issuers:Array<out Principal>?,socket:Socket?)=if(type=="RSA")alias else null
-            override fun chooseEngineServerAlias(type:String?,issuers:Array<out Principal>?,engine:SSLEngine?)=if(type=="RSA")alias else null
-            override fun getServerAliases(type:String?,issuers:Array<out Principal>?)=if(type=="RSA")arrayOf(alias) else null
-            override fun getCertificateChain(name:String?)=if(name==alias)arrayOf(cert) else null
-            override fun getPrivateKey(name:String?)=if(name==alias)ks.getKey(alias,null) as PrivateKey else null
-        }
-        val ctx=SSLContext.getInstance("TLS").apply { init(arrayOf(km),null,null) }
-        server=(ctx.serverSocketFactory.createServerSocket(0,8,InetAddress.getByName("127.0.0.1")) as SSLServerSocket).apply { enabledProtocols=arrayOf("TLSv1.2") }
-        val anchors=KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null); setCertificateEntry("ephemeral",cert) }
-        val tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(anchors) }.trustManagers.filterIsInstance<X509TrustManager>().single()
-        val local=SSLContext.getInstance("TLS").apply { init(null,arrayOf(tm),null) }
-        client=OkHttpClient.Builder().sslSocketFactory(local.socketFactory,tm)
-            // Standard PKIX trust is still enforced above; this test-only endpoint identity is the exact ephemeral leaf on 127.0.0.1.
-            .hostnameVerifier { host,session -> host=="127.0.0.1" && session.peerCertificates.firstOrNull()==cert }
+        val leaf=HeldCertificate.Builder().commonName("kadr-test-only")
+            .addSubjectAlternativeName("127.0.0.1").rsa2048()
+            .validityInterval(now-60_000,now+86_400_000).build()
+        val serverKeys=HandshakeCertificates.Builder().heldCertificate(leaf).build()
+        val trust=HandshakeCertificates.Builder().addTrustedCertificate(leaf.certificate).build()
+        server=(serverKeys.sslContext().serverSocketFactory.createServerSocket(0,8,InetAddress.getByName("127.0.0.1")) as SSLServerSocket)
+            .apply { enabledProtocols=arrayOf("TLSv1.2") }
+        client=OkHttpClient.Builder().sslSocketFactory(trust.sslSocketFactory(),trust.trustManager)
+            // No custom hostname verifier: the localhost IP SAN must match under OkHttp's normal check.
             .protocols(listOf(Protocol.HTTP_1_1)).followRedirects(false).followSslRedirects(false)
             .readTimeout(5,TimeUnit.SECONDS).connectTimeout(5,TimeUnit.SECONDS).build()
         pool.execute {
             while(!server.isClosed) {
                 val peer=try { server.accept() } catch(_:java.net.SocketException) { break }
-                if(!pool.isShutdown) pool.execute { peer.use { runCatching { serve(it) } } } else peer.close()
+                if(!pool.isShutdown) pool.execute {
+                    peer.use { socket ->
+                        try {
+                            socket.soTimeout=5_000
+                            (socket as SSLSocket).startHandshake()
+                        } catch(e:Exception) {
+                            if(!server.isClosed) failure.compareAndSet(null,e)
+                            return@use
+                        }
+                        serve(socket)
+                    }
+                } else peer.close()
             }
         }
     }
@@ -152,6 +142,5 @@ private class FixtureTls(private val files:Map<String,ByteArray>):Closeable {
     }
     override fun close() {
         server.close(); pool.shutdownNow(); client.dispatcher.cancelAll();client.connectionPool.evictAll();client.dispatcher.executorService.shutdownNow()
-        ks.deleteEntry(alias)
     }
 }
