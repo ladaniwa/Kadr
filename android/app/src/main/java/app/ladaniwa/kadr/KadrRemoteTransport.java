@@ -40,6 +40,7 @@ final class KadrRemoteTransport implements Closeable {
     };
     private Network owner;
     private OkHttpClient pool;
+    private volatile long poolEpoch=1;
     private boolean observed;
     private volatile boolean closed;
 
@@ -69,14 +70,16 @@ final class KadrRemoteTransport implements Closeable {
         }catch(SecurityException e){throw new KadrRemoteFailure("network_permission");}
     }
     static final class Route {
-        final Network network; boolean metered; long seen=-1,last;
+        final Network network; boolean metered; long seen=-1,last,poolEpoch;
         Route(Network network,boolean metered){this.network=network;this.metered=metered;}
     }
 
     void checkRead(Route bound)throws IOException {
         live();
-        // Sockets cannot drift from the selected interface. Policy revocation is observed on every read.
+        // Sockets cannot drift from the selected interface. Reject a detached pool even when
+        // Android reuses the same Network; re-read current policy to preserve a useful failure reason.
         if(bound.metered && !meteredAllowed.getAsBoolean())throw new KadrRemoteFailure("metered");
+        if(bound.poolEpoch!=0 && bound.poolEpoch!=poolEpoch){route();throw new IOException("path_changed");}
         long v=generation.get(),now=SystemClock.elapsedRealtime();
         if(!observed || bound.seen!=v || now-bound.last>=250){
             Route fresh=route();
@@ -84,19 +87,22 @@ final class KadrRemoteTransport implements Closeable {
             bound.metered=fresh.metered;bound.seen=v;bound.last=now;
         }
     }
-    private void checkRoute(Network n)throws IOException {
-        if(!route().network.equals(n))throw new IOException("path_changed");
+    private void checkRoute(Network n,long epoch)throws IOException {
+        if(!route().network.equals(n) || epoch!=poolEpoch)throw new IOException("path_changed");
     }
 
     synchronized OkHttpClient client(Route bound)throws IOException {
-        checkRoute(bound.network);
-        if(pool!=null && bound.network.equals(owner))return pool;
-        clearPool();
+        checkRoute(bound.network,poolEpoch);
+        if(pool!=null && bound.network.equals(owner)){bound.poolEpoch=poolEpoch;return pool;}
+        clearPool(false);
         Network n=bound.network;
-        pool=new OkHttpClient.Builder().socketFactory(n.getSocketFactory()).proxy(Proxy.NO_PROXY)
+        long epoch=poolEpoch;
+        if(!KadrRemoteCleanup.reserve())throw new IOException("network_busy");
+        try {
+            pool=new OkHttpClient.Builder().socketFactory(n.getSocketFactory()).proxy(Proxy.NO_PROXY)
           .dns(name->{
               try{
-                  checkRoute(n);
+                  checkRoute(n,epoch);
                   if(!host.equalsIgnoreCase(name))throw new KadrRemoteFailure("source");
                   List<InetAddress> resolved=Arrays.asList(n.getAllByName(name));
                   if(!KadrRemoteUrls.publicAnswers(resolved))throw new KadrRemoteFailure("dns_policy");
@@ -107,6 +113,7 @@ final class KadrRemoteTransport implements Closeable {
                       if(translator!=null && !(translator.getPrefixLength()==96 && KadrRemoteUrls.standardNat64(translator.getRawAddress())))
                           for(InetAddress ip:resolved)if(translator.contains(ip))throw new KadrRemoteFailure("dns_policy");
                   }
+                  checkRoute(n,epoch);
                   return resolved;
               }catch(SecurityException revoked){
                   UnknownHostException masked=new UnknownHostException("dns");
@@ -122,9 +129,14 @@ final class KadrRemoteTransport implements Closeable {
           .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
           .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
           .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
-          .addInterceptor(new KadrRemoteBoundary(origin,()->checkRoute(n)))
-          .addNetworkInterceptor(chain->{checkRoute(n);return chain.proceed(chain.request());}).build();
+          .addInterceptor(new KadrRemoteBoundary(origin,()->checkRoute(n,epoch)))
+          .addNetworkInterceptor(chain->{checkRoute(n,epoch);return chain.proceed(chain.request());}).build();
+        } catch(RuntimeException | Error ex) {
+            KadrRemoteCleanup.abandonSlot();
+            throw ex;
+        }
         owner=n;
+        bound.poolEpoch=epoch;
         return pool;
     }
     synchronized Call newCall(OkHttpClient expected, Request request){
@@ -133,18 +145,24 @@ final class KadrRemoteTransport implements Closeable {
         return calls.track(call);
     }
     void forget(Call call){calls.forget(call);}
-    private synchronized void changedPath(Network n){if(owner!=null&&!owner.equals(n))clearPool();}
-    private synchronized void revokedPath(Network n){if(n.equals(owner))clearPool();}
-    private void clearPool(){
-        calls.cancelAll();
-        if(pool!=null){pool.dispatcher().cancelAll();pool.connectionPool().evictAll();pool=null;}
+    private synchronized void changedPath(Network n){if(owner!=null&&!owner.equals(n))clearPool(false);}
+    private synchronized void revokedPath(Network n){if(n.equals(owner))clearPool(false);}
+    // Called under the transport monitor. Invalidate authority and detach old pool/calls
+    // before queuing potentially blocking cancellation/TLS socket shutdown off the UI thread.
+    private void clearPool(boolean finalClose){
+        poolEpoch++;
+        OkHttpClient old=pool;
+        pool=null;
         owner=null;
+        List<Call> abandoned=calls.detach(finalClose);
+        KadrRemoteCleanup.release(abandoned,old);
     }
-    @Override public synchronized void close(){
-        if(closed)return;
-        closed=true;
-        calls.close();
+    @Override public void close(){
+        synchronized(this){
+            if(closed)return;
+            closed=true;
+            clearPool(true);
+        }
         if(observed)try{cm.unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}
-        clearPool();
     }
 }

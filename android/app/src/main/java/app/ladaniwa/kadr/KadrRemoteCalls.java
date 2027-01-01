@@ -18,16 +18,10 @@ final class KadrRemoteCalls {
         return call;
     }
     synchronized void forget(Call call){active.remove(call);}
-    void cancelAll(){cancel(false);}
-    void close(){cancel(true);}
-    private void cancel(boolean finalClose){
-        List<Call> pending;
-        synchronized(this){
-            if(finalClose)closed=true;
-            pending=new ArrayList<>(active);
-            active.clear();
-        }
-        // Do not hold the registry monitor while invoking transport code.
-        for(Call call:pending)call.cancel();
+    synchronized List<Call> detach(boolean finalClose){
+        if(finalClose)closed=true;
+        List<Call> pending=new ArrayList<>(active);
+        active.clear();
+        return pending;
     }
 }
