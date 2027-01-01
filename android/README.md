@@ -1,7 +1,10 @@
-# Kadr 3.0.1 · Android Foundation
+# Kadr 3.0.2 · Android
 
-Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 30001.
-This project uses the Android SDK, Kotlin, AndroidX WebKit, Material Components and Media3.
+Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 30002.
+This project uses the Android SDK, Kotlin, Jetpack Compose, Material 3, AndroidX WebKit and Media3.
+The native home includes Library, Sources, Data usage and Settings destinations,
+with system light/dark and dynamic colors on supported devices. The shared offline
+bridge and native Media3 player remain in place.
 API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
 Android System WebView supporting the origin-restricted AndroidX message listener and
 modern JS (including Object.hasOwn). The host fails closed on incompatible WebViews.
@@ -32,7 +35,7 @@ node tests/shared.js and node tests/bridge-panel.js for shared regressions.
 The host generates one UUID per panel, validates both directions against App/Bridge.json
 and accepts only a restricted offline subset of core and playback. The exact logical
 URL https://appassets.androidplatform.net/demo.mp4 selects the packaged raw resource.
-It is never fetched. A separate native Open video button uses the system Storage
+It is never fetched. The native Library and Sources screens use the system Storage
 Access Framework to select one user-owned document. The picker requests local,
 openable videos; providers must grant temporary read access and identify the
 document as a concrete video type. Media3 reads the selected content URI through
@@ -43,7 +46,7 @@ for the task lifetime. A candidate in instance state is revalidated, not a retai
 There is no INTERNET permission, privileged remote page, web browsing, arbitrary
 URL playback, PiP, tracks menu, updates or traffic measurement.
 The off path describes network policy. Missing counters are not reported as zero.
-Only the explicit language preference is stored as a bounded, versioned record in the application’s no-backup directory; session settings, URI grants and playback positions are not written there. Old explicit language overrides are migrated. The UI offers no library or backup persistence. The optional appTrafficV1 bridge contract defines lossless totals but neither host advertises or measures it in this build.
+Only the explicit language preference is stored as a bounded, versioned record in the application’s no-backup directory; session settings, URI grants and playback positions are not written there. Old explicit language overrides are migrated. The Library tab offers the bundled sample and one-file playback; it is not a persistent media library yet. Sources and Data usage disclose the unavailable network and measurement features. The UI offers no library or backup persistence. The optional appTrafficV1 bridge contract defines lossless totals but neither host advertises or measures it in this build.
 The bundled 24-second silent clip and preview are original synthetic assets. To regenerate
 them optionally use python3 make-demo.py with Pillow and ffmpeg (libx264). Regeneration
 is not part of Gradle and encoder versions may affect bytes.
@@ -51,7 +54,8 @@ is not part of Gradle and encoder versions may affect bytes.
 ## Проверка на устройствах
 
 1. Открыть APK на Android 13 и актуальном Pixel AVD в авиарежиме. Проверить RU/EN,
-   постер и кнопку запуска. До явного нажатия «Открыть видео» запросов файлов,
+   системную светлую/тёмную тему, четыре раздела, постер и кнопку запуска.
+   Проверить понятные ограничения источников и трафика. До явного нажатия «Открыть видео» запросов файлов,
    аккаунта или сети быть не должно.
 2. Запустить ролик, убедиться в движении, поставить на паузу, перемотать на ±10 с
    и ползунком. Проверить крайние позиции, конец ролика и повторный запуск.
@@ -75,7 +79,7 @@ Verify that playback stays paused after focus returns and resumes on explicit Pl
 For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires all six original PlaybackTest cases and four LifecycleBoundaryTest cases to pass on its disposable API 35 emulator. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
 
 For a fresh launch, verify that the selected language survives closing the Activity
-and matches playback errors. Test pinch zoom, large text, TalkBack slider actions,
+and matches playback errors. Test accessible navigation, large text, TalkBack slider actions,
 screen wake during playback only, end/replay and restart after renderer loss.
 The native SAF instrumentation case creates one uniquely named synthetic video in
 Downloads through MediaStore on Android 10+, selects it through the actual system
