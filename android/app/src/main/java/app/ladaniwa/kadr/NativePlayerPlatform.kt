@@ -64,6 +64,7 @@ internal class NativePlayerPlatform(private val activity: Activity) {
 
     fun onStart() { foreground.start(); sync() }
     fun onResume() {
+        handler.removeCallbacks(deadline)
         foreground.resume()
         pipAllowed = hasPipAccess()
         syncWindow()
@@ -171,7 +172,8 @@ internal class NativePlayerPlatform(private val activity: Activity) {
             val mode = if (Build.VERSION.SDK_INT >= 29)
                 ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), activity.packageName)
             else ops.checkOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), activity.packageName)
-            mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
+            mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT ||
+                (Build.VERSION.SDK_INT >= 29 && mode == AppOpsManager.MODE_FOREGROUND)
         } catch (_: RuntimeException) { false }
     }
 
@@ -197,13 +199,14 @@ internal class NativePlayerPlatform(private val activity: Activity) {
 
     /** No play() during either transition. On older builds onPause can precede entry callback. */
     fun onPipModeChanged(inPip: Boolean) {
+        if (this.inPip == inPip) return
         this.inPip = inPip
         handler.removeCallbacks(deadline)
         foreground.clearEntry()
-        // On expansion Android may deliver the resize before onResume. Never resume a paused
-        // item here; if it is still playing allow the *visible* resize to complete. A stopped or
-        // dismissed window is handled immediately in onStop, and cannot keep playing offscreen.
-        if (!inPip && !foreground.isResumed && player?.playWhenReady == true) {
+        // The mode callback may precede onResume. Preserve even a *paused* session's identity
+        // through the visible resize; no start command is authorized until resume. Immediate
+        // onStop or a bounded deadline revokes a dismissed/non-resumed window.
+        if (!inPip && player != null && foreground.beginPipExit(now())) {
             handler.postDelayed(deadline, PlayerWindowPolicy.ENTRY_TIMEOUT_MS)
         }
         syncWindow()
@@ -211,7 +214,7 @@ internal class NativePlayerPlatform(private val activity: Activity) {
         if (inPip && actualPip()) refreshPip()
     }
 
-    private fun actualPip() = inPip || activity.isInPictureInPictureMode
+    private fun actualPip() = activity.isInPictureInPictureMode
     private fun now() = SystemClock.uptimeMillis()
 
     private fun params(): PictureInPictureParams {

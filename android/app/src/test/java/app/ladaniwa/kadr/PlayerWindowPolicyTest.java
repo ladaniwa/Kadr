@@ -32,6 +32,21 @@ public class PlayerWindowPolicyTest {
         assertFalse(p.mayControl(false));
     }
 
+    @Test public void pausedPipExpansionKeepsTheSessionUntilResumeOrStopNotControl() {
+        PlayerWindowPolicy p = new PlayerWindowPolicy();
+        assertFalse(p.beginPipExit(10));
+        p.start(); p.resume(); p.requestPip(20); p.pause(true, 22); p.clearEntry();
+        assertTrue(p.beginPipExit(100)); // real system PiP=false arrived just before onResume
+        assertTrue(p.mayContinue(false, 105)); // retain the original token
+        assertFalse(p.mayControl(false)); // never start a paused item during resize
+        assertFalse(p.mayContinue(false, 100 + PlayerWindowPolicy.ENTRY_TIMEOUT_MS));
+        p.resume();
+        assertTrue(p.mayControl(false));
+        assertFalse(p.pause(false, 107)); // no stale transition may survive a normal Home
+        p.stop();
+        assertFalse(p.beginPipExit(109));
+    }
+
     @Test public void refusalDismissalAndNewOwnerErasePendingEntry() {
         PlayerWindowPolicy p = new PlayerWindowPolicy();
         p.start(); p.resume(); p.requestPip(50);

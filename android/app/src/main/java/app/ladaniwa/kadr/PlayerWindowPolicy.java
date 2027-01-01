@@ -7,10 +7,17 @@ final class PlayerWindowPolicy {
     private long entrySince = -1L;
 
     void start() { started = true; }
-    void resume() { resumed = started; }
+    void resume() { resumed = started; clearEntry(); }
     boolean isResumed() { return started && resumed; }
     boolean requestPip(long now) {
         if (!isResumed() || entrySince >= 0) return false;
+        entrySince = now;
+        return true;
+    }
+    // Called only for an observed true -> false PiP transition. Paused video and its token
+    // survive the short, visible return to fullscreen; no command can start playback yet.
+    boolean beginPipExit(long now) {
+        if (!started || resumed) return false;
         entrySince = now;
         return true;
     }
