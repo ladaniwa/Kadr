@@ -60,10 +60,8 @@ function inspect(buf,identifiers=account,sourceName=''){
         .replaceAll('evil.org@rezka.fi','').replaceAll('name:pass@example.org','');
       // Explicitly allow only synthetic negative URL cases and the standard HTTP header literal.
       if(sourceName==='android/app/src/test/java/app/ladaniwa/kadr/KadrRemoteUrlsTest.java')
-        for(const literal of ['https://user:pw'+'@watch.example.org/v','https://watch.example.org%2f'+'@evil.example.org','https://token'+'@watch.example.org/key'])
+        for(const literal of ['https://user:pw'+'@watch.example.org/v','https://watch.example.org%2f'+'@evil.example.org','https://token'+'@watch.example.org/key','https://user'+'@media.example.org/one.ts'])
           text=text.replaceAll(literal,'');
-      if(sourceName==='android/app/src/test/java/app/ladaniwa/kadr/KadrRemoteBoundaryTest.java')
-        text=text.replaceAll('https://user'+'@media.example.org/one.ts','');
       if(sourceName==='android/app/src/test/java/app/ladaniwa/kadr/SavedSiteOriginsTest.java')
         text=text.replaceAll('https://u:p'+'@example.org/','');
       if(sourceName==='android/app/src/main/java/app/ladaniwa/kadr/KadrRemoteBoundary.java')
