@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicBoolean
 import android.app.Activity
+import android.app.Application
 import android.app.Instrumentation
 import android.content.ContentValues
 import android.content.Intent
@@ -422,16 +423,52 @@ class PlaybackTest {
             fun pausedAt(a:MainActivity,time:Long)=a.rendered && !a.deck.keepScreenOn &&
                 a.player?.let { p -> !p.playWhenReady && abs(p.currentPosition-time)<=750 }==true
             fun rotate(running:Boolean) {
-                val before=position()
+                val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+                var owner:MainActivity?=null
+                var engine:Player?=null
+                var before=-1L
+                var requestedAt=0L
+                var pausedPosition:Long?=null
+                var validPause=false
                 var landscape=false
-                scenario.onActivity {
-                    landscape=it.resources.configuration.orientation!=Configuration.ORIENTATION_LANDSCAPE
-                    it.requestedOrientation=if(landscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                        else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                // All observations run on the main thread. Android may take longer than the
+                // seek tolerance to deliver onPause after a requested rotation while playing.
+                val observer=object:Application.ActivityLifecycleCallbacks {
+                    override fun onActivityPaused(activity:Activity) {
+                        if(activity!==owner || pausedPosition!=null) return
+                        val p=owner?.player ?: return
+                        val at=p.currentPosition
+                        pausedPosition=at
+                        val elapsed=if(running) SystemClock.elapsedRealtime()-requestedAt else 0L
+                        validPause=p===engine && !p.playWhenReady && at-before in -750L..(elapsed+750L)
+                    }
+                    override fun onActivityCreated(activity:Activity,state:Bundle?) {}
+                    override fun onActivityStarted(activity:Activity) {}
+                    override fun onActivityResumed(activity:Activity) {}
+                    override fun onActivityStopped(activity:Activity) {}
+                    override fun onActivitySaveInstanceState(activity:Activity,state:Bundle) {}
+                    override fun onActivityDestroyed(activity:Activity) {}
                 }
-                await("rotation from running=$running preserves paused position") {
-                    val rotated=(it.resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)==landscape
-                    rotated && pausedAt(it,before)
+                app.registerActivityLifecycleCallbacks(observer)
+                try {
+                    scenario.onActivity {
+                        owner=it
+                        val p=checkNotNull(it.player)
+                        engine=p
+                        assertEquals("rotation input playing",running,p.isPlaying)
+                        before=p.currentPosition
+                        landscape=it.resources.configuration.orientation!=Configuration.ORIENTATION_LANDSCAPE
+                        requestedAt=SystemClock.elapsedRealtime()
+                        it.requestedOrientation=if(landscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    }
+                    await("rotation from running=$running restores the original player's paused position") { current ->
+                        val at=pausedPosition
+                        val rotated=(current.resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)==landscape
+                        current!==owner && rotated && validPause && at!=null && pausedAt(current,at)
+                    }
+                } finally {
+                    app.unregisterActivityLifecycleCallbacks(observer)
                 }
             }
             fun seekTo(ms:Int) {

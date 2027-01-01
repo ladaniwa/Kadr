@@ -10,6 +10,7 @@ Candidate changes under verification:
 - Require the Android instrumentation suite to run on an official API 35 emulator and the synthetic HLS fixtures to decode on Linux. Building a test APK alone is not a device result.
 
 The public update feed stays on 2.9.9. This candidate does not fix website sign-in after force-closing, merge the Lens and AVKit controls or finish the Cinema refactor. No battery or startup improvement is claimed. [Checks required before release](../tests/B10-CANDIDATE.md).
+- Android rotation test now anchors restoration to the original player position at its actual pause callback rather than the request instant. On Android 17, the previous baseline reported 5/6 passing and reproduced a rotation assertion failure; the corrected candidate still requires device execution.
 
 ## 2.9.9
 
