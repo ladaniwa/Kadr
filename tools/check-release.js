@@ -105,12 +105,15 @@ const androidSource = new Set([
   'app/src/main/res/raw/dusk.mp4','app/src/main/res/values/theme.xml','app/src/androidTest/assets/library-probe.mp4',
   'app/src/androidTest/assets/player-tracks-probe.mp4','app/src/androidTest/fixtures/generate-player-probe.sh',
   'app/src/main/java/app/ladaniwa/kadr/PlayerWindowPolicy.java','app/src/test/java/app/ladaniwa/kadr/PlayerWindowPolicyTest.java',
+  'app/src/main/assets/remote-media-probe.js','app/src/androidTest/assets/kadr-qa-geometry.ts','app/src/androidTest/assets/track-names-chapters-probe.mp4','app/src/androidTest/fixtures/b5-qa.md',
+  ...['FullscreenOrientation','PlayerChromeLayout','KadrRemoteBoundary','KadrRemoteFailure','KadrRemoteSession','KadrRemoteTransport','KadrRemoteUrls','Mp4TrackCatalog'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.java'),
+  ...['FullscreenOrientationTest','PlayerChromeLayoutTest','KadrRemoteBoundaryTest','KadrRemoteUrlsTest','Mp4TrackCatalogTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.java'),
   ...['Codec','Session','MainActivity','LocalVideo','DocumentValidation','PanelHost','PlaybackController','PlaybackState','SafePreferencesStore','KadrHome','KadrScreens',
       'KadrLibraryModels','KadrLibraryScreen','KadrLibraryStore','LibraryDocumentImporter','LibraryImportPolicy','LibraryManager',
-      'NativePlayerPlatform','PlayerSystemSession','KadrPlayerGestures','PlayerControlPolicy','KadrPlayerGlyph','KadrPlayerMenus','KadrPlayerOverlay','KadrTrackSelector','PlayerTrackModels','design/KadrTheme','design/KadrComponents'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
+      'NativePlayerPlatform','PlayerSystemSession','KadrPlayerGestures','PlayerControlPolicy','KadrPlayerGlyph','KadrPlayerMenus','KadrPlayerOverlay','KadrTrackSelector','PlayerTrackModels','LocalTrackTitleProbe','PlayerChromeToolbar','PlayerNavigationWindow','RemotePlaybackMetrics','KadrRemoteBrowser','RemoteDocumentState','RemoteWeb','RemoteHost','RemotePlayback','design/KadrTheme','design/KadrComponents'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
   ...['HostTest','ContractTest','LocalVideoTest','DocumentValidationTest','PlaybackStateTest','SafePreferencesStoreTest',
-      'KadrLibraryStoreTest','LibraryImportPolicyTest','LibraryImportWorkersTest','PlayerControlPolicyTest','PlayerTrackModelsTest','PlayerOverlayProjectionTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
-  ...['PlaybackTest','LifecycleBoundaryTest','HorizonUi','HorizonShellTest','DurableSafChecks','PlayerOverlayTest'].map(k=>'app/src/androidTest/java/app/ladaniwa/kadr/'+k+'.kt')
+      'KadrLibraryStoreTest','LibraryImportPolicyTest','LibraryImportWorkersTest','PlayerControlPolicyTest','PlayerTrackModelsTest','PlayerOverlayProjectionTest','RemotePlaybackMetricsTest','RemoteDocumentStateTest','RemotePlaybackTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
+  ...['PlaybackTest','LifecycleBoundaryTest','HorizonUi','HorizonShellTest','DurableSafChecks','PlayerOverlayTest','LocalAudioStudioTest','LocalTlsDecoderTest','PlayerWindowRegressionTest','RemoteHandoffRegressionTest'].map(k=>'app/src/androidTest/java/app/ladaniwa/kadr/'+k+'.kt')
 ].map(k=>'android/'+k));
 function check(file,tracked=false){
   const ipa=file.endsWith('.ipa');

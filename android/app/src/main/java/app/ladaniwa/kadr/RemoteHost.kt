@@ -122,14 +122,19 @@ internal class RemoteHost(
     private fun authorize() {
         if(!live() || !foreground || !visible || prompt!=null) return
         val cost=costly()
-        if(cost==null || !watch()) {
+        if(!watch()) {
             notice("Сеть недоступна. Проверьте подключение и откройте сайт снова.",
                 "Network unavailable. Check your connection and reopen the site.")
-            // Keep an interrupted position in memory if there is no usable route.
-            // Reopening Sources still requires an explicit retry without the old grant.
             closePage(keepRetry=true)
             return
         }
+        if(cost==null) {
+            if(!waitingForNetwork) notice("Нет подключения. Позиция сохранится до восстановления сети.",
+                "No connection. Your position remains available while the network recovers.")
+            waitingForNetwork=true
+            return
+        }
+        waitingForNetwork=false
         val retry=model.retry
         if(!cost && retry==null) { resumePage(false); return }
         val id=generation
@@ -220,6 +225,8 @@ internal class RemoteHost(
     private fun closePage(keepRetry:Boolean=false) {
         if(state.remote!=null) return
         disposePage()
+        lastViewing=null
+        waitingForNetwork=false
         if(!keepRetry) model.retry=null
         state.clear()
         changed()

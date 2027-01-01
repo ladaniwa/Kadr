@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var site:RemoteHost
     private var latestOnlineStats by mutableStateOf<RemotePlaybackStats?>(null)
     private val navigation=PlayerNavigationWindow(this)
-    private var homeColor=Color.BLACK
+    private var homeColor:Int?=null
     internal val player get()=playback.player
     internal val rendered get()=playback.rendered
     private val host:Host get()=panel.host
@@ -477,7 +477,7 @@ class MainActivity : ComponentActivity() {
         if(!isInPictureInPictureMode) platform.setImmersive(active)
         if(returning && home.visibility==View.VISIBLE) {
             ViewCompat.requestApplyInsets(home)
-            navigation.homeBarContrast(homeColor)
+            homeColor?.let(navigation::homeBarContrast)
         }
         updatePicker()
         if(show) {

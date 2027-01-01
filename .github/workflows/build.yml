@@ -42,6 +42,7 @@ jobs:
           node tools/contract.js
           node tests/core.js
           node tests/android-panel.js
+          node tests/android-remote-media-probe.js
       - name: Require FFmpeg and decode the checked-in and regenerated HLS fixtures
         shell: bash
         run: |
@@ -146,8 +147,13 @@ jobs:
           test "$(adb -s "$serial" shell settings get secure immersive_mode_confirmations | tr -d '\r')" = confirmed
           adb -s "$serial" shell dumpsys webviewupdate
           adb -s "$serial" shell cmd uimode night no
-          timeout --kill-after=15s 8m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.expectNight=light
+          # Required deterministic suite. External public fixture and metered-navigation tests
+          # deliberately run separately with explicit network prerequisites; never count skips.
+          classes='app.ladaniwa.kadr.PlaybackTest,app.ladaniwa.kadr.LifecycleBoundaryTest,app.ladaniwa.kadr.HorizonShellTest,app.ladaniwa.kadr.PlayerOverlayTest,app.ladaniwa.kadr.LocalAudioStudioTest,app.ladaniwa.kadr.PlayerWindowRegressionTest,app.ladaniwa.kadr.LocalTlsDecoderTest,app.ladaniwa.kadr.RemoteHandoffRegressionTest#separateRealWebViewsAndSingleNativeConfirmationForCurrentDocumentOnly,app.ladaniwa.kadr.RemoteHandoffRegressionTest#invalidDirectInputNeverReachesSourceOwnerOrPrivilegedPanel'
+          timeout --kill-after=15s 10m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.expectNight=light \
+            -Pandroid.testInstrumentationRunnerArguments.disposableAvd=true \
+            "-Pandroid.testInstrumentationRunnerArguments.class=$classes"
           python3 - <<'PYTEST'
           from pathlib import Path
           import xml.etree.ElementTree as ET
@@ -164,6 +170,10 @@ jobs:
               "app.ladaniwa.kadr.PlayerOverlayTest": """controlsLockAndExitInPortraitAndLandscape
                   doubleTapTimelineAndVisibility offlineTracksSpeedAndRealCue
                   pictureInPictureRoundTripKeepsOwner""".split(),
+              "app.ladaniwa.kadr.LocalAudioStudioTest": ["fourNamesResolveAfterSafImportAndChooseTheCorrespondingDecoderTrack"],
+              "app.ladaniwa.kadr.PlayerWindowRegressionTest": ["libraryHeadingAndAllNavigationTargetsClearVisibleSystemBars", "fullscreenChangesOrientationWithSensorLockedWithoutReplacingOrResumingPausedDecoder"],
+              "app.ladaniwa.kadr.LocalTlsDecoderTest": ["hlsMasterVariantSegmentOverPrivateTestTlsReallyRender", "mp4OverPrivateTestTlsReallyRenders"],
+              "app.ladaniwa.kadr.RemoteHandoffRegressionTest": ["separateRealWebViewsAndSingleNativeConfirmationForCurrentDocumentOnly", "invalidDirectInputNeverReachesSourceOwnerOrPrivilegedPanel"],
           }
           expected = {(cls, name) for cls, names in required.items() for name in names}
           passed = set()
