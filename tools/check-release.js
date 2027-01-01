@@ -107,9 +107,9 @@ const androidSource = new Set([
   'app/src/main/java/app/ladaniwa/kadr/PlayerWindowPolicy.java','app/src/test/java/app/ladaniwa/kadr/PlayerWindowPolicyTest.java',
   ...['Codec','Session','MainActivity','LocalVideo','DocumentValidation','PanelHost','PlaybackController','PlaybackState','SafePreferencesStore','KadrHome','KadrScreens',
       'KadrLibraryModels','KadrLibraryScreen','KadrLibraryStore','LibraryDocumentImporter','LibraryImportPolicy','LibraryManager',
-      'NativePlayerPlatform','PlayerSystemSession','design/KadrTheme','design/KadrComponents'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
+      'NativePlayerPlatform','PlayerSystemSession','KadrPlayerGestures','PlayerControlPolicy','KadrPlayerGlyph','KadrPlayerMenus','KadrPlayerOverlay','KadrTrackSelector','PlayerTrackModels','design/KadrTheme','design/KadrComponents'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
   ...['HostTest','ContractTest','LocalVideoTest','DocumentValidationTest','PlaybackStateTest','SafePreferencesStoreTest',
-      'KadrLibraryStoreTest','LibraryImportPolicyTest','LibraryImportWorkersTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
+      'KadrLibraryStoreTest','LibraryImportPolicyTest','LibraryImportWorkersTest','PlayerControlPolicyTest','PlayerTrackModelsTest','PlayerOverlayProjectionTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
   ...['PlaybackTest','LifecycleBoundaryTest','HorizonUi','HorizonShellTest','DurableSafChecks','PlayerOverlayTest'].map(k=>'app/src/androidTest/java/app/ladaniwa/kadr/'+k+'.kt')
 ].map(k=>'android/'+k));
 function check(file,tracked=false){

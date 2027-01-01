@@ -154,6 +154,9 @@ jobs:
               "app.ladaniwa.kadr.HorizonShellTest": """nativeDestinationsAndBack
                   languageSelectionSurvivesRelaunchAndRestoresSystem
                   adaptiveRotationRetainsSelectedSectionAndTheme""".split(),
+              "app.ladaniwa.kadr.PlayerOverlayTest": """controlsLockAndExitInPortraitAndLandscape
+                  doubleTapTimelineAndVisibility offlineTracksSpeedAndRealCue
+                  pictureInPictureRoundTripKeepsOwner""".split(),
           }
           expected = {(cls, name) for cls, names in required.items() for name in names}
           passed = set()
