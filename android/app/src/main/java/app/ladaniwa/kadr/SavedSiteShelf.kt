@@ -2,6 +2,8 @@ package app.ladaniwa.kadr
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.text.KeyboardActions
@@ -11,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +36,8 @@ internal fun SavedSiteShelf(ru: Boolean, canBrowse: Boolean, onBrowse: (String) 
     val context = LocalContext.current.applicationContext
     val store = remember(context) { SavedSiteOrigins(context.noBackupFilesDir) }
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var shelf by remember(store) { mutableStateOf<SavedSiteOrigins.Shelf?>(null) }
     var address by remember { mutableStateOf("") } // never save an unvalidated or unfinished address
     var adding by remember { mutableStateOf(false) }
@@ -41,6 +47,10 @@ internal fun SavedSiteShelf(ru: Boolean, canBrowse: Boolean, onBrowse: (String) 
 
     fun save() {
         if (busy || shelf?.writable != true) return
+        // Save/Done is an explicit commit, not incremental validation while typing.
+        // End editing so the IME cannot cover the validation message on a short screen.
+        focus.clearFocus()
+        keyboard?.hide()
         val site = SavedSiteOrigins.canonical(address)
         if (site == null) {
             error=ru.siteWord("Введите только домен или корневой HTTPS-адрес, без пути и параметров.",
@@ -159,8 +169,15 @@ internal fun SavedSiteShelf(ru: Boolean, canBrowse: Boolean, onBrowse: (String) 
 
 @Composable
 private fun SiteError(message:String) {
-    Text(message,Modifier.fillMaxWidth().testTag("saved_site_error")
+    val reveal=remember { BringIntoViewRequester() }
+    Text(message,Modifier.fillMaxWidth().bringIntoViewRequester(reveal).testTag("saved_site_error")
         .semantics { liveRegion=LiveRegionMode.Polite },color=MaterialTheme.colorScheme.error)
+    // The Save button may have been scrolled into view with a keyboard open.
+    // Wait for the new text to participate in layout, then reveal its complete bounds.
+    LaunchedEffect(message) {
+        withFrameNanos { }
+        reveal.bringIntoView()
+    }
 }
 
 @Composable
