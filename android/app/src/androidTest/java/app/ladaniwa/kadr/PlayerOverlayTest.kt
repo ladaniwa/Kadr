@@ -150,15 +150,32 @@ class PlayerOverlayTest {
                 }
             } finally { s.onActivity { p.removeListener(listener) } }
             val audio=checkNotNull(app.getSystemService(AudioManager::class.java))
-            val systemBefore=audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            var initialVolume=0f; var initialBrightness=0f
-            s.onActivity { initialVolume=p.volume; initialBrightness=it.window.attributes.screenBrightness }
+            val stream=AudioManager.STREAM_MUSIC
+            val minIndex=if(android.os.Build.VERSION.SDK_INT>=28) audio.getStreamMinVolume(stream) else 0
+            val maxIndex=audio.getStreamMaxVolume(stream)
+            // This gate belongs on an isolated test AVD; never change a person's physical-device media level.
+            assumeTrue("system-index gesture requires a disposable emulator; physical volume untouched",
+                android.os.Build.HARDWARE in setOf("ranchu","goldfish"))
+            assumeTrue("fixed-volume or single-index output: adjustable route not exercised",
+                !audio.isVolumeFixed && maxIndex-minIndex>=2)
+            val systemBefore=audio.getStreamVolume(stream)
+            var gainBefore=0f; var initialBrightness=0f
+            s.onActivity { gainBefore=p.volume; initialBrightness=it.window.attributes.screenBrightness }
             fun vertical(x:Float,from:Float,to:Float) = ui.node(root).performTouchInput {
                 swipe(Offset(width*x,height*from),Offset(width*x,height*to),440)
             }
-            vertical(.86f,.44f,.68f)
-            s.awaitStatus("right swipe controls player gain, not system volume") { p.volume < initialVolume-.04f }
-            assertEquals(systemBefore,audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+            val baseline=minIndex+(maxIndex-minIndex)/2
+            try {
+                audio.setStreamVolume(stream,baseline,0)
+                wait("disposable route accepted the known mid-range media level") { audio.getStreamVolume(stream)==baseline }
+                vertical(.86f,.44f,.68f)
+                s.awaitStatus("right swipe reduces Android media stream by at least one physical index; engine gain unchanged") {
+                    it.player===p && audio.getStreamVolume(stream) in minIndex until baseline && p.volume==gainBefore
+                }
+            } finally {
+                audio.setStreamVolume(stream,systemBefore,0)
+                wait("original emulator media level restored") { audio.getStreamVolume(stream)==systemBefore }
+            }
             vertical(.14f,.66f,.40f)
             s.awaitStatus("left swipe applies local window brightness") {
                 val brightness=it.window.attributes.screenBrightness
