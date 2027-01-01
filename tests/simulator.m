@@ -332,6 +332,8 @@ static BOOL checkPanelProtocol(WKWebView *panel){
         __block KadrPlaybackSession *previous=nil;
         __block AVPlayer *oldPlayer=nil;
         __block AVPlayerItem *surfaceItem=nil;
+        __block NSDictionary *launchTrace=nil,*ownerTrace=nil;
+        __block BOOL launchConfirmed=NO;
         __block NSString *jsStage=@"not-called";
         [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){
             Cinema *app=((AppDelegate *)UIApplication.sharedApplication.delegate).controller;
@@ -340,7 +342,18 @@ static BOOL checkPanelProtocol(WKWebView *panel){
             AVPlayer *player=app->screen.player;
             double seconds=player?CMTimeGetSeconds(player.currentTime):NAN;
             NSDictionary *nativeTiming=[app->playback timing];
+            UIWindowScene *scene=app->panel.window.windowScene;
+            BOOL foreground=scene && scene.activationState==UISceneActivationStateForegroundActive &&
+                UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
             recordProbe(@"player-stage.json",@{@"stage":phase,@"js":jsStage,@"busy":@(busy),
+              @"foreground":@(foreground),@"sceneInactive":@(app->sceneInactive),@"pathEpoch":@(app->pathEpoch),
+              @"guardSession":@(app->guard.session),@"guardPermitted":@(app->guard.permitted),
+              @"guardSuspended":@(app->guard.suspended),@"guardRevision":@(app->guard.revision),
+              @"nativeStreamID":@(app->streamID),@"highestPlayerID":@(app->highestPlayerID),
+              @"generation":@(app->generation),@"commandSequence":@(app->commandSequence),
+              @"transport":@(app->transport!=nil),@"handoff":@(app->handoff!=nil),
+              @"failedStreamRequest":@(app->failedStreamRequest!=nil),
+              @"launch":launchTrace?:NSNull.null,@"owner":ownerTrace?:NSNull.null,
               @"panelReady":@(app->ready),@"panelAttached":@(app->panel.window!=nil),@"online":@(app->online),
               @"costly":@(app->costly),@"screenAttached":@(app->screen.view.window!=nil),
               @"readyForDisplay":@(app->screen.readyForDisplay),@"currentTime":isfinite(seconds)?@(seconds):NSNull.null,
@@ -380,7 +393,12 @@ static BOOL checkPanelProtocol(WKWebView *panel){
                     recordProbe(@"smoke-failure.json",@{@"failed":@"initial storage classification",@"details":@"player-stage.json"});
                     [timer invalidate];return;
                 }
-                if(!app->online || app->costly)return;
+                // Do not consume the sole playback attempt while the scene or
+                // network state is still being established on cold launch.
+                if(!foreground || app->sceneInactive){jsStage=@"wait-foreground";return;}
+                if(!app->online || app->costly || app->guard.suspended || !app->pathEpoch){
+                    jsStage=@"wait-free-path";return;
+                }
                 if(sessions.relaunch){
                     if(app->snapshots.pendingWrites[@"library.json"] || app->snapshots.activeWrites[@"library.json"])return;
                     NSString *before=KadrStoreRead(@"first-library.json"),*primary=KadrStoreRead(@"library.json"),*mirror=KadrStoreRead(@"library-copy.json");
@@ -396,21 +414,68 @@ static BOOL checkPanelProtocol(WKWebView *panel){
                 }
                 busy=YES;
                 NSString *launchScript=[NSString stringWithFormat:
-                    @"(()=>{if(!net.allowed)return 'network';if(!installation)return 'installation';"
+                    @"(()=>{const nativePath=%llu,h=hostState();"
+                     "if(!net.allowed||net.pathEpoch!==nativePath||h.pathEpoch!==nativePath||h.stage!=='active')"
+                     "return {phase:'wait-path',nativePath,netPath:net.pathEpoch??null,channelPath:h.pathEpoch,allowed:!!net.allowed,channelStage:h.stage};"
+                     "if(!installation)return 'installation';"
                      "const relaunch=%@;if(!!installation.existing!==relaunch)return 'installation-state';"
                      "if(relaunch&&libraryNotice!=='libraryRecovered')return 'library-recovery';"
                      "if(!relaunch){if(mode!=='intro')return 'intro';action('intro-skip');}"
                      "if(mode!=='library'||!net.allowed||document.querySelectorAll('#tabs button').length!==4)return 'tabs';"
                      "save();post('library',{data:JSON.stringify({v:1,history:[],favorites:[],later:[]})});"
-                     "post('traffic',{data:'{}'});NativeStream.open('https://example.org/fixture.mp4',false);return 'opened'})()",
-                     sessions.relaunch?@"true":@"false"];
+                     "post('traffic',{data:'{}'});"
+                     "let stream=null;const send=sendPanelCommand;"
+                     "sendPanelCommand=m=>{const error=send(m);if(m.op==='stream')"
+                     "stream={id:m.id,pathEpoch:m.pathEpoch??null,error:error??null};return error;};"
+                     "try{NativeStream.open('https://example.org/fixture.mp4',false)}finally{sendPanelCommand=send;}"
+                     "const state=hostState();return {phase:stream?.error===''&&state.owner.id===stream.id&&state.transition>0?'posted':'stream-rejected',"
+                     "stream,transition:state.transition,claimed:state.owner.id??0,confirmed:state.confirmed.id??0}})()",
+                     (unsigned long long)app->pathEpoch,sessions.relaunch?@"true":@"false"];
                 [app->panel evaluateJavaScript:launchScript
                     completionHandler:^(id value,NSError *error){
-                        jsStage=error?@"init-js-error":value?:@"no-init-result";
-                        if([value isEqual:@"opened"])step=1;
+                        launchTrace=[value isKindOfClass:[NSDictionary class]]?value:nil;
+                        jsStage=error?@"init-js-error":(launchTrace?launchTrace[@"phase"]:value)?:@"no-init-result";
+                        if([jsStage isEqual:@"posted"] && !error)step=1;
+                        else if(error || (![jsStage isEqual:@"wait-path"] && ![jsStage isEqual:@"installation"])){
+                            recordProbe(@"smoke-failure.json",@{@"failed":@"panel launch",@"stage":jsStage,
+                                @"launch":launchTrace?:NSNull.null,@"errorCode":@(error.code)});
+                            [timer invalidate];
+                        }
                         busy=NO;
                     }];
             }else if(step==1){
+                // Keep the original 500 ms ready-for-display observation even
+                // while waiting for the separate bridge acknowledgment.
+                if(!displayMs && app->screen.view.window && app->screen.readyForDisplay)
+                    displayMs=[app milliseconds]-app->playback.streamStarted;
+                if(!launchConfirmed){
+                    // A returned JS value or provisional owner is not native
+                    // acceptance. Observe the real ownership event; never
+                    // resubmit a rejected or unacknowledged stream.
+                    busy=YES;
+                    [app->panel evaluateJavaScript:
+                        @"(()=>{const h=hostState();return {transition:h.transition,claimed:h.owner.id??0,"
+                         "confirmed:h.confirmed.id??0,channelStage:h.stage,failed:!!direct?.failed,mode}})()"
+                        completionHandler:^(id value,NSError *error){
+                            ownerTrace=[value isKindOfClass:[NSDictionary class]]?value:nil;
+                            NSUInteger expected=[launchTrace[@"stream"][@"id"] unsignedIntegerValue];
+                            NSUInteger sequence=[ownerTrace[@"transition"] unsignedIntegerValue];
+                            BOOL matching=[ownerTrace[@"channelStage"] isEqual:@"active"];
+                            launchConfirmed=!error && ownerTrace && matching && !sequence && expected>0 &&
+                                [ownerTrace[@"confirmed"] unsignedIntegerValue]==expected && ![ownerTrace[@"failed"] boolValue];
+                            if(!launchConfirmed && (error || !ownerTrace || !matching ||
+                               sequence!=[launchTrace[@"transition"] unsignedIntegerValue] ||
+                               [ownerTrace[@"failed"] boolValue])){
+                                recordProbe(@"smoke-failure.json",@{@"failed":@"stream ownership rejected or replaced",
+                                    @"launch":launchTrace?:NSNull.null,@"owner":ownerTrace?:NSNull.null,
+                                    @"errorCode":@(error.code)});
+                                [timer invalidate];
+                            }
+                            jsStage=launchConfirmed?@"stream-owned":@"wait-stream-ownership";
+                            busy=NO;
+                        }];
+                    return;
+                }
                 if(!previous){
                     if(!app->screen.view.window || !app->screen.readyForDisplay)return;
                     if(!displayMs)displayMs=[app milliseconds]-app->playback.streamStarted;
