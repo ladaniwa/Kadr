@@ -1,5 +1,6 @@
 package app.ladaniwa.kadr
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -9,8 +10,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -96,8 +99,8 @@ internal fun KadrLibraryScreen(
     ScreenPage(ru.copy("Медиатека", "Library"), "screen_library", modifier) {
         val files: @Composable () -> Unit = {
             InfoCard(ru.copy("Ваше видео", "Your video")) {
-                Detail(ru.copy("Выберите видео через приложение «Файлы». Кадр не копирует файл и не сохраняет его в списке недавних.",
-                    "Choose a video in Files. Kadr opens it without making a copy or adding it to a recent-files list."))
+                Detail(ru.copy("Файл откроется без копирования и не появится в истории просмотров.",
+                    "Your file opens without a copy and is not added to your viewing history."))
                 OpenVideoAction(ru, canPick, validating, onPickOrCancel)
             }
         }
@@ -107,6 +110,15 @@ internal fun KadrLibraryScreen(
                 title = ru.copy("За горизонт", "Beyond the horizon"),
                 modifier = Modifier.fillMaxWidth(),
                 supportingText = ru.copy("24 секунды · без звука и без интернета", "24 seconds · silent · works offline"),
+                artwork = {
+                    // Gradle packages the same 768 × 432 artwork used by the offline panel.
+                    Image(
+                        painter = painterResource(R.drawable.dusk),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                        contentScale = ContentScale.Fit
+                    )
+                },
                 actions = {
                     KadrPrimaryAction(
                         label = ru.copy("Смотреть ролик", "Play sample"),
@@ -142,8 +154,8 @@ internal fun KadrSourcesScreen(
 ) {
     ScreenPage(ru.copy("Источники", "Sources"), "screen_sources", modifier) {
         InfoCard(ru.copy("Видео с устройства", "Video on this device")) {
-            Detail(ru.copy("Вы выбираете один файл. Давать Кадру доступ ко всей галерее или папке не нужно.",
-                "You choose one file. There’s no need to give Kadr access to your entire gallery or a folder."))
+            Detail(ru.copy("Кадр получает доступ только к выбранному файлу, а не ко всей галерее.",
+                "Kadr gets access to the file you choose, not your entire gallery."))
             OpenVideoAction(ru, canPick, validating, onPickOrCancel)
         }
         InfoCard(ru.copy("Онлайн-источники", "Online sources")) {
