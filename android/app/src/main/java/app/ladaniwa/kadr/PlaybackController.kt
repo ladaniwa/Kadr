@@ -246,7 +246,7 @@ internal class PlaybackController(
                 p.setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://${context.packageName}/${R.raw.dusk}")),saved)
             }
             sessionId=sessions.incrementAndGet()
-            platform.bind(p,video)
+            platform.bind(p,video) { if(player===p && playbackEpoch==epoch) state.interrupt() }
             p.playWhenReady=inForeground && autoplay && local==null
             p.prepare()
             changed()
