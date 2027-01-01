@@ -9,8 +9,8 @@ android {
         applicationId 'app.ladaniwa.kadr.foundation'
         minSdk 26
         targetSdk 35
-        versionCode 20910
-        versionName '2.9.10'
+        versionCode 30001
+        versionName '3.0.1'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {

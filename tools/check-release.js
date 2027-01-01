@@ -99,9 +99,9 @@ const androidSource = new Set([
   'make-demo.py','panel/build.js','panel/panel.html','panel/foundation.js','panel/foundation.css','panel/dusk.webp',
   'app/build.gradle','app/src/main/AndroidManifest.xml','app/src/main/res/drawable/icon.xml',
   'app/src/main/res/raw/dusk.mp4','app/src/main/res/values/theme.xml',
-  ...['Codec','Session','MainActivity','LocalVideo','DocumentValidation'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
-  ...['HostTest','ContractTest','LocalVideoTest','DocumentValidationTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
-  'app/src/androidTest/java/app/ladaniwa/kadr/PlaybackTest.kt'
+  ...['Codec','Session','MainActivity','LocalVideo','DocumentValidation','PanelHost','PlaybackController','PlaybackState','SafePreferencesStore'].map(k=>'app/src/main/java/app/ladaniwa/kadr/'+k+'.kt'),
+  ...['HostTest','ContractTest','LocalVideoTest','DocumentValidationTest','PlaybackStateTest','SafePreferencesStoreTest'].map(k=>'app/src/test/java/app/ladaniwa/kadr/'+k+'.kt'),
+  ...['PlaybackTest','LifecycleBoundaryTest'].map(k=>'app/src/androidTest/java/app/ladaniwa/kadr/'+k+'.kt')
 ].map(k=>'android/'+k));
 function check(file,tracked=false){
   const ipa=file.endsWith('.ipa');

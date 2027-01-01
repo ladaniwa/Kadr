@@ -1,6 +1,6 @@
-# Kadr 2.9.10 · Android Foundation
+# Kadr 3.0.1 · Android Foundation
 
-Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 20910.
+Private offline test build. Package `app.ladaniwa.kadr.foundation`, version code 30001.
 This project uses the Android SDK, Kotlin, AndroidX WebKit, Material Components and Media3.
 API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
 Android System WebView supporting the origin-restricted AndroidX message listener and
@@ -12,13 +12,13 @@ Target and compile SDK 35. No device ABI-specific libraries are required.
 Use JDK 17, Node 24 on PATH, Android SDK platform 35 / build tools 35.0.0 and an
 ANDROID_HOME pointing at the SDK. Gradle downloads pinned dependencies on first use.
 
-    ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug
+    ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug :app:assembleRelease
     ./gradlew connectedDebugAndroidTest
 
 On Windows use gradlew.bat. For the second command start a supported AVD or connect
 a test phone. Install app/build/outputs/apk/debug/app-debug.apk via adb install -r.
 Use the same debug key for an update. A different debug key cannot update this package.
-No keys are committed. This is not a store or production signature.
+No keys are committed. This is not a store or production signature. The release target is minified with R8 and unsigned; it is a build-validation artifact, not a distributed APK. The planned production application ID is `app.ladaniwa.kadr`. The private `.foundation` package is intentionally retained for this build. The production package will be a separate installation, not an in-place update; do not copy sandbox data or URI grants between packages.
 
 From the repository root, run node tests/android-panel.js for platform metadata.
 After JVM tests, run node tests/android-browser.js with the repository's Playwright
@@ -38,12 +38,12 @@ openable videos; providers must grant temporary read access and identify the
 document as a concrete video type. Media3 reads the selected content URI through
 a progressive ContentDataSource, never through the WebView or bridge. There is
 no persistent grant, library copy, filename/URI export or new panel capability.
-Closing discards the Activity's reference; Android manages the temporary grant
-for the task lifetime. A provider may handle its own storage/sync independently.
+Closing clears the retained playback candidate; Android manages the temporary grant
+for the task lifetime. A candidate in instance state is revalidated, not a retained grant. A provider may handle its own storage/sync independently.
 There is no INTERNET permission, privileged remote page, web browsing, arbitrary
 URL playback, PiP, tracks menu, updates or traffic measurement.
 The off path describes network policy. Missing counters are not reported as zero.
-Settings messages are session-only. The UI offers no library or backup persistence.
+Only the explicit language preference is stored as a bounded, versioned record in the application’s no-backup directory; session settings, URI grants and playback positions are not written there. Old explicit language overrides are migrated. The UI offers no library or backup persistence. The optional appTrafficV1 bridge contract defines lossless totals but neither host advertises or measures it in this build.
 The bundled 24-second silent clip and preview are original synthetic assets. To regenerate
 them optionally use python3 make-demo.py with Pillow and ffmpeg (libx264). Regeneration
 is not part of Gradle and encoder versions may affect bytes.
@@ -72,7 +72,7 @@ is not part of Gradle and encoder versions may affect bytes.
 
 Run `transientAudioFocusLossRequiresExplicitPlay` with the Activity in the foreground.
 Verify that playback stays paused after focus returns and resumes on explicit Play.
-For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires every expected case, including audio focus, to pass on its disposable API 35 emulator. A skip does not pass that gate.
+For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires all six original PlaybackTest cases and four LifecycleBoundaryTest cases to pass on its disposable API 35 emulator. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
 
 For a fresh launch, verify that the selected language survives closing the Activity
 and matches playback errors. Test pinch zoom, large text, TalkBack slider actions,
