@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.9.8 · Candidate
+
+- Lens offers Auto and resolution limits when a stream reports multiple usable heights. The current picture can differ from the limit. Switching between separate files from a site opens a new stream and requests the previous position when seeking is available.
+- New videos and orientation changes start with the whole frame visible. Expanded settings cover the edges of the screen while controls stay inside the safe area.
+- Preferences transfer has its own screen. Import explains why the current site or video must be closed. Export remains available during playback.
+- Network settings distinguish saved access from permission for the current viewing. Diagnostics distinguish missing measurements from measured zero.
+- Cancelling a pending file selection or read allows a new attempt. An older result cannot take over the new selection.
+
 ## 2.9.7
 
 - Sanitized diagnostic report export as JSON.

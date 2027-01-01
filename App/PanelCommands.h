@@ -270,7 +270,13 @@
         panel.toolbarOnly=!expanded;
         [self normalizePanel];
         if(expanded)[self suspendGestures];
-        if(lens){stage.accessibilityElementsHidden=expanded;[self showLens];}
+        if(lens){
+            stage.accessibilityElementsHidden=expanded;
+            [self showLens];
+            // Variants can arrive while Settings covers a paused item.
+            // Restore the menu immediately, without waiting for a clock tick.
+            lens.qualityButton.enabled=[self canLensQuality];
+        }
         if(!expanded && returnToTracks){
             returnToTracks=NO;
             if(lens && !lockShield && !lensAlarm)UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,lens.tracksButton);
