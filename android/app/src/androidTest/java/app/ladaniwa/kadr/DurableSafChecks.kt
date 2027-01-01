@@ -429,8 +429,7 @@ internal class DurableSafChecks(private val compose: ComposeTestRule) {
                 selectInSystemPicker(invalid.name)
                 // No fake ActivityResult: Files actually granted this video/mp4 document,
                 // but its bytes contain no media track. Rejection must roll back any new grant.
-                val checking = hasText("Checking video…") or hasText("Проверяем видео…")
-                ui.await(hasTestTag("document_notice") and !checking)
+                ui.notice("The video is damaged or unreadable.", "Видео повреждено или не читается.")
                 ui.node("library_empty").assertExists()
                 noPlayer(s)
                 assertEquals(before, grants().keys)
