@@ -38,6 +38,7 @@ function sourceLiterals(name,text){
     '.github/workflows/build.yml':["if: @.os == 'Windows'","if: @.os == 'macOS'"],
     'android/app/build.gradle':['androidx.test.@.AndroidJUnitRunner','androidx.test:@:1.6.2'],
     'android/app/src/androidTest/java/app/ladaniwa/kadr/PlaybackTest.kt':['import org.junit.@.RunWith'],
+    'android/app/src/androidTest/java/app/ladaniwa/kadr/LifecycleBoundaryTest.kt':['import org.junit.@.RunWith'],
     'tests/simulator-archive.m':['this @ actually made','root/special @ exercised','@ did not enforce unreadable mode'],
     'tests/simulator-lens.m':['A slow @ may hide chrome']
   };
