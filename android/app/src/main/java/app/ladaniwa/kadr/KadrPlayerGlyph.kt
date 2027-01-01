@@ -26,7 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-internal enum class PlayerIcon { BACK, PLAY, PAUSE, REWIND, FORWARD, MORE, TRACKS, FIT, CROP, LOCK, UNLOCK, PIP, CHECK, CLOSE, SPEED }
+internal enum class PlayerIcon { BACK, PLAY, PAUSE, REWIND, FORWARD, MORE, TRACKS, FIT, CROP, LOCK, UNLOCK, PIP, CHECK, CLOSE, SPEED, QUALITY, FULLSCREEN, EXIT_FULLSCREEN }
 
 /** Small original 24-unit transport glyphs; no extended-icons or artwork dependency. */
 @Composable
@@ -70,6 +70,18 @@ internal fun PlayerGlyph(glyph: PlayerIcon, ink: Color, modifier: Modifier = Mod
                         rect(2.4f,4.5f,19.2f,15f,3f)
                         line(6f,10.4f,10f,10.4f,1.55f); line(13f,10.4f,18f,10.4f,1.55f)
                         line(6f,14f,17.7f,14f,1.55f)
+                    }
+                    PlayerIcon.FULLSCREEN -> {
+                        path(3.5f,9f,3.5f,4.5f,8f,4.5f); path(16f,4.5f,20.5f,4.5f,20.5f,9f)
+                        path(3.5f,15f,3.5f,19.5f,8f,19.5f); path(16f,19.5f,20.5f,19.5f,20.5f,15f)
+                    }
+                    PlayerIcon.EXIT_FULLSCREEN -> {
+                        path(3.5f,9f,8f,9f,8f,4.5f); path(16f,4.5f,16f,9f,20.5f,9f)
+                        path(3.5f,15f,8f,15f,8f,19.5f); path(16f,19.5f,16f,15f,20.5f,15f)
+                    }
+                    PlayerIcon.QUALITY -> {
+                        rect(2.6f,4.4f,18.8f,15.2f,2.5f)
+                        line(7.4f,14.9f,7.4f,13.0f); line(12f,14.9f,12f,10.4f); line(16.6f,14.9f,16.6f,7.9f)
                     }
                     PlayerIcon.FIT, PlayerIcon.CROP -> {
                         path(8f,3.6f,3.6f,3.6f,3.6f,8f); path(16f,3.6f,20.4f,3.6f,20.4f,8f)

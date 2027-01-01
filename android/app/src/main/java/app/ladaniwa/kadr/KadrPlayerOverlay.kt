@@ -56,6 +56,8 @@ internal data class PlayerOverlayState(
     val crop: Boolean = false,
     val locked: Boolean = false,
     val canPip: Boolean = false,
+    val canSpeed: Boolean = true,
+    val fullscreen: Boolean = false,
     val tracks: PlayerTrackSnapshot = PlayerTrackSnapshot(),
     val brightness: Float? = null,
     val volume: Float? = null,
@@ -77,6 +79,7 @@ internal class PlayerOverlayActions(
     val onTrack: (String) -> Unit,
     val onBrightness: (Float) -> Unit = {},
     val onVolume: (Float) -> Unit = {},
+    val onFullscreen: () -> Unit,
 )
 
 internal object PlayerTimeline {
@@ -96,7 +99,7 @@ internal object PlayerTimeline {
     }
 }
 
-internal enum class PlayerMenu { SPEED, TRACKS, MORE }
+internal enum class PlayerMenu { SPEED, TRACKS, QUALITY, MORE }
 internal val PlayerInk = Color(0xFFF6F4F0)
 internal val PlayerAmber = Color(0xFFFFCA9C)
 internal val PlayerMuted = Color(0xFFBEBCC2)
@@ -134,6 +137,7 @@ internal fun KadrPlayerOverlay(
     },
 ) = key(state.sessionId) {
     val ru = state.russian
+    val chromeInsets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures)
     val explore = touchExploration()
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val pinned = explore || keyboard
@@ -191,67 +195,51 @@ internal fun KadrPlayerOverlay(
                 Brush.verticalGradient(listOf(Color.Black.copy(alpha = .86f), Color.Transparent))))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.32f).background(
                 Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .88f)))))
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                val tight = maxHeight < 220.dp && maxWidth >= 460.dp
+            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(chromeInsets)) {
+                val short = maxHeight < 260.dp
                 val inset = if (maxWidth >= 600.dp) 24.dp else 12.dp
+                val toolbarWidth = (maxWidth - inset * 2).value
+                val toolbarHeight = maxHeight.value
                 val compact = maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.6f
                 val previewMs = preview?.let { PlayerTimeline.target(it, state.durationMs) }
                 Column(Modifier.fillMaxSize().padding(horizontal = inset)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PlayerIconButton(PlayerIcon.BACK, ru.playerWord("Назад", "Back"), "kadr_player_back", back)
-                        if (!tight) {
-                            Text(state.title, Modifier.weight(1f).padding(horizontal = 8.dp),
-                                color = PlayerInk, style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        } else {
-                            Spacer(Modifier.weight(1f))
-                            Transport(state, actions, seekable, true, show)
-                            Spacer(Modifier.weight(1f))
-                        }
-                        PlayerTextChip(speedLabel(state.speed, ru), ru.playerWord("Скорость воспроизведения", "Playback speed") +
-                            ": " + speedLabel(state.speed, ru), "kadr_player_speed", { open(PlayerMenu.SPEED) })
-                        PlayerIconButton(PlayerIcon.MORE, ru.playerWord("Ещё", "More options"), "kadr_player_more", { open(PlayerMenu.MORE) })
+                    PlayerChromeToolbar(state, actions, toolbarWidth, toolbarHeight, back, show, ::open)
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Transport(state, actions, seekable, compact || short, show)
                     }
-                    if (!tight) {
-                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                            Transport(state, actions, seekable, compact, show)
-                        }
-                    } else Spacer(Modifier.weight(1f))
                     Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1000.dp).fillMaxWidth()) {
+                        val time = PlayerTimeline.clock(previewMs ?: state.positionMs) + "  /  " + PlayerTimeline.clock(state.durationMs)
+                        if (!short) Text(time, Modifier.padding(start = 6.dp).testTag("kadr_player_time"),
+                            color = PlayerInk, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(PlayerTimeline.clock(previewMs ?: state.positionMs) + "  /  " + PlayerTimeline.clock(state.durationMs),
-                                Modifier.weight(1f).padding(start = 6.dp).testTag("kadr_player_time"),
+                            if (short) Text(time, Modifier.widthIn(max = 144.dp).padding(end = 8.dp).testTag("kadr_player_time"),
                                 color = PlayerInk, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                                maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
-                            val trackLabel = ru.playerWord("Звук и субтитры", "Audio and subtitles")
-                            if (compact) PlayerIconButton(PlayerIcon.TRACKS, trackLabel,
-                                "kadr_player_tracks", { open(PlayerMenu.TRACKS) })
-                            else PlayerTextChip(ru.playerWord("Дорожки", "Tracks"), trackLabel,
-                                "kadr_player_tracks", { open(PlayerMenu.TRACKS) }, PlayerIcon.TRACKS)
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val description = ru.playerWord("Позиция воспроизведения", "Playback position")
+                            Slider(
+                                value = preview ?: PlayerTimeline.fraction(state.positionMs, state.durationMs),
+                                onValueChange = { if (seekable && it.isFinite()) { preview = it.coerceIn(0f, 1f); show() } },
+                                onValueChangeFinished = {
+                                    val value = preview
+                                    preview = null
+                                    value?.let { PlayerTimeline.target(it, state.durationMs) }?.let(actions.onSeekTo)
+                                    show()
+                                },
+                                enabled = activeChrome && seekable, interactionSource = timelineInput,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("kadr_player_timeline").semantics {
+                                    contentDescription = description
+                                    stateDescription = PlayerTimeline.clock(previewMs ?: state.positionMs)
+                                    // A11y/keyboard can seek without a touch-drag end. Commit one real seek.
+                                    if (activeChrome && seekable) setProgress { value ->
+                                        val target = PlayerTimeline.target(value, state.durationMs)
+                                        if (target != null) { preview = null; actions.onSeekTo(target); show(); true } else false
+                                    }
+                                },
+                                colors = SliderDefaults.colors(thumbColor = PlayerAmber, activeTrackColor = PlayerAmber,
+                                    inactiveTrackColor = Color.White.copy(alpha = .38f)),
+                            )
                         }
-                        val description = ru.playerWord("Позиция воспроизведения", "Playback position")
-                        Slider(
-                            value = preview ?: PlayerTimeline.fraction(state.positionMs, state.durationMs),
-                            onValueChange = { if (seekable && it.isFinite()) { preview = it.coerceIn(0f, 1f); show() } },
-                            onValueChangeFinished = {
-                                val value = preview
-                                preview = null
-                                value?.let { PlayerTimeline.target(it, state.durationMs) }?.let(actions.onSeekTo)
-                                show()
-                            },
-                            enabled = activeChrome && seekable, interactionSource = timelineInput,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("kadr_player_timeline").semantics {
-                                contentDescription = description
-                                stateDescription = PlayerTimeline.clock(previewMs ?: state.positionMs)
-                                // A11y/keyboard can seek without a touch-drag end. Commit one real seek.
-                                if (activeChrome && seekable) setProgress { value ->
-                                    val target = PlayerTimeline.target(value, state.durationMs)
-                                    if (target != null) { preview = null; actions.onSeekTo(target); show(); true } else false
-                                }
-                            },
-                            colors = SliderDefaults.colors(thumbColor = PlayerAmber, activeTrackColor = PlayerAmber,
-                                inactiveTrackColor = Color.White.copy(alpha = .38f)),
-                        )
                     }
                 }
             }
@@ -259,7 +247,7 @@ internal fun KadrPlayerOverlay(
         }
         }
         if (state.locked) {
-            Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
+            Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(chromeInsets).padding(12.dp)) {
                 PlayerTextChip(ru.playerWord("Разблокировать", "Unlock"), ru.playerWord("Разблокировать экран", "Unlock screen"),
                     "kadr_player_unlock", { actions.onLock(false); show() }, PlayerIcon.UNLOCK)
             }

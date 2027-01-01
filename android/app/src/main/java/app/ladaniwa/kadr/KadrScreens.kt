@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.util.Locale
 import app.ladaniwa.kadr.design.KadrPrimaryAction
 import app.ladaniwa.kadr.design.KadrSectionTitle
 
@@ -87,40 +89,71 @@ internal fun KadrSourcesScreen(
     canPick: Boolean,
     validating: Boolean,
     onPickOrCancel: () -> Unit,
+    onOpenBrowser: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     ScreenPage(ru.copy("Источники", "Sources"), "screen_sources", modifier) {
+        InfoCard(ru.copy("Видео с сайта", "Video from a website")) {
+            Detail(ru.copy("Откройте сайт по ссылке. Доступное видео можно передать в плеер Кадра.",
+                "Open a website by its address, then choose an available video to play in Kadr."))
+            KadrPrimaryAction(
+                label = ru.copy("Открыть сайт", "Open website"),
+                enabled = !validating, onClick = onOpenBrowser,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_browser")
+            )
+        }
         InfoCard(ru.copy("Видео с устройства", "Video on this device")) {
             Detail(ru.copy("Кадр получает доступ только к выбранному файлу, а не ко всей галерее.",
                 "Kadr gets access to the file you choose, not your entire gallery."))
             OpenVideoAction(ru, canPick, validating, onPickOrCancel)
         }
-        InfoCard(ru.copy("Онлайн-источники", "Online sources")) {
-            Detail(ru.copy("Сайты и ссылки на потоки пока не поддерживаются.",
-                "Websites and stream links are not supported yet."))
-        }
     }
 }
 
 @Composable
-internal fun KadrTrafficScreen(ru: Boolean, modifier: Modifier = Modifier) {
+internal fun KadrTrafficScreen(ru: Boolean, stats: RemotePlaybackStats? = null, modifier: Modifier = Modifier) {
     ScreenPage(ru.copy("Трафик", "Data usage"), "screen_traffic", modifier) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(ru.copy("Нет данных", "No data"), modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall)
-                Detail(ru.copy("В этой версии Кадр не измеряет расход трафика.",
-                    "This version of Kadr does not measure data usage."))
+        InfoCard(ru.copy("Последний онлайн-просмотр", "Last online playback"),
+            Modifier.testTag("online_playback_stats")) {
+            if (stats == null) {
+                Text(ru.copy("Нет данных", "No data"), style = MaterialTheme.typography.titleLarge)
+                Detail(ru.copy("Они появятся после просмотра видео с сайта в плеере Кадра.",
+                    "Play a video from a website in Kadr’s player to see its measurements."))
+            } else {
+                val numbers = NumberFormat.getNumberInstance(if (ru) Locale.forLanguageTag("ru") else Locale.ENGLISH)
+                    .apply { maximumFractionDigits = 1 }
+                fun duration(value: Long?): String = value?.takeIf { it >= 0 }?.let {
+                    numbers.format(it / 1000.0) + ru.copy(" с", " s")
+                } ?: ru.copy("Не измерено", "Not measured")
+                Metric(ru.copy("Первый кадр", "First frame"), duration(stats.firstFrameMs))
+                Metric(ru.copy("Начало воспроизведения", "Playback start"), duration(stats.firstPlaybackMs))
+                Metric(ru.copy("Воспроизведено", "Time playing"), duration(stats.playingMs))
+                Metric(ru.copy("Остановки из-за буферизации", "Buffering stalls"),
+                    numbers.format(stats.stallCount) + " · " + duration(stats.stallMs))
+                val bytes = stats.mediaBytes
+                val amount = when {
+                    bytes < 1024 -> numbers.format(bytes) + ru.copy(" Б", " B")
+                    bytes < 1024L * 1024 -> numbers.format(bytes / 1024.0) + ru.copy(" КиБ", " KiB")
+                    else -> numbers.format(bytes / (1024.0 * 1024)) + ru.copy(" МиБ", " MiB")
+                }
+                Metric(ru.copy("Принято плеером", "Received by the player"), amount)
             }
+            Detail(ru.copy("Только медиаданные нативного плеера. Страницы браузера и общий трафик приложения не учитываются. История не сохраняется.",
+                "Only native player media data is counted, not browser pages or total app traffic. No history is saved."))
         }
         InfoCard(ru.copy("Просмотр без интернета", "Watching offline")) {
             Detail(ru.copy("Для встроенного ролика сеть не нужна. Чтобы смотреть своё видео без интернета, сначала сохраните его на устройство.",
                 "The included sample needs no connection. To watch your own video offline, download it to your device first."))
         }
+    }
+}
+
+@Composable
+private fun Metric(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.titleSmall)
     }
 }
 
@@ -167,7 +200,7 @@ internal fun KadrSettingsScreen(
         }
         InfoCard(ru.copy("О приложении", "About")) {
             Text("Kadr · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
-            Detail(ru.copy("Локальный видеоплеер для Android.", "A local video player for Android."))
+            Detail(ru.copy("Видеоплеер для файлов и видео с сайтов.", "A player for local files and videos from websites."))
         }
     }
 }

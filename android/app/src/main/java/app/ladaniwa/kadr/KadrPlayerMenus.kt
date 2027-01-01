@@ -44,6 +44,7 @@ internal fun KadrPlayerMenu(type: PlayerMenu, state: PlayerOverlayState, actions
     val title = when (type) {
         PlayerMenu.SPEED -> ru.playerWord("Скорость", "Playback speed")
         PlayerMenu.TRACKS -> ru.playerWord("Звук и субтитры", "Audio and subtitles")
+        PlayerMenu.QUALITY -> ru.playerWord("Качество видео", "Video quality")
         PlayerMenu.MORE -> ru.playerWord("Параметры видео", "Playback options")
     }
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -81,9 +82,7 @@ internal fun KadrPlayerMenu(type: PlayerMenu, state: PlayerOverlayState, actions
                                 PlayerMenu.TRACKS -> {
                                     TrackSection(ru.playerWord("Звуковые дорожки", "Audio tracks"), "audio", state.tracks.audio, actions.onTrack)
                                     TrackSection(ru.playerWord("Субтитры", "Subtitles"), "subtitles", state.tracks.subtitles, actions.onTrack)
-                                    // A single-rendition local file is never labelled as having a quality selector.
-                                    TrackSection(ru.playerWord("Качество", "Quality"), "quality", state.tracks.quality, actions.onTrack)
-                                    if (state.tracks.audio.isEmpty() && state.tracks.subtitles.isEmpty() && state.tracks.quality.isEmpty()) {
+                                    if (state.tracks.audio.isEmpty() && state.tracks.subtitles.isEmpty()) {
                                         Text(ru.playerWord("Для этого видео нет доступных вариантов.", "No track choices are available for this video."),
                                             Modifier.padding(horizontal = 8.dp, vertical = 16.dp), color = PlayerMuted,
                                             style = MaterialTheme.typography.bodyMedium)
@@ -92,6 +91,12 @@ internal fun KadrPlayerMenu(type: PlayerMenu, state: PlayerOverlayState, actions
                                             Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                                             color = PlayerMuted, style = MaterialTheme.typography.bodyMedium)
                                     }
+                                }
+                                PlayerMenu.QUALITY -> {
+                                    if (state.tracks.quality.count { it.enabled } >= 2)
+                                        TrackSection(ru.playerWord("Доступные варианты", "Available renditions"), "quality", state.tracks.quality, actions.onTrack)
+                                    else Text(ru.playerWord("Других вариантов качества нет.", "No other quality options are available."),
+                                        Modifier.padding(12.dp), color = PlayerMuted)
                                 }
                                 PlayerMenu.MORE -> {
                                     ActionRow(if (state.crop) PlayerIcon.FIT else PlayerIcon.CROP,
@@ -102,10 +107,6 @@ internal fun KadrPlayerMenu(type: PlayerMenu, state: PlayerOverlayState, actions
                                     ActionRow(PlayerIcon.LOCK, ru.playerWord("Блокировка экрана", "Lock screen"),
                                         ru.playerWord("Отключить случайные касания", "Prevent accidental touches"), "kadr_player_lock") {
                                         actions.onLock(true); dismiss()
-                                    }
-                                    if (state.canPip) ActionRow(PlayerIcon.PIP, ru.playerWord("Картинка в картинке", "Picture-in-picture"),
-                                        ru.playerWord("Смотреть в отдельном окне", "Continue in a floating window"), "kadr_player_pip") {
-                                        dismiss(); actions.onPip()
                                     }
                                     state.brightness?.takeIf { it.isFinite() }?.let {
                                         LevelRow(ru.playerWord("Яркость окна", "Window brightness"), it, "kadr_player_brightness", actions.onBrightness)

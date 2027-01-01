@@ -48,15 +48,18 @@ internal fun KadrHome(
     ui:HomeUi, section:HomeSection, navigate:(HomeSection)->Unit,
     play:()->Unit, pick:()->Unit,
     playFile:(String)->Unit, favorite:(String,Boolean)->Unit, rename:(String,String)->Unit,
-    remove:(String)->Unit, language:(LanguagePreference)->Unit, restart:()->Unit, background:(Int)->Unit
+    remove:(String)->Unit, language:(LanguagePreference)->Unit, restart:()->Unit,
+    onOpenBrowser:()->Unit, onlineStats:RemotePlaybackStats?=null, background:(Int)->Unit
 ) {
     KadrTheme {
         val scheme=MaterialTheme.colorScheme
         SideEffect { background(scheme.surface.toArgb()) }
         val pages=rememberSaveableStateHolder()
         Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId=true }) {
-            BoxWithConstraints {
-                // The enclosing View already consumes the cutout and system bars.
+            // Surface paints behind the bars; only interactive content moves inside their safe bounds.
+            // Compose is the single insets owner: no View padding and no second Material nav inset.
+            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .testTag("home_safe_bounds")) {
                 val rail=maxWidth>=600.dp
                 val insets=WindowInsets(0,0,0,0)
                 Row(Modifier.fillMaxSize()) {
@@ -96,8 +99,8 @@ internal fun KadrHome(
                                                 rows=ui.catalog.rows,onPlayFile=playFile,onFavorite=favorite,
                                                 onRename=rename,onRemove=remove,catalogDamaged=ui.catalog.damaged,
                                                 catalogLoading=ui.catalog.loading,canPlayFiles=ui.canPick && !ui.validating)
-                                            HomeSection.Sources -> KadrSourcesScreen(ui.ru,ui.canPick,ui.validating,pick)
-                                            HomeSection.Traffic -> KadrTrafficScreen(ui.ru)
+                                            HomeSection.Sources -> KadrSourcesScreen(ui.ru,ui.canPick,ui.validating,pick,onOpenBrowser)
+                                            HomeSection.Traffic -> KadrTrafficScreen(ui.ru,onlineStats)
                                             HomeSection.Settings -> KadrSettingsScreen(ui.ru,ui.language,language)
                                         }
                                     }
