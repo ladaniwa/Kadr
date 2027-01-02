@@ -3,8 +3,9 @@
 Private Android test build. Package `app.ladaniwa.kadr.foundation`, version code 30007.
 This project uses the Android SDK, Kotlin, Jetpack Compose, Material 3, AndroidX WebKit and Media3.
 The native home includes Sources, Library, Data usage and Settings destinations,
-with Sources as the initial destination, Material 3 light/dark and dynamic colors
-on supported devices. Saved public website origins are editable and private;
+with Sources as the initial destination. Settings offers System, Light and Dark
+appearance independent of the device setting; the chosen theme is saved locally.
+Dynamic colors remain available on supported devices. Saved public website origins are editable and private;
 opening one is an explicit action, not background prefetch. The shared offline
 bridge and native Media3 player remain in place.
 API 26 is the minimum for the WebView renderer-loss callback used here. Use a current
@@ -61,7 +62,7 @@ remains independent and uses the existing versioned preference record.
 The native fullscreen player overlays controls on the aspect-preserving video
 surface. Single tap reveals the controls; double-tap the left/right video area
 to seek. Use the timeline, fit/crop, playback speed, audio and subtitle selectors
-for supported local or remote tracks. An explicit fullscreen control requests landscape and restores the previous orientation request when leaving fullscreen or closing playback. Subtitles are rendered from the selected Media3
+for supported local or remote tracks. The fullscreen control beside the lower seek bar requests landscape and restores the previous orientation request when leaving fullscreen or closing playback. Subtitles are rendered from the selected Media3
 cues within the fitted video and away from player controls, honoring caption
 style and accessible text scaling. Track choices describe only the media metadata and supported tracks; a
 single-rendition file has no fictitious quality selector. The lock prevents
@@ -87,7 +88,10 @@ session policies decide whether a login survives app restart.
 Enter a direct public MP4/HLS address or start a video on a site. The browser
 checks visible HTML video elements after navigation and interaction, including
 accessible same-origin frames. A player action appears for a compatible selected
-source. Kadr checks it again on tap and at confirmation. The confirmation shows
+source. Explicitly marked advertising, incidental muted autoplay without controls,
+and competing plausible videos are not offered for native playback. These are
+conservative cues, not a guarantee that every advertisement can be distinguished.
+Kadr checks the selected source again on tap and at confirmation. The confirmation shows
 the site and media origins. Permission covers one viewing. An additional HLS
 origin stops native playback until the user returns to the site.
 
@@ -100,11 +104,14 @@ browser credentials stay on the site. Android System WebView handles its own
 DNS and TLS. WebView admission checks cannot pin the underlying socket.
 
 The optional browser filter in Settings applies when opening the browser.
-It blocks selected third-party advertising hosts using local rules. It leaves
-top-level navigation and native playback alone.
+It blocks selected third-party advertising hosts using 37 bounded local matching
+rules. It leaves top-level navigation and native playback alone; first-party and
+in-stream advertising may remain. This is not a universal ad blocker.
 
 The app stops browser traffic while the native player owns the viewing and
-when the site goes into the background. If the page is safe to resume,
+when the site goes into the background. The Settings control in the browser
+closes the active WebView. Return to browser offers an explicit resume of a
+safe committed page; the updated appearance and filter preference apply. If the page is safe to resume,
 choose Resume page to reload it and restore the scroll position. A reload
 can lose unsaved changes. Cellular or metered viewing requires explicit
 permission. Local videos remain available offline.
