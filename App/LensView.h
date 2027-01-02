@@ -14,7 +14,7 @@ static UIFont *trackFont(double size,double weight) {
 }
 @implementation KadrTrackButton
 - (double)arrangeForWidth:(double)width {
-    double textWidth=width-44;
+    double textWidth=lensMax(0,width-44);
     CGSize fit={textWidth,4096};
     double title=[self.nameLabel sizeThatFits:fit].height+1;
     double detail=self.detailLabel.text.length?[self.detailLabel sizeThatFits:fit].height+5:0;
@@ -93,45 +93,58 @@ static UIFont *trackFont(double size,double weight) {
     self.timeline=[UISlider new];self.timeline.continuous=NO;
     self.timeline.minimumTrackTintColor=lensAccent();
     self.timeline.accessibilityLabel=ru?@"Позиция видео":@"Playback position";
+    self.timeline.accessibilityIdentifier=@"LensTimeline";
     [self.deck addSubview:self.timeline];
-    self.rotateButton=[self button:self.deck symbol:@"rotate.right" label:nil];
+    self.settingsButton=[self button:self.deck symbol:@"slider.horizontal.3"
+        label:ru?@"Настройки, скорость, качество и диагностика":@"Settings, speed, quality and diagnostics"];
+    self.settingsButton.accessibilityIdentifier=@"LensSettings";
     self.backButton=[self button:self.deck symbol:@"gobackward.10" label:ru?@"Назад на 10 секунд":@"Back 10 seconds"];
     self.playButton=[self button:self.deck symbol:nil label:nil];
     self.tracksButton.accessibilityIdentifier=@"LensTracks";
     self.exitButton.accessibilityIdentifier=@"LensBack";
     self.playButton.accessibilityIdentifier=@"LensPlayPause";
-    self.rotateButton.accessibilityIdentifier=@"LensRotate";
     self.pipButton.accessibilityIdentifier=@"LensPiP";
     self.playButton.layer.cornerRadius=24;
     self.playButton.tintColor=ink();self.playButton.backgroundColor=lensAccent();
     [self setRunningIcon:NO];
     self.aheadButton=[self button:self.deck symbol:@"goforward.10" label:ru?@"Вперёд на 10 секунд":@"Forward 10 seconds"];
-    self.settingsButton=[self button:self.deck symbol:@"slider.horizontal.3"
-        label:ru?@"Настройки, скорость, качество и диагностика":@"Settings, speed, quality and diagnostics"];
+    self.rotateButton=[self button:self.deck symbol:@"arrow.up.left.and.arrow.down.right" label:ru?@"На весь экран":@"Full screen"];
+    self.rotateButton.accessibilityIdentifier=@"LensRotate";
+    self.deck.accessibilityElements=@[self.elapsed,self.timeline,self.durationLabel,self.settingsButton,
+        self.backButton,self.playButton,self.aheadButton,self.rotateButton];
 }
 - (void)layoutChrome:(UIEdgeInsets)s {
     self.videoSurface.frame=self.bounds;
     CGSize size=self.bounds.size;
     double w=size.width-s.left-s.right;
-    LensLayout l=self.qualityButton.hidden?lensLayout(w):lensQualityLayout(w);
+    LensLayout l=lensChromeLayout(w,!self.pipButton.hidden,!self.qualityButton.hidden);
     double x=s.left+w/2;
-    self.topBar.frame=(CGRect){{x-l.topWidth/2,s.top+8},{l.topWidth,54}};
-    self.exitButton.frame=(CGRect){{8,5},{44,44}};
+    self.topBar.frame=(CGRect){{x-l.topWidth/2,s.top+8},{l.topWidth,l.topHeight}};
     [self.lockButton setTitle:l.lockWidth>44?(self.russian?@"  Замок":@"  Lock"):nil forState:0];
-    self.lockButton.frame=(CGRect){{52+l.gap,5},{l.lockWidth,44}};
-    self.tracksButton.frame=(CGRect){{52+l.lockWidth+2*l.gap,5},{44,44}};
-    self.pipButton.frame=(CGRect){{96+l.lockWidth+3*l.gap,5},{44,44}};
-    self.qualityButton.frame=(CGRect){{140+l.lockWidth+4*l.gap,5},{44,44}};
-    self.route.frame=(CGRect){{l.topWidth-52,5},{44,44}};
+    UIView *top[]={self.exitButton,self.lockButton,self.tracksButton,self.pipButton,self.qualityButton,self.route};
+    for(int i=0,j=0;i<6;i++){
+        if(top[i].hidden)continue;
+        LensRect r=lensTopTarget(l,j++);
+        top[i].frame=(CGRect){{r.x,r.y},{r.width,r.height}};
+    }
     self.deck.frame=(CGRect){{x-l.bottomWidth/2,size.height-s.bottom-116},{l.bottomWidth,108}};
-    self.elapsed.frame=(CGRect){{4,3},{70,44}};
-    self.timeline.frame=(CGRect){{76,3},{l.track,44}};
-    self.durationLabel.frame=(CGRect){{l.bottomWidth-74,3},{70,44}};
-    UIButton *row[]={self.rotateButton,self.backButton,self.playButton,self.aheadButton,self.settingsButton};
-    for(int i=0;i<5;i++)row[i].frame=(CGRect){{8+(i+0.5)*l.rail-24,51},{48,48}};
+    self.elapsed.frame=(CGRect){{4,3},{l.clockWidth,44}};
+    self.timeline.frame=(CGRect){{6+l.clockWidth,3},{l.track,44}};
+    self.durationLabel.frame=(CGRect){{l.bottomWidth-4-l.clockWidth,3},{l.clockWidth,44}};
+    UIButton *row[]={self.settingsButton,self.backButton,self.playButton,self.aheadButton,self.rotateButton};
+    for(int i=0;i<5;i++){
+        LensRect r=lensDeckTarget(l,i);
+        row[i].frame=(CGRect){{r.x,r.y},{r.width,r.height}};
+    }
     BOOL wide=size.width>size.height;
     [self layoutTrackPopup:s];
-    self.rotateButton.accessibilityLabel=wide?(self.russian?@"Вертикально":@"Portrait"):(self.russian?@"Горизонтально":@"Landscape");
+    NSString *label=wide?(self.russian?@"Выйти из полного экрана":@"Exit full screen"):
+        (self.russian?@"На весь экран":@"Full screen");
+    if(![self.rotateButton.accessibilityLabel isEqualToString:label]){
+        [self.rotateButton setImage:[UIImage systemImageNamed:wide?@"arrow.down.right.and.arrow.up.left":
+            @"arrow.up.left.and.arrow.down.right"] forState:0];
+        self.rotateButton.accessibilityLabel=label;
+    }
 }
 - (void)setChrome:(BOOL)show {
     self.visible=show;
@@ -164,8 +177,8 @@ static UIFont *trackFont(double size,double weight) {
     self.trackIcon.accessibilityElementsHidden=YES;
     self.trackHeading=[UILabel new];self.trackHeading.textAlignment=1;
     self.trackHeading.text=self.russian?@"Звук и субтитры":@"Audio and subtitles";
-    self.trackHeading.textColor=lensWhite();self.trackHeading.font=[UIFont systemFontOfSize:16 weight:0.4];
-    self.trackHeading.numberOfLines=2;
+    self.trackHeading.textColor=lensWhite();self.trackHeading.font=trackFont(16,0.4);
+    self.trackHeading.numberOfLines=0;
     self.trackHeading.accessibilityTraits=UIAccessibilityTraitHeader;
     [self.trackCard addSubview:self.trackHeading];
     self.trackClose=[self button:self.trackCard symbol:@"xmark" label:self.russian?@"Закрыть выбор дорожек":@"Close tracks"];
@@ -275,28 +288,38 @@ static UIFont *trackFont(double size,double weight) {
     if(!self.trackOverlay)return;
     CGSize size=self.bounds.size;
     double w=size.width-s.left-s.right,h=size.height-s.top-s.bottom;
-    double width=lensTrackLayout(w,h,0).width;
+    double width=lensTrackLayout(w,h,0,0).width;
+    double textWidth=lensMax(0,width-24);
+    double headingWidth=lensMax(0,width-112);
+    // Fit the actual localized title at the preferred text size, while leaving
+    // separate 44-point close/info targets and a scrollable list beneath it.
+    self.trackHeading.font=trackFont(16,0.4);
+    double headingHeight=lensMax(24,[self.trackHeading sizeThatFits:(CGSize){headingWidth,4096}].height+1);
+    double headerHeight=30+headingHeight+10;
+    double maxHeight=lensTrackLayout(w,h,4096,0).height;
+    headerHeight=lensMin(headerHeight,lensMax(0,maxHeight-48));
+    headingHeight=lensMax(0,lensMin(headingHeight,headerHeight-34));
     double total=6;
     for(NSUInteger i=0;i<self.trackRows.count;i++){
         UIView *v=self.trackRows[i];
         BOOL button=[v isKindOfClass:[UIButton class]];
-        double rh=button?[(KadrTrackButton*)v arrangeForWidth:width-24]:
-            [v sizeThatFits:(CGSize){width-24,4096}].height+12;
-        v.frame=(CGRect){{0,total},{width-24,rh}};
+        double rh=button?[(KadrTrackButton*)v arrangeForWidth:textWidth]:
+            [v sizeThatFits:(CGSize){textWidth,4096}].height+12;
+        v.frame=(CGRect){{0,total},{textWidth,rh}};
         total+=rh+(button?1:0);
     }
     total+=8;
-    double height=lensTrackLayout(w,h,total+9).height;
+    double height=lensTrackLayout(w,h,total,headerHeight+4).height;
     self.trackOverlay.frame=self.bounds;
     self.trackDismiss.frame=self.trackOverlay.bounds;
     self.trackCard.frame=(CGRect){{s.left+(w-width)/2,s.top+(h-height)/2},{width,height}};
     self.trackBlur.frame=self.trackCard.bounds;
     self.trackIcon.frame=(CGRect){{(width-28)/2,6},{28,24}};
-    self.trackHeading.frame=(CGRect){{52,30},{width-104,24}};
+    self.trackHeading.frame=(CGRect){{56,30},{headingWidth,headingHeight}};
     self.trackInfo.frame=(CGRect){{6,7},{44,44}};
     self.trackClose.frame=(CGRect){{width-50,7},{44,44}};
-    self.trackDivider.frame=(CGRect){{0,60},{width,0.5}};
-    self.trackScroll.frame=(CGRect){{12,61},{width-24,height-65}};
-    self.trackScroll.contentSize=(CGSize){width-24,total};
+    self.trackDivider.frame=(CGRect){{0,headerHeight},{width,0.5}};
+    self.trackScroll.frame=(CGRect){{12,headerHeight+1},{textWidth,lensMax(0,height-headerHeight-4)}};
+    self.trackScroll.contentSize=(CGSize){textWidth,total};
 }
 @end

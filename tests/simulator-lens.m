@@ -308,6 +308,39 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(videoLayer==surface.video && videoLayer.player==original);
                 CHECK(surface.exitButton.bounds.size.width>=44 && surface.timeline.bounds.size.height>=44);
                 CHECK(CGRectContainsRect(surface.bounds,surface.topBar.frame) && CGRectContainsRect(surface.bounds,surface.deck.frame));
+                CHECK(CGRectGetMinX(surface.rotateButton.frame)>=CGRectGetMaxX(surface.aheadButton.frame)-0.01 &&
+                    CGRectGetMaxX(surface.settingsButton.frame)<=CGRectGetMinX(surface.backButton.frame)+0.01);
+                // Exercise actual UIKit frames independently from the decoder, including
+                // both optional controls, compact insets and a dynamically hidden PiP/quality.
+                KadrLensView *compact=[[KadrLensView alloc] initWithFrame:CGRectMake(0,0,300,480)];
+                [compact buildChrome:NO];
+                compact.qualityButton.hidden=NO;
+                compact.pipButton.hidden=NO;
+                UIEdgeInsets inset=UIEdgeInsetsMake(12,10,12,10);
+                [compact layoutChrome:inset];
+                CGFloat twoRows=compact.topBar.bounds.size.height;
+                CHECK(twoRows>54 && compact.rotateButton.currentImage &&
+                    [compact.rotateButton.accessibilityLabel isEqualToString:@"Full screen"]);
+                CHECK(CGRectContainsRect(UIEdgeInsetsInsetRect(compact.bounds,inset),compact.topBar.frame));
+                NSArray *targets=@[compact.exitButton,compact.lockButton,compact.tracksButton,
+                    compact.pipButton,compact.qualityButton,compact.route];
+                for(NSUInteger i=0;i<targets.count;i++){
+                    UIView *a=targets[i];
+                    CHECK(a.bounds.size.width>=44 && a.bounds.size.height>=44);
+                    CHECK(CGRectContainsRect(compact.topBar.bounds,a.frame));
+                    for(NSUInteger j=0;j<i;j++){
+                        UIView *b=targets[j];
+                        CHECK(!CGRectIntersectsRect(a.frame,b.frame));
+                    }
+                }
+                compact.pipButton.hidden=compact.qualityButton.hidden=YES;
+                [compact layoutChrome:inset];
+                CHECK(compact.topBar.bounds.size.height<twoRows);
+                compact.frame=CGRectMake(0,0,640,320);
+                [compact layoutChrome:UIEdgeInsetsMake(0,24,0,24)];
+                CHECK(compact.rotateButton.currentImage &&
+                    [compact.rotateButton.accessibilityLabel isEqualToString:@"Exit full screen"]);
+                CHECK(CGRectGetMidX(compact.rotateButton.frame)>CGRectGetMidX(compact.aheadButton.frame));
                 [surface.settingsButton sendActionsForControlEvents:UIControlEventTouchUpInside];
                 step=4;
             }else if(step==4 && app->expanded){
