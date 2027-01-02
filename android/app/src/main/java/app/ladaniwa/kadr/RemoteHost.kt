@@ -38,6 +38,7 @@ internal class RemoteHost(
     private var lastViewing:RemoteTarget?=null
     private var waitingForNetwork=false
     val visible get()=browser!=null && state.remote==null
+    val visibleSurfaceColor:Int? get()=browser?.takeIf { visible }?.surfaceColor
     private fun live()=!disposed && valid() && !activity.isFinishing && !activity.isDestroyed
     private fun text(ru:String,en:String)=if(russian()) ru else en
     private fun notice(ru:String,en:String) {

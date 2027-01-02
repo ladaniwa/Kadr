@@ -1,6 +1,8 @@
 package app.ladaniwa.kadr
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.ConnectivityManager
 import android.os.SystemClock
 import android.view.View
@@ -9,6 +11,8 @@ import android.webkit.WebView
 import android.widget.EditText
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
@@ -338,6 +342,31 @@ class RemoteHandoffRegressionTest {
             .check(androidx.test.espresso.assertion.ViewAssertions.matches(isDisplayed()))
     }
 
+    private fun assertBarContrast(a:MainActivity, surface:View) {
+        val color=(surface.background as ColorDrawable).color
+        val darkIcons=ColorUtils.calculateLuminance(color) > .179
+        val bars=WindowCompat.getInsetsController(a.window,a.window.decorView)
+        assertEquals("status icon contrast over the active surface",darkIcons,bars.isAppearanceLightStatusBars)
+        assertEquals("navigation icon contrast over the active surface",darkIcons,bars.isAppearanceLightNavigationBars)
+    }
+
+    @Test fun emptyBrowserUsesContrastAndHomeRestores() {
+        launch().use { s ->
+            initialPanel(s); ui.select("sources")
+            s.onActivity { a -> assertBarContrast(a,a.home.parent as View) }
+            ui.click("open_browser",true)
+            val b=browser(s)
+            s.onActivity { a ->
+                assertTrue(b.isShown)
+                assertNull("empty browser must not load a website",b.findViewWithTag<WebView>("remote-web"))
+                assertBarContrast(a,b)
+                a.onBackPressedDispatcher.onBackPressed()
+            }
+            s.awaitStatus("native browser closes and Sources returns") { !b.isAttachedToWindow && it.home.isShown }
+            s.onActivity { assertBarContrast(it,it.home.parent as View) }
+        }
+    }
+
     @Test fun siteNavigationDeclinesUnapprovedDestinationAndReopensHistory() {
         requirePublic()
         launch().use { s ->
@@ -371,6 +400,7 @@ class RemoteHandoffRegressionTest {
             val page="$PAGE?kadr-b6=handoff"
             val media="$FIXTURE/hls/master.m3u8"
             val (b,live)=openPage(s,page)
+            s.onActivity { assertBarContrast(it,b) }
             // Declining a different site must leave discovery usable in this very document.
             val foreign="$FIXTURE/titled-tracks.mp4"
             browserLink(s,live,foreign)
@@ -403,6 +433,10 @@ class RemoteHandoffRegressionTest {
             s.awaitStatus("actual approved second-origin HLS rendered and clock advanced") {
                 it.rendered && it.player?.isPlaying==true && (it.player?.currentPosition?:0)>150
             }
+            s.onActivity { a ->
+                assertEquals(Color.BLACK,(a.deck.background as ColorDrawable).color)
+                assertBarContrast(a,a.deck)
+            }
             ui.playerClick("play_pause")
             s.awaitStatus("pause preserves decoded owner") { it.player?.playWhenReady==false }
             ui.revealPlayer();ui.node("kadr_player_quality_button").assertIsDisplayed().assertIsEnabled()
@@ -412,10 +446,12 @@ class RemoteHandoffRegressionTest {
             }
             // The browser kept no active network while native playback owned it. Return is explicit.
             s.awaitStatus("explicit resume on prior page offered") { b.findViewWithTag<View>("remote-resume")?.isShown==true }
-            s.onActivity { assertNull(b.findViewWithTag<WebView>("remote-web")) }
+            s.onActivity { assertNull(b.findViewWithTag<WebView>("remote-web")); assertBarContrast(it,b) }
             clickTag("remote-resume")
             committed(s,b,page);assertNoOwner(s)
             clickTag("remote-close")
+            s.awaitStatus("home surface returned with matching system bars") { it.home.isShown }
+            s.onActivity { assertBarContrast(it,it.home.parent as View) }
             ui.select("traffic")
             val stats=hasAnyAncestor(hasTestTag("online_playback_stats"))
             compose.onNode(stats and (hasText("Received by the player") or hasText("Принято плеером"))).performScrollTo().assertIsDisplayed()

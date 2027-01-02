@@ -43,6 +43,7 @@ internal class KadrRemoteBrowser(
     private var pendingInitial=initialAddress?.let(RemoteBrowsingPolicy::input)
     private val chrome=RemoteBrowserChrome(context,russian,onClose,::open,
         { handleBack() },{ stepHistory(false) },::reload,::requestSelection)
+    val surfaceColor:Int get()=chrome.surfaceColor
     private val address get()=chrome.address
     private val filter=context.applicationContext.let { app ->
         CompletableFuture.supplyAsync { BrowserAdPreference.enabled(app) }

@@ -479,12 +479,13 @@ class MainActivity : ComponentActivity() {
         deck.visibility=if(active) View.VISIBLE else View.GONE
         overlay.visibility=if(show) View.VISIBLE else View.GONE
         if(active) fit()
-        if(!isInPictureInPictureMode) platform.setImmersive(active)
-        if(!active && site.visible && !isInPictureInPictureMode) navigation.homeBarContrast(Color.rgb(16,18,29))
-        if(returning && home.visibility==View.VISIBLE) {
-            ViewCompat.requestApplyInsets(home)
-            homeColor?.let(navigation::homeBarContrast)
+        if(!isInPictureInPictureMode) {
+            platform.setImmersive(active)
+            // The browser paints its themed surface behind system bars, independently of Home.
+            // Reapply the visible surface after immersive restoration, not its previous snapshot.
+            if(!active) (site.visibleSurfaceColor ?: homeColor)?.let(navigation::homeBarContrast)
         }
+        if(returning && home.visibility==View.VISIBLE) ViewCompat.requestApplyInsets(home)
         updatePicker()
         if(show) {
             val local=state.snapshot.libraryId
