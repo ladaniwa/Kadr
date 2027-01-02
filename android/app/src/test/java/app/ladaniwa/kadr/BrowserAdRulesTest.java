@@ -45,6 +45,72 @@ public class BrowserAdRulesTest {
         assertTrue(blocks("pagead2.googlesyndication.com"));
     }
 
+    @Test public void recognizesMoreDedicatedAdvertisingNetworksFromTheBundledList() {
+        for (String host : new String[] {
+            "onclicka.com", "script.onclicka.com", "adskeeper.com", "widget.adskeeper.co.uk",
+            "adsterra.com", "cdn.adsterra.net", "propellerads.com", "adnxs.com",
+            "ib.adnxs.com", "track.adform.net", "pixel.adsrvr.org", "rtb.openx.net",
+            "exoclick.com", "trafficjunky.net", "adserver.adriver.ru"
+        }) assertTrue(host, blocks(host));
+    }
+
+    @Test public void blocksSpecificExternalAdEndpointsWithoutBlockingSharedVendorDomains() {
+        for (String host : new String[] {
+            "ad.doubleclick.net", "adservice.google.com", "www.googleadservices.com",
+            "tpc.googlesyndication.com", "adfox.yandex.ru", "an.yandex.ru",
+            "ad.mail.ru", "ads.adfox.ru", "ads.betweendigital.com"
+        }) assertTrue(host, blocks(host));
+        for (String host : new String[] {
+            "google.com", "mail.ru", "yandex.ru", "video.yandex.ru", "cdn.mail.ru", "storage.google.com",
+            "cdn.adfox.ru", "betweendigital.com", "sdk.betweendigital.com",
+            "www.adservice.google.com", "cdn.adservice.google.com",
+            "securepubads.g.doubleclick.net", "dai.google.com", "imasdk.googleapis.com"
+        }) assertFalse(host, blocks(host));
+    }
+
+    @Test public void newRulesRespectFirstPartyAndAllExistingPermissionBoundaries() {
+        for (String[] pair : new String[][] {
+            {"news.yandex.ru", "adfox.yandex.ru"},
+            {"news.mail.ru", "ad.mail.ru"},
+            {"admin.adsterra.net", "cdn.adsterra.com"},
+            {"publisher.adform.net", "track.adform.net"},
+            {"www.google.com", "adservice.google.com"},
+            {"publisher.betweendigital.com", "ads.betweendigital.com"},
+            {"tools.googleadservices.com", "www.googleadservices.com"},
+            {"cdn.adskeeper.com", "widget.adskeeper.co.uk"}
+        }) {
+            assertFalse(BrowserAdRules.shouldBlock(true, pair[0], pair[1], "GET", false));
+            assertFalse(BrowserAdRules.shouldBlock(false, PAGE, pair[1], "GET", false));
+            assertFalse(BrowserAdRules.shouldBlock(true, PAGE, pair[1], "GET", true));
+            assertFalse(BrowserAdRules.shouldBlock(true, PAGE, pair[1], "POST", false));
+        }
+    }
+
+    @Test public void countsOnlyRejectedRequestsAndDoesNotLinkSessions() throws Exception {
+        BrowserAdRules.Counter first = new BrowserAdRules.Counter();
+        BrowserAdRules.Counter separate = new BrowserAdRules.Counter();
+        assertEquals(0, first.blockedRequests());
+        assertTrue(BrowserAdRules.shouldBlock(true, PAGE, "adnxs.com", "GET", false, first));
+        assertTrue(BrowserAdRules.shouldBlock(true, PAGE, "ads.adfox.ru", "HEAD", false, first));
+        assertFalse(BrowserAdRules.shouldBlock(false, PAGE, "adnxs.com", "GET", false, first));
+        assertFalse(BrowserAdRules.shouldBlock(true, PAGE, "adnxs.com", "GET", true, first));
+        assertFalse(BrowserAdRules.shouldBlock(true, PAGE, "adnxs.com", "POST", false, first));
+        assertFalse(BrowserAdRules.shouldBlock(true, PAGE, "cdn.example.org", "GET", false, first));
+        assertFalse(BrowserAdRules.shouldBlock(true, "yandex.ru", "adfox.yandex.ru", "GET", false, first));
+        assertEquals(2, first.blockedRequests());
+        Thread a = new Thread(() -> {
+            for (int i = 0; i < 500; i++)
+                BrowserAdRules.shouldBlock(true, PAGE, "popads.net", "GET", false, first);
+        });
+        Thread b = new Thread(() -> {
+            for (int i = 0; i < 500; i++)
+                BrowserAdRules.shouldBlock(true, PAGE, "popads.net", "GET", false, first);
+        });
+        a.start(); b.start(); a.join(); b.join();
+        assertEquals(1002, first.blockedRequests());
+        assertEquals(0, separate.blockedRequests());
+    }
+
     @Test public void neverTreatsMalformedInputAsAHostname() {
         for (String host : new String[] {
             "https://popads.net", ".popads.net", "a..popads.net", "-ad.popads.net",

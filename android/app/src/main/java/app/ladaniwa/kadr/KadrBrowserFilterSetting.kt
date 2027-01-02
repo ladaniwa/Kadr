@@ -58,8 +58,8 @@ internal fun KadrBrowserFilterSetting(ru: Boolean) {
                     Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = enabled == true, onCheckedChange = null, enabled = enabled != null && !busy)
             }
-            Text(if (ru) "При следующем открытии сайта браузер будет учитывать эту настройку. Фильтр блокирует запросы к известным рекламным узлам, но не всю рекламу."
-                else "Applies the next time you open a site. The browser blocks requests to known ad hosts, not all ads.",
+            Text(if (ru) "При следующем открытии браузера фильтр заблокирует запросы к известным сторонним рекламным узлам. Реклама с самого сайта или из видеопотока может остаться. Настройка не меняет работу плеера."
+                else "The next time you open the browser, the filter blocks requests to known third-party ad hosts. Ads from the site itself or inside its video stream may remain. This does not change playback in the native player.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (error) Text(if (ru) "Не удалось сохранить настройку." else "Couldn't save this setting.",
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
