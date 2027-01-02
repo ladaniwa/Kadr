@@ -210,10 +210,8 @@ internal fun KadrPlayerOverlay(
                 val inset = if (maxWidth >= 600.dp) 24.dp else 12.dp
                 val toolbarWidth = (maxWidth - inset * 2).value
                 val toolbarHeight = maxHeight.value
-                // In a short wide window, fit the time (144dp), the fullscreen
-                // touch target (48dp), and at least 96dp for seeking on one row.
-                // Narrow windows show the time above rather than squeeze the slider.
-                val inlineTime = short && toolbarWidth >= 288f
+                // Narrow windows show the time above rather than squeeze the seek target.
+                val inlineTime = PlayerChromeLayout.inlineTimelineTime(toolbarWidth, toolbarHeight)
                 val compact = maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.6f
                 val previewMs = preview?.let { PlayerTimeline.target(it, state.durationMs) }
                 Column(Modifier.fillMaxSize().padding(horizontal = inset)) {
@@ -256,6 +254,7 @@ internal fun KadrPlayerOverlay(
                                 colors = SliderDefaults.colors(thumbColor = PlayerAmber, activeTrackColor = PlayerAmber,
                                     inactiveTrackColor = Color.White.copy(alpha = .38f)),
                             )
+                            Spacer(Modifier.width(PlayerChromeLayout.TIMELINE_ACTION_GAP_DP.dp))
                             PlayerIconButton(if (state.fullscreen) PlayerIcon.EXIT_FULLSCREEN else PlayerIcon.FULLSCREEN,
                                 if (state.fullscreen) ru.playerWord("Выйти из полноэкранного режима", "Exit fullscreen")
                                 else ru.playerWord("Во весь экран в горизонтальном режиме", "Fullscreen in landscape"),

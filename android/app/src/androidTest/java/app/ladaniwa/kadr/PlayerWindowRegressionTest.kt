@@ -96,7 +96,7 @@ class PlayerWindowRegressionTest {
         val button=inside(space,ui.node("kadr_player_fullscreen"),"fullscreen toggle")
         val minimum=48*app.resources.displayMetrics.density
         assertTrue("fullscreen toggle keeps a full 48dp touch target",button.width()>=minimum-1 && button.height()>=minimum-1)
-        assertTrue("fullscreen belongs at the right of the bottom timeline, not in the top toolbar",
+        assertTrue("fullscreen belongs at the right of the bottom timeline: button=$button timeline=$timeline safe=${space.safe}",
             button.centerY()>space.safe.centerY() && timeline.right<=button.left+1 &&
                 abs(timeline.centerY()-button.centerY())<=1f)
     }

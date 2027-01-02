@@ -27,4 +27,10 @@ public final class PlayerChromeLayoutTest {
         assertFalse(PlayerChromeLayout.splitHeader(348, 600, 1));
         assertTrue(PlayerChromeLayout.splitHeader(348, 600, 4));
     }
+    @Test public void shortTimelinePreservesSeparateAccessibilityTargets() {
+        assertTrue(PlayerChromeLayout.TIMELINE_ACTION_GAP_DP > 10);
+        assertFalse(PlayerChromeLayout.inlineTimelineTime(299, 180));
+        assertTrue(PlayerChromeLayout.inlineTimelineTime(300, 180));
+        assertFalse(PlayerChromeLayout.inlineTimelineTime(500, 260));
+    }
 }
