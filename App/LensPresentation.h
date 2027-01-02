@@ -196,7 +196,9 @@
 }
 - (void)pictureInPictureController:(AVPictureInPictureController*)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void(^)(BOOL))completion {
-    BOOL current=controller && controller==lensPiP && [surface current:generation] && lens && transport && ready && self.view.window;
+    BOOL current=controller && controller==lensPiP && [surface current:generation] && lens && transport &&
+        ready && negotiated && panelSession && !clearing && lens.video.player==transport &&
+        self.view.window && lens.window==self.view.window && panel.window==self.view.window;
     if(current && !lensRestored){
         lensRestored=YES;
         if(lockShield)[self revealUnlock];else [self restoreLensChrome];

@@ -359,6 +359,31 @@ static NSString *lensProbeView(UIView *view) {
                 CHECK(oldLens && surface!=oldLens && !oldLens.tap && !oldTap.view && !oldTap.delegate);
                 CHECK(surface.tap.delegate==app && surface.tap.view==surface);
                 CHECK([surface.video.videoGravity isEqual:AVLayerVideoGravityResizeAspect]);
+                // Exercise the delegate without starting system PiP. The simulator may not provide a controller.
+                if(app->lensPiP){
+                    AVPictureInPictureController *controller=app->lensPiP;
+                    __block NSInteger completions=0;
+                    __block BOOL accepted=YES;
+                    void (^onRestore)(BOOL)=^(BOOL ok){completions++;accepted=ok;};
+                    NSUInteger beforeRestore=app->eventSequence;
+                    BOOL restored=app->lensRestored;
+                    app->lensRestored=NO;
+                    BOOL negotiated=app->negotiated;
+                    app->negotiated=NO;
+                    [app pictureInPictureController:controller restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:onRestore];
+                    app->negotiated=negotiated;
+                    CHECK(completions==1 && !accepted && !app->lensRestored && app->eventSequence==beforeRestore);
+                    CHECK(surface.window && surface.window==app->panel.window);
+                    [surface removeFromSuperview];
+                    [app pictureInPictureController:controller restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:onRestore];
+                    [app.view insertSubview:surface belowSubview:app->panelBackdrop];
+                    CHECK(completions==2 && !accepted && !app->lensRestored && app->eventSequence==beforeRestore);
+                    [app pictureInPictureController:controller restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:onRestore];
+                    CHECK(completions==3 && accepted && app->lensRestored && app->eventSequence==beforeRestore+1);
+                    [app pictureInPictureController:controller restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:onRestore];
+                    CHECK(completions==4 && accepted && app->eventSequence==beforeRestore+1);
+                    app->lensRestored=restored;
+                }
                 [surface openTrackPopup:app local:NO];
                 UIView *popup=surface.trackOverlay;
                 AVPlayer *active=app->transport;
