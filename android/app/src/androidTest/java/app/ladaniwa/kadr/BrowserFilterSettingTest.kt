@@ -34,14 +34,18 @@ class BrowserFilterSettingTest {
     }
 
     @Test fun absentAndWrongTypedOptionsNeverOptIn() {
-        // Separate private file of the instrumentation package, never the user's preference.
-        val testContext = object : ContextWrapper(InstrumentationRegistry.getInstrumentation().context) {
+        // The instrumentation process uses the target UID, which cannot write the test APK's private files.
+        // Use a fresh, isolated fixture in the target app's private directory, never the real option.
+        val fixtureName = "filter-defaults-fixture-" + java.util.UUID.randomUUID()
+        val original = BrowserAdPreference.enabled(app)
+        val testContext = object : ContextWrapper(app) {
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                super.getSharedPreferences("filter-defaults-fixture", mode)
+                super.getSharedPreferences(fixtureName, mode)
         }
         val fixture = testContext.getSharedPreferences("fixture", Context.MODE_PRIVATE)
-        assertTrue(fixture.edit().clear().commit())
         try {
+            assertTrue(fixture.edit().clear().commit())
+            assertFalse(fixture.contains("block_intrusive_ads"))
             assertFalse(BrowserAdPreference.enabled(testContext))
             assertTrue(fixture.edit().putString("block_intrusive_ads", "on").commit())
             assertFalse(BrowserAdPreference.enabled(testContext))
@@ -49,8 +53,9 @@ class BrowserFilterSettingTest {
             assertTrue(BrowserAdPreference.enabled(testContext))
             assertTrue(BrowserAdPreference.setEnabled(testContext, false))
             assertFalse(BrowserAdPreference.enabled(testContext))
+            assertEquals(original, BrowserAdPreference.enabled(app))
         } finally {
-            fixture.edit().clear().commit()
+            assertTrue(app.deleteSharedPreferences(fixtureName))
         }
     }
 
