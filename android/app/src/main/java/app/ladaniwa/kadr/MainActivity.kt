@@ -464,7 +464,7 @@ class MainActivity : ComponentActivity() {
             navigation.restore()
             selector?.close()
             selector=if(active) KadrTrackSelector(token,localQuality=state.snapshot.libraryId!=null,
-                onlineHls=state.remote?.let { KadrRemoteUrls.mediaCandidate(it.media)?.rawPath?.endsWith(".m3u8",true) }==true)
+                onlineHls=state.remote?.isHls==true)
                 else null
             state.snapshot.document?.takeIf { active && state.snapshot.libraryId!=null }?.let {
                 selector?.loadLocalNames(applicationContext,android.net.Uri.parse(it)) {

@@ -3,26 +3,21 @@ package app.ladaniwa.kadr
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
-import android.content.res.ColorStateList
-import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
-import android.text.InputFilter
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.*
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
-import org.json.JSONObject
 import java.net.URI
+import java.util.concurrent.CompletableFuture
 
 /**
  * A site is never the trusted panel: it gets its own WebView with no native bridge. Native UI is
@@ -33,28 +28,35 @@ internal class KadrRemoteBrowser(
     private val activity: Activity,
     private val russian: Boolean,
     private val allowNetwork: () -> Boolean,
-    private val onCandidate: (pageUrl: String, mediaUrl: String) -> Unit,
+    private val onCandidate: (pageUrl: String, mediaUrl: String, mimeHint: String?) -> Unit,
     private val onClose: () -> Unit,
     initialAddress: String? = null
 ) : FrameLayout(activity) {
+    // URL-only callers still need explicit confirmation and current-document checks.
+    constructor(activity:Activity,russian:Boolean,allowNetwork:()->Boolean,
+        onCandidate:(String,String)->Unit,onClose:()->Unit,initialAddress:String?=null):
+        this(activity,russian,allowNetwork,{page,media,_ -> onCandidate(page,media)},onClose,initialAddress)
+
     private fun tr(ru: String, en: String) = if (russian) ru else en
-    private fun dp(v: Int) = (resources.displayMetrics.density * v + .5f).toInt()
     private val state = RemoteDocumentState()
     private val policy=RemoteBrowsingPolicy()
     private var pendingInitial=initialAddress?.let(RemoteBrowsingPolicy::input)
-    private val backButton=ImageButton(context)
-    private val forwardButton=ImageButton(context)
-    private val reloadButton=ImageButton(context)
-    private data class SavedPage(val url:String,val x:Int,val y:Int)
+    private val chrome=RemoteBrowserChrome(context,russian,onClose,::open,
+        { handleBack() },{ stepHistory(false) },::reload,::requestSelection)
+    private val address get()=chrome.address
+    private val filter=context.applicationContext.let { app ->
+        CompletableFuture.supplyAsync { BrowserAdPreference.enabled(app) }
+    }
+    @Volatile private var topHost:String?=null
+    private val scans=Handler(Looper.getMainLooper())
+    private var verifying=false
+    private class SavedPage(val url:String,val x:Int,val y:Int)
     private var savedScroll:SavedPage?=null
     private var restoreScroll:SavedPage?=null
     private val body = FrameLayout(context)
     private val idle = TextView(context)
     private val resume = MaterialButton(context)
     private var savedPage: String? = null // RAM only. Never render the path/query or write saved-state.
-    private val address = EditText(context)
-    private val status = TextView(context)
-    private val choose = MaterialButton(context)
     private var web: WebView? = null
     private var dialog: AlertDialog? = null
     private var operation = 0L
@@ -76,59 +78,15 @@ internal class KadrRemoteBrowser(
 
     init {
         isSaveEnabled = false
-        setBackgroundColor(Color.rgb(16,18,29))
-        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        setBackgroundColor(chrome.surfaceColor)
+        val column=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
         addView(column,-1,-1)
-        val bar = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        column.addView(bar,-1,-2)
-        val closeLabel = tr("Закрыть сайт", "Close site")
-        bar.addView(ImageButton(context).apply {
-            tag="remote-close"; contentDescription=closeLabel; tooltipText=closeLabel
-            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
-            setColorFilter(Color.WHITE); setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { onClose() }
-        },dp(48),dp(48))
-        address.apply {
-            tag="remote-address"
-            setSingleLine(true)
-            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            filters=arrayOf(InputFilter.LengthFilter(4096))
-            imeOptions=EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO
-            isSaveEnabled=false
-            hint=tr("HTTPS-адрес", "HTTPS address")
-            contentDescription=tr("Адрес сайта или видео", "Site or video address")
-            setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-            setTextSize(16f); minimumHeight=dp(48)
-            setSelectAllOnFocus(true)
-            setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_GO) { open(text.toString()); true } else false
-            }
-        }
-        bar.addView(address,LinearLayout.LayoutParams(0,-2,1f))
-        val goText=tr("Открыть адрес", "Open address")
-        bar.addView(ImageButton(context).apply {
-            tag="remote-go"; contentDescription=goText; tooltipText=goText
-            setImageResource(android.R.drawable.ic_media_play); setColorFilter(Color.WHITE)
-            setBackgroundColor(Color.TRANSPARENT); setOnClickListener { open(address.text.toString()) }
-        },dp(48),dp(48))
-        val navigation=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
-        fun configure(button:ImageButton,tagName:String,caption:String,icon:Int,action:()->Unit) {
-            button.tag=tagName; button.contentDescription=caption; button.tooltipText=caption
-            button.setImageResource(icon); button.setColorFilter(Color.WHITE)
-            button.setBackgroundColor(Color.TRANSPARENT); button.isEnabled=false
-            button.setOnClickListener { action() }
-            navigation.addView(button,dp(48),dp(48))
-        }
-        configure(backButton,"remote-back",tr("Назад","Back"),android.R.drawable.ic_media_previous) { handleBack() }
-        configure(forwardButton,"remote-forward",tr("Вперёд","Forward"),android.R.drawable.ic_media_next) { stepHistory(false) }
-        configure(reloadButton,"remote-reload",tr("Обновить страницу","Reload"),android.R.drawable.ic_popup_sync) { reload() }
-        column.addView(navigation,-1,-2)
-        pendingInitial?.let(address::setText)
-        body.setBackgroundColor(Color.rgb(24,26,36))
+        column.addView(chrome,-1,-2)
+        pendingInitial?.let { chrome.setAddress(RemoteBrowsingPolicy.origin(it)) }
+        body.setBackgroundColor(chrome.surfaceColor)
         idle.apply {
             text=tr("Просмотр сайта", "Site browser")
-            gravity=Gravity.CENTER; setTextSize(21f); setTextColor(Color.rgb(210,211,222))
+            gravity=Gravity.CENTER; setTextSize(21f); setTextColor(chrome.inkColor)
         }
         body.addView(idle,-1,-1)
         resume.apply {
@@ -145,21 +103,9 @@ internal class KadrRemoteBrowser(
         }
         body.addView(resume,LayoutParams(-2,-2,Gravity.CENTER))
         column.addView(body,LinearLayout.LayoutParams(-1,0,1f))
-        status.apply {
-            tag="remote-status"; gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(14),dp(3),dp(14),dp(3)); setTextColor(Color.WHITE)
-            setTextSize(14f); accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
-            text=tr("Откройте сайт, запустите видео и выберите «Открыть видео в Kadr». Можно смотреть и на сайте.",
-                "Open a site, start a video and choose Open video in Kadr. You can also watch on the site.")
-        }
-        column.addView(status,-1,-2)
-        choose.apply {
-            tag="remote-check"; text=tr("Открыть видео в Kadr", "Open video in Kadr")
-            backgroundTintList=ColorStateList.valueOf(Color.rgb(255,176,144))
-            setTextColor(Color.rgb(56,23,14)); isAllCaps=false
-            minimumHeight=dp(48); isEnabled=false; setOnClickListener { requestSelection() }
-        }
-        column.addView(choose,LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(10),0,dp(10),dp(4)) })
+        chrome.setCandidateAvailable(false)
+        chrome.setNavigation(false,false,false)
+        chrome.setNotice(tr("Откройте сайт и запустите видео.","Open a site and start a video."))
         ViewCompat.setOnApplyWindowInsetsListener(this) { v,i ->
             val b=i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             v.setPadding(b.left,b.top,b.right,b.bottom); i
@@ -177,10 +123,7 @@ internal class KadrRemoteBrowser(
     private fun refreshNavigation() {
         val live=web
         val enabled=available() && live!=null
-        backButton.isEnabled=enabled && live?.canGoBack()==true
-        forwardButton.isEnabled=enabled && live?.canGoForward()==true
-        reloadButton.isEnabled=enabled
-        listOf(backButton,forwardButton,reloadButton).forEach { it.alpha=if(it.isEnabled) 1f else .4f }
+        chrome.setNavigation(enabled && live?.canGoBack()==true,enabled && live?.canGoForward()==true,enabled)
     }
     private fun available() = !disposed && active && watching && allowNetwork()
     private fun checkGrant() {
@@ -195,17 +138,16 @@ internal class KadrRemoteBrowser(
     }
     private fun interrupt() {
         operation++
+        cancelScans()
+        verifying=false
+        chrome.setCandidateAvailable(false)
         pendingDirect=null
         dialog?.dismiss(); dialog=null
     }
     private fun blocked() {
-        status.text=tr("Сетевой доступ приостановлен. Проверьте разрешение в «Источниках».",
-            "Network access paused. Check the permission in Sources.")
-        choose.isEnabled=false
-    }
-    private fun unsupported() {
-        status.text=tr("Совместимое MP4/HLS-видео не найдено. Продолжите просмотр на сайте или запустите видео и попробуйте снова.",
-            "No compatible MP4/HLS video was found. Keep watching on the website, or start the video and try again.")
+        chrome.setNotice(tr("Сетевой доступ приостановлен. Проверьте разрешение в «Источниках».",
+            "Network access paused. Check the permission in Sources."))
+        chrome.setCandidateAvailable(false)
     }
     fun open(url:String) {
         if(disposed || url.isBlank()) return
@@ -214,17 +156,17 @@ internal class KadrRemoteBrowser(
         forgetPage()
         val raw=RemoteBrowsingPolicy.input(url)
         if(raw==null) {
-            status.text=tr("Нужен публичный HTTPS-адрес без логина и пароля в ссылке.",
-                "Enter a public HTTPS URL without embedded credentials.")
+            chrome.setNotice(tr("Нужен публичный HTTPS-адрес без логина и пароля в ссылке.",
+                "Enter a public HTTPS URL without embedded credentials."))
             return
         }
         interrupt()
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(address.windowToken,0)
         address.clearFocus()
-        address.setText(RemoteBrowsingPolicy.origin(raw))
+        chrome.setAddress(RemoteBrowsingPolicy.origin(raw))
         if(KadrRemoteUrls.mediaCandidate(raw)!=null) {
             pendingDirect=raw
-            offer(raw,listOf(raw),null)
+            offer(raw,listOf(RemoteDiscovery.Source(raw,null)),null)
             return
         }
         visit(raw)
@@ -236,19 +178,21 @@ internal class KadrRemoteBrowser(
             realm=id
             val next=try {
                 RemoteWeb.create(activity,{ requested,method,main -> realm===id && allowedRequest(requested,method,main) },
-                    ::onNavigate,::started,::committed,::historyChanged,::failed,::rendererGone)
+                    ::onNavigate,::started,::committed,::historyChanged,::failed,::rendererGone,
+                    { topHost },{ filter.join() },::interacted)
             } catch (_: RuntimeException) {
                 realm=null; policy.clear()
-                status.text=tr("Не удалось запустить браузер. Проверьте Android System WebView.",
-                    "Couldn’t start the browser. Check Android System WebView.")
+                chrome.setNotice(tr("Не удалось запустить браузер. Проверьте Android System WebView.",
+                    "Couldn’t start the browser. Check Android System WebView."))
                 return
             }
             idle.visibility=View.GONE
             web=next; body.addView(next,-1,-1)
         }
         val live=web ?: return
-        state.start(raw); choose.isEnabled=false
-        status.text=tr("Открываем сайт…","Opening site…")
+        topHost=safePage(raw)?.host
+        state.start(raw)
+        chrome.setNotice(tr("Открываем сайт…","Opening site…"))
         live.loadUrl(raw)
         refreshNavigation()
     }
@@ -267,10 +211,10 @@ internal class KadrRemoteBrowser(
         if(!main) return !allowedRequest(raw,main=false)
         if(!policy.isApproved(raw)) {
             if(gesture || redirect) requestSiteTransition(view,raw)
-            else status.text=tr("Автоматический переход на другой сайт не выполнен.","Automatic navigation to a different site was blocked.")
+            else chrome.setNotice(tr("Автоматический переход на другой сайт не выполнен.","Automatic navigation to a different site was blocked."))
             return true
         }
-        interrupt(); restoreScroll=null; state.start(raw); choose.isEnabled=false
+        interrupt(); restoreScroll=null; topHost=safePage(raw)?.host; state.start(raw)
         refreshNavigation()
         return false
     }
@@ -279,126 +223,224 @@ internal class KadrRemoteBrowser(
         interrupt()
         val id=operation
         val previous=view.url
+        fun current(owner:android.content.DialogInterface)=dialog===owner && id==operation &&
+            web===view && available() && view.url==previous
+        fun stay(owner:android.content.DialogInterface) {
+            if(!current(owner)) return
+            dialog=null
+            interrupt()
+            schedule(view)
+        }
         val builder=AlertDialog.Builder(activity)
             .setTitle(tr("Перейти на другой сайт?","Open a different site?"))
             .setMessage(origin+"\n"+tr("Это обычный переход в браузере; Kadr не передаёт данные входа другому сайту.",
                 "This is normal browser navigation; Kadr does not share sign-in data with the destination."))
-            .setPositiveButton(tr("Открыть сайт","Open site")) { _,_ ->
-                if(id==operation && web===view && available() && view.url==previous) {
+            .setPositiveButton(tr("Открыть сайт","Open site")) { owner,_ ->
+                if(current(owner)) {
                     interrupt(); restoreScroll=null; visit(raw)
                 }
-            }.setNegativeButton(tr("Отмена","Cancel"),null)
+            }.setNegativeButton(tr("Отмена","Cancel")) { owner,_ -> stay(owner) }
+            .setOnCancelListener { stay(it) }
+            .setOnDismissListener { stay(it) }
         if(!activity.isFinishing && !activity.isDestroyed) dialog=builder.show()
     }
     private fun started(view:WebView,url:String) {
         if (web!==view || disposed) return
-        interrupt(); choose.isEnabled=false
+        interrupt()
         if(!allowedRequest(url)) {
             state.clear(); view.stopLoading()
-            status.text=tr("Переход остановлен. Откройте новый HTTPS-адрес явно.",
-                "Navigation stopped. Explicitly open the new HTTPS address.")
+            chrome.setNotice(tr("Переход остановлен. Откройте новый HTTPS-адрес явно.",
+                "Navigation stopped. Explicitly open the new HTTPS address."))
             refreshNavigation(); return
         }
+        topHost=safePage(url)?.host
         state.start(url)
-        status.text=tr("Открываем сайт…","Opening site…")
+        chrome.setNotice(tr("Открываем сайт…","Opening site…"))
     }
     private fun historyChanged(view:WebView,url:String) {
         if(web!==view || !available() || !allowedRequest(url)) return
         refreshNavigation()
         if(state.moveWithinDocument(url,view.url)) {
             interrupt()
-            choose.isEnabled=true
-            status.text=safePage(url)?.host
+            topHost=safePage(url)?.host
+            if(!address.hasFocus()) chrome.setAddress(RemoteBrowsingPolicy.origin(url))
+            chrome.setNotice(null)
+            schedule(view)
         }
     }
     private fun committed(view:WebView,url:String) {
         if(web!==view || !available() || !allowedRequest(url)) return
         state.finish(url,view.url)
-        if(state.ticket(view.url)!=null) {
+        val committed=state.ticket(view.url)
+        if(committed!=null && committed.page==url) {
             // Show the actual site's identity, not a possibly signed path or page-controlled title.
-            val display=safePage(url)?.host ?: return
-            if(!address.hasFocus()) address.setText(RemoteBrowsingPolicy.origin(url))
-            status.text=display
-            choose.isEnabled=true
+            topHost=safePage(url)?.host ?: return
+            if(!address.hasFocus()) chrome.setAddress(RemoteBrowsingPolicy.origin(url))
+            chrome.setNotice(null)
+            schedule(view)
             // A site may set persistent cookies as part of a normal login/redirect.
             RemoteCookiePersistence.schedule()
             val scroll=restoreScroll
             restoreScroll=null
-            if(scroll?.url==url) view.post { if(web===view && state.ticket(view.url)?.page==url) view.scrollTo(scroll.x,scroll.y) }
+            if(scroll?.url==url) view.post { if(web===view && available() && state.owns(committed,view.url)) view.scrollTo(scroll.x,scroll.y) }
             refreshNavigation()
         }
     }
     private fun failed(view:WebView,url:String) {
         if(web!==view || disposed || !state.fail(url)) return
-        interrupt(); choose.isEnabled=false
+        interrupt()
         refreshNavigation()
-        status.text=tr("Не удалось открыть страницу. Проверьте сеть и адрес и повторите.",
-            "Couldn’t load this page. Check the network and address, then retry.")
+        chrome.setNotice(tr("Не удалось открыть страницу. Проверьте сеть и адрес и повторите.",
+            "Couldn’t load this page. Check the network and address, then retry."))
     }
     private fun rendererGone(view:WebView) {
         if(web!==view) return
         interrupt(); dropWeb(crashed=true)
-        status.text=tr("Браузер был остановлен системой. Откройте адрес заново.",
-            "The system stopped the browser. Open the address again.")
+        chrome.setNotice(tr("Браузер был остановлен системой. Откройте адрес заново.",
+            "The system stopped the browser. Open the address again."))
     }
+    private fun cancelScans() {
+        scans.removeCallbacksAndMessages(null)
+        state.cancelScans()
+    }
+
+    private fun interacted(view:WebView) {
+        if(view===web && !verifying && dialog==null && pendingDirect==null) schedule(view)
+    }
+
+    // A finite window catches delayed selection after a user gesture. Never install
+    // a page listener, inject a bridge or leave a background polling loop running.
+    private fun schedule(view:WebView) {
+        if(!available() || verifying || dialog!=null || pendingDirect!=null) return
+        val ticket=state.ticket(view.url) ?: return
+        cancelScans()
+        val id=operation
+        for(delay in listOf(0L,300L,950L,2300L,5000L,9500L,15000L)) {
+            scans.postDelayed({
+                if(id==operation && current(view,ticket)) inspect(view,ticket) { result ->
+                    present(result)
+                }
+            },delay)
+        }
+    }
+    private fun current(view:WebView,ticket:RemoteDocumentState.Ticket)=
+        web===view && available() && state.owns(ticket,view.url) && policy.isApproved(ticket.page)
+
+    private fun inspect(view:WebView,ticket:RemoteDocumentState.Ticket,done:(RemoteDiscovery)->Unit) {
+        if(!current(view,ticket)) return
+        val scan=state.beginScan(ticket)
+        val timeout=Runnable {
+            if(current(view,ticket) && state.acceptScan(scan,view.url))
+                done(RemoteDiscovery.decode(null,ticket.page))
+        }
+        scans.postDelayed(timeout,2500)
+        try {
+            view.evaluateJavascript(probe) { raw ->
+                scans.removeCallbacks(timeout)
+                if(!current(view,ticket) || !state.acceptScan(scan,view.url)) return@evaluateJavascript
+                val result=RemoteDiscovery.decode(raw,ticket.page)
+                if(result.protectedMedia) state.blockResume()
+                done(result)
+            }
+        } catch(_:Exception) {
+            scans.removeCallbacks(timeout)
+            timeout.run()
+        }
+    }
+
+    private fun present(result:RemoteDiscovery) {
+        chrome.setCandidateAvailable(result.sources.isNotEmpty())
+        chrome.setNotice(when(result.reason) {
+            "ready" -> null
+            "no_video" -> null
+            "waiting_source" -> tr("Запустите видео на сайте, чтобы проверить источник.",
+                "Start the video on the site to check its source.")
+            "embedded_unavailable" -> tr("Кадр не может открыть встроенное видео. Попробуйте посмотреть его на сайте.",
+                "Kadr can’t open this embedded video. Try watching it on the site.")
+            "protected_media" -> tr("Защищённое видео можно смотреть только на сайте.",
+                "Protected video must stay on the site.")
+            else -> tr("Совместимый источник MP4/HLS не найден. Продолжите просмотр на сайте.",
+                "No compatible MP4/HLS source. Continue watching on the site.")
+        })
+    }
+
     private fun requestSelection() {
         if(!available()) { blocked(); return }
+        if(verifying || dialog!=null) return
         val live=web ?: return
         val ticket=state.ticket(live.url) ?: return
         interrupt()
-        val id=operation
-        live.evaluateJavascript(probe) { result ->
-            if(id!=operation || !available() || web!==live || !state.owns(ticket,live.url)) return@evaluateJavascript
-            val urls=runCatching {
-                if(result==null || result.length>65536) return@runCatching emptyList<String>()
-                val objectValue=JSONObject(result)
-                if(objectValue.getString("page")!=ticket.page) return@runCatching emptyList<String>()
-                if(objectValue.optBoolean("protected",false)) {
-                    state.blockResume()
-                    return@runCatching emptyList<String>()
-                }
-                val choices=objectValue.getJSONArray("urls")
-                if(choices.length()>8) return@runCatching emptyList<String>()
-                (0 until choices.length()).mapNotNull {
-                    KadrRemoteUrls.mediaCandidate(choices.optString(it))?.toASCIIString()
-                }.distinct()
-            }.getOrDefault(emptyList())
-            if(urls.isEmpty()) unsupported() else offer(ticket.page,urls,ticket)
+        verifying=true
+        inspect(live,ticket) { result ->
+            verifying=false
+            if(result.sources.isEmpty()) {
+                present(result)
+                schedule(live)
+            } else offer(ticket.page,result.sources,ticket)
         }
     }
-    private fun offer(page:String,urls:List<String>,ticket:RemoteDocumentState.Ticket?) {
-        if(!available()) return
-        val id=operation
-        fun current() = operation==id && available() &&
-            (if(ticket!=null) state.owns(ticket,web?.url) else pendingDirect==page)
+
+    private fun offer(page:String,sources:List<RemoteDiscovery.Source>,ticket:RemoteDocumentState.Ticket?) {
+        if(!available() || activity.isFinishing || activity.isDestroyed || sources.isEmpty()) return
         val cleanPage=page.substringBefore('#')
         val site=RemoteBrowsingPolicy.origin(page) ?: return
-        fun confirm(index:Int) {
-            if(!current() || index !in urls.indices) return
-            val media=KadrRemoteUrls.mediaCandidate(urls[index])?.toASCIIString() ?: return
+        val live=web
+        fun valid(id:Long)=operation==id && available() && !activity.isFinishing && !activity.isDestroyed &&
+            (if(ticket!=null) live!=null && current(live,ticket) else pendingDirect==page)
+        fun cancel(id:Long) {
+            if(!valid(id)) return
+            interrupt()
+            web?.let(::schedule)
+        }
+        fun builder(id:Long)=AlertDialog.Builder(activity)
+            .setNegativeButton(tr("Остаться на сайте","Stay on site")) { _,_ -> cancel(id) }
+            .setOnCancelListener { cancel(id) }
+        fun kind(source:RemoteDiscovery.Source)=
+            if(source.mime=="application/vnd.apple.mpegurl" || URI(source.url).path.endsWith(".m3u8",true)) "HLS" else "MP4"
+        fun confirm(source:RemoteDiscovery.Source) {
+            val id=++operation
+            val media=KadrRemoteUrls.mediaCandidate(source.url,source.mime)?.toASCIIString() ?: return
             val origin=KadrRemoteUrls.origin(media) ?: return
-            val detail=tr("Сайт: ","Site: ")+site+"\n"+tr("Видео: ","Video: ")+origin+" · "+kind(media)
+            val detail=tr("Сайт: ","Site: ")+site+"\n"+tr("Видео: ","Video: ")+origin+" · "+kind(source)
             val explanation=if(site==origin) "" else "\n"+tr(
                 "Плеер обратится к этому хосту без данных входа из браузера. Только для этого просмотра.",
                 "The player will contact this host without your browser sign-in. For this viewing only.")
-            dialog=AlertDialog.Builder(activity)
+            dialog=builder(id)
                 .setTitle(tr("Открыть видео в Kadr?","Open this video in Kadr?"))
                 .setMessage(detail+explanation)
                 .setPositiveButton(tr("Открыть в плеере","Open in player")) { _,_ ->
-                    if(current()) {
-                        interrupt()
-                        onCandidate(cleanPage,media)
+                    if(!valid(id)) return@setPositiveButton
+                    interrupt()
+                    if(ticket==null) {
+                        onCandidate(cleanPage,media,null)
+                    } else if(live!=null) {
+                        // Video selection or protection can change without a document navigation.
+                        verifying=true
+                        inspect(live,ticket) { fresh ->
+                            verifying=false
+                            if(fresh.accepts(source)) onCandidate(cleanPage,media,source.mime)
+                            else {
+                                present(fresh)
+                                if(fresh.sources.isNotEmpty()) chrome.setNotice(tr(
+                                    "Источник изменился. Выберите видео снова.",
+                                    "The source changed. Choose the video again."))
+                                schedule(live)
+                            }
+                        }
                     }
-                }.setNegativeButton(tr("Остаться на сайте","Stay on site"),null)
-                .show()
+                }.show()
         }
-        if(activity.isFinishing || activity.isDestroyed) return
-        if(urls.size==1) confirm(0)
-        else dialog=AlertDialog.Builder(activity).setTitle(tr("Выберите видео","Choose video"))
-            .setItems(urls.mapIndexed { i,s -> tr("Видео ","Video ")+(i+1)+" · "+kind(s)+" · "+(KadrRemoteUrls.origin(s) ?: "") }.toTypedArray()) { _,i -> confirm(i) }
-            .setNegativeButton(tr("Отмена","Cancel"),null).show()
+        if(sources.size==1) confirm(sources.single()) else {
+            val id=operation
+            val labels=sources.mapIndexed { i,source ->
+                tr("Видео ","Video ")+(i+1)+" · "+kind(source)+" · "+KadrRemoteUrls.origin(source.url)
+            }
+            dialog=builder(id).setTitle(tr("Выберите видео","Choose video"))
+                .setItems(labels.toTypedArray()) { _,i ->
+                    if(valid(id) && i in sources.indices) confirm(sources[i])
+                }.show()
+        }
     }
-    private fun kind(url:String) = if(URI(url).path.endsWith(".m3u8",true)) "HLS" else "MP4"
 
     /** Returns false at the top level; host then closes this screen. */
     fun handleBack():Boolean = stepHistory(true)
@@ -409,7 +451,8 @@ internal class KadrRemoteBrowser(
         val entries=live.copyBackForwardList()
         val destination=entries.getItemAtIndex(entries.currentIndex+(if(back) -1 else 1))?.url ?: return false
         if(!policy.isApproved(destination)) return false
-        interrupt(); restoreScroll=null; state.start(destination); choose.isEnabled=false
+        interrupt(); restoreScroll=null; state.start(destination)
+        topHost=safePage(destination)?.host
         if(back) live.goBack() else live.goForward()
         refreshNavigation(); return true
     }
@@ -418,7 +461,7 @@ internal class KadrRemoteBrowser(
         val current=live.url ?: return
         if(!available() || !policy.isApproved(current)) return
         // Normal WebView reload; any form-resubmission request is denied by RemoteWeb.
-        interrupt(); restoreScroll=null; state.start(current); choose.isEnabled=false
+        interrupt(); restoreScroll=null; state.start(current)
         live.reload()
         refreshNavigation()
     }
@@ -433,8 +476,9 @@ internal class KadrRemoteBrowser(
             dropWeb(); savedPage=last; savedScroll=position
             idle.visibility=if(last==null) View.VISIBLE else View.GONE
             resume.visibility=if(last==null) View.GONE else View.VISIBLE
-            status.text=tr("Просмотр сайта приостановлен. Автоматической загрузки не будет.",
-                "Site browsing paused. Nothing will be loaded automatically.")
+            chrome.setNotice(if(last==null) tr("Страница недоступна. Откройте сайт снова.",
+                "Page unavailable. Open the site again.") else tr("Вернитесь на страницу, когда будете готовы.",
+                "Resume the page when you’re ready."))
         }
     }
     /** Actual revocation/unsupported decoder, distinct from a deliberate handoff to a native
@@ -447,7 +491,7 @@ internal class KadrRemoteBrowser(
         if(disposed) return
         active=true
         if(!available()) { forgetPage(); blocked(); return }
-        web?.let { it.onResume(); choose.isEnabled=state.ticket(it.url)!=null }
+        web?.let { it.onResume(); schedule(it) }
         val initial=pendingInitial
         pendingInitial=null
         if(initial!=null) open(initial)
@@ -455,7 +499,7 @@ internal class KadrRemoteBrowser(
     }
     private fun dropWeb(crashed:Boolean=false) {
         val old=web
-        web=null; realm=null; policy.clear(); state.clear(); choose.isEnabled=false
+        web=null; realm=null; topHost=null; policy.clear(); state.clear()
         idle.visibility=View.VISIBLE
         if(old!=null) {
             body.removeView(old)

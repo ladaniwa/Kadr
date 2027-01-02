@@ -79,7 +79,9 @@ class RemoteHandoffRegressionTest {
         return button
     }
     private fun checkSource(s:ActivityScenario<MainActivity>,browser:KadrRemoteBrowser) {
-        s.awaitStatus("current document committed to the native chooser") { browser.findViewWithTag<View>("remote-check")?.isEnabled==true }
+        s.awaitStatus("a real candidate has enabled the contextual action") {
+            browser.findViewWithTag<View>("remote-check")?.let { it.isEnabled && it.isShown }==true
+        }
         clickTag("remote-check")
     }
     @Test fun separateRealWebViewsAndSingleNativeConfirmationForCurrentDocumentOnly() {
@@ -210,14 +212,14 @@ class RemoteHandoffRegressionTest {
                 val live=fixtureView(s,browser)
                 fun committed(page:String) {
                     s.awaitStatus("authorized live HTTPS page committed: $page") {
-                        live.url==page && live.progress==100 && browser.findViewWithTag<View>("remote-check")?.isEnabled==true
+                        live.url==page && live.progress==100
                     }
                     awaitValue("no privileged panel channel on the actual HTTPS document") {
-                        js(s,{live},"location.href==='$page' && typeof KadrHost==='undefined' && typeof channel==='undefined'")=="true"
+                        js(s,{live},"location.href==='$page' && document.readyState==='complete' && typeof KadrHost==='undefined' && typeof channel==='undefined'")=="true"
                     }
                 }
                 fun ownVideo() {
-                    val script="(() => { const v=document.createElement('video'); v.id='kadr-qa-source'; v.preload='none'; v.controls=true; v.width=320; v.height=180; v.src='$url'; document.body.appendChild(v); return !!v.isConnected; })()"
+                    val script="(() => { const v=document.createElement('video'); v.id='kadr-qa-source'; v.preload='none'; v.controls=true; v.width=320; v.height=180; v.src='$url'; document.body.replaceChildren(v); return !!v.isConnected; })()"
                     assertEquals("synthetic media attached to the real HTTPS document","true",js(s,{live},script))
                     awaitValue("real HTML5 element selected the allowed currentSrc: $url") {
                         js(s,{live},"document.getElementById('kadr-qa-source').currentSrc==='$url'")=="true"
@@ -288,12 +290,12 @@ class RemoteHandoffRegressionTest {
         lateinit var live:WebView
         s.awaitStatus("real committed HTTPS test document") {
             val v=b.findViewWithTag<WebView>("remote-web")
-            if(v!=null && v.url==page && v.progress==100 && b.findViewWithTag<View>("remote-check")?.isEnabled==true) {
+            if(v!=null && v.url==page && v.progress==100) {
                 live=v;true
             } else false
         }
         awaitValue("remote document is current and isolated from privileged panel") {
-            js(s,{live},"location.href==='$page' && typeof KadrHost==='undefined' && typeof channel==='undefined'")=="true"
+            js(s,{live},"location.href==='$page' && document.readyState==='complete' && typeof KadrHost==='undefined' && typeof channel==='undefined'")=="true"
         }
         s.onActivity { assertNotSame(it.web,live);assertFalse(live.settings.allowFileAccess);assertFalse(live.settings.allowContentAccess) }
         return live
@@ -310,7 +312,7 @@ class RemoteHandoffRegressionTest {
             const old=document.getElementById('kadr-b6-qa-video'); if(old) old.remove();
             const v=document.createElement('video');v.id='kadr-b6-qa-video';
             v.preload='none';v.controls=true;v.width=320;v.height=180;v.src='$url';
-            document.body.appendChild(v);return !!v.isConnected;
+            document.body.replaceChildren(v);return !!v.isConnected;
         })()"""
         assertEquals("synthetic test video attached","true",js(s,{web},script))
         awaitValue("HTML5 currentSrc selected by actual browser") {
@@ -356,7 +358,7 @@ class RemoteHandoffRegressionTest {
             s.awaitStatus("real approved foreign HTTPS destination committed") { a ->
                 val w=b.findViewWithTag<WebView>("remote-web")
                 w!=null && w!==a.web && w.url==foreign && w.progress==100 &&
-                    b.findViewWithTag<View>("remote-check")?.isEnabled==true
+                    b.findViewWithTag<View>("remote-check")?.isShown==false
             }
             assertNoOwner(s)
             clickTag("remote-close");ui.await(hasTestTag("screen_sources"));initialPanel(s)
@@ -369,7 +371,31 @@ class RemoteHandoffRegressionTest {
             val page="$PAGE?kadr-b6=handoff"
             val media="$FIXTURE/hls/master.m3u8"
             val (b,live)=openPage(s,page)
-            ownMedia(s,live,media)
+            // Declining a different site must leave discovery usable in this very document.
+            val foreign="$FIXTURE/titled-tracks.mp4"
+            browserLink(s,live,foreign)
+            confirmNamesHost("raw.githubusercontent.com")
+            val old=confirmedButton()
+            cancel()
+            assertSame(live,committed(s,b,page))
+            s.onActivity { old.performClick() }
+            assertNoOwner(s);noDialog()
+            val delayed="""(() => {
+                const play=document.createElement('button'); play.textContent='Play';
+                play.style.cssText='position:fixed;inset:0;width:100%;height:100%';
+                play.onclick=()=>setTimeout(()=>{
+                    const video=document.createElement('video'); video.preload='none'; video.controls=true;
+                    video.width=320; video.height=180; video.src='$media';
+                    document.body.replaceChildren(video);
+                },450);
+                document.body.replaceChildren(play); return play.isConnected;
+            })()"""
+            assertEquals("true",js(s,{live},delayed))
+            s.onActivity { assertFalse(b.findViewWithTag<View>("remote-check").isShown) }
+            clickTag("remote-web")
+            awaitValue("Play inserted selected synthetic video without another navigation") {
+                js(s,{live},"location.href==='$page' && document.querySelector('video')?.currentSrc==='$media'")=="true"
+            }
             checkSource(s,b);confirmNamesHost("raw.githubusercontent.com");cancel()
             committed(s,b,page);assertNoOwner(s)
             checkSource(s,b);confirmNamesHost("raw.githubusercontent.com");assertNoOwner(s)
@@ -402,22 +428,32 @@ class RemoteHandoffRegressionTest {
         launch().use { s ->
             val page="$PAGE?kadr-b6=unsupported"
             val (b,live)=openPage(s,page)
-            checkSource(s,b)
-            awaitValue("no-source fallback stays in native browser") {
+            s.onActivity { assertFalse(b.findViewWithTag<View>("remote-check").isShown) }
+            // An empty synthetic stream requires no device permissions or network.
+            val unsupported="""(() => {
+                const video=document.createElement('video'); video.controls=true;
+                video.width=320; video.height=180; video.srcObject=new MediaStream();
+                document.body.replaceChildren(video); return video.isConnected;
+            })()"""
+            assertEquals("true",js(s,{live},unsupported))
+            clickTag("remote-web")
+            awaitValue("unsupported-source fallback stays in native browser") {
                 var shown=false;s.onActivity { shown=(b.findViewWithTag<android.widget.TextView>("remote-status")?.text?.toString() ?: "").let { it.contains("No compatible",true)||it.contains("MP4/HLS",true)||it.contains("MP4",true) } };shown
             }
+            s.onActivity { assertFalse(b.findViewWithTag<View>("remote-check").isShown) }
             noDialog();assertNoOwner(s);committed(s,b,page)
             val missing="$FIXTURE/hls/kadr-b6-qa-missing-4f8d6208.m3u8"
-            ownMedia(s,live,missing);checkSource(s,b);confirmNamesHost("raw.githubusercontent.com")
+            ownMedia(s,live,missing);clickTag("remote-web");checkSource(s,b);confirmNamesHost("raw.githubusercontent.com")
             positive().perform(click())
             s.awaitStatus("expired/missing source terminates; browser remains available, no endless decoder") {
                 it.player==null && !it.deck.isShown && b.isShown && b.findViewWithTag<View>("remote-close")?.isShown==true
             }
             assertNoOwner(s)
             // A safe explicit way back, never silent retry of an expired media URL.
-            var canReturn=false
-            s.onActivity { canReturn=b.findViewWithTag<View>("remote-resume")?.isShown==true }
-            if(canReturn) clickTag("remote-resume") else visit(s,b,page)
+            s.awaitStatus("missing media preserves explicit return to the same page") {
+                b.findViewWithTag<View>("remote-resume")?.isShown==true
+            }
+            clickTag("remote-resume")
             committed(s,b,page);clickTag("remote-close");ui.await(hasTestTag("screen_sources"));initialPanel(s)
         }
     }

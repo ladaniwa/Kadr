@@ -201,6 +201,7 @@ internal fun KadrSettingsScreen(
                 }
             }
         }
+        KadrBrowserFilterSetting(ru)
         InfoCard(ru.copy("Оформление", "Appearance")) {
             Detail(ru.copy("Светлая или тёмная тема зависит от настроек устройства. На Android 12 и новее Кадр также использует системные цвета.",
                 "Kadr follows the device’s light or dark theme. On Android 12 and later it also uses the system colors."))

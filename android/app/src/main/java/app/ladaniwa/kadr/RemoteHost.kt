@@ -111,13 +111,13 @@ internal class RemoteHost(
         val id=++generation
         val view=KadrRemoteBrowser(activity,russian(),
             { generation==id && allowed(browserLease) },
-            { page,media ->
+            { page,media,mimeHint ->
                 if(id==generation && live() && foreground && visible && prompt==null && allowed(browserLease)) {
                     // Only the native confirmation button emits this exact page/media pair.
                     // Its document ticket was checked immediately before this synchronous call.
-                    val target=RemoteTarget(page,media)
+                    val target=RemoteTarget(page,media,mimeHint)
                     val previous=lastViewing
-                    if(previous!=null && previous.page==page && previous.media==media)
+                    if(previous!=null && previous.page==page && previous.media==media && previous.mimeHint==mimeHint)
                         target.position=previous.position
                     val offer=RemoteLease.Offer.create(target)
                     val confirmed=KadrRemoteUrls.origin(media)
@@ -264,6 +264,9 @@ internal class RemoteHost(
         state.reserveBrowser()
         browser?.visibility=View.VISIBLE
         if(reason==RemoteEnd.FAILED) fallback()
+        if(reason==RemoteEnd.UNSUPPORTED) notice(
+            "Плеер не поддерживает этот формат или защиту видео. Продолжите просмотр на сайте, если он доступен.",
+            "The player doesn't support this format or protected video. Watch on the site if available.")
         if(reason==RemoteEnd.ORIGIN_REQUIRED) notice(
             "Видео запрашивает данные с другого сайта. Плеер остановил загрузку. Продолжите просмотр на исходной странице.",
             "This video needs another site that was not approved. Continue on the original page.")

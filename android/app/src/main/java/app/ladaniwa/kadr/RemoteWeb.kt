@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.view.View
+import android.view.MotionEvent
+import android.view.KeyEvent
 import android.webkit.*
 import java.io.ByteArrayInputStream
 import java.net.InetAddress
@@ -22,8 +24,20 @@ internal object RemoteWeb {
     fun create(context: Context, allowed:(String,String,Boolean)->Boolean,
                navigate:(WebView,String,Boolean,Boolean,Boolean)->Boolean,
                started:(WebView,String)->Unit,committed:(WebView,String)->Unit,history:(WebView,String)->Unit,
-               failed:(WebView,String)->Unit,gone:(WebView)->Unit):WebView {
-        val web=WebView(context)
+               failed:(WebView,String)->Unit,gone:(WebView)->Unit,
+               pageHost:()->String?,filterEnabled:()->Boolean,interacted:(WebView)->Unit):WebView {
+        val web=object:WebView(context) {
+            override fun dispatchTouchEvent(event:MotionEvent):Boolean {
+                val handled=super.dispatchTouchEvent(event)
+                if(event.actionMasked==MotionEvent.ACTION_UP) interacted(this)
+                return handled
+            }
+            override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+                val handled=super.dispatchKeyEvent(event)
+                if(event.action==KeyEvent.ACTION_UP) interacted(this)
+                return handled
+            }
+        }
         try { return web.apply {
             tag="remote-web"
             isSaveEnabled=false
@@ -76,6 +90,9 @@ internal object RemoteWeb {
                     val raw=r.url.toString()
                     if(!allowed(raw,r.method,r.isForMainFrame)) return denied()
                     val host=KadrRemoteUrls.page(raw.substringBefore('#'))?.host ?: return denied()
+                    // Trusted UI-thread snapshot, never query the WebView from this thread.
+                    if(BrowserAdRules.shouldBlock(filterEnabled(),pageHost(),host,r.method,r.isForMainFrame))
+                        return denied()
                     // Admission check on the WebView IO thread. Platform DNS provides its cache;
                     // WebView makes the actual TLS connection. This is NOT socket-level pinning.
                     val public=runCatching { KadrRemoteUrls.publicAnswers(InetAddress.getAllByName(host).toList()) }.getOrDefault(false)

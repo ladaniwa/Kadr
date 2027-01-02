@@ -1,6 +1,6 @@
-# Kadr 3.0.6 · Android
+# Kadr 3.0.7 · Android
 
-Private Android test build. Package `app.ladaniwa.kadr.foundation`, version code 30006.
+Private Android test build. Package `app.ladaniwa.kadr.foundation`, version code 30007.
 This project uses the Android SDK, Kotlin, Jetpack Compose, Material 3, AndroidX WebKit and Media3.
 The native home includes Sources, Library, Data usage and Settings destinations,
 with Sources as the initial destination, Material 3 light/dark and dynamic colors
@@ -84,22 +84,30 @@ credentials or cookies to Media3. The browser does not persist signed page
 addresses in Kadr records. Platform WebView cookie lifetimes and server-side
 session policies decide whether a login survives app restart.
 
-The user can enter a direct MP4/HLS URL or explicitly choose the compatible
-current source of a top-level HTML video from a normally loaded website. The
-native player shows the selected site and media origin before opening. A
-different public HTTPS media origin requires explicit consent for that viewing;
-unknown additional HLS resource origins fail closed rather than gaining automatic
-permission. Every decoder request checks the bounded approved origin set,
-lease/route, public DNS answers and TLS. No redirects, cleartext, encrypted HLS,
-DRM handling, browser session transfer or access-control bypass. A source that
-cannot be played natively remains a normal browser use case; third-party embeds,
-blob/DRM, extensionless media, signed/expiring URLs and authentication-dependent
-streams may not work in the native decoder. WebView uses platform DNS/TLS;
-admission checks are not socket-level pinning. The app stops native/browser
-traffic when permission is lost or when browsing goes into the background;
-resuming a page or playback is user-controlled. Browser and native traffic
-consume data normally. Cellular or metered viewing requires explicit permission,
-and the current route is checked. Local videos remain offline-capable.
+Enter a direct public MP4/HLS address or start a video on a site. The browser
+checks visible HTML video elements after navigation and interaction, including
+accessible same-origin frames. A player action appears for a compatible selected
+source. Kadr checks it again on tap and at confirmation. The confirmation shows
+the site and media origins. Permission covers one viewing. An additional HLS
+origin stops native playback until the user returns to the site.
+
+For a plain extensionless HTTPS address without a query, the browser must
+have selected a matching source with an explicit compatible MIME type.
+The response type must also match. The native transport checks permissions,
+the network route, public DNS answers and TLS. It rejects redirects, cleartext
+and encrypted HLS. Protected video, inaccessible embeds and sources requiring
+browser credentials stay on the site. Android System WebView handles its own
+DNS and TLS. WebView admission checks cannot pin the underlying socket.
+
+The optional browser filter in Settings applies when opening the browser.
+It blocks selected third-party advertising hosts using local rules. It leaves
+top-level navigation and native playback alone.
+
+The app stops browser traffic while the native player owns the viewing and
+when the site goes into the background. If the page is safe to resume,
+choose Resume page to reload it and restore the scroll position. A reload
+can lose unsaved changes. Cellular or metered viewing requires explicit
+permission. Local videos remain available offline.
 
 Native Media3 HLS adapts between available supported renditions; track controls
 and current resolution reflect actual Media3 information rather than the quality
@@ -164,7 +172,7 @@ is not part of Gradle and encoder versions may affect bytes.
 
 Run `transientAudioFocusLossRequiresExplicitPlay` with the Activity in the foreground.
 Verify that playback stays paused after focus returns and resumes on explicit Play.
-For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires the 18 inherited PlaybackTest, LifecycleBoundaryTest, HorizonShellTest and PlayerOverlayTest cases, plus seven Android-specific cases for local named audio, physical window bounds/fullscreen, local test TLS and explicit WebView handoff. The inherited 25-case suite runs against a disposable Android emulator in light mode. The B6 preview adds saved-origin, stale native confirmation and actual subtitle geometry cases; opt-in public fixture checks exercise browser history, explicitly approved cross-origin HLS and unavailable-media fallback. The persistent first-party fixture needs separate seed and verify invocations with an actual process force-stop. These checks use synthetic Kadr-controlled media and do not assert vendor-site compatibility. The separate public HTTPS and metered fixture checks require an actual suitable test-device route and must not be recorded as passed when not run. The adaptive theme test also runs in dark mode. Before instrumentation on a fresh disposable emulator, acknowledge the first-use Android full-screen system hint (the CI setup records the same confirmed state only on its own emulator). This hint otherwise consumes system Back before the app sees it. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
+For exploratory runs on other devices, record a denied test focus request as skipped and check manually. The candidate CI gate requires the 18 inherited PlaybackTest, LifecycleBoundaryTest, HorizonShellTest and PlayerOverlayTest cases, plus seven Android-specific cases for local named audio, physical window bounds/fullscreen, local test TLS and explicit WebView handoff. The inherited 25-case suite runs against a disposable Android emulator in light mode. Additional cases cover saved origins, stale native confirmations and subtitle geometry. The B7 browser checks cover contextual playback after a declined navigation and delayed video selection. The opt-in public fixture checks exercise browser history, explicitly approved cross-origin HLS and unavailable-media fallback. The persistent first-party fixture needs separate seed and verify invocations with an actual process force-stop. These checks use synthetic Kadr-controlled media and do not assert vendor-site compatibility. The separate public HTTPS and metered fixture checks require an actual suitable test-device route and must not be recorded as passed when not run. The adaptive theme test also runs in dark mode. Before instrumentation on a fresh disposable emulator, acknowledge the first-use Android full-screen system hint (the CI setup records the same confirmed state only on its own emulator). This hint otherwise consumes system Back before the app sees it. A skip or missing result does not pass that gate. An unsigned R8 APK build is checked separately; it is not an instrumented test of the minified runtime.
 
 For a fresh launch, verify that the selected language survives closing the Activity
 and matches playback errors. Test accessible navigation, large text, TalkBack slider actions,
