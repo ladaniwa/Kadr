@@ -1,5 +1,5 @@
 'use strict';
-// About credits use the packaged trusted panel, not a detached markup fixture.
+// Exercise the packaged trusted panel; not a detached markup fixture or site.
 const {chromium,webkit}=require('./domain-browser');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
@@ -19,80 +19,97 @@ const assert=require('node:assert/strict');
     receive({type:'init',value:JSON.stringify({language:lang,auto:false})});
     show('settings');
    },language);
-   const open=page.locator('#content button[data-do="about-logo"]'), dialog=page.locator('#about-credits');
+   const open=page.locator('#content button[data-do="about-logo"]'),dialog=page.locator('#about-credits');
+   const prefsBefore=await page.evaluate(()=>JSON.stringify(prefs));
    assert.equal(await page.locator('[data-do="about-open"]').count(),0);
    assert((await page.locator('#content').innerText()).includes('MIT'));
-   assert.match(await open.getAttribute('aria-describedby')||'',/./);
    const hint=await open.evaluate(b=>document.getElementById(b.getAttribute('aria-describedby'))?.textContent);
    assert(hint?.includes(language==='ru'?'три':'three'));
    assert.equal(await open.count(),1);
    const partial=async()=>{await open.tap();await open.tap();assert.equal(await dialog.count(),0)};
-   await partial();
-   await page.evaluate(()=>{show('library');show('settings')});
-   await partial();
-   // A click elsewhere, backgrounding and expiry cannot be carried to a later attempt.
-   await page.locator('#content h1').first().evaluate(n=>n.click());
-   await partial();
-   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
-   if(language==='ru'){
-    await partial();
-    await page.waitForTimeout(6600);
-   }
-   await partial();await open.tap();
+   const roll=async()=>{await partial();await open.tap();assert(await dialog.isVisible())};
+   await partial();await page.evaluate(()=>{show('library');show('settings')});
+   await partial();await page.locator('#content h1').first().evaluate(n=>n.click());
+   await partial();await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+   await roll();
    assert.equal(await page.locator('dialog[open]').count(),1);
-   assert(await dialog.isVisible());
    const copy=await dialog.textContent();
-   for(const name of ['ladaniwa','Codex','С.Р.Е.Д.А.','MIT','AVFoundation','WebKit','AdAway'])assert(copy.includes(name),name);
+   for(const name of ['ladaniwa','Codex','MIT','AVFoundation','WebKit'])assert(copy.includes(name),name);
+   for(const name of ['С.Р.Е.Д.А.','AdAway'])assert(!copy.includes(name),name);
    assert(copy.includes(await page.evaluate(()=>buildInfo.display)));
    assert(copy.includes(language==='ru'?'Автор и ведущий разработчик':'Creator & lead developer'));
-   // No clipping, controls always accessible even at small landscape sizes.
-   for(const [width,height] of [[320,568],[740,320]]){
+   assert.equal(await dialog.locator('[data-about="motion"], [data-about="skip"]').count(),0);
+   assert.equal(await dialog.locator('.about-cut').isVisible(),false);
+   assert.equal(await dialog.locator('audio,video,iframe').count(),0);
+   const scroller=dialog.locator('.about-roll'),mark=dialog.locator('[data-about="mark"]');
+   // Readable, bounded, high-contrast first frame and reachable exit on small and horizontal displays.
+   for(const [width,height] of [[320,568],[740,320],[390,844]]){
     await page.setViewportSize({width,height});
     assert(await dialog.evaluate(node=>{
-     const r=node.getBoundingClientRect();
-     const close=node.querySelector('[data-about="close"]').getBoundingClientRect();
+     const r=node.getBoundingClientRect(),close=node.querySelector('[data-about="close"]').getBoundingClientRect(),scroll=node.querySelector('.about-roll');
      return r.width<=innerWidth && r.height<=innerHeight && r.left>=-1 && r.top>=-1 &&
-       close.width>=44 && close.height>=44 && close.bottom<=innerHeight;
+       close.width>=44 && close.height>=44 && close.bottom<=innerHeight && scroll.scrollWidth<=scroll.clientWidth+1;
     }));
    }
    await page.setViewportSize({width:320,height:568});
-   const scroller=dialog.locator('.about-roll'), motion=dialog.locator('[data-about="motion"]');
    if(reducedMotion==='reduce'){
-    assert.equal(await motion.isVisible(),false);
-    await page.waitForTimeout(200);
-    assert.equal(await scroller.evaluate(e=>e.scrollTop),0);
+    await page.waitForTimeout(220);assert.equal(await scroller.evaluate(e=>e.scrollTop),0);
+    // Static credits remain manually scrollable; not hidden behind motion.
+    await scroller.evaluate(e=>e.scrollTop=e.scrollHeight);
+    assert(await scroller.evaluate(e=>e.scrollTop>0));
+    await scroller.evaluate(e=>e.scrollTop=0);
    }else{
     await page.waitForFunction(()=>document.querySelector('.about-roll').scrollTop>3,null,{timeout:3000});
-    await motion.tap();
+    await scroller.dispatchEvent('pointerdown');
     const paused=await scroller.evaluate(e=>e.scrollTop);
-    await page.waitForTimeout(200);
-    assert.equal(await scroller.evaluate(e=>e.scrollTop),paused);
-    await motion.tap();
-    await page.waitForFunction(p=>document.querySelector('.about-roll').scrollTop>p+3,paused,{timeout:3000});
+    await page.waitForTimeout(210);assert.equal(await scroller.evaluate(e=>e.scrollTop),paused);
+    await dialog.locator('[data-about="close"]').tap();await roll();
+    await page.waitForFunction(()=>document.querySelector('.about-roll').scrollTop>3,null,{timeout:3000});
     await page.emulateMedia({reducedMotion:'reduce'});
-    await motion.waitFor({state:'hidden'});
-    const pos=await scroller.evaluate(e=>e.scrollTop);
-    await page.waitForTimeout(250);
-    assert.equal(await scroller.evaluate(e=>e.scrollTop),pos);
+    const still=await scroller.evaluate(e=>e.scrollTop);
+    await page.waitForTimeout(250);assert.equal(await scroller.evaluate(e=>e.scrollTop),still);
    }
-   await dialog.locator('[data-about="skip"]').tap();
-   assert(await scroller.evaluate(e=>Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<2));
-   await dialog.locator('[data-about="close"]').tap();
-   assert.equal(await dialog.count(),0);
-   // Returning focus and reopening reset the roll; a native-driven mode change closes it.
+   // Discoverable close/focus restoration and no incidental extra presentation.
+   await dialog.locator('[data-about="close"]').tap();assert.equal(await dialog.count(),0);
    assert(await open.evaluate(e=>e===document.activeElement));
    await open.press('Enter');await open.press('Space');assert.equal(await dialog.count(),0);
    await open.press('Enter');assert(await dialog.isVisible());
-   await page.keyboard.press('Escape');
-   assert.equal(await dialog.count(),0);
+   await page.keyboard.press('Escape');assert.equal(await dialog.count(),0);
    assert(await open.evaluate(e=>e===document.activeElement));
-   await partial();await open.tap();assert(await dialog.isVisible());
-   await page.evaluate(()=>{render();});
-   assert(await dialog.isVisible());
-   await page.evaluate(()=>show('library'));
-   assert.equal(await dialog.count(),0);
+   await roll();
+   for(let i=0;i<4;i++)await mark.tap();
+   assert.equal(await dialog.locator('.about-cut').isVisible(),false);
+   await dialog.locator('.about-opening h3').tap(); // unrelated activation clears the sequence
+   for(let i=0;i<4;i++)await mark.tap();
+   assert.equal(await dialog.locator('.about-cut').isVisible(),false);
+   await mark.tap();
+   assert(await dialog.locator('.about-cut').isVisible());
+   assert.equal(await scroller.isVisible(),false);
+   assert.equal(await page.locator('dialog[open]').count(),1);
+   assert((await dialog.locator('#about-credits-title').textContent()).includes(language==='ru'?'Режиссёрская версия':"Director’s cut"));
+   assert.equal(await dialog.locator('audio,video,iframe').count(),0);
+   assert(await dialog.locator('.about-cut').evaluate(node=>[...node.querySelectorAll('*')].every(el=>getComputedStyle(el).animationName==='none')));
+   assert((await dialog.locator('[data-about="close"]').boundingBox()).height>=44);
+   await page.evaluate(()=>{render();});assert(await dialog.isVisible());
+   await page.evaluate(()=>show('library'));assert.equal(await dialog.count(),0);
+   await page.evaluate(()=>show('settings'));
+   assert.equal(await page.evaluate(()=>JSON.stringify(prefs)),prefsBefore);
+   if(reducedMotion==='no-preference'){
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await roll();
+    // Actual automatic film roll ends in a bounded time (not a minute-long static list).
+    await page.waitForFunction(()=>{const e=document.querySelector('.about-roll');return e.scrollTop>=e.scrollHeight-e.clientHeight-1},null,{timeout:18000});
+    assert(await dialog.isVisible());
+    await page.keyboard.press('Escape');await roll();
+    for(let i=0;i<5;i++)await mark.tap();
+    assert(await dialog.locator('.about-cut').isVisible());
+    const sequence=dialog.locator('.about-projector');assert(await sequence.evaluate(e=>getComputedStyle(e).animationName!=='none'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert(await sequence.evaluate(e=>getComputedStyle(e).animationName==='none'));
+    await page.keyboard.press('Escape');assert.equal(await dialog.count(),0);
+   }
    assert.deepEqual(errors,[]);
-   console.log('PASS',language,'About credits, scroll, reduced motion, skip, close, focus and lifecycle');
+   console.log('PASS',language,'compact credits, bounded roll, reduced motion, local presentation and navigation');
    await page.close();
   }
  }finally{await browser.close()}
