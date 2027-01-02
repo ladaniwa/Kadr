@@ -15,6 +15,16 @@
       "tintColor": "76EFC4",
       "versions": [
         {
+          "version": "3.0.8",
+          "buildVersion": "8",
+          "date": "2027-01-02T11:37:30Z",
+          "minOSVersion": "16.0",
+          "size": 447916,
+          "sha256": "2ee36a3c3e1de25efefbb9ba703906808164482d96055c6618b1ab3f0634d3c1",
+          "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v3.0-build.8/Kadr-3.0-build8-unsigned.ipa",
+          "localizedDescription": "Local track titles when the file provides a reliable match, improved Lens controls on narrow screens and safer Picture in Picture restoration."
+        },
+        {
           "version": "2.9.10",
           "buildVersion": "10",
           "date": "2027-01-01T12:02:00Z",
@@ -165,11 +175,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "versionDate": "2027-01-01T12:02:00Z",
-      "version": "2.9.10",
-      "size": 439249,
-      "sha256": "a6956c5f7098ae98fad5f3d22d8a59739c294b1b51706d8bb2ff03cdb7cd2109",
-      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v2.9-build.10/Kadr-2.9-build10-unsigned.ipa"
+      "versionDate": "2027-01-02T11:37:30Z",
+      "version": "3.0.8",
+      "size": 447916,
+      "sha256": "2ee36a3c3e1de25efefbb9ba703906808164482d96055c6618b1ab3f0634d3c1",
+      "downloadURL": "https://github.com/ladaniwa/Kadr/releases/download/v3.0-build.8/Kadr-3.0-build8-unsigned.ipa"
     }
   ],
   "news": []

@@ -4,7 +4,7 @@
 
 **A video player for imperfect connections**
 
-**Kadr 2.9.10** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
+**Kadr 3.0.8** · iPhone with iOS 16 or newer. [Published builds](https://github.com/ladaniwa/Kadr/releases) · [What changed](docs/CHANGELOG.md) · [Install and update](docs/INSTALLATION.md)
 
 ![Kadr demonstration on iPhone](preview/iphone-demo.webp)
 
@@ -14,7 +14,7 @@
 
 Kadr 2.6.7 control panel screenshots with sample data.
 
-[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.10)
+[![Download IPA](https://img.shields.io/badge/Download%20IPA-58c4ed?style=for-the-badge)](https://github.com/ladaniwa/Kadr/releases/tag/v3.0-build.8)
 
 On the release page, open **Assets** and download the file ending in **`-unsigned.ipa`**. Sign it with your own certificate before installing.
 
@@ -40,19 +40,17 @@ On first launch, choose your language, Wi-Fi profile and source. Try ADSL for an
 
 Created by [@ladaniwa](https://github.com/ladaniwa). Co-developed with **OpenAI Codex**.
 
-## What’s new in 2.9
+## What’s new in 3.0.8
 
-**2.9.10** is the final stabilization release of the 2.x series.
+- **iOS.** When you choose audio or subtitles in a local MP4/MOV, Kadr shows the title stored in the file if it can match the track reliably. Unmatched names may appear separately under “Titles in the file”.
+- **Lens.** Controls wrap on narrow screens and long track lists scroll. Picture in Picture restoration now checks that the same player is still active.
+- **Android 3.0.7.** [Source only](android/README.md). Includes a local library, a Media3 player, a browser and theme selection. Video detection and ad filtering vary by site. No public APK is included.
 
-- **Playback:** improved Lens quality selection and audio/subtitle controls, rotation and PiP recovery. Import MP4/MOV videos from Files for offline playback, with thumbnails and saved positions; deleting the private copy leaves the original intact.
-- **Settings and diagnostics:** a dedicated settings import/export screen, clearer mobile-data permissions (one hour, 24 hours or until revoked) and sanitized diagnostic report export.
-- **Architecture:** shared platform-neutral logic, a versioned JSON bridge and independent iOS services. Production IPAs now use only the official Apple SDK; Windows runs portable and web tests.
-- **Android:** the native Kotlin/Media3 host supports local video selection and playback. Source code is public; APK distribution remains private. [Android build guide](android/README.md).
-- **Validation:** [CI #65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) passed all jobs, including iOS Simulator, Android API 35 instrumentation (6/6) and HLS fixture decoding. Tested on iPhone 14 Pro.
+Tested on iPhone 14 Pro.
 
 **Known limitations:** local audio track titles depend on available, verified metadata. Website sign-in may be lost after force-closing; some LTE transitions still require validation. General startup and battery improvements have not been established. Historical builds 2.8.1–2.8.8 are not recommended for installation.
 
-[Latest release notes](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.10) · [Full changelog](docs/CHANGELOG.md) · [All releases](https://github.com/ladaniwa/Kadr/releases)
+[Latest release notes](https://github.com/ladaniwa/Kadr/releases/tag/v3.0-build.8) · [Full changelog](docs/CHANGELOG.md) · [All releases](https://github.com/ladaniwa/Kadr/releases)
 
 ## Appearance
 

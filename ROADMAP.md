@@ -1,8 +1,8 @@
 # Kadr roadmap
 
-[Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9)
+[Русский](ROADMAP.ru.md) · [Changelog](docs/CHANGELOG.md) · [Download the latest release](https://github.com/ladaniwa/Kadr/releases/tag/v3.0-build.8)
 
-**2.9.10** is the latest published iOS IPA; Android remains a source-only foundation. 2.8.1–2.8.9 remain available as historical builds. [Builds on GitHub](https://github.com/ladaniwa/Kadr/releases).
+**iOS 3.0.8** is available for iPhone with iOS 16 or later. Android 3.0.7 is available as [source only](android/README.md). Do not install historical builds 2.8.1–2.8.8.
 
 ## Available now
 
@@ -36,6 +36,7 @@
 | [2.9.8](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.8) | Lens quality limits, settings transfer, rotation and network consent. |
 | [2.9.9](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.9) | Regression checks, panel timers, PiP and Android audio focus. |
 | [2.9.10](https://github.com/ladaniwa/Kadr/releases/tag/v2.9-build.10) | SDK-only iOS builds, common source catalogue, counter continuity and mandatory native Android tests. |
+| [3.0.8](https://github.com/ladaniwa/Kadr/releases/tag/v3.0-build.8) | Local track titles, adaptive Lens controls and PiP restoration. |
 
 ## 2.4 results
 
@@ -67,6 +68,6 @@ The source matters. If a video has only one quality level and the connection sta
 
 The published 2.9.8–2.9.10 IPAs were built with the official Apple SDK. [CI #65](https://github.com/ladaniwa/Kadr/actions/runs/53131994304) passed all jobs, including six Android API 35 instrumentation tests. Tested on iPhone 14 Pro; sign-in after a cold launch still fails on some sites and local audio titles may be limited to the language. Further iOS 16/current iOS, VoiceOver, large text, fresh-install and Wi-Fi/cellular pause-transition tests remain. Further Cinema refactoring and a decision about the separate Lens and system AVKit control surfaces remain open.
 
-### Toward 3.0
+### Next in 3.0
 
-Android remains an offline foundation. Test local file access, interruptions and recovery on Android 13, a low-memory phone and a current emulator. Extend native instrumentation to the production Android feature set and verify release signing and R8 before distribution. Improve deterministic local audio-track labels without inventing studio names. Shared panel coverage, persistent storage and network permissions still need work. There is no Android release date. A movie catalog and media server are outside the scope of 2.x.
+Android work includes identifying the main video on websites, testing ad filtering, restoring playback after network changes and checking low-memory devices. A public APK is planned for the final 3.0 build after signing and on-device upgrade checks. On iOS, further testing covers sign-in after a force-close and track matching across different files.

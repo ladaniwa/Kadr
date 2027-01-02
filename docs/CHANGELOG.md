@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.8](https://github.com/ladaniwa/Kadr/releases/tag/v3.0-build.8)
+
+- **iOS.** When you choose audio or subtitles in a local MP4/MOV, Kadr shows the title stored in the file if it can match the track reliably. Unmatched names may appear separately under “Titles in the file”.
+- **Lens.** Controls wrap on narrow screens and long track lists scroll. Picture in Picture restoration now checks that the same player is still active.
+- **Android 3.0.7.** [Source only](../android/README.md). Includes a local library, a Media3 player, a browser and theme selection. Video detection and ad filtering vary by site. No public APK is included.
+
+Tested on iPhone 14 Pro.
+
 ## 2.9.10
 
 Final stabilization release:
