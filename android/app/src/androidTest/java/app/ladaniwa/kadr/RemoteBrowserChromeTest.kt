@@ -19,7 +19,7 @@ class RemoteBrowserChromeTest {
         launch().use { s -> s.onActivity { a ->
             val events=mutableListOf<String>()
             val bar=RemoteBrowserChrome(a, true, { events.add("close") }, { events.add("open:"+it) },
-                { events.add("back") }, { events.add("forward") }, { events.add("reload") }, { events.add("handoff") })
+                { events.add("back") }, { events.add("forward") }, { events.add("reload") }, { events.add("handoff") }, { events.add("settings") })
             fun btn(tag:String)=checkNotNull(bar.findViewWithTag<View>(tag))
             fun place(w:Int) {
                 val px=(w*bar.resources.displayMetrics.density).roundToInt()
@@ -52,6 +52,13 @@ class RemoteBrowserChromeTest {
             assertEquals(View.GONE,handoff.visibility)
             assertEquals("my draft",bar.address.text.toString())
             btn("remote-go").performClick(); assertEquals("open:my draft",events.last())
+            val settings=btn("remote-settings")
+            assertEquals(View.VISIBLE,settings.visibility)
+            assertTrue(settings.width>=target && settings.height>=target)
+            assertEquals("Настройки",settings.contentDescription)
+            settings.performClick()
+            assertEquals("settings",events.last())
+            assertEquals("my draft",bar.address.text.toString())
             bar.setNotice("Сеть недоступна")
             assertEquals(View.VISIBLE,btn("remote-status").visibility)
             bar.setNotice(null); assertEquals(View.GONE,btn("remote-status").visibility)

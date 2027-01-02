@@ -30,7 +30,9 @@ internal class KadrRemoteBrowser(
     private val allowNetwork: () -> Boolean,
     private val onCandidate: (pageUrl: String, mediaUrl: String, mimeHint: String?) -> Unit,
     private val onClose: () -> Unit,
-    initialAddress: String? = null
+    initialAddress: String? = null,
+    theme: ThemePreference = ThemePreference.SYSTEM,
+    onSettings: (() -> Unit)? = null
 ) : FrameLayout(activity) {
     // URL-only callers still need explicit confirmation and current-document checks.
     constructor(activity:Activity,russian:Boolean,allowNetwork:()->Boolean,
@@ -41,8 +43,10 @@ internal class KadrRemoteBrowser(
     private val state = RemoteDocumentState()
     private val policy=RemoteBrowsingPolicy()
     private var pendingInitial=initialAddress?.let(RemoteBrowsingPolicy::input)
+    private val dark=theme.isDark(activity)
+    val dialogTheme=if(dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert
     private val chrome=RemoteBrowserChrome(context,russian,onClose,::open,
-        { handleBack() },{ stepHistory(false) },::reload,::requestSelection)
+        { handleBack() },{ stepHistory(false) },::reload,::requestSelection,onSettings,dark)
     val surfaceColor:Int get()=chrome.surfaceColor
     private val address get()=chrome.address
     private val filter=context.applicationContext.let { app ->
@@ -51,7 +55,7 @@ internal class KadrRemoteBrowser(
     @Volatile private var topHost:String?=null
     private val scans=Handler(Looper.getMainLooper())
     private var verifying=false
-    private class SavedPage(val url:String,val x:Int,val y:Int)
+    class SavedPage(val url:String,val x:Int,val y:Int)
     private var savedScroll:SavedPage?=null
     private var restoreScroll:SavedPage?=null
     private val body = FrameLayout(context)
@@ -93,6 +97,8 @@ internal class KadrRemoteBrowser(
         resume.apply {
             tag="remote-resume"; isAllCaps=false; visibility=View.GONE
             text=tr("Вернуться на страницу","Resume page")
+            backgroundTintList=android.content.res.ColorStateList.valueOf(chrome.inkColor)
+            setTextColor(chrome.surfaceColor)
             setOnClickListener {
                 val target=savedPage ?: return@setOnClickListener
                 if(!available()) { forgetPage(); blocked() } else {
@@ -232,7 +238,7 @@ internal class KadrRemoteBrowser(
             interrupt()
             schedule(view)
         }
-        val builder=AlertDialog.Builder(activity)
+        val builder=AlertDialog.Builder(activity,dialogTheme)
             .setTitle(tr("Перейти на другой сайт?","Open a different site?"))
             .setMessage(origin+"\n"+tr("Это обычный переход в браузере; Kadr не передаёт данные входа другому сайту.",
                 "This is normal browser navigation; Kadr does not share sign-in data with the destination."))
@@ -354,6 +360,10 @@ internal class KadrRemoteBrowser(
         chrome.setNotice(when(result.reason) {
             "ready" -> null
             "no_video" -> null
+            "ad_or_preview" -> tr("Похоже на рекламу или превью. Запустите основное видео на сайте.",
+                "This looks like an ad or preview. Start the main video on the site.")
+            "ambiguous_media" -> tr("На странице несколько видео. Запустите нужное на сайте.",
+                "Several videos are on this page. Start the one you want on the site.")
             "waiting_source" -> tr("Запустите видео на сайте, чтобы проверить источник.",
                 "Start the video on the site to check its source.")
             "embedded_unavailable" -> tr("Кадр не может открыть встроенное видео. Попробуйте посмотреть его на сайте.",
@@ -393,7 +403,7 @@ internal class KadrRemoteBrowser(
             interrupt()
             web?.let(::schedule)
         }
-        fun builder(id:Long)=AlertDialog.Builder(activity)
+        fun builder(id:Long)=AlertDialog.Builder(activity,dialogTheme)
             .setNegativeButton(tr("Остаться на сайте","Stay on site")) { _,_ -> cancel(id) }
             .setOnCancelListener { cancel(id) }
         fun kind(source:RemoteDiscovery.Source)=
@@ -466,10 +476,29 @@ internal class KadrRemoteBrowser(
         live.reload()
         refreshNavigation()
     }
+    // Only a committed, resumable document can cross into Settings. No draft, media,
+    // cookies, permissions, document tickets or live WebView are retained.
+    fun suspendForSettings():SavedPage? {
+        if(!available()) { revokeBrowser(); return null }
+        pauseBrowser()
+        return savedScroll
+    }
+    fun offerReturn(page:SavedPage) {
+        if(disposed || web!=null || pendingInitial!=null || safePage(page.url)==null) return
+        active=false
+        savedPage=page.url
+        savedScroll=page
+        chrome.setAddress(RemoteBrowsingPolicy.origin(page.url))
+        idle.visibility=View.GONE
+        resume.visibility=View.VISIBLE
+        resume.isEnabled=false
+        chrome.setNotice(tr("Страница загрузится после подтверждения.","Resume to reload the page."))
+    }
     fun pauseBrowser() {
         if(disposed || !active) return
         val last=if(available()) state.forResume(web?.url) else null
         val position=last?.let { SavedPage(it,web?.scrollX ?: 0, web?.scrollY ?: 0) }
+        resume.isEnabled=false
         active=false; interrupt()
         // stopLoading()/onPause() alone do not stop all JS, media and outstanding page traffic.
         // Keep only a committed non-protected URL, never the contents/credentials or a grant.
@@ -492,6 +521,7 @@ internal class KadrRemoteBrowser(
         if(disposed) return
         active=true
         if(!available()) { forgetPage(); blocked(); return }
+        resume.isEnabled=true
         web?.let { it.onResume(); schedule(it) }
         val initial=pendingInitial
         pendingInitial=null

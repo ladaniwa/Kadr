@@ -367,6 +367,46 @@ class RemoteHandoffRegressionTest {
         }
     }
 
+    @Test fun browserSettingsSuspendTheSiteUntilExplicitResume() {
+        requirePublic()
+        launch().use { s ->
+            val page="$PAGE?kadr-b7=settings"
+            val (old,live)=openPage(s,page)
+            val stale=old.findViewWithTag<View>("remote-settings")
+            clickTag("remote-settings")
+            ui.await(hasTestTag("screen_settings"))
+            s.onActivity { a ->
+                assertFalse(old.isAttachedToWindow)
+                assertFalse(live.isAttachedToWindow)
+                assertNull(a.window.decorView.findViewWithTag<WebView>("remote-web"))
+                assertBarContrast(a,a.home.parent as View)
+            }
+            ui.click("return_browser",true)
+            val current=browser(s)
+            s.onActivity { a ->
+                assertNotSame(old,current)
+                stale.performClick()
+                assertTrue(current.isShown)
+                assertNull(current.findViewWithTag<WebView>("remote-web"))
+                assertEquals("cdn.jsdelivr.net",current.findViewWithTag<EditText>("remote-address").text.toString())
+                assertBarContrast(a,current)
+            }
+            clickTag("remote-resume")
+            assertNotSame(live,committed(s,current,page))
+            assertNoOwner(s)
+            clickTag("remote-settings")
+            ui.await(hasTestTag("return_browser"))
+            s.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            val back=browser(s)
+            s.onActivity {
+                assertNull(back.findViewWithTag<WebView>("remote-web"))
+                assertTrue(back.findViewWithTag<View>("remote-resume").isShown)
+            }
+            clickTag("remote-close")
+            initialPanel(s)
+        }
+    }
+
     @Test fun siteNavigationDeclinesUnapprovedDestinationAndReopensHistory() {
         requirePublic()
         launch().use { s ->

@@ -22,6 +22,17 @@ class RemoteDiscoveryTest {
         assertFalse(result.sources.single().toString().contains(media))
     }
 
+    @Test fun excludedOrAmbiguousVideoCannotKeepAnEarlierAction() {
+        val earlier=scan().sources.single()
+        for(reason in listOf("ad_or_preview","ambiguous_media")) {
+            val result=scan(reason=reason)
+            assertEquals(reason,result.reason)
+            assertTrue(result.sources.isEmpty())
+            assertFalse(result.accepts(earlier))
+            assertTrue(scan(reason=reason,extra=""","protected":true""").protectedMedia)
+        }
+    }
+
     @Test fun revalidationComparesBothUrlAndType() {
         val selected=scan().sources.single()
         assertTrue(scan().accepts(selected))

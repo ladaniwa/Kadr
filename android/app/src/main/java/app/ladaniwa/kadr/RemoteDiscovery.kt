@@ -27,7 +27,7 @@ internal class RemoteDiscovery private constructor(val reason:String,val sources
                     return protectedResult
                 when(val reason=reply.get("reason").stringValue()) {
                     "protected_media" -> return protectedResult
-                    "no_video","waiting_source","embedded_unavailable" -> return RemoteDiscovery(reason)
+                    "no_video","waiting_source","embedded_unavailable","ad_or_preview","ambiguous_media" -> return RemoteDiscovery(reason)
                     "ready" -> Unit
                     else -> return invalid
                 }

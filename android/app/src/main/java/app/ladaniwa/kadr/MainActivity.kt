@@ -34,6 +34,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var site:RemoteHost
     private var latestOnlineStats by mutableStateOf<RemotePlaybackStats?>(null)
     private val navigation=PlayerNavigationWindow(this)
+    private var browserSettings by mutableStateOf(false)
+    // Activity memory only. Never save a remote address or grant in a Bundle.
+    private var returnPage:KadrRemoteBrowser.SavedPage?=null
     private var homeColor:Int?=null
     internal val player get()=playback.player
     internal val rendered get()=playback.rendered
@@ -81,6 +84,7 @@ class MainActivity : ComponentActivity() {
             when {
                 (this@MainActivity).state.active -> playerBack()
                 site.visible -> site.back()
+                browserSettings -> returnToBrowser()
                 (this@MainActivity).state.snapshot.libraryId!=null -> cancelOpen()
                 else -> navigate(HomeSection.Sources)
             }
@@ -146,7 +150,7 @@ class MainActivity : ComponentActivity() {
             { isInPictureInPictureMode },{ target,reason,stats -> site.ended(target,reason,stats) }) {
             showDocumentNotice(LocalNotice.PLAYBACK)
         }
-        site=RemoteHost(this,root,model,playback,{ !dead && section==HomeSection.Sources },{ ru },::renderPlayback)
+        site=RemoteHost(this,root,model,playback,{ !dead && section==HomeSection.Sources },{ ru },::renderPlayback,::browserPreferences)
         lifecycle.addObserver(playback)
         overlay.setContent {
             chrome?.let { view ->
@@ -168,12 +172,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         home.setContent {
-            KadrHome(ui,section,::navigate,::playDemo,::pickOrCancel,
-                ::playFile,::favorite,::rename,::remove,::selectLanguage,::restartPanel,::openSiteBrowser,latestOnlineStats) {
-                if(attached && homeColor!=it) {
-                    homeColor=it
-                    root.setBackgroundColor(it)
-                    if(home.visibility==View.VISIBLE && !isInPictureInPictureMode) navigation.homeBarContrast(it)
+            val resumeSite:(()->Unit)?=if(browserSettings) ::returnToBrowser else null
+            androidx.compose.runtime.CompositionLocalProvider(LocalBrowserReturn provides resumeSite) {
+                KadrHome(ui,section,::navigate,::playDemo,::pickOrCancel,
+                    ::playFile,::favorite,::rename,::remove,::selectLanguage,::restartPanel,::openSiteBrowser,
+                    latestOnlineStats,::selectTheme) {
+                    if(attached && homeColor!=it) {
+                        homeColor=it
+                        root.setBackgroundColor(it)
+                        if(home.visibility==View.VISIBLE && !isInPictureInPictureMode) navigation.homeBarContrast(it)
+                    }
                 }
             }
         }
@@ -189,6 +197,14 @@ class MainActivity : ComponentActivity() {
                     if(library.current.issue==null) showDocumentNotice(LocalNotice.INVALID)
                     else updatePicker()
                 }
+            }
+        }
+        model.theme.observe(this) { if(attached) updatePicker() }
+        model.themeSaveFailed.observe(this) {
+            if(it && attached) {
+                Toast.makeText(applicationContext,label("Не удалось сохранить тему.","Theme could not be saved."),
+                    Toast.LENGTH_SHORT).show()
+                model.acknowledgeThemeFailure()
             }
         }
         model.language.observe(this) {
@@ -257,6 +273,8 @@ class MainActivity : ComponentActivity() {
     private fun unavailable(reason:Failure) {
         if(!attached) return
         failure=reason
+        browserSettings=false
+        returnPage=null
         if(section==HomeSection.Settings) section=HomeSection.Sources
         model.cancelValidation()
         library.cancelImport()
@@ -271,12 +289,33 @@ class MainActivity : ComponentActivity() {
             library.current.importing || validation.pending!=null || model.documentResult.value!=null) return
         site.open(initialAddress)
     }
+    private fun browserPreferences(page:KadrRemoteBrowser.SavedPage?) {
+        if(dead || state.active || site.visible) return
+        returnPage=page
+        browserSettings=true
+        navigate(HomeSection.Settings)
+    }
+    private fun returnToBrowser() {
+        if(dead || !browserSettings || section!=HomeSection.Settings || !playback.inForeground ||
+            state.active || state.exclusive || state.restoring || site.visible) return
+        val page=returnPage
+        navigate(HomeSection.Sources)
+        site.open(returnPage=page)
+    }
     private fun navigate(target:HomeSection) {
         if(!attached || state.active || site.visible) return
         if(section!=target && state.snapshot.libraryId!=null) cancelOpen()
         if(section==HomeSection.Sources && target!=section) model.retry=null
+        if(target!=HomeSection.Settings) {
+            browserSettings=false
+            returnPage=null
+        }
         section=target
         updatePicker()
+    }
+    private fun selectTheme(theme:ThemePreference) {
+        if(attached && section==HomeSection.Settings && !state.active && !site.visible)
+            model.selectTheme(applicationContext,theme)
     }
     private fun selectLanguage(language:LanguagePreference) {
         if(attached && section==HomeSection.Settings && !state.active)
@@ -343,7 +382,7 @@ class MainActivity : ComponentActivity() {
             !validating && model.documentResult.value==null && panel.canRequestDemo
         val pick=(!dead && validating) || (available && !catalog.damaged && !catalog.loading)
         ui=HomeUi(ru,model.language.value ?: LanguagePreference.SYSTEM,available,pick,
-            validating,noticeText(catalog,validating),failureText(),catalog)
+            validating,noticeText(catalog,validating),failureText(),catalog,theme=model.theme.value ?: ThemePreference.SYSTEM)
     }
 
     private fun noticeText(catalog:Catalog,validating:Boolean):String? {

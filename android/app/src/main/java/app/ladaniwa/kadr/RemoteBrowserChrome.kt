@@ -9,7 +9,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
-import android.os.Build
+import androidx.compose.ui.graphics.toArgb
+import app.ladaniwa.kadr.design.kadrColorScheme
 import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
@@ -36,11 +37,12 @@ import kotlin.math.roundToInt
 internal class RemoteBrowserChrome(
     context:Context, private val russian:Boolean, private val onClose:()->Unit,
     private val onOpen:(String)->Unit, private val onBack:()->Unit,
-    private val onForward:()->Unit, private val onReload:()->Unit, private val onHandoff:()->Unit
+    private val onForward:()->Unit, private val onReload:()->Unit, private val onHandoff:()->Unit,
+    private val onSettings:(()->Unit)?=null,
+    private val night:Boolean=context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 ): LinearLayout(context) {
     private fun tr(ru:String,en:String)=if(russian) ru else en
     private fun dp(v:Int)=(v*resources.displayMetrics.density).roundToInt()
-    private val night=resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private val palette=ChromeColors.forContext(context,night)
     val surfaceColor:Int get()=palette.surface
     val inkColor:Int get()=palette.ink
@@ -78,6 +80,7 @@ internal class RemoteBrowserChrome(
         isFocusable=true; setOnClickListener { action() }
     }
     private val close=button("remote-close",tr("Закрыть сайт","Close site"),BrowserMark.CLOSE,onClose)
+    private val settings=button("remote-settings",tr("Настройки","Settings"),BrowserMark.SETTINGS) { onSettings?.invoke() }
     private val back=button("remote-back",tr("Назад","Back"),BrowserMark.BACK) { if(canBack) onBack() }
     private val forward=button("remote-forward",tr("Вперёд","Forward"),BrowserMark.FORWARD) { if(canForward) onForward() }
     private val menu=button("remote-menu",tr("Действия со страницей","Page actions"),BrowserMark.MORE,::showNavigation)
@@ -146,6 +149,7 @@ internal class RemoteBrowserChrome(
             setOnClickListener { if(candidate && !editing()) onHandoff() }
         }
         row.addView(media,LayoutParams(dp(48),dp(48)).apply { marginStart=dp(4) })
+        row.addView(settings,dp(48),dp(48))
         notice.apply {
             tag="remote-status"; visibility=GONE
             setTextColor(palette.ink); setTextSize(14f); gravity=Gravity.CENTER_VERTICAL
@@ -195,8 +199,12 @@ internal class RemoteBrowserChrome(
     private fun refresh() {
         val edit=editing()
         val labelWidth=ceil(mediaLabel.paint.measureText(mediaLabel.text.toString())/resources.displayMetrics.density).toInt()+52
-        val layout=BrowserBarLayout.of(widthDp,canBack,canForward,candidate,edit,resources.configuration.fontScale,labelWidth)
-        enabled(close,layout.close); enabled(back,layout.back); enabled(forward,layout.forward); enabled(menu,layout.menu)
+        val showSettings=onSettings!=null && widthDp>=264
+        enabled(settings,showSettings)
+        val layout=BrowserBarLayout.of(widthDp-(if(showSettings) 48 else 0),canBack,canForward,candidate,edit,resources.configuration.fontScale,labelWidth)
+        val overflow=layout.menu || (onSettings!=null && !showSettings)
+        enabled(close,!overflow); enabled(back,layout.back && !overflow)
+        enabled(forward,layout.forward && !overflow); enabled(menu,overflow)
         enabled(go,(edit||!canReload) && address.text.isNotBlank())
         enabled(reload,!edit && canReload)
         enabled(media,layout.mediaWidth>0)
@@ -204,7 +212,7 @@ internal class RemoteBrowserChrome(
         if(layout.mediaWidth>0 && media.layoutParams.width!=dp(layout.mediaWidth)) {
             media.layoutParams=media.layoutParams.apply { width=dp(layout.mediaWidth) }
         }
-        if(!layout.menu) popup?.dismiss()
+        if(!overflow) popup?.dismiss()
     }
     override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int) {
         val available=(MeasureSpec.getSize(widthMeasureSpec)/resources.displayMetrics.density).toInt()
@@ -217,6 +225,7 @@ internal class RemoteBrowserChrome(
         fun item(v:View,action:()->Unit) { p.menu.add(v.contentDescription).setOnMenuItemClickListener { action(); true } }
         if(canBack) item(back) { if(canBack) onBack() }
         if(canForward) item(forward) { if(canForward) onForward() }
+        if(settings.visibility==GONE) onSettings?.let { item(settings,it) }
         item(close,onClose)
         p.setOnDismissListener { if(popup===p) popup=null }; popup=p; p.show()
     }
@@ -229,20 +238,10 @@ internal class RemoteBrowserChrome(
 private data class ChromeColors(val surface:Int,val pod:Int,val ink:Int,val muted:Int,val accent:Int,val accentInk:Int) {
     companion object {
         fun forContext(c:Context,night:Boolean):ChromeColors {
-            if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S) {
-                fun sys(day:Int,dark:Int)=c.getColor(if(night) dark else day)
-                return ChromeColors(
-                    sys(android.R.color.system_neutral1_10,android.R.color.system_neutral1_900),
-                    sys(android.R.color.system_neutral2_100,android.R.color.system_neutral2_800),
-                    sys(android.R.color.system_neutral1_900,android.R.color.system_neutral1_50),
-                    sys(android.R.color.system_neutral2_700,android.R.color.system_neutral2_200),
-                    sys(android.R.color.system_accent1_100,android.R.color.system_accent1_800),
-                    sys(android.R.color.system_accent1_900,android.R.color.system_accent1_100))
-            }
-            return if(night) ChromeColors(0xff101219.toInt(),0xff292c35.toInt(),0xfff2eff5.toInt(),
-                0xffcdc9d2.toInt(),0xff66371f.toInt(),0xffffe2cf.toInt())
-            else ChromeColors(0xfffbf8fa.toInt(),0xfff0ecef.toInt(),0xff1c1b21.toInt(),
-                0xff4f494a.toInt(),0xffffdbc9.toInt(),0xff371708.toInt())
+            val colors=kadrColorScheme(c,night)
+            return ChromeColors(colors.surface.toArgb(),colors.surfaceContainerHigh.toArgb(),
+                colors.onSurface.toArgb(),colors.onSurfaceVariant.toArgb(),
+                colors.primaryContainer.toArgb(),colors.onPrimaryContainer.toArgb())
         }
     }
 }

@@ -9,7 +9,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 
 /** One stroke family for web navigation. No skip-track or triangle-only URL buttons. */
-internal enum class BrowserMark { CLOSE, BACK, FORWARD, RELOAD, ENTER, MORE, SCREEN, INFO }
+internal enum class BrowserMark { CLOSE, BACK, FORWARD, RELOAD, ENTER, MORE, SCREEN, SETTINGS, INFO }
 
 internal class BrowserChromeIcon(private val mark:BrowserMark, color:Int, private val pixels:Int) : Drawable() {
     private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -60,6 +60,13 @@ internal class BrowserChromeIcon(private val mark:BrowserMark, color:Int, privat
                 path.reset(); path.moveTo(10f,8.5f); path.lineTo(15.5f,12f)
                 path.lineTo(10f,15.5f); path.close()
                 ink.style=Paint.Style.FILL; c.drawPath(path,ink); ink.style=Paint.Style.STROKE
+            }
+            BrowserMark.SETTINGS -> {
+                c.drawCircle(12f,12f,3f,ink)
+                c.drawCircle(12f,12f,7f,ink)
+                val before=c.save()
+                repeat(8) { line(12f,2.5f,12f,5f); c.rotate(45f,12f,12f) }
+                c.restoreToCount(before)
             }
             BrowserMark.INFO -> {
                 c.drawCircle(12f,12f,8.5f,ink)

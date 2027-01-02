@@ -179,14 +179,23 @@ private fun Choice(label: String, selected: Boolean, tag: String, onSelect: () -
     }
 }
 
+internal val LocalBrowserReturn=androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 internal fun KadrSettingsScreen(
     ru: Boolean,
     language: LanguagePreference,
     onLanguage: (LanguagePreference) -> Unit,
+    theme: ThemePreference = ThemePreference.SYSTEM,
+    onTheme: (ThemePreference) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     ScreenPage(ru.copy("Настройки", "Settings"), "screen_settings", modifier) {
+        LocalBrowserReturn.current?.let { resume ->
+            FilledTonalButton(onClick=resume,modifier=Modifier.testTag("return_browser")) {
+                Text(ru.copy("Вернуться в браузер", "Return to browser"))
+            }
+        }
         InfoCard(ru.copy("Язык интерфейса", "App language")) {
             Column(Modifier.fillMaxWidth().selectableGroup()) {
                 LanguagePreference.entries.forEach { option ->
@@ -202,10 +211,7 @@ internal fun KadrSettingsScreen(
             }
         }
         KadrBrowserFilterSetting(ru)
-        InfoCard(ru.copy("Оформление", "Appearance")) {
-            Detail(ru.copy("Светлая или тёмная тема зависит от настроек устройства. На Android 12 и новее Кадр также использует системные цвета.",
-                "Kadr follows the device’s light or dark theme. On Android 12 and later it also uses the system colors."))
-        }
+        KadrThemeSetting(ru,theme,onTheme)
         InfoCard(ru.copy("О приложении", "About")) {
             Text("Kadr · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
             Detail(ru.copy("Видеоплеер для файлов и видео с сайтов.", "A player for local files and videos from websites."))

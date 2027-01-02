@@ -19,7 +19,8 @@ internal class RemoteHost(
     private val playback:PlaybackController,
     private val valid:()->Boolean,
     private val russian:()->Boolean,
-    private val changed:()->Unit
+    private val changed:()->Unit,
+    private val showSettings:(KadrRemoteBrowser.SavedPage?)->Unit
 ) {
     private val state get()=model.state
     private val cm=activity.applicationContext.getSystemService(ConnectivityManager::class.java)
@@ -99,7 +100,7 @@ internal class RemoteHost(
         }
     }
 
-    fun open(initialAddress:String?=null) {
+    fun open(initialAddress:String?=null,returnPage:KadrRemoteBrowser.SavedPage?=null) {
         if(!live() || !foreground || browser!=null || state.active || state.exclusive || state.restoring) return
         val address=initialAddress?.let {
             // A bookmark can only open an origin, never a raw history or media URL.
@@ -126,12 +127,20 @@ internal class RemoteHost(
                     else startViewing(offer,browserLease?.meteredAllowed()==true,confirmed)
                 }
             },
-            { if(id==generation && live() && foreground && visible) closePage() },address)
+            { if(id==generation && live() && foreground && visible) closePage() },address,model.theme.value ?: ThemePreference.SYSTEM,
+            { settings(id) })
+        if(returnPage!=null && address==null) view.offerReturn(returnPage)
         browser=view
         root.addView(view,-1,-1)
         view.requestApplyInsets()
         changed()
         authorize()
+    }
+    private fun settings(id:Long) {
+        if(generation!=id || !foreground || !visible || !live() || prompt!=null || !state.browserReserved) return
+        val page=browser?.suspendForSettings()
+        closePage()
+        showSettings(page)
     }
     private fun pausePage(revoke:Boolean=false) {
         // Let the browser suspend a committed page while the viewing lease is still valid.
@@ -186,7 +195,7 @@ internal class RemoteHost(
             model.retry=null
             if(cost) closePage() else resumePage(false)
         }
-        val dialog=AlertDialog.Builder(activity)
+        val dialog=AlertDialog.Builder(activity,browser?.dialogTheme ?: 0)
             .setTitle(if(cost) text("Мобильная или платная сеть","Mobile or metered network")
                 else text("Продолжить просмотр?","Continue watching?"))
             .setMessage(message)

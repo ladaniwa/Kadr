@@ -43,6 +43,30 @@ internal class PlaybackViewModel(val state:PlaybackState,app:Context):ViewModel(
         consumeDocumentResult()
     }
 
+    // Share the ordered preference worker across rotations and successive Activity owners.
+    private var themeRevision=0L
+    private val appearance=MutableLiveData<ThemePreference>()
+    val theme:LiveData<ThemePreference> get()=appearance
+    private val appearanceFailed=MutableLiveData<Boolean>()
+    val themeSaveFailed:LiveData<Boolean> get()=appearanceFailed
+    init {
+        val context=app.applicationContext
+        io.execute {
+            val stored=ThemePreferenceStore.read(context)
+            main.post { if(themeRevision==0L) appearance.value=stored }
+        }
+    }
+    fun selectTheme(app:Context,value:ThemePreference) {
+        val version=++themeRevision
+        appearance.value=value
+        appearanceFailed.value=false
+        io.execute {
+            if(!ThemePreferenceStore.save(app,value))
+                main.post { if(version==themeRevision) appearanceFailed.value=true }
+        }
+    }
+    fun acknowledgeThemeFailure() { appearanceFailed.value=false }
+
     private var loaded=false
     private var revision=0L
     private val selected=MutableLiveData<LanguagePreference>()
