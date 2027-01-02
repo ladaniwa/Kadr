@@ -3,7 +3,8 @@
 #define KADR_TRACK_NAME_MAX 64
 typedef struct { const unsigned char *p; unsigned n; } TrackBytes;
 typedef enum { TrackNameNone, TrackNameHandler, TrackNameTnam, TrackNameName, TrackNameTitl, TrackNameLegacy, TrackNameMeta } TrackNameSource;
-typedef struct { unsigned id; TrackBytes name; int utf16; TrackNameSource source; unsigned alternateGroup; } LocalTrackName;
+typedef enum { TrackKindAudio, TrackKindSubtitle } TrackNameKind;
+typedef struct { unsigned id; TrackBytes name; int utf16; TrackNameSource source; unsigned alternateGroup; TrackNameKind kind; } LocalTrackName;
 typedef enum { TrackReadIdle, TrackReadRegistry, TrackReadURL, TrackReadReading, TrackReadOwner, TrackReadFile,
     TrackReadOpen, TrackReadMoov, TrackReadBoxes, TrackReadDone } TrackReadStatus;
 static unsigned trackWord(const unsigned char *p){
@@ -152,7 +153,11 @@ static int trackNames(const unsigned char *p,unsigned n,LocalTrackName out[KADR_
         if(!id || id>0x7fffffffU)return 0;
         for(unsigned i=0;i<used;i++)if(ids[i]==id)return 0;
         ids[used++]=id;
-        if(trackWord(hdlr.p+8)!=0x736f756e)continue; // audio only; other media remain option metadata
+        unsigned handler=trackWord(hdlr.p+8);
+        TrackNameKind kind;
+        if(handler==0x736f756e)kind=TrackKindAudio; // soun
+        else if(handler==0x7362746c || handler==0x73756274 || handler==0x636c6370)kind=TrackKindSubtitle; // sbtl, subt, clcp
+        else continue; // plain QuickTime text may be a chapter/timecode track, not a subtitle
         unsigned language=0;
         if(mdhd.p && mdhd.n && mdhd.p[0]<=1){
             unsigned offset=mdhd.p[0]?32:20;
@@ -163,7 +168,7 @@ static int trackNames(const unsigned char *p,unsigned n,LocalTrackName out[KADR_
         if(!title.p){title=trackHandlerName(hdlr);enc=0;source=title.p?TrackNameHandler:TrackNameNone;}
         unsigned altOffset=tkhd.p[0]?46:34;
         unsigned alternate=tkhd.n>=altOffset+2?trackHalf(tkhd.p+altOffset):0;
-        out[(*count)++]=(LocalTrackName){id,title,enc,source,alternate};
+        out[(*count)++]=(LocalTrackName){id,title,enc,source,alternate,kind};
     }
     return used>0;
 }

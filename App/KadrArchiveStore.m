@@ -151,7 +151,7 @@ static NSDictionary *ownedTrackNameTable(NSURL *file,NSURL *root,TrackReadStatus
         NSString *accepted=meaningfulTrackTitle(title,nil);
         result[@((NSInteger)rows[i].id)]=accepted?:@"";
         [diagnostic addObject:@{@"id":@((NSInteger)rows[i].id),@"source":@((NSInteger)rows[i].source),
-            @"accepted":@(accepted!=nil),@"group":@((NSInteger)rows[i].alternateGroup)}];
+            @"accepted":@(accepted!=nil),@"group":@((NSInteger)rows[i].alternateGroup),@"kind":@((NSInteger)rows[i].kind)}];
     }
     *status=TrackReadDone;*evidence=diagnostic;
     return result;

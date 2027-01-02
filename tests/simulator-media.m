@@ -77,9 +77,10 @@
             }
             if(phase==20){
                 if(!app->lens || !app->mediaOptions[0] || !app->mediaOptions[1] ||
-                   app->transport.currentItem.status!=1 || CMTimeGetSeconds(app->transport.currentTime)<0.25)return;
+                   app->transport.currentItem.status!=1 || CMTimeGetSeconds(app->transport.currentTime)<0.25 ||
+                   app->trackNameWork)return;
                 REQUIRE(app->sourceKind==LocalImported && app->mediaOptions[0].count==2);
-                REQUIRE(!app->trackNameWork && !app->localTrackNamesByID);
+                REQUIRE(app->localTrackReadStatus==TrackReadDone && app->localTrackNamesByID.count==2);
                 REQUIRE([safeLocalTrackTitle(@"LostFilm") isEqual:@"LostFilm"] && [safeLocalTrackTitle(@"NovaFilm") isEqual:@"NovaFilm"]);
                 REQUIRE(!safeLocalTrackTitle(@"https://example.org/token") && !safeLocalTrackTitle(@"secret key") &&
                         !safeLocalTrackTitle(@"D:\\private\\name") && !safeLocalTrackTitle(@"a\u202eb") &&
@@ -91,6 +92,25 @@
                 REQUIRE(app->lens.trackOverlay && app->lens.trackOverlay.superview==app->lens &&
                         app->lens.videoSurface.superview==app->lens && !app->expanded);
                 REQUIRE([app->lens.trackRows count]>=4);
+                // Same-language, same-codec fixture: do not assign parser names
+                // by position. Show actual titles either from the option's own
+                // metadata or as non-selectable container information.
+                unsigned matched[KADR_TRACK_NAME_MAX]={0};
+                localOptionMatches(app->localTrackEvidence,app->mediaOptions[0],0,matched);
+                REQUIRE(!matched[0] && !matched[1]);
+                for(NSString *title in @[@"LostFilm",@"NovaFilm"]){
+                    BOOL visible=NO;
+                    for(UIView *row in app->lens.trackRows){
+                        if([row isKindOfClass:[UILabel class]] && [((UILabel*)row).text isEqual:title]){
+                            REQUIRE(!(row.accessibilityTraits & UIAccessibilityTraitButton)); visible=YES;
+                        }else if([row isKindOfClass:[KadrTrackButton class]] && [row.accessibilityLabel containsString:title]){
+                            NSInteger index=row.tag-3;
+                            REQUIRE(index>=0 && index<2);
+                            REQUIRE([localTrackTitle(app->mediaOptions[0][index]) containsString:title]); visible=YES;
+                        }
+                    }
+                    REQUIRE(visible);
+                }
                 REQUIRE(app->lens.trackInfo && !app->trackDiagnosticEnabled && !app->trackDiagnosticSelections);
                 [app->lens.trackInfo sendActionsForControlEvents:UIControlEventTouchUpInside];
                 REQUIRE(app->trackDiagnosticVisible && app->trackDiagnosticEnabled);
@@ -115,9 +135,9 @@
                     if([row.accessibilityIdentifier isEqual:ident])button=(UIButton*)row;
                 }
                 REQUIRE(button && button.bounds.size.height>=44);
-                // The unselected option must not receive a parsed name by array
-                // position. A public option title is acceptable; otherwise the
-                // label stays generic even after selection.
+                // The indistinguishable options must not receive a parsed
+                // name by array position. Their metadata remains visible in
+                // separate informational rows unless public option titles exist.
                 NSString *actual=localTrackTitle(app->mediaOptions[0][next]);
                 if(actual.length)REQUIRE([button.accessibilityLabel containsString:actual]);
                 else

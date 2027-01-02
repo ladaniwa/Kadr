@@ -31,9 +31,9 @@ static NSString *safeLocalTrackTitle(NSString *title) {
 }
 static NSString *meaningfulTrackTitle(NSString *title,NSString *language) {
     title=safeLocalTrackTitle(title);
-    if(!title || [title isEqualToString:language])return nil;
+    if(!title || (language.length && [title caseInsensitiveCompare:language]==NSOrderedSame))return nil;
     NSString *lower=title.lowercaseString;
-    NSArray *generic=@[@"soundhandler",@"audiohandler",@"subtitlehandler",@"audio handler",@"sound handler",@"video handler",@"audio",@"sound",@"track",@"subtitles"];
+    NSArray *generic=@[@"soundhandler",@"audiohandler",@"subtitlehandler",@"subtitle handler",@"captionhandler",@"caption handler",@"text handler",@"audio handler",@"sound handler",@"video handler",@"audio",@"sound",@"track",@"subtitles"];
     for(NSUInteger i=0;i<generic.count;i++)if([lower isEqualToString:generic[i]])return nil;
     return title;
 }

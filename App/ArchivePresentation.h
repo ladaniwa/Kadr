@@ -1,4 +1,5 @@
 - (void)loadOwnedTrackNames:(AVURLAsset*)asset item:(AVPlayerItem*)item {
+    if(sourceKind!=LocalImported || trackNameWork || localTrackReadStatus!=TrackReadIdle)return;
     NSURL *file=[archive ownedURL:movieKey],*root=KadrStoreURL(@"Archive-v1");
     localTrackReadStatus=TrackReadRegistry;
     if(!file || !root)return;
@@ -16,13 +17,50 @@
         TrackReadStatus status=TrackReadReading;
         NSArray *evidence=nil;
         NSDictionary *names=[KadrArchiveStore trackNamesAt:file root:root status:&status evidence:&evidence];
+        // Only this owned asset is inspected, on the worker (not during playback
+        // control updates). IDs tie native metadata to parsed container tracks.
+        // A missing native track never authorizes an option through list order.
+        if(status==TrackReadDone && evidence.count<=KADR_TRACK_NAME_MAX){
+            NSArray *tracks=asset.tracks;
+            if(tracks.count<=KADR_TRACK_NAME_MAX){
+                NSMutableDictionary *signatures=[NSMutableDictionary new],*kinds=[NSMutableDictionary new];
+                NSMutableSet *seen=[NSMutableSet new];
+                unsigned nativeCounts[2]={0},parsedCounts[2]={0};
+                BOOL duplicate=NO;
+                for(NSDictionary *entry in evidence)parsedCounts[[entry[@"kind"] intValue]]++;
+                for(AVAssetTrack *track in tracks){
+                    NSString *type=track.mediaType;
+                    int kind=[type isEqualToString:AVMediaTypeAudio]?0:
+                        ([type isEqualToString:AVMediaTypeSubtitle] || [type isEqualToString:AVMediaTypeClosedCaption] ||
+                         ([type isEqualToString:AVMediaTypeText] && [track hasMediaCharacteristic:AVMediaCharacteristicLegible]))?1:-1;
+                    if(kind<0)continue;
+                    nativeCounts[kind]++;
+                    if(track.trackID<=0){duplicate=YES;continue;}
+                    NSNumber *idKey=@(track.trackID);
+                    if([seen containsObject:idKey]){duplicate=YES;continue;}
+                    [seen addObject:idKey];kinds[idKey]=@(kind);
+                    NSString *signature=assetTrackSignature(track);
+                    if(signature)signatures[idKey]=signature;
+                }
+                NSMutableArray *scanned=[NSMutableArray new];
+                for(NSDictionary *entry in evidence){
+                    NSMutableDictionary *row=[entry mutableCopy];
+                    int kind=[entry[@"kind"] intValue];
+                    NSString *signature=signatures[entry[@"id"]];
+                    if(!duplicate && nativeCounts[kind]==parsedCounts[kind] &&
+                       [kinds[entry[@"id"]] isEqual:entry[@"kind"]] && signature)row[@"signature"]=signature;
+                    [scanned addObject:row];
+                }
+                evidence=scanned;
+            }
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             Cinema *owner=weakSelf;
             if(![owner ownsMediaItem:weakItem epoch:epoch] || owner->sourceKind!=LocalImported)return;
             owner->trackNameWork=nil;
             owner->localTrackNamesByID=names;
             owner->localTrackReadStatus=status;owner->localTrackEvidence=evidence;
-            if(owner->trackDiagnosticVisible)[owner refreshLensTracks];
+            if(owner->lens.trackOverlay)[owner refreshLensTracks];
         });
     }];
 }

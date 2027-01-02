@@ -38,6 +38,84 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
     }
     return meaningfulTrackTitle(option.displayName,language);
 }
+// A public, exact signature used only on a validated local file. An
+// AVMediaSelectionOption does not expose an AVAssetTrack.trackID; propertyList
+// identifies an option in its own group and its implementation is opaque.
+#import "TrackIdentity.h"
+static NSString *trackSignature(NSString *type,NSString *language,unsigned codec,unsigned roles) {
+    if(!codec || !textValue(language,32) || !language.length ||
+       !( [type isEqualToString:AVMediaTypeAudio] || [type isEqualToString:AVMediaTypeSubtitle] ||
+          [type isEqualToString:AVMediaTypeText] || [type isEqualToString:AVMediaTypeClosedCaption]))return nil;
+    language=language.lowercaseString;
+    if([language isEqualToString:@"und"] || [language isEqualToString:@"zxx"])return nil;
+    for(NSUInteger i=0;i<language.length;i++){
+        unsigned c=[language characterAtIndex:i];
+        if(!((c>='a'&&c<='z') || (i && c>='0'&&c<='9') || (i && c=='-')))return nil;
+    }
+    return [NSString stringWithFormat:@"%@/%@/%u/%u",type,language,codec,roles];
+}
+static unsigned optionRole(AVMediaSelectionOption *option) {
+    return ([option hasMediaCharacteristic:AVMediaCharacteristicDescribesVideoForAccessibility]?1U:0U) |
+           ([option hasMediaCharacteristic:AVMediaCharacteristicContainsOnlyForcedSubtitles]?2U:0U) |
+           ([option hasMediaCharacteristic:AVMediaCharacteristicTranscribesSpokenDialogForAccessibility]?4U:0U);
+}
+static NSString *optionSignature(AVMediaSelectionOption *option) {
+    NSArray *types=option.mediaSubTypes;
+    if(!types.count || types.count>16)return nil;
+    unsigned codec=0;
+    for(NSNumber *type in types){
+        if(!numberValue(type) || CFGetTypeID((__bridge CFTypeRef)type)==CFBooleanGetTypeID() || type.doubleValue<=0 || type.doubleValue>0xffffffffU ||
+           type.doubleValue!=(double)type.unsignedIntValue)return nil;
+        unsigned next=type.unsignedIntValue;
+        if(codec && codec!=next)return nil;
+        codec=next;
+    }
+    return trackSignature(option.mediaType,option.extendedLanguageTag?:option.locale.languageCode,codec,optionRole(option));
+}
+static NSString *assetTrackSignature(AVAssetTrack *track) {
+    if(!track.playable)return nil;
+    NSArray *formats=track.formatDescriptions;
+    if(!formats.count || formats.count>16)return nil;
+    unsigned codec=0;
+    for(id value in formats){
+        CMFormatDescriptionRef format=(__bridge CMFormatDescriptionRef)value;
+        if(CFGetTypeID(format)!=CMFormatDescriptionGetTypeID())return nil;
+        unsigned next=CMFormatDescriptionGetMediaSubType(format);
+        if(!next || (codec && codec!=next))return nil;
+        codec=next;
+    }
+    unsigned roles=([track hasMediaCharacteristic:AVMediaCharacteristicDescribesVideoForAccessibility]?1U:0U) |
+                   ([track hasMediaCharacteristic:AVMediaCharacteristicContainsOnlyForcedSubtitles]?2U:0U) |
+                   ([track hasMediaCharacteristic:AVMediaCharacteristicTranscribesSpokenDialogForAccessibility]?4U:0U);
+    return trackSignature(track.mediaType,track.extendedLanguageTag?:track.languageCode,codec,roles);
+}
+// Caller keeps the NSArray members alive while passing their bounded UTF-8
+// representations to the C matcher. Missing metadata or an incomplete
+// inventory makes all associations unavailable; equal signatures stay generic.
+static void localOptionMatches(NSArray *evidence,NSArray *options,int slot,unsigned result[KADR_TRACK_NAME_MAX]) {
+    memset(result,0,KADR_TRACK_NAME_MAX*sizeof(*result));
+    if(options.count>KADR_TRACK_NAME_MAX || evidence.count>KADR_TRACK_NAME_MAX || !options.count)return;
+    unsigned ids[KADR_TRACK_NAME_MAX],count=0;
+    const char *native[KADR_TRACK_NAME_MAX],*choices[KADR_TRACK_NAME_MAX];
+    __attribute__((objc_precise_lifetime)) NSMutableArray *retained=[NSMutableArray new];
+    for(NSDictionary *entry in evidence){
+        if([entry[@"kind"] intValue]!=slot)continue;
+        NSString *signature=entry[@"signature"];
+        if(!signature.length)return;
+        ids[count]=[entry[@"id"] unsignedIntValue];
+        native[count++]=signature.UTF8String;
+        [retained addObject:signature];
+    }
+    if(count!=options.count)return;
+    for(NSUInteger i=0;i<options.count;i++){
+        NSString *signature=optionSignature(options[i]);
+        if(!signature)return;
+        [retained addObject:signature];choices[i]=signature.UTF8String;
+    }
+    trackUniqueMatches(ids,native,count,choices,(unsigned)options.count,result);
+    // Explicitly keep the strings alive through strcmp even with ARC optimization.
+    (void)retained.count;
+}
 - (void)clearMediaSelection {
     [self closeLensTracks];
     [trackNameWork cancelAllOperations];trackNameWork=nil;
@@ -86,7 +164,10 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
 }
 - (void)loadMediaSelection:(AVURLAsset*)asset item:(AVPlayerItem*)item {
     mediaItem=item;
-    if(sourceKind==LocalImported)localDiagnosticAsset=asset;
+    if(sourceKind==LocalImported){
+        localDiagnosticAsset=asset;
+        [self loadOwnedTrackNames:asset item:item];
+    }
     NSUInteger epoch=generation;
     __weak Cinema *weakSelf=self;
     __weak AVPlayerItem *weakItem=item;
@@ -205,8 +286,8 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
     if(![self canLensTracks] || sourceKind!=LocalImported || !lens.trackOverlay)return;
     if(!trackDiagnosticEnabled){
         trackDiagnosticEnabled=YES;trackDiagnosticSelections=[NSMutableDictionary new];
-        // Container IDs are evidence for diagnostics only, never option indices.
-        if(localDiagnosticAsset)[self loadOwnedTrackNames:localDiagnosticAsset item:mediaItem];
+        // The bounded catalog was started when this owned item loaded;
+        // diagnostics only observes it and never changes selection.
     }
     trackDiagnosticVisible=!trackDiagnosticVisible;
     lens.trackScroll.contentOffset=(CGPoint){0,0};
@@ -330,6 +411,23 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
         UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,wasQuality?lens.qualityButton:lens.tracksButton);
     }
 }
+- (void)appendUnmatchedTrackTitles:(NSMutableArray*)rows slot:(int)slot matches:(const unsigned*)matches count:(NSUInteger)count displayed:(NSSet*)shown {
+    if(sourceKind!=LocalImported || localTrackReadStatus!=TrackReadDone)return;
+    NSMutableArray *titles=[NSMutableArray new];
+    for(NSDictionary *entry in localTrackEvidence){
+        if([entry[@"kind"] intValue]!=slot)continue;
+        unsigned id=[entry[@"id"] unsignedIntValue];BOOL linked=NO;
+        for(NSUInteger i=0;i<count && i<KADR_TRACK_NAME_MAX;i++)if(matches[i]==id)linked=YES;
+        NSString *title=localTrackNamesByID[@(id)];
+        if(!linked && title.length && ![shown containsObject:title] && ![titles containsObject:title])[titles addObject:title];
+    }
+    if(!titles.count)return;
+    BOOL ru=lens.russian;
+    [rows addObject:@{@"header":@YES,@"label":ru?@"Названия из файла":@"Titles in the file"}];
+    [rows addObject:@{@"label":ru?@"Не удалось однозначно сопоставить их с вариантами выше.":@"These could not be matched reliably to the options above."}];
+    // Plain information only, not fake rows users could select.
+    for(NSString *title in titles)[rows addObject:@{@"label":title}];
+}
 - (void)refreshLensTracks {
     if(!lens.trackOverlay)return;
     if(![self canLensTracks]){[self closeLensTracks];return;}
@@ -345,11 +443,16 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
         [rows addObject:@{@"header":@YES,@"label":slot?(ru?@"Субтитры":@"Subtitles"):(ru?@"Звуковая дорожка":@"Audio track")}];
         NSDictionary *group=[self mediaSnapshot:slot];
         NSArray *names=group[@"names"],*roles=group[@"roles"];
+        unsigned matches[KADR_TRACK_NAME_MAX]={0};
+        if(sourceKind==LocalImported)localOptionMatches(localTrackEvidence,mediaOptions[slot],slot,matches);
+        NSMutableSet *shown=[NSMutableSet new];
         if([group[@"loading"] boolValue] || !names.count){
             NSString *label=[group[@"loading"] boolValue]?(ru?@"Ищем дорожки…":@"Looking for tracks…"):
                 [group[@"error"] boolValue]?(ru?@"Не удалось прочитать дорожки":@"Could not load tracks"):
                 (ru?@"Нет доступных дорожек":@"No tracks available");
-            [rows addObject:@{@"label":label}];continue;
+            [rows addObject:@{@"label":label}];
+            if(![group[@"loading"] boolValue])[self appendUnmatchedTrackTitles:rows slot:slot matches:matches count:0 displayed:nil];
+            continue;
         }
         NSInteger selected=[group[@"selected"] integerValue];
         // Auto resolves to the actual selected option; never show speculative checkmarks.
@@ -363,6 +466,9 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
             NSString *language=names[i];
             NSString *name=sourceKind==LocalImported?localTrackTitle(mediaOptions[slot][i]):nil;
             if([name isEqualToString:language])name=nil;
+            if(!name.length && i<KADR_TRACK_NAME_MAX && matches[i])
+                name=meaningfulTrackTitle(localTrackNamesByID[@(matches[i])],language);
+            if(name.length)[shown addObject:name];
             // Only the system language fallback follows the panel locale.
             AVMediaSelectionOption *option=mediaOptions[slot][i];
             NSString *code=option.locale.languageCode;
@@ -379,6 +485,7 @@ static NSString *localTrackTitle(AVMediaSelectionOption *option) {
             [rows addObject:@{@"label":label,@"title":name.length?name:base,@"detail":detail,@"choice":@((NSInteger)(slot*100+3+i)),
                 @"identifier":[NSString stringWithFormat:@"Track-%d-%lu",slot,(unsigned long)i],@"selected":@(selected==(NSInteger)i)}];
         }
+        [self appendUnmatchedTrackTitles:rows slot:slot matches:matches count:names.count displayed:shown];
     }
     [lens renderTrackRows:rows target:self];
 }

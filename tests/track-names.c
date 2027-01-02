@@ -1,4 +1,5 @@
 #include "../App/TrackNames.h"
+#include "../App/TrackIdentity.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -27,6 +28,12 @@ static unsigned makeTrack(unsigned char *out,unsigned id,int version,int qt,cons
     }
     return box(out,0x7472616b,trak,tl);
 }
+static void handler(unsigned char *p,unsigned n,unsigned type){
+    TrackBytes rest={p,n},trak,mdia,hdlr;unsigned tag,budget=64;
+    assert(trackBox(&rest,&tag,&trak,&budget));
+    assert(trackChild(trak,0x6d646961,&mdia,&budget) && trackChild(mdia,0x68646c72,&hdlr,&budget));
+    put32((unsigned char*)hdlr.p+8,type);
+}
 static void exact(TrackBytes s,const char *expected){assert(s.p && s.n==strlen(expected) && !memcmp(s.p,expected,s.n));}
 int main(void){
     unsigned char f[32768];FILE *file=fopen("tests/titled-tracks.mp4","rb");assert(file);
@@ -35,7 +42,7 @@ int main(void){
     while(rest.n){assert(trackBox(&rest,&type,&child,&budget));if(type==0x6d6f6f76)moov=child;}
     LocalTrackName names[KADR_TRACK_NAME_MAX];unsigned count;
     assert(trackNames(moov.p,moov.n,names,&count) && count==2);
-    assert(names[0].id==2 && names[1].id==3);
+    assert(names[0].id==2 && names[1].id==3 && names[0].kind==TrackKindAudio && names[1].kind==TrackKindAudio);
     exact(names[0].name,"LostFilm");exact(names[1].name,"NovaFilm");
     assert(names[0].source==TrackNameName && names[1].source==TrackNameName);
     assert(!trackNames(moov.p,moov.n-1,names,&count));
@@ -47,7 +54,7 @@ int main(void){
     rest=(TrackBytes){f,n};budget=4096;moov=(TrackBytes){0,0};
     while(rest.n){assert(trackBox(&rest,&type,&child,&budget));if(type==0x6d6f6f76)moov=child;}
     assert(trackNames(moov.p,moov.n,names,&count) && count==2);
-    assert(names[0].id==2 && names[1].id==3);
+    assert(names[0].id==2 && names[1].id==3 && names[0].kind==TrackKindAudio && names[1].kind==TrackKindAudio);
     exact(names[0].name,"LostFilm");exact(names[1].name,"NovaFilm");
     assert(names[0].source==TrackNameName && names[1].source==TrackNameName);
     unsigned char buf[1024]={0},title[]={0,0,0,0,0x4a,0xb3,'T','i','t','l','e',0};
@@ -91,5 +98,34 @@ int main(void){
     second=makeTrack(buf+z,5,0,0,bare,sizeof bare,0x6e616d65);
     assert(trackNames(buf,z+second,names,&count) && count==2);
     assert(names[0].id==9 && names[1].id==5);
-    puts("PASS track names: real generic-handler udta/name, titl/tnam/legacy/meta, no movie-title bleed, bounded malformed/duplicate, reordered IDs");
+    // Authored subtitle and caption handlers carry their own title, not the
+    // movie title or the audio track title. Generic video/text-timecode remain excluded.
+    const unsigned captions[]={0x7362746c,0x73756274,0x636c6370};
+    for(unsigned i=0;i<sizeof captions/sizeof captions[0];i++){
+        z=makeTrack(buf,17,0,0,bare,sizeof bare,0x6e616d65);
+        handler(buf,z,captions[i]);
+        assert(trackNames(buf,z,names,&count) && count==1);
+        assert(names[0].id==17 && names[0].kind==TrackKindSubtitle);exact(names[0].name,"Studio");
+    }
+    z=makeTrack(buf,18,0,0,bare,sizeof bare,0x6e616d65);
+    handler(buf,z,0x76696465);assert(trackNames(buf,z,names,&count) && count==0);
+    handler(buf,z,0x74657874);assert(trackNames(buf,z,names,&count) && count==0);
+    // Independent registry order must not be used as correspondence; exact
+    // singleton signatures in an equal, complete multiset are the only matches.
+    unsigned ids[]={41,18,9},mapped[KADR_TRACK_NAME_MAX];
+    const char *native[]={"soun/ru/aac/0","soun/en/aac/0","soun/ru/ac3/0"};
+    const char *reordered[]={"soun/ru/ac3/0","soun/ru/aac/0","soun/en/aac/0"};
+    assert(trackUniqueMatches(ids,native,3,reordered,3,mapped));
+    assert(mapped[0]==9 && mapped[1]==41 && mapped[2]==18);
+    const char *duplicate[]={"soun/ru/aac/0","soun/ru/aac/0","soun/en/aac/0"};
+    const char *permutedDup[]={"soun/en/aac/0","soun/ru/aac/0","soun/ru/aac/0"};
+    assert(trackUniqueMatches(ids,duplicate,3,permutedDup,3,mapped));
+    assert(mapped[0]==9 && mapped[1]==0 && mapped[2]==0);
+    const char *unknown[]={0,"soun/en/aac/0","soun/ru/ac3/0"};
+    assert(!trackUniqueMatches(ids,unknown,3,reordered,3,mapped) && mapped[0]==0 && mapped[1]==0 && mapped[2]==0);
+    assert(!trackUniqueMatches(ids,native,3,reordered,2,mapped) && mapped[0]==0);
+    assert(!trackUniqueMatches(ids,native,3,duplicate,3,mapped) && mapped[0]==0);
+    unsigned repeatedID[]={18,18,9};
+    assert(!trackUniqueMatches(repeatedID,native,3,reordered,3,mapped) && mapped[0]==0);
+    puts("PASS track names: real generic-handler udta/name, titl/tnam/legacy/meta, no movie-title bleed, bounded malformed/duplicate, reordered IDs, explicit subtitle/caption handlers, exact singleton matching");
 }
