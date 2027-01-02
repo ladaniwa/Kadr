@@ -9,6 +9,10 @@
     return {page: '', urls: [], types: [], reason: 'unsupported_source'};
   }
   let protectedMedia = false, unsupported = false, waiting = false, unavailableFrame = false;
+  let excluded = false, ambiguous = false, limited = false;
+  // Match explicit DOM labels only. Never look for "ad" in a media URL, infer
+  // content from its duration, or inspect site-specific player internals.
+  const adLabel = /^(?:ad|ads|advert|advertisement|advertising|ad-slot|ad-container|ad-player|ad-video|video-ad|preroll|pre-roll|midroll|mid-roll|postroll|post-roll)$/i;
   let videosLeft = 32, framesLeft = 12;
   const visited = new Set(), clips = new WeakMap();
 
@@ -49,6 +53,20 @@
     }
     return parent ? null : area;
   }
+  function markedAd(node) {
+    for (let n=node, depth=0; n && depth<48; n=n.parentElement, depth++) {
+      const attr = name => {
+        const value = n.getAttribute(name);
+        return typeof value === 'string' && value.length <= 512 ? value.trim().toLowerCase() : null;
+      };
+      if (adLabel.test(attr('id') || '') ||
+          (attr('class') || '').split(/\s+/).some(token=>adLabel.test(token)) ||
+          adLabel.test(attr('aria-label') || '') || n.hasAttribute('data-ad-slot')) return true;
+      const ad = attr('data-ad');
+      if (ad === '' || ad === 'true' || ad === '1') return true;
+    }
+    return false;
+  }
   function declaredType(type) {
     if (typeof type !== 'string' || type.length > 256) return '';
     const base = type.split(';', 1)[0].trim().toLowerCase();
@@ -87,7 +105,8 @@
     }
     const type = typeFor(video, url);
     if (!type) { unsupported = true; return; }
-    if (urls.length < 8 && !urls.includes(url.href)) { urls.push(url.href); types.push(type); }
+    if (!urls.length) { urls.push(url.href); types.push(type); }
+    else if (urls[0] !== url.href || types[0] !== type) ambiguous = true;
   }
   function childClip(frame, view, visible) {
     // Clip the child's viewport to the visible part of its containing frame.
@@ -101,16 +120,25 @@
       top: (visible.top-y)*view.innerHeight/h, bottom: (visible.bottom-y)*view.innerHeight/h
     });
   }
-  function scan(doc, view, clip, depth) {
+  function scan(doc, view, clip, depth, adContext = false) {
     if (visited.has(doc)) return;
     visited.add(doc);
     const videos = doc.getElementsByTagName('video');
+    if (videos.length > videosLeft) limited = true;
     for (let i = 0; videosLeft > 0 && videos[i]; ++i) {
       videosLeft--;
       const video=videos[i];
       try {
         if (video.mediaKeys || video.webkitKeys) { protectedMedia = true; continue; }
-        if (box(video, view, clip)) inspect(video);
+        if (!box(video, view, clip)) continue;
+        // These are conservative exclusions, not proof that a video is an ad.
+        // A muted autoplay with no native controls has no evident manual
+        // selection path. Short or muted ordinary videos remain eligible.
+        if (adContext || markedAd(video) || (video.autoplay && video.muted && !video.controls)) {
+          excluded = true;
+          continue;
+        }
+        inspect(video);
       } catch (_) { unsupported = true; }
     }
     const frames = doc.getElementsByTagName('iframe');
@@ -131,14 +159,18 @@
           unavailableFrame = true; continue;
         }
         const next = childClip(frame, inner, visible);
-        if (next) scan(child, inner, next, depth+1);
+        if (next) scan(child, inner, next, depth+1, adContext || markedAd(frame));
       } catch (_) { unavailableFrame = true; }
     }
   }
 
   scan(document, window, viewport(window), 0);
   if (protectedMedia) return {...empty('protected_media'), protected: true};
+  // Do not rank different visible videos by dimensions, playing state, URL
+  // or length. Another unresolved/unsupported visible video might be the one
+  // the person intended. Opaque frames by themselves prove nothing, however.
+  if (ambiguous || limited || (urls.length && (waiting || unsupported))) return empty('ambiguous_media');
   if (urls.length) return {page, urls, types, reason:'ready'};
   return empty(unsupported ? 'unsupported_source' : waiting ? 'waiting_source' :
-    unavailableFrame ? 'embedded_unavailable' : 'no_video');
+    unavailableFrame ? 'embedded_unavailable' : excluded ? 'ad_or_preview' : 'no_video');
 })()

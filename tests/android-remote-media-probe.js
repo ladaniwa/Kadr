@@ -31,8 +31,10 @@ function run(document) {
 }
 function ready(urls,types){return {page,urls,types,reason:'ready'};}
 function none(reason){return {page,urls:[],types:[],reason};}
-test('uses actual visible currentSrc, deduplicates; normal CDN URL keeps its type aligned',()=>{
-  assert.deepEqual(run(doc([{src:'ignore.mp4',currentSrc:mp4},{currentSrc:mp4},{currentSrc:hls}])),ready([mp4,hls],[MP4,HLS]));
+test('uses actual visible currentSrc and deduplicates identical choices without guessing among distinct videos',()=>{
+  assert.deepEqual(run(doc([{src:'ignore.mp4',currentSrc:mp4},{currentSrc:mp4}])),ready([mp4],[MP4]));
+  assert.deepEqual(run(doc([{currentSrc:hls}])),ready([hls],[HLS]));
+  assert.deepEqual(run(doc([{currentSrc:mp4},{currentSrc:hls}])),none('ambiguous_media'));
 });
 test('empty page and delayed currentSrc have distinct reasons; a later probe re-reads the live media',()=>{
   assert.deepEqual(run(doc()),none('no_video'));
@@ -72,8 +74,8 @@ test('visible protected video suppresses even earlier clear choices, including a
 });
 test('extensionless HTTPS source needs an exact selected direct source with a supported normalized declared MIME',()=>{
   const a='https://cdn.example.org/live/one',b='https://video.example.org/film/play';
-  assert.deepEqual(run(doc([{currentSrc:a,children:[source(a,' application/x-mpegURL; codecs="avc1" ')]},
-    {currentSrc:b,children:[source(b,'VIDEO/MP4')]}])),ready([a,b],[HLS,MP4]));
+  assert.deepEqual(run(doc([{currentSrc:a,children:[source(a,' application/x-mpegURL; codecs="avc1" ')]}])),ready([a],[HLS]));
+  assert.deepEqual(run(doc([{currentSrc:b,children:[source(b,'VIDEO/MP4')]}])),ready([b],[MP4]));
   for(const pair of [[a,[]],[a,[source(b,HLS)]],[a,[source(a,'text/html')]],
     [a+'?x=1',[source(a+'?x=1',HLS)]],[a+'.json',[source(a+'.json',HLS)]],
     [a,[source(a,HLS),source(a,MP4)]]])
@@ -88,7 +90,7 @@ test('invalid or oversized values and unselected nested source tags do not becom
 });
 test('bounded candidates and frame traversal; no accidental scan of hidden embeds',()=>{
   const values=Array.from({length:100},(_,i)=>({currentSrc:'https://video.example.org/'+i+'.mp4'}));
-  assert.equal(run(doc(values)).urls.length,8);
+  assert.deepEqual(run(doc(values)),none('ambiguous_media'));
   const nested=Array.from({length:10}).reduce(d=>doc([],[{contentDocument:d}]),doc([{currentSrc:mp4}]));
   assert.deepEqual(run(nested),none('embedded_unavailable'));
 });
@@ -115,4 +117,63 @@ test('conflicting declared type cannot be relabelled using the suffix',()=>{
   assert.deepEqual(run(doc([{currentSrc:mp4,children:[source(mp4,'')]}])),ready([mp4],[MP4]));
   // A type belonging to a different <source> is irrelevant to the selected resource.
   assert.deepEqual(run(doc([{currentSrc:mp4,children:[source(hls,'video/webm'),source(mp4,MP4)]}])),ready([mp4],[MP4]));
+});
+
+test('explicitly marked ads do not become URLs or override a delayed legitimate video',()=>{
+  const ad='https://cdn.example.org/clip.mp4';
+  for(const marker of [{id:'video-ad'},{class:'layout advertisement rounded'},{'data-ad':''},
+    {'data-ad':'true'},{'data-ad-slot':'top'},{'aria-label':'Advertisement'}]){
+    const adParent=element(marker);
+    assert.deepEqual(run(doc([{currentSrc:ad,parentElement:adParent}])),none('ad_or_preview'));
+    const legitimate=doc([{currentSrc:ad,parentElement:adParent},{currentSrc:''}]);
+    assert.deepEqual(run(legitimate),none('waiting_source'));
+    legitimate.getElementsByTagName('video')[1].currentSrc=mp4;
+    assert.deepEqual(run(legitimate),ready([mp4],[MP4]));
+  }
+});
+test('propagates an explicit visible ad container through its same-origin iframe',()=>{
+  const inner=doc([{currentSrc:hls}],[],page+'-ad');
+  const parentElement=element({class:'ad-slot'});
+  assert.deepEqual(run(doc([],[{contentDocument:inner,parentElement}])),none('ad_or_preview'));
+  assert.deepEqual(run(doc([{currentSrc:mp4}],[{contentDocument:inner,parentElement}])),ready([mp4],[MP4]));
+});
+test('filters only a muted autoplay without native controls, not short, muted or ordinary user-played clips',()=>{
+  const preview={currentSrc:hls,autoplay:true,muted:true,controls:false,paused:false,duration:8};
+  assert.deepEqual(run(doc([preview])),none('ad_or_preview'));
+  assert.deepEqual(run(doc([preview,{currentSrc:mp4,duration:5,muted:true,controls:false,paused:false}])),ready([mp4],[MP4]));
+  for(const legitimate of [{currentSrc:mp4,duration:5,muted:true,autoplay:false,controls:false},
+    {currentSrc:mp4,autoplay:true,muted:true,controls:true},
+    {currentSrc:mp4,autoplay:true,muted:false,controls:false},
+    {currentSrc:mp4,duration:2,controls:true}])
+    assert.deepEqual(run(doc([legitimate])),ready([mp4],[MP4]));
+});
+test('never guesses among distinct videos based on size, duration, DOM order or current play state',()=>{
+  const v={currentSrc:hls,duration:100000,paused:false,controls:true,getBoundingClientRect:()=>bounds(0,0,350,350)};
+  const w={currentSrc:mp4,duration:10,paused:true,controls:false,getBoundingClientRect:()=>bounds(0,400,20,20)};
+  for(const options of [[v,w],[w,v]]) assert.deepEqual(run(doc(options)),none('ambiguous_media'));
+});
+test('a competing rendered waiting or unsupported video prevents an arbitrary selection',()=>{
+  const candidate={currentSrc:mp4};
+  for(const pending of [{currentSrc:''},{currentSrc:'blob:'+page},{currentSrc:hls,srcObject:{}}])
+    assert.deepEqual(run(doc([candidate,pending])),none('ambiguous_media'));
+  // No inference about content inside an opaque/foreign iframe. A normal unrelated
+  // widget must not block an otherwise unambiguous visible video.
+  assert.deepEqual(run(doc([candidate],[{contentDocument:null}])),ready([mp4],[MP4]));
+});
+test('semantic markers require exact values, not URL, class substring, or arbitrary text',()=>{
+  const publicUrl='https://video.example.org/advertisement.mp4';
+  const parent=element({id:'download',class:'head portrait-adaptive', 'data-ad':'false','aria-label':'Advertising documentary'});
+  assert.deepEqual(run(doc([{currentSrc:publicUrl,parentElement:parent,duration:10}])),ready([publicUrl],[MP4]));
+});
+test('marked ads never weaken document-level key guard',()=>{
+  const parentElement=element({class:'advertisement'});
+  assert.deepEqual(run(doc([{currentSrc:mp4},{mediaKeys:{},currentSrc:hls,parentElement}])),
+    {...none('protected_media'),protected:true});
+  const inside=doc([{mediaKeys:{},currentSrc:hls}],[],page+'-ad');
+  assert.deepEqual(run(doc([{currentSrc:mp4}],[{contentDocument:inside,parentElement}])),
+    {...none('protected_media'),protected:true});
+});
+test('exhausted scan cannot produce a misleading single candidate from a partially inspected page',()=>{
+  const first={currentSrc:mp4}, hidden=Array.from({length:31},()=>({hidden:true,currentSrc:mp4}));
+  assert.deepEqual(run(doc([first,...hidden,{currentSrc:hls}])),none('ambiguous_media'));
 });

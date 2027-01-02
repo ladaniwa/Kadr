@@ -8,6 +8,7 @@ const probe=fs.readFileSync(path.join(root,'android/app/src/main/assets/remote-m
 const movie=fs.readFileSync(path.join(root,'android/app/src/androidTest/assets/library-probe.mp4'));
 const site='https://watch.example.org', foreign='https://embed.example.org', cdn='https://media.example.org';
 const stream=cdn+'/clip/play', start=site+'/start';
+const incidental=site+'/ordinary.mp4', competing=site+'/another.mp4', choices=site+'/choices';
 const frame='<button id="play">Play sample</button><video width="240" height="130" muted playsinline></video>'+
   '<script>play.onclick=()=>{const v=document.querySelector("video"),source=document.createElement("source");'+
   'source.src="'+stream+'";source.type="video/mp4";v.append(source);v.load();v.play().catch(()=>{});}</script>';
@@ -18,11 +19,17 @@ const frame='<button id="play">Play sample</button><video width="240" height="13
     const reached=[];
     await context.route('**/*',async r=>{
       const u=new URL(r.request().url()); reached.push(u.href);
-      if (u.href===stream) return r.fulfill({contentType:'video/mp4',body:movie,headers:{'Cache-Control':'no-store'}});
+      if ([stream,incidental,competing].includes(u.href)) return r.fulfill({contentType:'video/mp4',body:movie,headers:{'Cache-Control':'no-store'}});
       if (u.href===site+'/embedded' || u.href===foreign+'/embedded')
         return r.fulfill({contentType:'text/html',body:frame});
       if (u.href===start) return r.fulfill({contentType:'text/html',
         body:'<style>*{margin:0}iframe{border:0;width:340px;height:250px}</style><iframe src="/embedded"></iframe>'});
+      if (u.href===choices) return r.fulfill({contentType:'text/html',
+        body:`<style>*{margin:0}video{display:block;width:240px;height:130px}</style>
+          <section class="advertisement"><video id="ad" src="${incidental}" muted autoplay playsinline></video></section>
+          <button id="start">Start sample</button>
+          <script>start.onclick=()=>{const v=document.querySelector('#main'),s=document.createElement('source');
+          s.src="${stream}";s.type="video/mp4";v.append(s);v.load();v.play().catch(()=>{});};</script>`});
       return r.abort();
     });
     const p=await context.newPage(); await p.goto(start);
@@ -52,8 +59,27 @@ const frame='<button id="play">Play sample</button><video width="240" height="13
     await p.evaluate(()=>{const f=document.querySelector('iframe');f.setAttribute('sandbox','allow-scripts');f.srcdoc+=' ';});
     await f.locator('#play').click();
     assert.equal((await p.evaluate(probe)).reason,'embedded_unavailable');
+    // Distinguish only explicit labels and autoplay-without-controls, not URLs or
+    // the length of the clip. All three fixture resources use the same short MP4.
+    await p.goto(choices);
+    await p.waitForFunction(url=>document.querySelector('#ad').currentSrc===url,incidental);
+    assert.deepEqual(await p.evaluate(probe),{page:choices,urls:[],types:[],reason:'ad_or_preview'});
+    await p.evaluate(()=>{const v=document.createElement('video');v.id='main';v.muted=true;v.playsInline=true;document.body.append(v);});
+    assert.equal((await p.evaluate(probe)).reason,'waiting_source');
+    await p.locator('#start').click();
+    await p.waitForFunction(url=>{const v=document.querySelector('#main');return v.currentSrc===url && v.currentTime>0;},stream);
+    assert.deepEqual(await p.evaluate(probe),{page:choices,urls:[stream],types:['video/mp4'],reason:'ready'});
+    await p.evaluate(url=>{const v=document.createElement('video');v.id='other';v.src=url;v.controls=true;document.body.append(v);},competing);
+    await p.waitForFunction(url=>document.querySelector('#other').currentSrc===url,competing);
+    assert.deepEqual(await p.evaluate(probe),{page:choices,urls:[],types:[],reason:'ambiguous_media'});
+    await p.evaluate(()=>document.querySelector('#other').remove());
+    await p.evaluate(()=>document.querySelector('#ad').parentElement.removeAttribute('class'));
+    assert.deepEqual(await p.evaluate(probe),{page:choices,urls:[stream],types:['video/mp4'],reason:'ready'});
+    await p.evaluate(()=>document.querySelector('#ad').autoplay=false);
+    assert.deepEqual(await p.evaluate(probe),{page:choices,urls:[],types:[],reason:'ambiguous_media'});
     assert(reached.includes(stream));
+
     await context.close();
-    console.log('PASS Chromium: delayed clear extensionless MP4 advanced, same-origin frame and inherited srcdoc recognized, hidden/foreign/sandboxed frames excluded.');
+    console.log('PASS Chromium: delayed clear extensionless MP4 advanced, same-origin frame and inherited srcdoc recognized, hidden/foreign/sandboxed frames excluded; marked ad and muted autoplay excluded; short selected clip advanced; competing videos refused.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
