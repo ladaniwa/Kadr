@@ -6,8 +6,8 @@ final class PlayerChromeLayout {
     private static final int TITLE_DP = 116;
     private PlayerChromeLayout() {}
     private static int buttons(int quickActions) {
-        // Back, Fullscreen, More + only quick actions supported by the current engine and item.
-        return TARGET_DP * (3 + Math.max(0, quickActions));
+        // Back and More + supported quick actions. Fullscreen belongs beside the timeline.
+        return TARGET_DP * (2 + Math.max(0, quickActions));
     }
     static boolean showInlineTitle(float widthDp, int quickActions) {
         return widthDp >= buttons(quickActions) + TITLE_DP;

@@ -91,6 +91,16 @@ class PlayerWindowRegressionTest {
     private fun shell(command:String):String = ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(command))
         .bufferedReader().use { it.readText().trim() }
 
+    private fun assertFullscreenBesideTimeline(space:WindowSpace) {
+        val timeline=inside(space,ui.node("kadr_player_timeline"),"timeline")
+        val button=inside(space,ui.node("kadr_player_fullscreen"),"fullscreen toggle")
+        val minimum=48*app.resources.displayMetrics.density
+        assertTrue("fullscreen toggle keeps a full 48dp touch target",button.width()>=minimum-1 && button.height()>=minimum-1)
+        assertTrue("fullscreen belongs at the right of the bottom timeline, not in the top toolbar",
+            button.centerY()>space.safe.centerY() && timeline.right<=button.left+1 &&
+                abs(timeline.centerY()-button.centerY())<=1f)
+    }
+
     @Test fun fullscreenChangesOrientationWithSensorLockedWithoutReplacingOrResumingPausedDecoder() {
         val system=Settings.System.ACCELEROMETER_ROTATION
         val stored=Settings.System.getString(app.contentResolver,system)
@@ -114,6 +124,7 @@ class PlayerWindowRegressionTest {
                     val item=checkNotNull(scenarioItem(s)); var mark=0L; s.onActivity { mark=original.currentPosition }
                     for(landscape in listOf(true,false)) {
                         ui.revealPlayer()
+                        assertFullscreenBesideTimeline(safe(s,false))
                         ui.node("kadr_player_fullscreen").assertIsEnabled().performTouchInput { click() }
                         s.awaitStatus("explicit button changed window, without moving the phone") {
                             ((it.resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)==landscape) && it.deck.isLaidOut &&
@@ -125,12 +136,16 @@ class PlayerWindowRegressionTest {
                             if(!landscape) assertEquals("pre-fullscreen orientation restored",ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,it.requestedOrientation)
                         }
                         ui.revealPlayer(); val space=safe(s,false)
-                        val tags=mutableListOf("back","tracks","speed","fullscreen","more")
+                        val tags=mutableListOf("back","tracks","speed","more")
                         if(app.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) tags.add("pip")
                         for(name in tags) {
                             val rect=inside(space,ui.node("kadr_player_$name"),"top control $name")
                             assertTrue("$name should be in the top chrome, not a menu",rect.centerY()<space.safe.centerY())
                         }
+                        assertFullscreenBesideTimeline(space)
+                        ui.node("kadr_player_fullscreen").assert(
+                            hasContentDescription(if(landscape) "Exit fullscreen" else "Fullscreen in landscape") or
+                                hasContentDescription(if(landscape) "Выйти из полноэкранного режима" else "Во весь экран в горизонтальном режиме"))
                         ui.node("kadr_player_menu").assertDoesNotExist()
                         ui.node("kadr_player_quality_button").assertDoesNotExist() // one real quality in the bundled MP4
                     }

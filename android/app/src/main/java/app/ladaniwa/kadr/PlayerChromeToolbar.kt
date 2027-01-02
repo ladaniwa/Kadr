@@ -41,10 +41,6 @@ internal fun PlayerChromeToolbar(state: PlayerOverlayState, actions: PlayerOverl
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             else Spacer(Modifier.weight(1f))
             if (!split) quickActions()
-            PlayerIconButton(if (state.fullscreen) PlayerIcon.EXIT_FULLSCREEN else PlayerIcon.FULLSCREEN,
-                if (state.fullscreen) ru.playerWord("Выйти из полноэкранного режима", "Exit fullscreen")
-                else ru.playerWord("Во весь экран в горизонтальном режиме", "Fullscreen in landscape"),
-                "kadr_player_fullscreen", { show(); actions.onFullscreen() })
             PlayerIconButton(PlayerIcon.MORE, ru.playerWord("Ещё", "More options"),
                 "kadr_player_more", { open(PlayerMenu.MORE) })
         }

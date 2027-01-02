@@ -12,10 +12,16 @@ public final class PlayerChromeLayoutTest {
         assertEquals(48, PlayerChromeLayout.TARGET_DP);
     }
     @Test public void shortLandscapeDropsTitleBeforeItWouldHideAnAction() {
-        assertFalse(PlayerChromeLayout.splitHeader(336, 180, 4));
-        assertTrue(PlayerChromeLayout.splitHeader(335, 180, 4));
-        assertFalse(PlayerChromeLayout.showInlineTitle(336, 4));
-        assertTrue(PlayerChromeLayout.showInlineTitle(468, 4));
+        // The fullscreen toggle now lives beside the timeline, so the
+        // upper chrome is Back and More plus four supported actions.
+        assertFalse(PlayerChromeLayout.splitHeader(288, 180, 4));
+        assertTrue(PlayerChromeLayout.splitHeader(287, 180, 4));
+        assertFalse(PlayerChromeLayout.showInlineTitle(288, 4));
+        assertTrue(PlayerChromeLayout.showInlineTitle(404, 4));
+    }
+    @Test public void compactLandscapeHasRoomForTransportAfterMovingFullscreenOutOfHeader() {
+        assertFalse(PlayerChromeLayout.splitHeader(320, 180, 4));
+        assertFalse(PlayerChromeLayout.showInlineTitle(320, 4));
     }
     @Test public void absentCapabilitiesDoNotReserveEmptySlots() {
         assertFalse(PlayerChromeLayout.splitHeader(348, 600, 1));

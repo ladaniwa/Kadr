@@ -210,6 +210,10 @@ internal fun KadrPlayerOverlay(
                 val inset = if (maxWidth >= 600.dp) 24.dp else 12.dp
                 val toolbarWidth = (maxWidth - inset * 2).value
                 val toolbarHeight = maxHeight.value
+                // In a short wide window, fit the time (144dp), the fullscreen
+                // touch target (48dp), and at least 96dp for seeking on one row.
+                // Narrow windows show the time above rather than squeeze the slider.
+                val inlineTime = short && toolbarWidth >= 288f
                 val compact = maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.6f
                 val previewMs = preview?.let { PlayerTimeline.target(it, state.durationMs) }
                 Column(Modifier.fillMaxSize().padding(horizontal = inset)) {
@@ -222,11 +226,11 @@ internal fun KadrPlayerOverlay(
                     Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1000.dp).fillMaxWidth()
                         .captionObstruction(CaptionChromePart.Timeline) { reportCaptionChrome(it) }) {
                         val time = PlayerTimeline.clock(previewMs ?: state.positionMs) + "  /  " + PlayerTimeline.clock(state.durationMs)
-                        if (!short) Text(time, Modifier.padding(start = 6.dp).testTag("kadr_player_time"),
+                        if (!inlineTime) Text(time, Modifier.padding(start = 6.dp).testTag("kadr_player_time"),
                             color = PlayerInk, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (short) Text(time, Modifier.widthIn(max = 144.dp).padding(end = 8.dp).testTag("kadr_player_time"),
+                            if (inlineTime) Text(time, Modifier.widthIn(max = 144.dp).padding(end = 8.dp).testTag("kadr_player_time"),
                                 color = PlayerInk, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val description = ru.playerWord("Позиция воспроизведения", "Playback position")
@@ -252,6 +256,10 @@ internal fun KadrPlayerOverlay(
                                 colors = SliderDefaults.colors(thumbColor = PlayerAmber, activeTrackColor = PlayerAmber,
                                     inactiveTrackColor = Color.White.copy(alpha = .38f)),
                             )
+                            PlayerIconButton(if (state.fullscreen) PlayerIcon.EXIT_FULLSCREEN else PlayerIcon.FULLSCREEN,
+                                if (state.fullscreen) ru.playerWord("Выйти из полноэкранного режима", "Exit fullscreen")
+                                else ru.playerWord("Во весь экран в горизонтальном режиме", "Fullscreen in landscape"),
+                                "kadr_player_fullscreen", { show(); actions.onFullscreen() })
                         }
                     }
                 }
