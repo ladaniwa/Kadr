@@ -3,6 +3,7 @@ import copy
 import hashlib
 import io
 import json
+import plistlib
 import runpy
 import unittest
 from contextlib import redirect_stdout
@@ -43,6 +44,17 @@ class FeedTests(unittest.TestCase):
         for size, digest in [(3, "0" * 64), (4, hashlib.sha256(b"ipa").hexdigest())]:
             with self.assertRaisesRegex(ValueError, "IPA size/hash"):
                 verify["archive"](b"ipa", {}, dict(v, size=size, sha256=digest))
+
+    def test_ios_candidate_crosses_major_version(self):
+        info = plistlib.loads(Path("App/Info.plist").read_bytes())
+        v = dict(version=info["CFBundleShortVersionString"], buildVersion=info["CFBundleVersion"])
+        key, name, url = verify["identity"](v)
+        self.assertEqual(key, (3, 0, 8))
+        self.assertEqual(name, "Kadr-3.0-build8-unsigned.ipa")
+        self.assertTrue(url.endswith("/v3.0-build.8/" + name))
+        self.assertGreater(key, (2, 9, 10))
+        with self.assertRaises(ValueError):
+            verify["identity"](dict(v, buildVersion="10"))
 
     def test_malformed(self):
         for field, value in (("version", "2.06.1"), ("buildVersion", "01"), ("buildVersion", 1),

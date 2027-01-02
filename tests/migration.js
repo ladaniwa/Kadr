@@ -5,12 +5,15 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {execFileSync}=require('node:child_process');
 const {chromium,webkit}=require('../.build/node_modules/playwright-core');
+const historical=require('./history');
 const target=require('../tools/version')(fs.readFileSync('App/Info.plist','utf8'));
 function panel(version,build){
   const path=version==='2.8' && build===10 && process.env.KADR_B10 ||
     version==='2.9' && build===1 && process.env.KADR_B1 || 'Kadr-'+version+'-build'+build+'-unsigned.ipa';
   if(version==='2.8' && build===10)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
     '429e16e3fe88ebaf7156f185d14a50b9f0c1d3a2fff4e2f8ce3787d63a717164','Use published 2.8.10');
+  if(version==='2.9' && build===10)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
+    'a6956c5f7098ae98fad5f3d22d8a59739c294b1b51706d8bb2ff03cdb7cd2109','Use published 2.9.10');
   if(version==='2.9' && build===1)assert.equal(createHash('sha256').update(fs.readFileSync(path)).digest('hex'),
     'b5de752f9858d3ffcc147c6c5868b95ca97cdeb98b54dd043ecaf0e78b459fe8','Use CI 38 SDK build 1');
   if(version===target.version && build===target.build)
@@ -42,7 +45,7 @@ function panel(version,build){
   const read=file=>execFileSync(process.platform==='linux'?'unzip':'tar',
     [process.platform==='linux'?'-p':'-xOf',path,'Payload/Kadr.app/'+file],{encoding:'utf8'});
   const info=read('Info.plist');
-  const display=(version==='2.3' && build>=6) || Number(version.slice(2))>=4 ? version+'.'+build : version;
+  const display=historical.displayVersion(version,build);
   for(const [k,v] of Object.entries({CFBundleIdentifier:'app.ladaniwa.kadr',CFBundleShortVersionString:display,CFBundleVersion:build}))
     assert(info.includes('<key>'+k+'</key><string>'+v+'</string>'));
   return read('Panel.html');
@@ -73,7 +76,7 @@ async function launch(browser,html,stores,seed=false,expected=null){
     receive({type:'init',value:seed?JSON.stringify(profile):stores.save});
     receive({type:'path',value:{kind:'wifi',allowed:true,costly:false}});
     if(seed){
-      if(buildInfo.version==='2.8'||['2.9.1','2.9.2','2.9.3','2.9.4'].includes(buildInfo.display)){
+      if(buildInfo.version==='2.8'||['2.9.1','2.9.2','2.9.3','2.9.4','2.9.10'].includes(buildInfo.display)){
         Object.assign(prefs,controls,{sources});
         Library.later(later);
       }
@@ -248,9 +251,10 @@ async function migratePanel(browser,previous,candidate,display){
   const browser=process.argv.includes('--webkit')?await webkit.launch():
     await chromium.launch(require('./browser-options')());
   try{
-    const previousBuild=process.argv.includes('--from-b1')?1:process.argv.includes('--from-b2')?2:process.argv.includes('--from-b3')?3:process.argv.includes('--from-b4')?4:0;
+    const previousBuild=process.argv.includes('--from-29')?10:
+      [1,2,3,4].find(build=>process.argv.includes('--from-b'+build));
     if(process.argv.includes('--from-28')||previousBuild){
-      const previous=previousBuild?require('./history')(previousBuild,previousBuild===1 && process.env.KADR_B1?panel('2.9',1):undefined):panel('2.8',10);
+      const previous=previousBuild?historical(previousBuild,previousBuild===1 && process.env.KADR_B1?panel('2.9',1):undefined):panel('2.8',10);
       const staged=fs.readFileSync('.build/Payload/Kadr.app/Panel.html','utf8');
       const candidate=process.argv.includes('--staged')?staged:panel(target.version,target.build);
       assert.equal(candidate,staged);
@@ -284,9 +288,9 @@ async function migratePanel(browser,previous,candidate,display){
       const previous=process.argv.includes('--require-28')?panel('2.8',10):candidate;
       await learningChecks(browser,candidate,previous);
       let state=original;
-      for(const name of fs.readdirSync('.').sort()){
-        const m=/^Kadr-(2\.\d+)-build(\d+)-unsigned\.ipa$/.exec(name);
-        if(!m || (+m[1].slice(2)>+target.version.slice(2) || (m[1]===target.version && +m[2]>=target.build)) || name==='Kadr-2.0-build1-unsigned.ipa')continue;
+      for(const name of fs.readdirSync('.').sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))){
+        const m=/^Kadr-([23]\.\d+)-build(\d+)-unsigned\.ipa$/.exec(name);
+        if(!m || !historical.earlierBuild(m[1],+m[2],target) || name==='Kadr-2.0-build1-unsigned.ipa')continue;
         if(m[1]!=='2.0')state=await launch(browser,panel(m[1],+m[2]),state);
         const next=await launch(browser,candidate,state);
         await launch(browser,candidate,next);
@@ -330,7 +334,10 @@ async function migratePanel(browser,previous,candidate,display){
     for(let i=2;i<=7;i++)states.push(await launch(browser,panel('2.4',i),states.at(-1)));
     for(let i=1;i<=7;i++)states.push(await launch(browser,panel('2.5',i),states.at(-1)));
     for(let i=1;i<=7;i++)states.push(await launch(browser,panel('2.6',i),states.at(-1)));
-    for(let i=1;i<build;i++)states.push(await launch(browser,panel(version,i),states.at(-1)));
+    // 3.0 Builds 1–7 were Android-only. Use the last published iOS panel as the
+    // predecessor without inventing iOS archives for those builds.
+    if(version==='3.0')states.push(await launch(browser,historical(10),states.at(-1)));
+    for(let i=version==='3.0'?8:1;i<build;i++)states.push(await launch(browser,panel(version,i),states.at(-1)));
     for(const state of states){
       const next=await launch(browser,candidate,state);
       await launch(browser,candidate,next);
