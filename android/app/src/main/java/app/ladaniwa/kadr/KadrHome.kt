@@ -1,6 +1,8 @@
 package app.ladaniwa.kadr
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +20,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
@@ -40,7 +44,8 @@ internal data class HomeUi(
     val validating:Boolean=false,
     val notice:String?=null,
     val failure:String?=null,
-    val catalog:Catalog=Catalog()
+    val catalog:Catalog=Catalog(),
+    val theme:ThemePreference=ThemePreference.SYSTEM
 )
 
 @Composable
@@ -49,20 +54,27 @@ internal fun KadrHome(
     play:()->Unit, pick:()->Unit,
     playFile:(String)->Unit, favorite:(String,Boolean)->Unit, rename:(String,String)->Unit,
     remove:(String)->Unit, language:(LanguagePreference)->Unit, restart:()->Unit,
-    onOpenBrowser:(String?)->Unit, onlineStats:RemotePlaybackStats?=null, background:(Int)->Unit
+    onOpenBrowser:(String?)->Unit, onlineStats:RemotePlaybackStats?=null,
+    onTheme:(ThemePreference)->Unit={}, background:(Int)->Unit
 ) {
-    KadrTheme {
+    KadrTheme(darkTheme=ui.theme.isDark(isSystemInDarkTheme())) {
         val scheme=MaterialTheme.colorScheme
         SideEffect { background(scheme.surface.toArgb()) }
         val pages=rememberSaveableStateHolder()
         Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId=true }) {
-            // Surface paints behind the bars; only interactive content moves inside their safe bounds.
-            // Compose is the single insets owner: no View padding and no second Material nav inset.
-            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                .testTag("home_safe_bounds")) {
-                val rail=maxWidth>=600.dp
+            // Compose is the single insets owner. The controls remain inside safeDrawing; the
+            // phone navigation surface extends BELOW them with exactly the same container color.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val safe=WindowInsets.safeDrawing
+                val density=LocalDensity.current
+                val direction=LocalLayoutDirection.current
+                val horizontal=with(density) { (safe.getLeft(this,direction)+safe.getRight(this,direction)).toDp() }
+                val rail=maxWidth-horizontal>=600.dp
+                val navColor=scheme.surfaceContainer
+                if(!rail) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .windowInsetsBottomHeight(safe).background(navColor))
                 val insets=WindowInsets(0,0,0,0)
-                Row(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxSize().windowInsetsPadding(safe).testTag("home_safe_bounds")) {
                     if(rail) {
                         NavigationRail(
                             modifier=Modifier.testTag("nav_rail").fillMaxHeight()
@@ -101,14 +113,14 @@ internal fun KadrHome(
                                                 catalogLoading=ui.catalog.loading,canPlayFiles=ui.canPick && !ui.validating)
                                             HomeSection.Sources -> KadrSourcesScreen(ui.ru,ui.canPick,ui.validating,ui.canPlayDemo,pick,onOpenBrowser)
                                             HomeSection.Traffic -> KadrTrafficScreen(ui.ru,onlineStats)
-                                            HomeSection.Settings -> KadrSettingsScreen(ui.ru,ui.language,language)
+                                            HomeSection.Settings -> KadrSettingsScreen(ui.ru,ui.language,language,theme=ui.theme,onTheme=onTheme)
                                         }
                                     }
                                 }
                             }
                         }
                         if(!rail) {
-                            NavigationBar(Modifier.testTag("nav_bar"),windowInsets=insets) {
+                            NavigationBar(Modifier.testTag("nav_bar"),containerColor=navColor,tonalElevation=0.dp,windowInsets=insets) {
                                 HomeSection.entries.forEach { tab ->
                                     NavigationBarItem(
                                         selected=section==tab, onClick={ navigate(tab) },

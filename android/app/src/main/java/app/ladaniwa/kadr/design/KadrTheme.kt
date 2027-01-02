@@ -1,8 +1,10 @@
 package app.ladaniwa.kadr.design
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -111,6 +113,14 @@ private val KadrType = Typography().let { base ->
     )
 }
 
+/** The native browser can use the same tonal roles as the Compose shell. */
+internal fun kadrColorScheme(context:Context,darkTheme:Boolean,dynamicColor:Boolean=true):ColorScheme = when {
+    dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        if(darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    darkTheme -> ProjectorNight
+    else -> ProjectorDay
+}
+
 /** System theme by default. No forced locale, font, font scale, or motion override. */
 @Composable
 internal fun KadrTheme(
@@ -119,12 +129,6 @@ internal fun KadrTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colors = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> ProjectorNight
-        else -> ProjectorDay
-    }
+    val colors = kadrColorScheme(context,darkTheme,dynamicColor)
     MaterialTheme(colorScheme = colors, typography = KadrType, shapes = KadrShapes, content = content)
 }
