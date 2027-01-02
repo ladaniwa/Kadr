@@ -3,6 +3,7 @@ package app.ladaniwa.kadr;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,7 +23,7 @@ final class KadrRemoteBoundary implements Interceptor {
     @Override public Response intercept(Chain chain) throws IOException {
         Request input=chain.request();
         permitted.run();
-        origins.requireResource(input.url().toString());
+        URI requested=origins.requireResource(input.url().toString());
         if(!"GET".equals(input.method()) || input.body()!=null)throw new KadrRemoteFailure("source");
         Request.Builder clean=new Request.Builder().url(input.url()).get().header("Accept-Encoding","identity").header("User-Agent","Kadr");
         String range=input.header("Range");
@@ -51,6 +52,7 @@ final class KadrRemoteBoundary implements Interceptor {
             if(!KadrRemoteUrls.validResponse(start,maxEnd,code,response.header("Content-Range")))throw new KadrRemoteFailure("range");
             String encoding=response.header("Content-Encoding");
             if(encoding!=null && !encoding.equalsIgnoreCase("identity"))throw new KadrRemoteFailure("encoding");
+            origins.checkContentType(requested,response.headers("Content-Type"));
             return response;
         }catch(IOException failure){response.close();throw failure;}
     }

@@ -305,7 +305,7 @@ internal class PlaybackController(
             if(online!=null) {
                 val lease=checkNotNull(permit)
                 val origins=checkNotNull(lease.approvedOrigins(online))
-                val session=KadrRemoteSession(context,online.page,online.media,origins,
+                val session=KadrRemoteSession(context,online.page,online.media,online.mimeHint,origins,
                     { lease.allows(true,false) },lease::meteredAllowed)
                 transport=session
                 p.setMediaSource(session.mediaSource(),saved)

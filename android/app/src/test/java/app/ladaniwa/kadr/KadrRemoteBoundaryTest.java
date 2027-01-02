@@ -20,16 +20,60 @@ public final class KadrRemoteBoundaryTest {
         return fixture(code,range,KadrRemoteOrigins.single(origin));
     }
     private OkHttpClient fixture(int code,String range,KadrRemoteOrigins scope) {
+        return fixture(code,range,scope,new String[0]);
+    }
+    private OkHttpClient fixture(int code,String range,KadrRemoteOrigins scope,String... contentTypes) {
         return new OkHttpClient.Builder().addInterceptor(new KadrRemoteBoundary(scope,()->{
             if(!allowed.get()) throw new KadrRemoteFailure("metered");
         })).addInterceptor(chain->{
             reached.incrementAndGet(); sent.set(chain.request());
             Response.Builder b=new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                 .code(code).message("fixture").body(ResponseBody.create(null,new byte[]{1,2,3}));
+            for(String type:contentTypes)if(type!=null)b.addHeader("Content-Type",type);
             if(range!=null)b.header("Content-Range",range);
             if(code==302)b.header("Location","https://bad.example.org/secret");
             return b.build();
         }).build(); // The terminal in-memory response never resolves a host or opens a socket.
+    }
+    @Test public void extensionlessRootMustConfirmDeclaredMimeAfterOneApprovedGet() throws Exception {
+        String root="https://media.example.org:443/fixtures/playlist";
+        String cdn="https://media.example.org";
+        Set<String> grant=Set.of(origin,cdn);
+        assertThrows(IllegalArgumentException.class,()->KadrRemoteOrigins.approved(origin,root,"application/x-mpegurl",Set.of(origin)));
+        KadrRemoteOrigins scope=KadrRemoteOrigins.approved(origin,root,"application/x-mpegurl",grant);
+        Request playlist=new Request.Builder().url(cdn+"/fixtures/playlist").build();
+        try(Response ok=fixture(200,null,scope,"Application/Vnd.Apple.Mpegurl; charset=utf-8").newCall(playlist).execute()){
+            assertEquals(3,ok.body().bytes().length);
+        }
+        assertEquals(1,reached.get());
+        for(String wrong:new String[]{"video/mp4","text/html","application/octet-stream",null}) {
+            IOException e=denied(fixture(200,null,scope,wrong),playlist);
+            assertEquals("unsupported_type",e.getMessage());
+            assertFalse(KadrRemoteFailure.mayRetry(e,1));
+        }
+        assertEquals(5,reached.get());
+        // The known root's HLS segments need not themselves advertise playlist MIME.
+        try(Response ok=fixture(200,null,scope,"video/mp2t")
+                .newCall(playlist.newBuilder().url(cdn+"/fixtures/seg.ts").build()).execute()){
+            assertEquals(200,ok.code());
+        }
+        // Ordinary status errors retain their own reason regardless of server error-page MIME.
+        assertEquals("http_404",denied(fixture(404,null,scope,"text/html"),playlist).getMessage());
+        assertEquals("origin_consent_required",denied(fixture(200,null,scope,"application/x-mpegurl"),
+            playlist.newBuilder().url("https://unknown.example.org/fixtures/playlist").build()).getMessage());
+        assertEquals(7,reached.get());
+    }
+
+    @Test public void extensionlessMp4RequiresUnambiguousTypeOnEachRange() throws Exception {
+        String media=origin+"/media/clip";
+        KadrRemoteOrigins scope=KadrRemoteOrigins.approved(origin,media,"video/mp4",Set.of(origin));
+        Request seek=new Request.Builder().url(media).header("Range","bytes=8-10").build();
+        try(Response ok=fixture(206,"bytes 8-10/20",scope,"video/mp4; codecs=\"avc1,mp4a\"").newCall(seek).execute()){
+            assertEquals(3,ok.body().bytes().length);
+        }
+        assertEquals("unsupported_type",denied(fixture(206,"bytes 8-10/20",scope,"video/mp4","text/html"),seek).getMessage());
+        assertEquals("unsupported_type",denied(fixture(206,"bytes 8-10/20",scope,"video/mp4; charset=utf-8, text/html"),seek).getMessage());
+        assertEquals("range",denied(fixture(200,null,scope,"video/mp4"),seek).getMessage());
     }
     @Test public void approvedCdnRequestsAreScopedAndNeverInheritBrowserCredentials() throws Exception {
         String cdn="https://media.example.org/dir/master.m3u8";

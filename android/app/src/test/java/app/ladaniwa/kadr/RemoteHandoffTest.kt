@@ -38,6 +38,21 @@ class RemoteHandoffTest {
         assertNull(offer.grant(true,cdn))
     }
 
+    @Test fun explicitTypeAndOneShotConsentStayBoundToAnExtensionlessSelection() {
+        val url=cdn+"/public/stream"
+        assertNull(RemoteLease.Offer.create(RemoteTarget(page,url)))
+        assertNull(RemoteLease.Offer.create(RemoteTarget(page,url,"text/html")))
+        val typed=RemoteTarget(page,url,"application/x-mpegURL")
+        assertTrue(typed.isHls)
+        assertFalse(RemoteTarget(page,url,"video/mp4").isHls)
+        val offer=checkNotNull(RemoteLease.Offer.create(typed))
+        assertNull(offer.grant(true,offer.pageOrigin))
+        val lease=checkNotNull(offer.grant(false,cdn))
+        assertFalse(lease.claim(RemoteTarget(page,url,"video/mp4")))
+        assertTrue(lease.claim(typed))
+        assertEquals(setOf(offer.pageOrigin,cdn),lease.approvedOrigins(typed))
+    }
+
     @Test fun cancelledOrSuspendedPromptCannotIssueALease() {
         val target=RemoteTarget(page,media)
         val offer=checkNotNull(RemoteLease.Offer.create(target))
@@ -71,7 +86,7 @@ class RemoteHandoffTest {
     }
 
     @Test fun fallbackKeepsPageOnlyWhenNetworkPolicyStillMatches() {
-        for(reason in listOf(RemoteEnd.FAILED,RemoteEnd.ORIGIN_REQUIRED,RemoteEnd.CLOSED)) {
+        for(reason in listOf(RemoteEnd.FAILED,RemoteEnd.UNSUPPORTED,RemoteEnd.ORIGIN_REQUIRED,RemoteEnd.CLOSED)) {
             assertTrue(reason.keepPage(false,false))
             assertTrue(reason.keepPage(true,true))
             assertFalse(reason.keepPage(true,false))
@@ -81,7 +96,8 @@ class RemoteHandoffTest {
         assertFalse(RemoteEnd.NETWORK.keepPage(false,true))
         assertTrue(RemoteEnd.NETWORK.retry)
         assertTrue(RemoteEnd.BACKGROUND.retry)
-        assertEquals(RemoteEnd.FAILED,remoteFailureReason("protected_media",true))
+        assertEquals(RemoteEnd.UNSUPPORTED,remoteFailureReason("protected_media",true))
+        assertEquals(RemoteEnd.UNSUPPORTED,remoteFailureReason("unsupported_type",true))
         assertEquals(RemoteEnd.FAILED,remoteFailureReason("http_404",true))
     }
 }

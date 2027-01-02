@@ -1,7 +1,8 @@
 package app.ladaniwa.kadr
 
 // A retry carries only an in-memory source and position. It grants no network access.
-internal class RemoteTarget(val page:String,val media:String) {
+internal class RemoteTarget(val page:String,val media:String,val mimeHint:String?=null) {
+    val isHls=KadrRemoteUrls.source(media,mimeHint)?.mime==KadrRemoteUrls.HLS
     var position=0L
     override fun toString()="RemoteTarget(<private>)"
 }
@@ -23,7 +24,7 @@ internal class RemoteLease private constructor(
         companion object {
             fun create(target:RemoteTarget):Offer? {
                 val page=KadrRemoteUrls.origin(target.page) ?: return null
-                KadrRemoteUrls.mediaCandidate(target.media) ?: return null
+                KadrRemoteUrls.mediaCandidate(target.media,target.mimeHint) ?: return null
                 val media=KadrRemoteUrls.origin(target.media) ?: return null
                 return Offer(target,page,media)
             }
@@ -55,7 +56,7 @@ internal class RemoteLease private constructor(
 }
 
 internal enum class RemoteEnd {
-    CLOSED, FAILED, ORIGIN_REQUIRED, NETWORK, BACKGROUND;
+    CLOSED, FAILED, UNSUPPORTED, ORIGIN_REQUIRED, NETWORK, BACKGROUND;
 
     val retry get()=this==NETWORK || this==BACKGROUND
 
@@ -68,6 +69,7 @@ internal enum class RemoteEnd {
 /** Only connectivity failures offer an explicit retry; never retry denied/protected source policy. */
 internal fun remoteFailureReason(terminal:String?,connectionFailure:Boolean):RemoteEnd =
     when {
+        terminal=="unsupported_type" || terminal=="protected_media" -> RemoteEnd.UNSUPPORTED
         terminal=="origin_consent_required" -> RemoteEnd.ORIGIN_REQUIRED
         terminal=="offline" || terminal=="metered" || terminal==null && connectionFailure -> RemoteEnd.NETWORK
         else -> RemoteEnd.FAILED

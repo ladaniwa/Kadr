@@ -10,7 +10,8 @@ class RemotePlaybackTest {
         assertEquals(RemoteEnd.NETWORK,remoteFailureReason("offline",false))
         assertEquals(RemoteEnd.NETWORK,remoteFailureReason("metered",false))
         assertEquals(RemoteEnd.NETWORK,remoteFailureReason(null,true))
-        assertEquals(RemoteEnd.FAILED,remoteFailureReason("protected_media",true))
+        assertEquals(RemoteEnd.UNSUPPORTED,remoteFailureReason("protected_media",true))
+        assertEquals(RemoteEnd.UNSUPPORTED,remoteFailureReason("unsupported_type",true))
         assertEquals(RemoteEnd.FAILED,remoteFailureReason("tls",true))
         assertEquals(RemoteEnd.FAILED,remoteFailureReason(null,false))
     }

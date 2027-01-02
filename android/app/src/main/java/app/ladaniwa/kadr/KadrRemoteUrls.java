@@ -48,12 +48,54 @@ final class KadrRemoteUrls {
         return resource(page,media)==null ? null : mediaCandidate(media);
     }
 
-    /** Eligibility only, NOT permission; a cross-origin direct source needs a separate user grant. */
-    static URI mediaCandidate(String media) {
+    static final String HLS="application/vnd.apple.mpegurl", MP4="video/mp4";
+    private static final Pattern CLEAN_PATH=Pattern.compile("/[a-z0-9_-]+(?:/[a-z0-9_-]+)*",Pattern.CASE_INSENSITIVE);
+    private static final Pattern PRIVATE_SEGMENT=Pattern.compile(
+        "(?:^|[/_-])(?:account|auth|oauth2?|login|password|session|private|signed|signature|secret|bearer|token|credentials?|key)(?:[/_-]|$)",
+        Pattern.CASE_INSENSITIVE);
+
+    /** A declaration selects a parser, never an origin or a network grant. */
+    static final class Source {
+        final URI uri;
+        final String mime;
+        final boolean extensionless;
+        private Source(URI uri,String mime,boolean extensionless){
+            this.uri=uri;this.mime=mime;this.extensionless=extensionless;
+        }
+    }
+
+    static String canonicalMime(String raw) {
+        if(raw==null || raw.length()>256)return null;
+        for(int i=0;i<raw.length();i++)if(raw.charAt(i)<0x20 || raw.charAt(i)>=0x7f)return null;
+        int semicolon=raw.indexOf(';');
+        String value=(semicolon<0?raw:raw.substring(0,semicolon)).trim().toLowerCase(Locale.ROOT);
+        if(HLS.equals(value) || "application/x-mpegurl".equals(value))return HLS;
+        return MP4.equals(value)?MP4:null;
+    }
+
+    static Source source(String media,String hint) {
         URI u=page(media);
         if(u==null)return null;
         String path=u.getRawPath().toLowerCase(Locale.ROOT);
-        return path.endsWith(".mp4") || path.endsWith(".m3u8") ? u : null;
+        String fromPath=path.endsWith(".mp4")?MP4:path.endsWith(".m3u8")?HLS:null;
+        boolean declared=hint!=null && !hint.isEmpty();
+        String type=declared?canonicalMime(hint):null;
+        if(declared && type==null)return null;
+        if(fromPath!=null)
+            return !declared || fromPath.equals(type)?new Source(u,fromPath,false):null;
+        // No inference from an address-box URL, navigation link, query or guessed suffix.
+        // A new extensionless entry must be an unambiguous public media path selected by
+        // the document and must subsequently match the HTTP response's actual media type.
+        if(type==null || u.getRawQuery()!=null || path.length()>512 ||
+                !CLEAN_PATH.matcher(path).matches() || PRIVATE_SEGMENT.matcher(path).find())return null;
+        return new Source(u,type,true);
+    }
+
+    /** Eligibility only, NOT permission; a cross-origin direct source needs a separate user grant. */
+    static URI mediaCandidate(String media) {return mediaCandidate(media,null);}
+    static URI mediaCandidate(String media,String hint) {
+        Source source=source(media,hint);
+        return source==null?null:source.uri;
     }
 
     /** These exact checked answers are returned to the socket connector, avoiding a second resolve. */

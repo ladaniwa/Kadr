@@ -11,6 +11,32 @@ import static org.junit.Assert.*;
 
 public final class KadrRemoteUrlsTest {
     private static final String SITE = "https://watch.example.org/show/1";
+    @Test public void declaredFormatRecognizesPublicExtensionlessSourceWithoutGuessing() {
+        String hls="https://media.example.org/demo/playlist";
+        String mp4="https://media.example.org/demo/clip";
+        assertNull(KadrRemoteUrls.mediaCandidate(hls));
+        assertEquals(URI.create(hls),KadrRemoteUrls.mediaCandidate(hls,"application/x-mpegURL"));
+        assertEquals(URI.create(hls),KadrRemoteUrls.mediaCandidate(hls,"Application/Vnd.Apple.MpegUrl"));
+        assertEquals(URI.create(mp4),KadrRemoteUrls.mediaCandidate(mp4,"video/mp4; codecs=avc1.42E01E"));
+        assertNull(KadrRemoteUrls.mediaCandidate(hls,"application/octet-stream"));
+        assertNull(KadrRemoteUrls.mediaCandidate(hls,"text/html"));
+        assertNull(KadrRemoteUrls.mediaCandidate(hls,""));
+        assertNull(KadrRemoteUrls.mediaCandidate(hls+".mp4","application/vnd.apple.mpegurl"));
+        assertNull(KadrRemoteUrls.mediaCandidate(hls+".m3u8","video/mp4"));
+        assertEquals(URI.create(hls+".M3U8"),KadrRemoteUrls.mediaCandidate(hls+".M3U8",""));
+        assertEquals(URI.create(mp4+".MP4"),KadrRemoteUrls.mediaCandidate(mp4+".MP4","video/mp4"));
+    }
+
+    @Test public void typeDeclarationCannotTurnArbitraryNavigationIntoNewNativeSource() {
+        String base="https://media.example.org";
+        for(String path:new String[]{"","/","/watch.html","/clip/","/library%2fclip","/clip?x=1","/clip?",
+                "/clip#part","/auth/clip","/stream/access_token/clip","/account","/private/clip","/../clip","//clip","/./clip"})
+            assertNull(path,KadrRemoteUrls.mediaCandidate(base+path,"application/vnd.apple.mpegurl"));
+        for(String url:new String[]{"http://media.example.org/clip","https://127.0.0.1/clip","https://media.example.org:444/clip"})
+            assertNull(KadrRemoteUrls.mediaCandidate(url,"video/mp4"));
+        assertNull(KadrRemoteUrls.mediaCandidate(base+"/clip","video/mp4\r\n"));
+    }
+
     @Test public void acceptsOnlyBrowserAndPlayerCompatiblePublicHttps() {
         assertNotNull(KadrRemoteUrls.page(SITE));
         assertNotNull(KadrRemoteUrls.page("https://WATCH.example.org:443/a?x=1"));

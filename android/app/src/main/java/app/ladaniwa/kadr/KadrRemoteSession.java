@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.Uri;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
@@ -22,10 +23,8 @@ import androidx.media3.exoplayer.upstream.ParsingLoadable;
 import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.IOException;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
@@ -35,7 +34,7 @@ import okhttp3.OkHttpClient;
 @UnstableApi
 final class KadrRemoteSession implements Closeable {
     private final KadrRemoteOrigins origins;
-    private final URI asset;
+    private final KadrRemoteUrls.Source source;
     private final KadrRemoteTransport transport;
     private final AtomicLong bytes=new AtomicLong();
 
@@ -50,8 +49,13 @@ final class KadrRemoteSession implements Closeable {
 
     KadrRemoteSession(Context context,String page,String media,Set<String> approvedOrigins,
                       BooleanSupplier leaseActive,BooleanSupplier meteredAllowed){
-        this.origins=KadrRemoteOrigins.approved(page,media,approvedOrigins);
-        this.asset=KadrRemoteUrls.mediaCandidate(media);
+        this(context,page,media,null,approvedOrigins,leaseActive,meteredAllowed);
+    }
+
+    KadrRemoteSession(Context context,String page,String media,String hint,Set<String> approvedOrigins,
+                      BooleanSupplier leaseActive,BooleanSupplier meteredAllowed){
+        this.source=KadrRemoteUrls.source(media,hint);
+        this.origins=KadrRemoteOrigins.approved(page,source,approvedOrigins);
         this.transport=new KadrRemoteTransport(context,origins,leaseActive,meteredAllowed);
     }
 
@@ -65,7 +69,9 @@ final class KadrRemoteSession implements Closeable {
     }
 
     public MediaSource mediaSource(){
-        MediaItem item=MediaItem.fromUri(asset.toString());
+        boolean hls=KadrRemoteUrls.HLS.equals(source.mime);
+        MediaItem item=new MediaItem.Builder().setUri(source.uri.toString())
+                .setMimeType(hls?MimeTypes.APPLICATION_M3U8:MimeTypes.VIDEO_MP4).build();
         DefaultLoadErrorHandlingPolicy retry=new DefaultLoadErrorHandlingPolicy(2){
             @Override public long getRetryDelayMsFor(LoadErrorInfo info){
                 if(!KadrRemoteFailure.mayRetry(info.exception,info.errorCount))return C.TIME_UNSET;
@@ -73,7 +79,7 @@ final class KadrRemoteSession implements Closeable {
                 return normal==C.TIME_UNSET?normal:Math.max(500,normal);
             }
         };
-        if(asset.getRawPath().toLowerCase(Locale.ROOT).endsWith(".m3u8")){
+        if(hls){
             HlsDataSourceFactory factories=Scoped::new;
             return new HlsMediaSource.Factory(factories).setPlaylistParserFactory(new ClearPlaylists())
                     .setDrmSessionManagerProvider(unused->DrmSessionManager.DRM_UNSUPPORTED)
